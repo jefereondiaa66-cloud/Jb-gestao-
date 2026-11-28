@@ -13639,20 +13639,31 @@ const listaOp=O=>DATA[O.col];
 const parteSnap=x=>(x&&x[opDe(x).campoSnap])||{};
 const parteId=x=>x?x[opDe(x).campoId]||'':'';
 
+/* ---------- V182 (28/11/2026, regras do Jeferson para o controle de lenha): na lenha em m³ só a lenha boa entra no estoque ----------
+   Toda compra de lenha tem perda padrão (lenha molhada, podre, sobras e quebra no manuseio; 6% na Configuração da lenha).
+   Lenha boa = m³ comprados × (1 − perda) e perda = m³ comprados × perda. O valor pago entra inteiro; em m³ entra só a
+   lenha boa, então o custo da perda fica no custo do m³. O percentual e o mês a partir do qual ele vale ficam em
+   config/empresa › lenha (perdaNormal e perdaDesde). Sem configuração, nada muda. Qualquer outro item entra inteiro. */
+const ehLenhaM3V=pid=>{const p=PROD(pid);return !!p&&p.setor==='lenha'&&String(p.unidade||'').trim()==='m³'};
+function perdaLenhaCfgV(){const L=(typeof CFG!=='undefined'&&CFG&&CFG.lenha)||{};const v=L.perdaNormal;
+ return{pct:v===''||v==null||!isFinite(+v)?0:Math.max(0,Math.min(100,+v)),desde:/^\d{4}-\d{2}$/.test(String(L.perdaDesde||''))?L.perdaDesde:''}}
+const perdaCompraM3V=(pid,qtd,data)=>{if(!ehLenhaM3V(pid))return 0;const P=perdaLenhaCfgV();if(!(P.pct>0)||(P.desde&&String(data||'').slice(0,7)<P.desde))return 0;return Math.round(Math.round((+qtd||0)*1000)*P.pct/100)/1000};   /* em milésimos inteiros: arredonda certo (27,825 × 6% = 1,670) */
+const entraEstoqueV=(pid,qtd,data)=>round3((+qtd||0)-perdaCompraM3V(pid,qtd,data));
 /* ---------- estoque: saldo = movimentações + compras + consumo + vendas (canceladas voltam) ---------- */
 let MEMO_EST={m:null,v:null,c:null,u:null,s:null};
 function saldos(){
- if(MEMO_EST.m===DATA.estoqueMov&&MEMO_EST.v===DATA.vendas&&MEMO_EST.c===DATA.compras&&MEMO_EST.u===DATA.consumos&&MEMO_EST.a===DATA.alm&&MEMO_EST.s)return MEMO_EST.s;
+ const LCF=typeof CFG!=='undefined'&&CFG?CFG.lenha:null; /* V182: a perda padrão da lenha muda o saldo */
+ if(MEMO_EST.m===DATA.estoqueMov&&MEMO_EST.v===DATA.vendas&&MEMO_EST.c===DATA.compras&&MEMO_EST.u===DATA.consumos&&MEMO_EST.a===DATA.alm&&MEMO_EST.p===DATA.produtos&&MEMO_EST.l===LCF&&MEMO_EST.s)return MEMO_EST.s;
  const s={};const add=(p,q)=>{if(p)s[p]=round3((s[p]||0)+(+q||0))};
  DATA.estoqueMov.forEach(m=>{add(m.produtoId,m.delta);if(m.produtoDestinoId)add(m.produtoDestinoId,m.deltaDestino)});
  DATA.vendas.forEach(v=>{
   if(v.fluxo==='pedido'){(v.baixas||[]).forEach(b=>{if(!b.estornada)(b.itens||[]).forEach(i=>add(i.produtoId,-(+i.qtd||0)))});(v.devolucoes||[]).forEach(d=>(d.itens||[]).forEach(i=>{if(d.voltaEstoque)add(i.produtoId,+(+i.qtd||0))}));return}
   if(cancV(v))return;(v.itens||[]).forEach(i=>{if(i.baixaEstoque)add(i.produtoId,-(+i.qtd||0))})});
- DATA.compras.forEach(v=>{if(cancV(v))return;(v.itens||[]).forEach(i=>{if(i.baixaEstoque)add(i.produtoId,+(+i.qtd||0))})});
+ DATA.compras.forEach(v=>{if(cancV(v))return;(v.itens||[]).forEach(i=>{if(i.baixaEstoque)add(i.produtoId,entraEstoqueV(i.produtoId,i.qtd,v.data))})}); /* V182: lenha em m³ entra só a lenha boa */
  DATA.consumos.forEach(c=>{if(c.origem!=='Posto externo')add(c.produtoId,-(+c.quantidade||0))}); /* V48: abastecimento em posto externo não sai do estoque da fábrica */
  /* V165: o que entrou pelo Almoxarifado com destino ao setor e o que foi transferido do Almoxarifado (um registro só, no almoxarifado) */
  if(window.JB_ESTOQUE)try{JB_ESTOQUE.entradasNoSetor().forEach(x=>add(x.produtoId,x.qtd))}catch(e){console.warn('V165 saldo',e)}
- MEMO_EST={m:DATA.estoqueMov,v:DATA.vendas,c:DATA.compras,u:DATA.consumos,a:DATA.alm,s};return s;
+ MEMO_EST={m:DATA.estoqueMov,v:DATA.vendas,c:DATA.compras,u:DATA.consumos,a:DATA.alm,p:DATA.produtos,l:LCF,s};return s;
 }
 const saldoP=id=>saldos()[id]||0;
 const controla=p=>!!p&&p.controlaEstoque!=='Não';
@@ -13661,7 +13672,8 @@ const temEstoqueV=itens=>(itens||[]).some(i=>i.produtoId&&controla(PROD(i.produt
 const vendasComEstoqueV=()=>DATA.produtos.some(p=>p.setor==='vendas'&&p.situacao!=='Inativo'&&controla(p));
 function situacaoEstoque(p){if(!controla(p))return 'Sem controle';const s=saldoP(p.id);if(s<=0)return 'Sem estoque';if(p.estoqueMinimo!==''&&p.estoqueMinimo!=null&&s<+p.estoqueMinimo)return 'Abaixo do mínimo';return 'Normal'}
 /* custo médio das compras (só o que vem na nota, sem frete); sem compra registrada, vale o preço de referência do cadastro */
-function custoMedioNota(pid){let q=0,t=0;DATA.compras.forEach(v=>{if(cancV(v))return;(v.itens||[]).forEach(i=>{if(i.produtoId===pid){q+=+i.qtd||0;t+=+i.total||0}})});
+function custoMedioNota(pid){if(ehLenhaM3V(pid)&&window.LENHA_V50&&LENHA_V50.custoMomento){try{const c=LENHA_V50.custoMomento(hoje());if(c>0)return Math.round(c*10000)/10000}catch(e){console.warn('V182 custo da lenha',e)}} /* V182: lenha em m³ vale pelo custo médio do controle de lenha */
+ let q=0,t=0;DATA.compras.forEach(v=>{if(cancV(v))return;(v.itens||[]).forEach(i=>{if(i.produtoId===pid){q+=+i.qtd||0;t+=+i.total||0}})});
  /* V165: compras feitas pelo Almoxarifado com destino ao setor e transferências entram no custo médio pelo valor */
  if(window.JB_ESTOQUE)try{JB_ESTOQUE.entradasNoSetor().forEach(x=>{if(x.produtoId===pid&&x.valor!=null&&x.qtd>0){q+=x.qtd;t+=x.valor}});const ex=JB_ESTOQUE.custoExtra(pid);q+=ex.q;t+=ex.t}catch(e){}
  if(q>0)return Math.round(t/q*10000)/10000;const p=PROD(pid);return p&&p.precoCompra!==''&&p.precoCompra!=null?+p.precoCompra:0}
@@ -14477,8 +14489,8 @@ async function confirmarOpV(O,btn){
  /* confere de novo com os dados mais recentes (outra pessoa pode ter lançado no meio tempo) */
  const r2=conferirOpV(O,d);if(r2.erros.length){btn.disabled=false;toast(r2.erros[0]+' Nada foi gravado.','erro');renderTela();return}
  const sd={...saldos()};const agora=new Date().toISOString();const par=r2.par;
- const itens=r2.c.itens.map(i=>{const p=PROD(i.produtoId)||{};const baixa=controla(p);const ant=round3(sd[i.produtoId]||0);if(baixa)sd[i.produtoId]=round3(ant+O.sinal*i.qtd);
-  return{produtoId:i.produtoId,nome:p.nome||'',codigo:p.codigo||'',unidade:p.unidade||'',tipo:nomeTipoP(p),qtd:i.qtd,preco:i.preco,...(venda?(()=>{const tb=precoParaV({produtoId:p.id,cliente:par,qtd:i.qtd,condicao:d.condicao,data:d.data});return{precoTabela:+tb.preco||0,origemPreco:tb.origem,precoMinimo:p.precoMinimo===''||p.precoMinimo==null?null:+p.precoMinimo}})():{}),total:i.total,baixaEstoque:baixa,anterior:baixa?ant:null,atual:baixa?sd[i.produtoId]:null}});
+ const itens=r2.c.itens.map(i=>{const p=PROD(i.produtoId)||{};const baixa=controla(p);const ant=round3(sd[i.produtoId]||0);const qE=venda?(+i.qtd||0):entraEstoqueV(i.produtoId,i.qtd,d.data);if(baixa)sd[i.produtoId]=round3(ant+O.sinal*qE);
+  return{produtoId:i.produtoId,nome:p.nome||'',codigo:p.codigo||'',unidade:p.unidade||'',tipo:nomeTipoP(p),qtd:i.qtd,preco:i.preco,...(venda?(()=>{const tb=precoParaV({produtoId:p.id,cliente:par,qtd:i.qtd,condicao:d.condicao,data:d.data});return{precoTabela:+tb.preco||0,origemPreco:tb.origem,precoMinimo:p.precoMinimo===''||p.precoMinimo==null?null:+p.precoMinimo}})():{}),total:i.total,baixaEstoque:baixa,anterior:baixa?ant:null,atual:baixa?sd[i.produtoId]:null,...(baixa&&!venda&&qE!==round3(+i.qtd||0)?{perdaPadrao:round3((+i.qtd||0)-qE),entraEstoque:qE}:{})}});
  const snap=par?{nome:O.nomeP(par),fantasia:par.fantasia||'',doc:O.docP(par),ie:par.ie||'',endereco:par.endereco||'',cidade:[par.cidade,par.uf].filter(Boolean).join(' – '),telefone:par.telefone||'',whatsapp:par.whatsapp||'',email:par.email||''}:{nome:'Consumidor final',doc:''};
  const v={id:novoId(),...(venda?{}:{tipoOp:'compra'}),numero,setor:d.setor,data:d.data,hora:d.hora||horaAgora(),[O.campoId]:par?par.id:'',[O.campoSnap]:snap,
   itens,subtotal:r2.c.subtotal,descTipo:d.descTipo,descValor:numV(d.descValor),desconto:r2.c.desconto,frete:r2.c.frete,outros:r2.c.outros,total:r2.c.total,
@@ -14638,7 +14650,7 @@ function modalCancelarV(v){
   <div class="cmp"><label for="mcMot">Motivo do cancelamento<i> *</i></label><textarea id="mcMot"></textarea></div>`,'Cancelar '+O.sing,async m=>{
   const mot=$('#mcMot',m).value.trim();if(mot.length<4){toast('Escreva o motivo do cancelamento.','erro');return false}
   const atual=atualOp(v);if(cancV(atual)){toast('Já está cancelada.');return}
-  const sd={...saldos()};const itens=atual.itens.filter(i=>i.baixaEstoque).map(i=>{const ant=round3(sd[i.produtoId]||0);sd[i.produtoId]=round3(ant-O.sinal*i.qtd);return{produtoId:i.produtoId,nome:i.nome,qtd:i.qtd,anterior:ant,atual:sd[i.produtoId]}});
+  const sd={...saldos()};const itens=atual.itens.filter(i=>i.baixaEstoque).map(i=>{const ant=round3(sd[i.produtoId]||0);const qE=venda?(+i.qtd||0):entraEstoqueV(i.produtoId,i.qtd,atual.data);sd[i.produtoId]=round3(ant-O.sinal*qE);return{produtoId:i.produtoId,nome:i.nome,qtd:i.qtd,anterior:ant,atual:sd[i.produtoId]}});
   if(!venda&&itens.some(i=>i.atual<-1e-9)){toast('Não dá para cancelar: o estoque ficaria negativo.','erro');return false}
   await salvarOpV(atual,{status:'Cancelada',cancelamento:{em:new Date().toISOString(),por:APP.uid||'local',motivo:mot,itens}},'cancelou a '+O.sing,[{c:'Situação',de:'Concluída',para:'Cancelada'},{c:'Motivo',de:'',para:mot},...itens.map(i=>({c:'Estoque de '+i.nome,de:fQtd(i.anterior),para:fQtd(i.atual)}))]);
   toast(O.Sing+' cancelada. Estoque estornado e conta cancelada.','ok')},{perigo:true});
@@ -17927,7 +17939,7 @@ async function baixaLenhaEnforna(f){
  if((DATA.consumos||[]).some(c=>c.enfornaId===f.id))return;
  const q=lenhaDaEnforna(f);const p=produtoLenha();if(!(q>0)||!p||!MODS.consumos)return;
  const st={id:novoId(),setor:'lenha',produtoId:p.id,localId:f.fornoId,quantidade:q,data:f.data,hora:f.hora||horaAgora(),auto:true,enfornaId:f.id,
-  fornada:nomeFornada(f),milheiros:round3(n0(f.quantidade)/1000),
+  fornada:nomeFornada(f),milheiros:round3(n0(f.quantidade)/1000),milheirosEnfornados:round3(n0(f.quantidade)/1000), /* V182 */
   obs:'Baixa automática da enforna: '+fNum(LPM(),2)+' '+(p.unidade||'m³')+' por milheiro × '+fNum(n0(f.quantidade)/1000,1)+' mil enfornados neste lançamento = '+fNum(q,3)+' '+(p.unidade||'m³')+'.'};
  try{await gravarRegistro('consumos',st,null,true);toast('Lenha: '+fNum(q,1)+' '+(p.unidade||'m³')+' lançados como consumo do '+nomeForno(f.fornoId)+'.','ok')}
  catch(e){console.warn('baixa de lenha',e);toast('A enforna foi salva, mas o consumo de lenha não foi lançado: lance no Setor da Lenha.','erro')}
@@ -20685,6 +20697,15 @@ document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='mpForma'){
 document.addEventListener('input',e=>{const t=e.target;if(!t||!['mpMil48','mpPm48'].includes(t.id))return;const mil=+(($('#mpMil48')||{}).value||0),pm=lerMoeda(($('#mpPm48')||{}).value||'');const v=$('#mpValor');if(v&&mil>0&&pm>0)v.value=fMoedaCampo(r2(mil*pm))});
 })();
 </script>
+<style id="lenha-v182-css">
+/* V182 · Custo da lenha: os indicadores do topo continuam à vista no celular, mesmo com a lista de queimas em cartões */
+html.casca2 #conteudo.lc-pg:not(.lc-fab) .resumo.lcu-res{display:grid}
+/* tabelas de análise (mês a mês e indicadores): cabeçalho quebra em linhas para a tabela caber na tela */
+.tbl.lenha-an thead th{white-space:normal;vertical-align:bottom;line-height:1.3}
+.tbl.lenha-an tbody td.num,.tbl.lenha-an tfoot td{white-space:nowrap}
+.lenha-2l{display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px;line-height:1.3}
+@media (min-width:701px){.tbl.lenha-an td.lenha-med{white-space:normal;min-width:200px;max-width:300px}}
+</style>
 <script>
 "use strict";
 /* ================= Setor da Lenha · custo mensal, diagnóstico das compras e mão de obra (V50) =================
@@ -20700,7 +20721,9 @@ document.addEventListener('input',e=>{const t=e.target;if(!t||!['mpMil48','mpPm4
    Nada antigo muda de formato. A configuração fica em config/empresa › lenha. */
 (()=>{
 const LS='lenha';
-const CFGL=()=>Object.assign({mesInicial:'',valorEstoqueInicial:'',perdaNormal:0,limiteCaro:60,baseM3:60,baseMilheiros:55},(CFG&&CFG.lenha)||{});
+const CFGL=()=>{const C=Object.assign({mesInicial:'',valorEstoqueInicial:'',perdaNormal:0,perdaDesde:'',limiteCaro:60,baseM3:60,baseMilheiros:55,tolMedicao:5,alertaMilBom:10},(CFG&&CFG.lenha)||{});
+ const P=perdaLenhaCfgV();C.perdaNormal=P.pct;C.perdaDesde=P.desde;   /* V182: a mesma regra do saldo do estoque */
+ const n=(v,d)=>v===''||v==null||!isFinite(+v)||+v<0?d:+v;C.tolMedicao=n(C.tolMedicao,5);C.alertaMilBom=n(C.alertaMilBom,10);return C};
 const r2=v=>Math.round((+v||0)*100)/100;
 const MESES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const fMesL=m=>m?MESES[+m.slice(5,7)-1]+'/'+m.slice(2,4):'';
@@ -20744,11 +20767,17 @@ const ehL=()=>setorAtualV()===LS;
 {const MC=MODS.consumos;const i=MC.fields.findIndex(f=>f.k==='operador');
  MC.fields.splice(i<0?MC.fields.length:i,0,
   {k:'fornada',l:'Fornada',t:'txt',sh:()=>ehL(),aj:'Ex.: Fornada 12 do forno 3, ou Produção de out/26 quando o lançamento é mensal.',s:'Detalhes'},
-  {k:'milheiros',l:'Milheiros queimados',t:'num',sh:()=>ehL(),aj:'Produção da fornada. Base para o custo da lenha por milheiro.',s:'Detalhes'});
- const v0=MC.validar;MC.validar=function(st){const e=v0.call(this,st);if(ehL()&&st.milheiros!==''&&st.milheiros!=null&&+st.milheiros<0)e.milheiros='Não pode ser negativo.';return e};
+  /* V182: a queima é calculada pelos milheiros enfornados × consumo padrão (1,03 m³ por milheiro enfornado) */
+  {k:'milheirosEnfornados',l:'Milheiros enfornados',t:'num',sh:()=>ehL(),aj:'Lenha da queima = milheiros enfornados × consumo padrão (1,03 m³ por milheiro). Com a quantidade em branco, o sistema calcula a lenha.',s:'Detalhes'},
+  {k:'milheiros',l:'Milheiros bons (desenforna)',t:'num',sh:()=>ehL(),aj:'Desenfornados menos as perdas (quebrados, queimados demais ou crus). Base da lenha e do custo por milheiro bom.',s:'Detalhes'});
+ const v0=MC.validar;MC.validar=function(st){const e=v0.call(this,st);if(ehL())['milheiros','milheirosEnfornados'].forEach(k=>{if(st[k]!==''&&st[k]!=null&&+st[k]<0)e[k]='Não pode ser negativo.'});return e};
+ const a0=MC.aoMudar;MC.aoMudar=function(st,k){if(a0)a0.call(this,st,k);if(!ehL())return;
+  if(k==='milheirosEnfornados'&&+st.milheirosEnfornados>0&&(st.quantidade===''||st.quantidade==null||st._qLpm)){st.quantidade=round3(+st.milheirosEnfornados*LPM_L());st._qLpm=1}
+  else if(k==='quantidade')delete st._qLpm};
+ /* V182: cada queima guarda o custo médio do momento (o do fim do dia da queima) */
  const p0=MC.preparar;MC.preparar=function(rec,novo){p0.call(this,rec,novo);if(!novo||rec.setor!==LS)return;
-  const p=PROD(rec.produtoId);if(p&&String(p.unidade).trim()==='m³'){const cm=custoMesLenha(String(rec.data||hoje()).slice(0,7));if(cm>0){rec.custoUnit=Math.round(cm*10000)/10000;rec.custoTotal=r2(rec.quantidade*cm);rec.custoMetodo='médio ponderado do mês'}}
-  if(rec.milheiros===''||rec.milheiros==null)delete rec.milheiros;else rec.milheiros=+rec.milheiros};
+  const p=PROD(rec.produtoId);if(p&&String(p.unidade).trim()==='m³'){const cm=custoMomentoLenha(String(rec.data||hoje()));if(cm>0){rec.custoUnit=Math.round(cm*10000)/10000;rec.custoTotal=r2(rec.quantidade*cm);rec.custoMetodo='médio ponderado do momento'}}
+  ['milheiros','milheirosEnfornados'].forEach(k=>{if(rec[k]===''||rec[k]==null)delete rec[k];else rec[k]=+rec[k]})};
  const g=Object.getOwnPropertyDescriptor(MC,'cols').get;Object.defineProperty(MC,'cols',{configurable:true,enumerable:true,get(){const c=g.call(this);if(!ehL())return c;const out=c.slice();const k=out.findIndex(x=>x.k==='_l');
   out.splice(k+1,0,{k:'fornada',l:'Fornada',v:r=>esc(r.fornada||'—')},{k:'milheiros',l:'Milheiros',t:'num'},{k:'_rpm',l:'R$ por milheiro',t:'moeda',v:r=>+r.milheiros>0&&r.custoTotal!=null?esc(fMoeda(r2(r.custoTotal/r.milheiros))):'—',o:r=>+r.milheiros>0?r.custoTotal/r.milheiros:0});return out}});}
 /* fornecedores da lenha: m³, valor e preço médio */
@@ -20758,41 +20787,112 @@ const ehL=()=>setorAtualV()===LS;
   out.splice(k+1,0,{k:'_q',l:'Quantidade',t:'num',v:r=>{const t=tot(r);return t.q?esc(fNum(t.q,2)):'—'},o:r=>tot(r).q},{k:'_v',l:'Valor',t:'moeda',v:r=>{const t=tot(r);return t.v?esc(fMoeda(t.v)):'—'},o:r=>tot(r).v},
    {k:'_pm',l:'Preço médio',t:'moeda',v:r=>{const t=tot(r);return t.q?esc(fMoeda(r2(t.v/t.q))):'—'},o:r=>{const t=tot(r);return t.q?t.v/t.q:0}});return out}});}
 
-/* ================= o cálculo: custo médio ponderado móvel, mês a mês ================= */
+/* ================= o cálculo (V182, regras do Jeferson de 28/11/2026) =================
+   1. Compra: o valor pago (posto na fábrica: frete e licença já estão nele) entra inteiro; em m³ entra só a lenha boa
+      = m³ comprados × (1 − perda padrão). Assim o custo da perda fica no custo do m³ da lenha boa.
+   2. Custo médio ponderado móvel (NBC TG 16 – Estoques): a cada entrada, (valor do estoque + valor da compra) ÷
+      (m³ do estoque + m³ de lenha boa da compra). Toda queima sai pelo custo médio do momento.
+      No mesmo dia, as entradas vêm antes das queimas.
+   3. Ajuste (contagem ou medição do pátio) entra ou sai pelo custo médio do momento e não muda a média.
+      Ajuste negativo = perda extra do mês.
+   4. Estoque negativo não zera: a conta segue (m³ e R$ continuam fechando) e o mês fica marcado. */
 const prodsM3=()=>DATA.produtos.filter(p=>p.setor===LS&&String(p.unidade||'').trim()==='m³');
+/* consumo padrão da queima: o mesmo da baixa automática da enforna (Produção › Configurações) */
+const LPM_L=()=>{try{const v=window.PRODUCAO_SETOR&&PRODUCAO_SETOR.pc?PRODUCAO_SETOR.pc().lenhaPorMilheiro:null;return v===''||v==null||!isFinite(+v)||+v<=0?1.03:+v}catch(e){return 1.03}};
+const diasRefMes=m=>{const [y,mo]=String(m).split('-').map(Number);const dm=new Date(y,mo,0).getDate();return m===mesAtual()?Math.max(1,Math.min(dm,+String(hoje()).slice(8,10)||dm)):dm};
+/* ---------- V182 · parte pura do cálculo (sem tela e sem banco) ----------
+   Recebe as entradas já separadas: comps [{data,hora,em,mes,q,perda,boa,v}], queimas [{data,hora,em,mes,q,mil,enf,enfEst,
+   bons,bonsProv}], movs [{data,hora,em,mes,d,val}], inicio e fimM ('AAAA-MM'), valorInicial e proxMes(m).
+   Devolve: est0 (estoque inicial), rows (um por mês), queimas (com o custo do momento) e dias (saldo no fim de cada dia).
+   O verificar.mjs testa esta função com os exemplos do Jeferson. */
+function calcLenhaV182(E){
+ const ordem=x=>x.k==='C'||(x.k==='M'&&x.val!=null)?0:x.k==='M'?1:2;
+ const ch=x=>String(x.data||'')+'|'+ordem(x)+'|'+String(x.hora||'')+'|'+String(x.em||'');
+ const antes=[],depois=[];
+ (E.comps||[]).forEach(x=>(x.mes<E.inicio?antes:depois).push(Object.assign({},x,{k:'C'})));
+ (E.movs||[]).forEach(x=>(x.mes<E.inicio?antes:depois).push(Object.assign({},x,{k:'M'})));
+ (E.queimas||[]).forEach(x=>(x.mes<E.inicio?antes:depois).push(Object.assign({},x,{k:'Q'})));
+ /* o que veio antes do mês inicial é o estoque inicial */
+ let q=0,v=0,temVal=false;
+ antes.forEach(x=>{if(x.k==='M'){q+=+x.d||0;if(x.val!=null){v+=+x.val||0;temVal=true}}else if(x.k==='C'){q+=+x.boa||0;v+=+x.v||0;temVal=true}else q-=+x.q||0});
+ if(!temVal&&E.valorInicial!==''&&E.valorInicial!=null&&isFinite(+E.valorInicial))v=+E.valorInicial;
+ const est0={q,v};
+ depois.sort((a,b)=>{const A=ch(a),B=ch(b);return A<B?-1:A>B?1:0});
+ const porMes={};depois.forEach(x=>{(porMes[x.mes]||(porMes[x.mes]=[])).push(x)});
+ let cm=q>1e-9?v/q:0;
+ const rows=[],dias=[],queimas=[];let m=E.inicio,guarda=0;
+ while(m&&m<=E.fimM&&guarda++<240){
+  const R={m,ini:q,val:v,cmIni:cm,cq:0,perdaM3:0,boa:0,cv:0,ent:0,entv:0,qq:0,custo:0,aj:0,ajv:0,perdaExtra:0,perdaExtraV:0,n:0,nQ:0,neg:null,minQ:q,
+   mil:0,enf:0,enfEst:0,bons:0,qqB:0,custoB:0,bonsProv:false};
+  (porMes[m]||[]).forEach(x=>{
+   if(x.k==='C'){q+=+x.boa||0;v+=+x.v||0;if(q>1e-9)cm=v/q;R.cq+=+x.q||0;R.perdaM3+=+x.perda||0;R.boa+=+x.boa||0;R.cv+=+x.v||0;R.n++}
+   else if(x.k==='M'){const d=+x.d||0;
+    if(x.val!=null){q+=d;v+=+x.val||0;if(q>1e-9)cm=v/q;R.ent+=d;R.entv+=+x.val||0}
+    else{const dv=d*cm;q+=d;v+=dv;R.aj+=d;R.ajv+=dv;if(d<0){R.perdaExtra-=d;R.perdaExtraV-=dv}}}
+   else{const qq=+x.q||0,c=qq*cm;queimas.push(Object.assign({},x,{cu:cm,custo:c}));q-=qq;v-=c;R.qq+=qq;R.custo+=c;R.nQ++;R.mil+=+x.mil||0;
+    R.enf+=+x.enf||0;if(x.enfEst)R.enfEst+=+x.enf||0;if(x.bons!=null&&+x.bons>0){R.bons+=+x.bons;R.qqB+=qq;R.custoB+=c;if(x.bonsProv)R.bonsProv=true}}
+   if(q<R.minQ)R.minQ=q;if(q<-1e-6&&!R.neg)R.neg=x.data||m;
+   const u=dias[dias.length-1];if(u&&u.data===x.data){u.q=q;u.v=v;u.cm=cm}else dias.push({data:x.data,q,v,cm})});
+  R.fim=q;R.vf=v;R.cm=cm;R.cmq=R.qq>1e-9?R.custo/R.qq:null;R.alerta=q<-1e-6;
+  R.difM3=R.ini+R.boa+R.ent-R.qq+R.aj-R.fim;R.difRS=R.val+R.cv+R.entv-R.custo+R.ajv-R.vf;
+  rows.push(R);m=E.proxMes(m)}
+ return{est0,rows,queimas,dias};
+}
+/* fim do cálculo puro V182 */
 let MEMO={k:null,v:null};
 function calcLenha(){
- const k=[DATA.compras,DATA.consumos,DATA.estoqueMov,DATA.produtos,CFG&&CFG.lenha];if(MEMO.k&&MEMO.k.every((x,i)=>x===k[i]))return MEMO.v;
- const C=CFGL();const ids=new Set(prodsM3().map(p=>p.id));
- const comps=[],queimas=[],movs=[];
- DATA.compras.filter(c=>c.setor===LS&&!cancV(c)).forEach(c=>(c.itens||[]).forEach(i=>{if(!ids.has(i.produtoId))return;const q=+i.qtd||0,p=+i.preco||0;
-  comps.push({data:c.data,mes:String(c.data).slice(0,7),q,p:p>0?p:null,v:q*p,vt:+i.total||0,forn:parteSnap(c).nome||'(sem fornecedor)',c})}));
- DATA.consumos.filter(c=>ids.has(c.produtoId)).forEach(c=>queimas.push({data:c.data,mes:String(c.data).slice(0,7),q:+c.quantidade||0,mil:+c.milheiros||0,c}));
- DATA.estoqueMov.filter(m=>ids.has(m.produtoId)).forEach(m=>movs.push({data:m.data,mes:String(m.data).slice(0,7),d:+m.delta||0,val:m.valorEntrada!=null&&m.valorEntrada!==''?+m.valorEntrada:null,m}));
+ const k=[DATA.compras,DATA.consumos,DATA.estoqueMov,DATA.produtos,CFG&&CFG.lenha,DATA.pfornadas,DATA.pdesenf,DATA.locais];if(MEMO.k&&MEMO.k.every((x,i)=>x===k[i]))return MEMO.v;
+ const C=CFGL();const ids=new Set(prodsM3().map(p=>p.id));const lpm=LPM_L();
+ const comps=[],queimas=[],movs=[],meds=[];
+ DATA.compras.filter(c=>c.setor===LS&&!cancV(c)).forEach(c=>{const its=(c.itens||[]).filter(i=>ids.has(i.produtoId));if(!its.length)return;
+  /* valor total da compra (posto na fábrica): frete, outros e desconto do cabeçalho entram rateados pelos itens */
+  const base=soma(c.itens||[],i=>+i.total||0);const extra=(+c.frete||0)+(+c.outros||0)-(+c.desconto||0);
+  its.forEach(i=>{const q=+i.qtd||0,p=+i.preco||0,vt=+i.total||0;const v=vt+(extra&&base>0?extra*vt/base:0);const perda=perdaCompraM3V(i.produtoId,q,c.data);
+   comps.push({data:c.data,hora:c.hora||'',em:c.criadoEm||'',mes:String(c.data).slice(0,7),q,perda,boa:round3(q-perda),p:p>0?p:null,v,vt,forn:parteSnap(c).nome||'(sem fornecedor)',c})})});
+ /* milheiros de cada queima: enfornados (do lançamento, da enforna ligada ou, sem nada, lenha ÷ consumo padrão)
+    e bons (parte da desenforna da carga do forno; sem desenforna, os milheiros lançados) */
+ const FD={};(DATA.pfornadas||[]).forEach(f=>{FD[f.id]=f});
+ const BQ={};try{const CG=cargasLenha();
+  CG.cargas.forEach(cg=>{if(cg.bons==null||!(cg.bons>0)||!(cg.lenha>0))return;const prov=cg.sit!=='Desenfornada';cg.L.forEach(x=>{BQ[x.id]={b:cg.bons*(+x.quantidade||0)/cg.lenha,prov}})});
+  CG.cont.forEach(o=>{if(!(o.bons>0)||!(o.lenha>0))return;DATA.consumos.forEach(x=>{if(ids.has(x.produtoId)&&x.localId===o.fornoId&&String(x.data||'').slice(0,7)===o.mes)BQ[x.id]={b:o.bons*(+x.quantidade||0)/o.lenha,prov:o.mes>=mesAtual()}})})}catch(e){console.warn('V182 milheiros bons',e)}
+ DATA.consumos.filter(c=>ids.has(c.produtoId)).forEach(c=>{const q=+c.quantidade||0;const me=c.milheirosEnfornados;let enf,enfEst=false;
+  if(me!==''&&me!=null&&isFinite(+me))enf=+me;else if(c.enfornaId&&FD[c.enfornaId])enf=(+FD[c.enfornaId].quantidade||0)/1000;else if(c.auto&&+c.milheiros>0)enf=+c.milheiros;else{enf=lpm>0?q/lpm:0;enfEst=true}
+  let bons=null,bonsProv=false;const bq=BQ[c.id];
+  if(bq){bons=bq.b;bonsProv=bq.prov}else if(c.desenfornaId&&+c.milheiros>0)bons=+c.milheiros;else if(c.auto||c.enfornaId){bons=enf;bonsProv=true}else if(+c.milheiros>0)bons=+c.milheiros;
+  queimas.push({data:c.data,hora:c.hora||'',em:c.criadoEm||'',mes:String(c.data).slice(0,7),q,mil:+c.milheiros||0,enf,enfEst,bons,bonsProv,c})});
+ DATA.estoqueMov.filter(m=>ids.has(m.produtoId)).forEach(m=>{if(m.tipo==='Medição'){meds.push(m);return}
+  movs.push({data:m.data,hora:m.hora||'',em:m.criadoEm||'',mes:String(m.data).slice(0,7),d:+m.delta||0,val:m.valorEntrada!=null&&m.valorEntrada!==''?+m.valorEntrada:null,m})});
  const todos=[...comps,...queimas,...movs].map(x=>x.mes).filter(Boolean).sort();
  const inicio=/^\d{4}-\d{2}$/.test(C.mesInicial)?C.mesInicial:(todos[0]||mesAtual());
  const fimM=[mesAtual(),...todos].sort().pop();
- /* o que veio antes do mês inicial é o estoque inicial */
- let ini=0,val=0,temVal=false;
- movs.filter(x=>x.mes<inicio).forEach(x=>{ini+=x.d;if(x.val!=null){val+=x.val;temVal=true}});
- comps.filter(x=>x.mes<inicio).forEach(x=>{ini+=x.q;val+=x.v;temVal=true});
- queimas.filter(x=>x.mes<inicio).forEach(x=>{ini-=x.q});
- if(!temVal&&C.valorEstoqueInicial!==''&&C.valorEstoqueInicial!=null)val=+C.valorEstoqueInicial;
- const est0={q:ini,v:val,data:(movs.filter(x=>x.mes<inicio).map(x=>x.data).sort().pop()||''),motivo:(movs.find(x=>x.mes<inicio)||{m:{}}).m.motivo||''};
- const perda=Math.max(0,Math.min(100,+C.perdaNormal||0))/100;
- const rows=[];let m=inicio;let n=0;
- while(m<=fimM&&n++<240){
-  const cs=comps.filter(x=>x.mes===m),qs=queimas.filter(x=>x.mes===m),ms=movs.filter(x=>x.mes===m);
-  const cq=soma(cs,x=>x.q),cv=soma(cs,x=>x.v),entra=cq*(1-perda);
-  const cm=ini+entra>1e-9?(val+cv)/(ini+entra):0;
-  const qq=soma(qs,x=>x.q),mil=soma(qs,x=>x.mil),aj=soma(ms,x=>x.d);
-  const custo=qq*cm;let fim=ini+entra-qq+aj;const vf=fim*cm;const alerta=fim<-1e-6;
-  rows.push({m,ini,val,cq,cv,perdaM3:cq-entra,cm,qq,mil,custo,rpm:mil>0?custo/mil:null,aj,fim,vf,alerta,n:cs.length});
-  if(alerta){ini=0;val=0}else{ini=fim;val=vf}
-  m=mesMenos(m,-1)}
- const v={inicio,rows,comps,queimas,movs,est0,C};MEMO={k,v};return v;
+ const P=calcLenhaV182({comps,queimas,movs,inicio,fimM,valorInicial:C.valorEstoqueInicial,proxMes:x=>mesMenos(x,-1)});
+ const movIni=movs.filter(x=>x.mes<inicio);
+ const est0={q:P.est0.q,v:P.est0.v,data:movIni.map(x=>x.data).sort().pop()||'',motivo:(movIni[0]||{m:{}}).m.motivo||''};
+ /* indicadores do mês */
+ const rows=P.rows;
+ rows.forEach((R,i)=>{
+  R.m3Enf=R.enf>1e-9?R.qq/R.enf:null;R.enfTodoEst=R.enf>1e-9&&Math.abs(R.enfEst-R.enf)<1e-6;
+  R.m3Bom=R.bons>1e-9?R.qqB/R.bons:null;R.rsBom=R.bons>1e-9?R.custoB/R.bons:null;
+  R.aMais=R.m3Bom!=null&&R.m3Enf!=null?R.m3Bom-R.m3Enf:null;
+  R.rpm=R.rsBom!=null?R.rsBom:(R.mil>0?R.custo/R.mil:null);   /* Variações: custo da lenha por milheiro bom */
+  R.dias=diasRefMes(R.m);R.consDia=R.qq>0?R.qq/R.dias:null;R.diasEst=R.consDia?Math.max(0,R.fim)/R.consDia:null;
+  const ant=rows.slice(Math.max(0,i-3),i).map(x=>x.m3Bom).filter(x=>x!=null&&isFinite(x));
+  R.media3=ant.length?ant.reduce((a,b)=>a+b,0)/ant.length:null;
+  R.alertaBom=R.m3Bom!=null&&R.media3!=null&&R.m3Bom>R.media3*(1+C.alertaMilBom/100)+1e-9});
+ /* medições do pátio: medido × teórico no fim do dia (sem o ajuste que nasceu da própria medição) */
+ const ajDe={};DATA.estoqueMov.forEach(x=>{if(x&&x.medicaoId)ajDe[x.medicaoId]=x});
+ const qAt=d=>{let qq=P.est0.q;for(const u of P.dias){if(u.data<=d)qq=u.q;else break}return qq};
+ const medicoes=meds.map(x=>{const md=x.medicao||{};const aj=ajDe[x.id]||null;const teo=qAt(x.data)-(aj?+aj.delta||0:0);const med=+md.medido||0;const dif=med-teo;
+  const pct=Math.abs(teo)>1e-9?dif/teo*100:null;return{id:x.id,data:x.data,mes:String(x.data).slice(0,7),medido:med,teorico:teo,dif,pct,fora:pct==null?Math.abs(dif)>1e-6:Math.abs(pct)>C.tolMedicao+1e-9,aj,rec:x}})
+  .sort((a,b)=>String(a.data+' '+(a.rec.hora||'')+' '+(a.rec.criadoEm||'')).localeCompare(String(b.data+' '+(b.rec.hora||'')+' '+(b.rec.criadoEm||''))));
+ rows.forEach(R=>{R.medicao=medicoes.filter(x=>x.mes===R.m).pop()||null});
+ const v={inicio,rows,comps,queimas:P.queimas,movs,est0,C,dias:P.dias,medicoes,lpm};MEMO={k,v};return v;
 }
 function custoMesLenha(mes){const R=calcLenha().rows.find(r=>r.m===mes);return R?R.cm:0}
+/* custo médio do momento: o do fim do dia (no mesmo dia, as entradas vêm antes das queimas) */
+function custoMomentoLenha(data){const R=calcLenha();const d=String(data||hoje()).slice(0,10);let cm=R.est0.q>1e-9?R.est0.v/R.est0.q:0;for(const u of R.dias){if(u.data<=d)cm=u.cm;else break}return cm}
+/* estoque teórico (m³) no fim do dia */
+function teoricoLenha(data){const R=calcLenha();const d=String(data||hoje()).slice(0,10);let q=R.est0.q;for(const u of R.dias){if(u.data<=d)q=u.q;else break}return q}
 
 /* ---------- lenha por milheiro enfornado e por milheiro bom (V141, pedido do Jeferson em 20/11/2026) ----------
    Exemplo dele: 60 m³ para queimar 58 milheiros enfornados = 1,03 por milheiro enfornado; saíram 55 milheiros
@@ -20886,65 +20986,188 @@ function exportarCargas(f){
   ...R.cont.map(c=>({forno:nomeLocal(c.forno),fornada:'Mês '+fMesL(c.mes),enf:'',des:'',sit:'Forno contínuo (por mês)',lenha:r3(c.lenha),mil:r3(c.enf),pe:r3(c.m3Enf),bons:r3(c.bons),pb:r3(c.m3Bom)}))];
  exportar(f,'Lenha_por_milheiro_bom_'+hoje(),cols,dados,'Lenha por milheiro enfornado e por milheiro bom');
 }
-window.LENHA_V50={calcLenha,custoMesLenha,cargasLenha,cargaDaFornada};
+window.LENHA_V50={calcLenha,custoMesLenha,custoMomento:custoMomentoLenha,teorico:teoricoLenha,medirPatio,cargasLenha,cargaDaFornada,calcPuro:calcLenhaV182,lembretes:()=>lembretesLenhaV182()};
 
 /* ---------- configuração (administrador) ---------- */
 function editarCfgLenha(){
  const C=CFGL();const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
  const campo=(id,rot,val,tipo,aj)=>`<div class="cmp"><label for="${id}">${rot}</label><input id="${id}" ${tipo==='mes'?'type="month"':tipo==='moeda'?'data-masc="moeda" inputmode="decimal"':'type="number" step="any"'} value="${esc(tipo==='moeda'?fMoedaCampo(val):val)}">${aj?`<span class="ajuda">${aj}</span>`:''}</div>`;
- v.innerHTML=`<div class="modal vv-modal" role="dialog" aria-modal="true" style="max-width:560px"><h3>Configuração da lenha</h3>
+ v.innerHTML=`<div class="modal vv-modal" role="dialog" aria-modal="true" style="max-width:620px"><h3>Configuração da lenha</h3>
   <div class="campos" style="grid-template-columns:1fr 1fr">${campo('lcMes','Mês inicial do controle',C.mesInicial,'mes')}${campo('lcVal','Valor do estoque inicial (R$)',C.valorEstoqueInicial,'moeda','Usado quando a entrada do estoque inicial não traz valor.')}
-  ${campo('lcPer','Perda normal (%)',C.perdaNormal,'num','Parte do m³ comprado que não chega ao estoque.')}${campo('lcLim','Carga cara: preço acima de (R$/m³)',C.limiteCaro,'moeda')}
-  ${campo('lcBm3','Base de consumo: m³ de lenha',C.baseM3,'num')}${campo('lcBmil','por fornada de (milheiros)',C.baseMilheiros,'num')}</div>
+  ${campo('lcPer','Perda padrão da compra (%)',C.perdaNormal,'num','Lenha molhada, podre, sobras e quebra no manuseio. Só a lenha boa entra em m³; o valor pago entra inteiro.')}${campo('lcPerD','A perda vale a partir de',C.perdaDesde,'mes','Vazio: todas as compras.')}
+  ${campo('lcTol','Tolerância da medição do pátio (%)',C.tolMedicao,'num','Se o medido e o teórico tiverem diferença maior que isso, o sistema avisa e deixa ajustar.')}${campo('lcAl','Aviso de lenha por milheiro bom (%)',C.alertaMilBom,'num','Avisa quando passar disso acima da média dos 3 meses anteriores.')}
+  ${campo('lcLim','Carga cara: preço acima de (R$/m³)',C.limiteCaro,'moeda')}<div class="cmp"><label>Consumo padrão da queima</label><div style="padding:9px 0 4px"><b>${esc(fNum(LPM_L(),2))} m³</b> por milheiro enfornado</div><span class="ajuda">É o mesmo número da baixa automática da enforna: muda em Produção › Configurações.</span></div></div>
   <div class="acoes" style="margin-top:14px"><button type="button" class="btn" data-r>Voltar</button><button type="button" class="btn pri" data-ok>Salvar</button></div></div>`;
  document.body.appendChild(v);
  v.addEventListener('click',async e=>{if(e.target===v||e.target.closest('[data-r]')){v.remove();return}const b=e.target.closest('[data-ok]');if(!b)return;
-  const g=id=>v.querySelector('#'+id).value;const n={...(CFG.lenha||{}),mesInicial:g('lcMes'),valorEstoqueInicial:g('lcVal')===''?'':lerMoeda(g('lcVal')),perdaNormal:+g('lcPer')||0,limiteCaro:lerMoeda(g('lcLim'))||0,baseM3:+g('lcBm3')||0,baseMilheiros:+g('lcBmil')||0};
-  if(n.perdaNormal<0||n.perdaNormal>100){toast('Perda normal entre 0 e 100%.','erro');return}if(!(n.limiteCaro>0)){toast('Informe o limite da carga cara.','erro');return}
-  b.disabled=true;try{const ant=clone(CFG.lenha||{});await salvarCfg({...clone(CFG),lenha:n});await registrarLog('config','lenha','alterou',ant,n,{mesInicial:'Mês inicial',valorEstoqueInicial:'Valor do estoque inicial',perdaNormal:'Perda normal',limiteCaro:'Limite da carga cara',baseM3:'Base m³',baseMilheiros:'Base milheiros'});toast('Configuração da lenha salva.','ok');v.remove()}catch(err){b.disabled=false;toast(msgFalhaSalvar(err),'erro')}});
+  const g=id=>v.querySelector('#'+id).value;const nb=(id,d)=>g(id)===''||!isFinite(+g(id))?d:+g(id);
+  const n={...(CFG.lenha||{}),mesInicial:g('lcMes'),valorEstoqueInicial:g('lcVal')===''?'':lerMoeda(g('lcVal')),perdaNormal:nb('lcPer',0),perdaDesde:g('lcPerD')||'',tolMedicao:nb('lcTol',5),alertaMilBom:nb('lcAl',10),limiteCaro:lerMoeda(g('lcLim'))||0};
+  if(n.perdaNormal<0||n.perdaNormal>100){toast('Perda padrão entre 0 e 100%.','erro');return}
+  if(n.tolMedicao<0||n.tolMedicao>100){toast('Tolerância da medição entre 0 e 100%.','erro');return}
+  if(n.alertaMilBom<0||n.alertaMilBom>500){toast('Aviso de lenha por milheiro bom entre 0 e 500%.','erro');return}
+  if(!(n.limiteCaro>0)){toast('Informe o limite da carga cara.','erro');return}
+  b.disabled=true;try{const ant=clone(CFG.lenha||{});await salvarCfg({...clone(CFG),lenha:n});await registrarLog('config','lenha','alterou',ant,n,{mesInicial:'Mês inicial',valorEstoqueInicial:'Valor do estoque inicial',perdaNormal:'Perda padrão da compra',perdaDesde:'Perda vale a partir de',tolMedicao:'Tolerância da medição do pátio',alertaMilBom:'Aviso de lenha por milheiro bom',limiteCaro:'Limite da carga cara'});toast('Configuração da lenha salva.','ok');v.remove()}catch(err){b.disabled=false;toast(msgFalhaSalvar(err),'erro')}});
 }
 
-/* ================= tela: Custo da lenha ================= */
+/* ================= tela: Custo da lenha (V182) ================= */
+const fCM=v=>v==null||!isFinite(v)?'—':fMoeda(v);
+const fRz=v=>v==null||!isFinite(v)?'—':fNum(v,2);
+const fSinal=(v,d)=>v==null||!isFinite(v)?'—':(v>0?'+':'')+fNum(v,d);
+const confereL=r=>Math.abs(r.difM3)<0.001&&Math.abs(r.difRS)<0.01;
+const dupL=(a,b)=>`<span class="lenha-2l"><span>${a}</span><span>${b}</span></span>`;   /* m³ em cima, R$ embaixo (já escapados) */
 function telaCustoLenha(c){
  if(!APP.carregado){carregandoV(c);return}
- const R=calcLenha();const C=R.C;const rows=R.rows;const adm=APP.papel==='admin'||APP.isOwner;
- const T={cq:soma(rows,r=>r.cq),cv:soma(R.comps.filter(x=>x.mes>=R.inicio),x=>x.vt),qq:soma(rows,r=>r.qq),mil:soma(rows,r=>r.mil),custo:soma(rows,r=>r.custo)};const ult=rows[rows.length-1]||{fim:0,vf:0};
- const base=C.baseMilheiros>0?C.baseM3/C.baseMilheiros:0;
- if(!prodsM3().length){c.innerHTML=`<div class="vazio"><b>Nenhum tipo de lenha em m³</b>O custo mês a mês é calculado para a lenha medida em m³. Cadastre o tipo de lenha com a unidade m³.</div>`;return}
- const sem=R.comps.filter(x=>x.p==null);const alertas=rows.filter(r=>r.alerta);
- c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('grafico')}</span><div><h1>Custo da lenha</h1><p>Custo médio ponderado móvel, mês a mês: (valor no início + valor das compras) ÷ (m³ no início + m³ comprados). Cada carga pesa pelo seu tamanho. Lenha queimada × custo médio; estoque no fim × custo médio.</p></div></div>
-  <div class="acoes"><button type="button" class="btn" id="lcExp">${ic('baixar')}Exportar ▾</button>${adm?`<button type="button" class="btn" id="lcCfg">${ic('engrenagem')}Configuração</button>`:''}</div></div>
-  ${(()=>{const MB=cargasLenha().meses;const u=MB[MB.length-1];return u?`<div class="resumo">${[[fM3Mil(u.m3Enf)+' m³','Lenha por milheiro enfornado ('+fMesL(u.m)+')'],[fM3Mil(u.m3Bom)+' m³','Lenha por milheiro bom ('+fMesL(u.m)+')'],[fNum(u.bons,1),'Milheiros bons desenfornados ('+fMesL(u.m)+')']].map(([v,l])=>`<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>`:''})()}
-  <div class="resumo">${[[fMoeda(T.mil?T.custo/T.mil:0),'Custo da lenha por milheiro'],[fMoeda(T.qq?T.custo/T.qq:0),'Custo da lenha queimada por m³'],[fNum(T.mil?T.qq/T.mil:0,2)+' m³','Lenha por milheiro'],[fMoeda(T.custo),'Custo da lenha queimada'],
-   [fMoeda(T.cq?T.cv/T.cq:0),'Preço médio das compras'],[fM3(T.qq),'Lenha queimada'],[fNum(T.mil,2),'Milheiros'],[fM3(ult.fim),'Estoque no fim de '+fMesL(ult.m)],[fMoeda(ult.vf),'Valor do estoque no fim']].map(([v,l])=>`<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
-  <div class="aviso in" style="margin-bottom:14px"><span><b>Configuração:</b> mês inicial ${esc(fMesL(R.inicio))} · estoque inicial ${esc(fM3(R.est0.q))} valendo ${esc(fMoeda(R.est0.v))}${R.est0.q?' ('+esc(fMoeda(R.est0.q?R.est0.v/R.est0.q:0))+' por m³)':''} · perda normal ${esc(fNum(C.perdaNormal,1))}% · carga cara acima de ${esc(fMoeda(C.limiteCaro))}/m³ · base de consumo ${esc(fNum(C.baseM3,0))} m³ por fornada de ${esc(fNum(C.baseMilheiros,0))} milheiros (${esc(fNum(base,4))} m³ por milheiro).${R.est0.motivo?' <br>'+esc(R.est0.motivo):''}</span></div>
-  ${alertas.length?`<div class="aviso pe" style="margin-bottom:14px"><span><b>Estoque negativo</b> em ${esc(alertas.map(r=>fMesL(r.m)).join(', '))}: o mês seguinte começa com 0 m³ e R$ 0,00. Confira as compras e as queimas lançadas ou faça a contagem do pátio.</span></div>`:''}
-  ${sem.length?`<p class="ajuda" style="margin:-4px 2px 12px">${sem.length} compra(s) sem preço entram com valor zero: ${esc(sem.map(x=>fData(x.data)+' · '+x.forn+' · '+fNum(x.q,3)+' m³').join('; '))}.</p>`:''}
+ if(!prodsM3().length){c.innerHTML=`<div class="vazio"><b>Nenhum tipo de lenha em m³</b>O custo é calculado para a lenha medida em m³. Cadastre o tipo de lenha com a unidade m³.</div>`;return}
+ const R=calcLenha();const C=R.C;const rows=R.rows;const adm=APP.papel==='admin'||APP.isOwner;const podeMed=pode('estoqueMov','e');
+ const u=rows.slice().reverse().find(r=>r.n>0||r.qq>0||Math.abs(r.aj)>1e-9)||rows[rows.length-1]||null;const mu=u?fMesL(u.m):'';
+ const T={cq:soma(rows,r=>r.cq),perda:soma(rows,r=>r.perdaM3),boa:soma(rows,r=>r.boa),cv:soma(rows,r=>r.cv),qq:soma(rows,r=>r.qq),custo:soma(rows,r=>r.custo),aj:soma(rows,r=>r.aj)};
+ const ult=rows[rows.length-1]||{fim:0,vf:0};
+ const sem=R.comps.filter(x=>x.mes>=R.inicio&&!(x.v>0));
+ const negs=rows.filter(r=>r.neg);const fora=rows.filter(r=>r.medicao&&r.medicao.fora&&!r.medicao.aj);const altas=rows.filter(r=>r.alertaBom);const naoConf=rows.filter(r=>!confereL(r));
+ const card=(v,l)=>`<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
+ const pctTxt=x=>x==null?'—':fSinal(x,1)+'%';
+ c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('grafico')}</span><div><h1>Custo da lenha</h1><p>Custo médio ponderado móvel: a cada compra, (valor do estoque + valor da compra) ÷ (m³ do estoque + m³ de lenha boa). Toda queima sai pelo custo médio do momento. Só a lenha boa entra em m³; o valor pago entra inteiro, então a perda fica no custo do m³.</p></div></div>
+  <div class="acoes"><button type="button" class="btn" id="lcExp">${ic('baixar')}Exportar ▾</button>${podeMed?`<button type="button" class="btn" id="lcMed">${ic('caixa')}Medição do pátio</button>`:''}${adm?`<button type="button" class="btn" id="lcCfg">${ic('engrenagem')}Configuração</button>`:''}</div></div>
+  ${u?`<div class="resumo lcu-res">${[[fMoeda(u.custo),'Custo da lenha queimada ('+mu+')'],[fCM(u.cm),'Custo médio do m³ no fim de '+mu],[fM3(u.qq),'Lenha queimada ('+mu+')'],
+   [fRz(u.m3Enf)+' m³','Lenha por milheiro enfornado'+(u.enfTodoEst?' (padrão)':'')],[fRz(u.m3Bom)+' m³','Lenha por milheiro bom'+(u.bonsProv?' (parcial)':'')],[fCM(u.rsBom),'Custo da lenha por milheiro bom'],
+   [fSinal(u.aMais,2)+' m³','Lenha a mais pelas perdas, por milheiro bom'],[fM3(u.fim),'Estoque no fim de '+mu],[fMoeda(u.vf),'Valor do estoque no fim de '+mu],[u.diasEst==null?'—':fNum(u.diasEst,0)+' dias','Dias de estoque']].map(([v,l])=>card(v,l)).join('')}</div>`:''}
+  <div class="aviso in" style="margin-bottom:14px"><span><b>Configuração:</b> mês inicial ${esc(fMesL(R.inicio))} · estoque inicial ${esc(fM3(R.est0.q))} valendo ${esc(fMoeda(R.est0.v))}${R.est0.q>1e-9?' ('+esc(fMoeda(R.est0.v/R.est0.q))+' por m³)':''} · perda padrão da compra ${esc(fNum(C.perdaNormal,1))}%${C.perdaNormal>0?(C.perdaDesde?' a partir de '+esc(fMesL(C.perdaDesde)):' em todas as compras'):''} · consumo padrão ${esc(fNum(R.lpm,2))} m³ por milheiro enfornado · medição do pátio com tolerância de ${esc(fNum(C.tolMedicao,1))}% · aviso de lenha por milheiro bom ${esc(fNum(C.alertaMilBom,0))}% acima da média dos 3 meses anteriores.${R.est0.motivo?' <br>'+esc(R.est0.motivo):''}</span></div>
+  ${negs.length?`<div class="aviso pe" style="margin-bottom:10px"><span><b>Estoque negativo</b> (queimou mais do que tinha) em ${esc(negs.map(r=>fMesL(r.m)+' (desde '+fData(r.neg)+')').join(', '))}. A conta continua sem zerar, para o m³ e o R$ continuarem fechando. Confira as compras e as queimas lançadas ou faça a medição do pátio.</span></div>`:''}
+  ${fora.length?`<div class="aviso at" style="margin-bottom:10px"><span><b>Medição do pátio passou de ${esc(fNum(C.tolMedicao,1))}%</b>: ${esc(fora.map(r=>fMesL(r.m)+': medido '+fM3(r.medicao.medido)+', teórico '+fM3(r.medicao.teorico)+' ('+pctTxt(r.medicao.pct)+')').join('; '))}. ${podeMed?'Confira a medição e use “Ajustar” nos indicadores do mês.':'Peça a quem lança no estoque para ajustar.'}</span></div>`:''}
+  ${altas.length?`<div class="aviso at" style="margin-bottom:10px"><span><b>Lenha por milheiro bom subiu</b> mais de ${esc(fNum(C.alertaMilBom,0))}% sobre a média dos 3 meses anteriores em ${esc(altas.map(r=>fMesL(r.m)+' ('+fRz(r.m3Bom)+' m³; média '+fRz(r.media3)+' m³)').join(', '))}. Pode ser mais perda de tijolo ou queima mal controlada.</span></div>`:''}
+  ${naoConf.length?`<div class="aviso pe" style="margin-bottom:10px"><span><b>A conferência não fechou</b> em ${esc(naoConf.map(r=>fMesL(r.m)).join(', '))}. Avise o administrador.</span></div>`:''}
+  ${sem.length?`<p class="ajuda" style="margin:-4px 2px 12px">${sem.length} compra(s) sem valor entram com R$ 0,00: ${esc(sem.map(x=>fData(x.data)+' · '+x.forn+' · '+fNum(x.q,3)+' m³').join('; '))}.</p>`:''}
   <h3 class="grupo-t">Estoque e custo mês a mês</h3>
-  <div class="painel tabwrap"><table class="tbl cartao fi-tbl"><thead><tr><th>Mês</th><th class="num">Estoque início</th><th class="num">Valor início</th><th class="num">Compras m³</th><th class="num">Compras R$</th><th class="num">Custo médio do m³</th><th class="num">Queimado m³</th><th class="num">Milheiros</th><th class="num">Custo da lenha queimada</th><th class="num">R$ por milheiro</th><th class="num">Estoque fim</th><th class="num">Valor fim</th></tr></thead><tbody>
-   ${rows.map(r=>`<tr${r.alerta?' style="background:var(--pe-bg)"':''}><td data-l="Mês"><b>${esc(fMesL(r.m))}</b>${r.alerta?' '+tag('negativo','pe'):''}</td><td data-l="Estoque início" class="num">${esc(fNum(r.ini,2))}</td><td data-l="Valor início" class="num">${esc(fMoeda(r.val))}</td>
-    <td data-l="Compras m³" class="num">${esc(fNum(r.cq,2))}</td><td data-l="Compras R$" class="num">${esc(fMoeda(r.cv))}</td><td data-l="Custo médio" class="num"><b>${esc(fMoeda(r.cm))}</b></td><td data-l="Queimado m³" class="num">${esc(fNum(r.qq,2))}</td><td data-l="Milheiros" class="num">${esc(fNum(r.mil,0))}</td>
-    <td data-l="Custo queimado" class="num">${esc(fMoeda(r.custo))}</td><td data-l="R$ por milheiro" class="num">${r.rpm==null?'—':esc(fMoeda(r.rpm))}</td><td data-l="Estoque fim" class="num"><b style="${r.alerta?'color:var(--pe)':''}">${esc(fNum(r.fim,2))}</b></td><td data-l="Valor fim" class="num">${esc(fMoeda(r.vf))}</td></tr>`).join('')}</tbody>
-   <tfoot><tr><td>Total</td><td></td><td></td><td class="num">${esc(fNum(T.cq,2))}</td><td class="num">${esc(fMoeda(T.cv))}</td><td class="num">${esc(fMoeda(T.cq?T.cv/T.cq:0))}</td><td class="num">${esc(fNum(T.qq,2))}</td><td class="num">${esc(fNum(T.mil,0))}</td><td class="num">${esc(fMoeda(T.custo))}</td><td class="num">${esc(fMoeda(T.mil?T.custo/T.mil:0))}</td><td class="num">${esc(fNum(ult.fim,2))}</td><td class="num">${esc(fMoeda(ult.vf))}</td></tr></tfoot></table></div>
-  <p class="ajuda" style="margin-top:8px">No total, a coluna do custo médio mostra o preço médio das compras do período. Ajustes de estoque (contagem física, perda fora do comum) entram ou saem pelo custo médio, sem mudar a média. Mão de obra da lenha entra no custo quando houver lançamento.</p>
+  <div class="painel tabwrap"><table class="tbl cartao fi-tbl sem-cartoes lenha-an"><thead><tr><th>Mês</th><th class="num">Estoque no início (m³ e R$)</th><th class="num">Comprado (m³)</th><th class="num">Perda (m³)</th><th class="num">Lenha boa (m³)</th><th class="num">Compras (R$)</th><th class="num">Custo médio do m³</th><th class="num">Queimado (m³ e custo)</th><th class="num">Ajuste (m³)</th><th class="num">Estoque no fim (m³ e R$)</th><th>Conferência</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr${r.neg?' style="background:var(--pe-bg)"':''}><td data-l="Mês"><b>${esc(fMesL(r.m))}</b>${r.neg?' '+tag('negativo','pe'):''}</td><td data-l="Estoque no início" class="num">${dupL(esc(fNum(r.ini,2))+' m³',esc(fMoeda(r.val)))}</td>
+    <td data-l="Comprado" class="num">${esc(fNum(r.cq,2))}</td><td data-l="Perda" class="num">${esc(fNum(r.perdaM3,2))}</td><td data-l="Lenha boa" class="num">${esc(fNum(r.boa,2))}</td><td data-l="Compras" class="num">${esc(fMoeda(r.cv))}</td>
+    <td data-l="Custo médio do m³" class="num"><b>${esc(fCM(r.cm))}</b></td><td data-l="Queimado" class="num">${dupL(esc(fNum(r.qq,2))+' m³',esc(fMoeda(r.custo)))}</td>
+    <td data-l="Ajuste" class="num">${Math.abs(r.aj)>1e-9?esc(fSinal(r.aj,2)):'—'}</td><td data-l="Estoque no fim" class="num">${dupL(`<b${r.alerta?' style="color:var(--pe)"':''}>${esc(fNum(r.fim,2))} m³</b>`,`<b>${esc(fMoeda(r.vf))}</b>`)}</td>
+    <td data-l="Conferência">${confereL(r)?tag('m³ e R$ fecham','ok'):tag('não fecha','pe')}</td></tr>`).join('')}</tbody>
+   <tfoot><tr><td style="white-space:nowrap"><b>Total do período</b></td><td></td><td class="num" data-l="Comprado (m³)">${esc(fNum(T.cq,2))}</td><td class="num" data-l="Perda (m³)">${esc(fNum(T.perda,2))}</td><td class="num" data-l="Lenha boa (m³)">${esc(fNum(T.boa,2))}</td><td class="num" data-l="Compras (R$)">${esc(fMoeda(T.cv))}</td><td class="num" data-l="Custo médio das compras">${esc(fCM(T.boa>1e-9?T.cv/T.boa:null))}</td><td class="num" data-l="Queimado">${dupL(esc(fNum(T.qq,2))+' m³',esc(fMoeda(T.custo)))}</td><td class="num" data-l="Ajuste (m³)">${Math.abs(T.aj)>1e-9?esc(fSinal(T.aj,2)):'—'}</td><td class="num" data-l="Estoque no fim">${dupL(esc(fNum(ult.fim,2))+' m³',esc(fMoeda(ult.vf)))}</td><td></td></tr></tfoot></table></div>
+  <p class="ajuda" style="margin-top:8px">Lenha boa = comprado − perda padrão (${esc(fNum(C.perdaNormal,1))}%). Custo médio do m³ = o do fim do mês, que vale o estoque. Ajuste = contagem ou medição do pátio; negativo é perda extra do mês. O ajuste entra ou sai pelo custo médio e não muda a média. Conferência: m³ (início + lenha boa − queimado ± ajuste = fim) e R$ (valor do início + compras − custo da queima ± ajuste = valor do fim). No total, o custo médio é o valor das compras do período por m³ de lenha boa.</p>
+  <h3 class="grupo-t">Indicadores do mês</h3>
+  <div class="painel tabwrap"><table class="tbl cartao fi-tbl sem-cartoes lenha-an" data-sem-total><thead><tr><th>Mês</th><th class="num">Milheiros enfornados</th><th class="num">m³ por milheiro enfornado</th><th class="num">Milheiros bons</th><th class="num">m³ por milheiro bom</th><th class="num">Lenha a mais pelas perdas (m³ por milheiro bom)</th><th class="num">Custo da lenha por milheiro bom</th><th class="num">Dias de estoque</th><th>Medição do pátio</th></tr></thead><tbody>
+   ${rows.slice().reverse().filter(r=>r.qq>0||r.n>0||r.medicao).map(r=>{const md=r.medicao;
+    const medTxt=md?`${esc(fM3(md.medido))} medidos · teórico ${esc(fM3(md.teorico))} (${esc(pctTxt(md.pct))}) ${md.aj?tag((+md.aj.delta<0?'perda extra de ':'sobra de ')+fNum(Math.abs(+md.aj.delta||0),2)+' m³','in'):md.fora?tag('passou de '+fNum(C.tolMedicao,1)+'%','at')+(podeMed?` <button type="button" class="btn min" data-ajmed="${esc(md.id)}">Ajustar</button>`:''):tag('dentro da tolerância','ok')}`:(podeMed?`<button type="button" class="btn min" data-med="${esc(r.m)}">Medir</button>`:'—');
+    return `<tr><td data-l="Mês"><b>${esc(fMesL(r.m))}</b>${r.alertaBom?' '+tag('lenha por milheiro bom alta','at'):''}</td><td data-l="Enfornados" class="num">${r.enf>0?esc(fNum(r.enf,1))+(r.enfTodoEst?' <small>(pela lenha)</small>':r.enfEst>0?' <small>(parte pela lenha)</small>':''):'—'}</td>
+    <td data-l="m³ por milheiro enfornado" class="num"><b>${esc(fRz(r.m3Enf))}</b></td><td data-l="Bons" class="num">${r.bons>0?esc(fNum(r.bons,1))+(r.bonsProv?' <small>(parcial)</small>':''):'—'}</td><td data-l="m³ por milheiro bom" class="num"><b>${esc(fRz(r.m3Bom))}</b></td>
+    <td data-l="Lenha a mais por milheiro bom" class="num">${esc(fSinal(r.aMais,2))}</td><td data-l="Custo por milheiro bom" class="num">${esc(fCM(r.rsBom))}</td><td data-l="Dias de estoque" class="num">${r.diasEst==null?'—':esc(fNum(r.diasEst,0))}</td><td data-l="Medição do pátio" class="lenha-med">${medTxt}</td></tr>`}).join('')}</tbody></table></div>
+  <p class="ajuda" style="margin-top:8px">Lenha por milheiro enfornado = lenha queimada ÷ milheiros enfornados (padrão ${esc(fNum(R.lpm,2))}). Milheiros bons = desenfornados − perdas na desenforna. Lenha por milheiro bom = lenha queimada ÷ milheiros bons: o milheiro bom carrega também a lenha dos tijolos perdidos, por isso é maior. Dias de estoque = estoque no fim ÷ consumo médio por dia (no mês em andamento, pelos dias que já passaram). “Pela lenha”: queima antiga sem enforna lançada, milheiros = lenha ÷ ${esc(fNum(R.lpm,2))}. “Parcial”: alguma fornada do mês ainda não saiu toda do forno.</p>
   <h3 class="grupo-t">Queimas</h3>
-  ${R.queimas.length?`<div class="painel tabwrap"><table class="tbl cartao fi-tbl"><thead><tr><th>Data</th><th>Forno</th><th>Fornada</th><th class="num">Lenha (m³)</th><th class="num">Milheiros</th><th class="num">Custo final do m³</th><th class="num">Custo da lenha</th><th class="num">R$ por milheiro</th></tr></thead><tbody>
-   ${R.queimas.slice().sort((a,b)=>String(a.data).localeCompare(String(b.data))).map(x=>{const cm=custoMesLenha(x.mes);const cu=x.q*cm;return `<tr class="clic" data-go="#/consumos/${esc(x.c.id)}"><td data-l="Data">${esc(fData(x.data))}</td><td data-l="Forno">${esc(nomeLocal(LOCAL(x.c.localId))||'—')}</td><td data-l="Fornada">${esc(x.c.fornada||'—')}</td>
-    <td data-l="Lenha" class="num">${esc(fNum(x.q,2))}</td><td data-l="Milheiros" class="num">${x.mil?esc(fNum(x.mil,0)):'—'}</td><td data-l="Custo final" class="num">${esc(fMoeda(cm))}</td><td data-l="Custo" class="num">${esc(fMoeda(cu))}</td><td data-l="R$ por milheiro" class="num">${x.mil?esc(fMoeda(cu/x.mil)):'—'}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="vazio">Nenhuma queima lançada.</div>'}
+  ${R.queimas.length?`<div class="painel tabwrap"><table class="tbl cartao fi-tbl"><thead><tr><th>Data</th><th>Forno</th><th>Fornada</th><th class="num">Milheiros enfornados</th><th class="num">Lenha (m³)</th><th class="num">Custo do m³</th><th class="num">Custo</th><th class="num">Milheiros bons</th><th class="num">m³ por milheiro bom</th></tr></thead><tbody>
+   ${R.queimas.slice().sort((a,b)=>String(b.data+' '+(b.hora||'')).localeCompare(String(a.data+' '+(a.hora||'')))).map(x=>`<tr class="clic" data-go="#/consumos/${esc(x.c.id)}"><td data-l="Data">${esc(fData(x.data))}</td><td data-l="Forno">${esc(nomeLocal(LOCAL(x.c.localId))||'—')}</td><td data-l="Fornada">${esc(x.c.fornada||'—')}</td>
+    <td data-l="Enfornados" class="num">${x.enf>0?esc(fNum(x.enf,1))+(x.enfEst?' <small>(pela lenha)</small>':''):'—'}</td><td data-l="Lenha" class="num">${esc(fNum(x.q,2))}</td><td data-l="Custo do m³" class="num">${esc(fCM(x.cu))}</td><td data-l="Custo" class="num">${esc(fMoeda(x.custo))}</td>
+    <td data-l="Bons" class="num">${x.bons>0?esc(fNum(x.bons,1))+(x.bonsProv?' <small>(parcial)</small>':''):'—'}</td><td data-l="m³ por milheiro bom" class="num">${x.bons>0?esc(fRz(x.q/x.bons)):'—'}</td></tr>`).join('')}</tbody>
+   ${(()=>{const Q=R.queimas;const t={enf:soma(Q,x=>x.enf>0?+x.enf:0),q:soma(Q,x=>x.q),custo:soma(Q,x=>x.custo),bons:soma(Q,x=>x.bons>0?x.bons:0),qB:soma(Q,x=>x.bons>0?x.q:0)};
+    return `<tfoot><tr><td><b>Total de ${Q.length} queima${Q.length>1?'s':''}</b></td><td></td><td></td><td class="num" data-l="Milheiros enfornados">${esc(fNum(t.enf,1))}</td><td class="num" data-l="Lenha (m³)">${esc(fNum(t.q,2))}</td><td class="num" data-l="Custo médio do m³">${esc(fCM(t.q>1e-9?t.custo/t.q:null))}</td><td class="num" data-l="Custo da lenha">${esc(fMoeda(t.custo))}</td><td class="num" data-l="Milheiros bons">${esc(fNum(t.bons,1))}</td><td class="num" data-l="m³ por milheiro bom">${t.bons>1e-9?esc(fRz(t.qB/t.bons)):'—'}</td></tr></tfoot>`})()}</table></div>
+  <p class="ajuda" style="margin-top:8px">Cada queima sai pelo custo médio do m³ no momento dela. No total, o custo do m³ é a média ponderada (custo ÷ m³).</p>`:'<div class="vazio">Nenhuma queima lançada.</div>'}
   ${secMilheiroBom()}
   ${porForno(R)}`;
  $$('tr[data-go]',c).forEach(tr=>tr.onclick=()=>JBNAV.ir(tr.dataset.go));
  if($('#lcCfg',c))$('#lcCfg',c).onclick=editarCfgLenha;
- $('#lcExp',c).onclick=()=>{const cols=[{k:'mes',l:'Mês'},{k:'ini',l:'Estoque início (m³)',t:'num'},{k:'val',l:'Valor início',t:'moeda'},{k:'cq',l:'Compras m³',t:'num'},{k:'cv',l:'Compras R$',t:'moeda'},{k:'cm',l:'Custo médio do m³',t:'moeda'},{k:'qq',l:'Queimado m³',t:'num'},{k:'mil',l:'Milheiros',t:'num'},{k:'custo',l:'Custo da lenha queimada',t:'moeda'},{k:'rpm',l:'R$ por milheiro',t:'moeda'},{k:'fim',l:'Estoque fim (m³)',t:'num'},{k:'vf',l:'Valor fim',t:'moeda'}];
-  const dados=rows.map(r=>({mes:fMesL(r.m),ini:r2(r.ini),val:r2(r.val),cq:r2(r.cq),cv:r2(r.cv),cm:r2(r.cm),qq:r2(r.qq),mil:r.mil,custo:r2(r.custo),rpm:r.rpm==null?'':r2(r.rpm),fim:r2(r.fim),vf:r2(r.vf)}));
+ if($('#lcMed',c))$('#lcMed',c).onclick=()=>medirPatio('');
+ $$('[data-med]',c).forEach(b=>b.onclick=e=>{e.stopPropagation();medirPatio(b.dataset.med)});
+ $$('[data-ajmed]',c).forEach(b=>b.onclick=e=>{e.stopPropagation();ajustarMedicao(b.dataset.ajmed)});
+ $('#lcExp',c).onclick=()=>{const cols=[{k:'mes',l:'Mês'},{k:'ini',l:'Estoque início (m³)',t:'num'},{k:'val',l:'Valor início',t:'moeda'},{k:'cq',l:'Comprado (m³)',t:'num'},{k:'perda',l:'Perda (m³)',t:'num'},{k:'boa',l:'Lenha boa (m³)',t:'num'},{k:'cv',l:'Compras (R$)',t:'moeda'},{k:'cm',l:'Custo médio do m³',t:'moeda'},{k:'qq',l:'Queimado (m³)',t:'num'},{k:'custo',l:'Custo da lenha queimada',t:'moeda'},{k:'aj',l:'Ajuste (m³)',t:'num'},{k:'fim',l:'Estoque fim (m³)',t:'num'},{k:'vf',l:'Valor fim',t:'moeda'},
+   {k:'enf',l:'Milheiros enfornados',t:'num'},{k:'m3e',l:'m³ por milheiro enfornado',t:'num'},{k:'bons',l:'Milheiros bons',t:'num'},{k:'m3b',l:'m³ por milheiro bom',t:'num'},{k:'rsb',l:'Custo por milheiro bom',t:'moeda'},{k:'dias',l:'Dias de estoque',t:'num'}];
+  const r3x=v=>v==null||!isFinite(v)?'':Math.round(v*1000)/1000;
+  const dados=rows.map(r=>({mes:fMesL(r.m),ini:r2(r.ini),val:r2(r.val),cq:r2(r.cq),perda:r2(r.perdaM3),boa:r2(r.boa),cv:r2(r.cv),cm:r2(r.cm),qq:r2(r.qq),custo:r2(r.custo),aj:r2(r.aj),fim:r2(r.fim),vf:r2(r.vf),
+   enf:r3x(r.enf),m3e:r3x(r.m3Enf),bons:r3x(r.bons),m3b:r3x(r.m3Bom),rsb:r.rsBom==null?'':r2(r.rsBom),dias:r.diasEst==null?'':Math.round(r.diasEst)}));
   const fx=f=>exportar(f,'Custo_da_lenha_'+hoje(),cols,dados,'Custo da lenha mês a mês');
   abrirMenuMais($('#lcExp',c),[{l:'Visualizar',fn:()=>fx('ver')},{l:'Exportar PDF',fn:()=>fx('pdf')},{l:'Exportar Excel',fn:()=>fx('xlsx')},
    {l:'Lenha por milheiro bom: PDF',fn:()=>exportarCargas('pdf')},{l:'Lenha por milheiro bom: Excel',fn:()=>exportarCargas('xlsx')}])};
 }
-function porForno(R){const g={};R.queimas.forEach(x=>{const k=nomeLocal(LOCAL(x.c.localId))||'Forno não informado';const o=g[k]||(g[k]={q:0,mil:0,n:0,custo:0});o.q+=x.q;o.mil+=x.mil;o.n++;o.custo+=x.q*custoMesLenha(x.mes)});
+function porForno(R){const g={};R.queimas.forEach(x=>{const k=nomeLocal(LOCAL(x.c.localId))||'Forno não informado';const o=g[k]||(g[k]={q:0,enf:0,bons:0,qB:0,cB:0,n:0,custo:0});o.q+=x.q;o.enf+=+x.enf||0;if(x.bons>0){o.bons+=x.bons;o.qB+=x.q;o.cB+=x.custo}o.n++;o.custo+=x.custo});
  const L=Object.entries(g).sort((a,b)=>b[1].q-a[1].q);if(!L.length)return '';
- return `<h3 class="grupo-t">Por forno</h3><div class="painel tabwrap"><table class="tbl cartao fi-tbl"><thead><tr><th>Forno</th><th class="num">Queimas</th><th class="num">Lenha (m³)</th><th class="num">Milheiros</th><th class="num">m³ por milheiro</th><th class="num">R$ por milheiro</th></tr></thead><tbody>
-  ${L.map(([k,o])=>`<tr><td data-l="Forno">${esc(k)}</td><td data-l="Queimas" class="num">${o.n}</td><td data-l="Lenha" class="num">${esc(fNum(o.q,2))}</td><td data-l="Milheiros" class="num">${esc(fNum(o.mil,0))}</td><td data-l="m³ por milheiro" class="num">${o.mil?esc(fNum(o.q/o.mil,4)):'—'}</td><td data-l="R$ por milheiro" class="num">${o.mil?esc(fMoeda(o.custo/o.mil)):'—'}</td></tr>`).join('')}</tbody></table></div>`}
+ return `<h3 class="grupo-t">Por forno</h3><div class="painel tabwrap"><table class="tbl cartao fi-tbl"><thead><tr><th>Forno</th><th class="num">Queimas</th><th class="num">Lenha (m³)</th><th class="num">Custo da lenha</th><th class="num">m³ por milheiro enfornado</th><th class="num">m³ por milheiro bom</th><th class="num">R$ por milheiro bom</th></tr></thead><tbody>
+  ${L.map(([k,o])=>`<tr><td data-l="Forno">${esc(k)}</td><td data-l="Queimas" class="num">${o.n}</td><td data-l="Lenha" class="num">${esc(fNum(o.q,2))}</td><td data-l="Custo" class="num">${esc(fMoeda(o.custo))}</td><td data-l="m³ por milheiro enfornado" class="num">${o.enf>0?esc(fRz(o.q/o.enf)):'—'}</td><td data-l="m³ por milheiro bom" class="num">${o.bons>0?esc(fRz(o.qB/o.bons)):'—'}</td><td data-l="R$ por milheiro bom" class="num">${o.bons>0?esc(fMoeda(o.cB/o.bons)):'—'}</td></tr>`).join('')}</tbody></table></div>`}
+
+/* ---------- medição do pátio (V182): no último dia do mês, medir a lenha e comparar com o estoque teórico ----------
+   Grava um lançamento de estoque "Medição" (não mexe no saldo) e, se passar da tolerância e a pessoa quiser,
+   um "Ajuste" ligado a ela (medicaoId): perda extra ou sobra, pelo custo médio, sem mudar a média. */
+COR_V['Medição']='in';
+function prodLenhaM3(){const ps=prodsM3();return ps.find(p=>p.situacao!=='Inativo')||ps[0]||null}
+const fimDoMesL=m=>{const [y,mo]=String(m).split('-').map(Number);const d=new Date(y,mo,0).getDate();const x=m+'-'+String(d).padStart(2,'0');return x>hoje()?hoje():x};
+function medirPatio(mes){
+ if(!pode('estoqueMov','e')){toast('Sem permissão para lançar no estoque.','erro');return}
+ const p=prodLenhaM3();if(!p){toast('Cadastre o tipo de lenha em m³.','erro');return}
+ const C=CFGL();const m=/^\d{4}-\d{2}$/.test(mes||'')?mes:mesAtual();const d0=fimDoMesL(m);
+ const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
+ v.innerHTML=`<div class="modal vv-modal" role="dialog" aria-modal="true" style="max-width:540px"><h3>Medição do pátio</h3>
+  <p class="ajuda" style="margin:0 0 10px">No último dia do mês, meça toda a lenha do pátio (chão da fábrica e estoque de fora) e compare com o estoque teórico. Se a diferença passar de ${esc(fNum(C.tolMedicao,1))}%, o sistema avisa e deixa ajustar: o ajuste entra como perda extra do mês (ou sobra), pelo custo médio, sem mudar a média.</p>
+  <div class="campos" style="grid-template-columns:1fr 1fr"><div class="cmp"><label for="mpData">Data da medição</label><input id="mpData" type="date" max="${esc(hoje())}" value="${esc(d0)}"></div>
+   <div class="cmp"><label for="mpQ">Lenha medida no pátio (m³)</label><input id="mpQ" type="number" step="any" min="0" inputmode="decimal"></div></div>
+  <div id="mpRes" class="painel" style="padding:10px 12px;margin-top:10px;line-height:1.6"></div>
+  <div class="acoes" style="margin-top:14px"><button type="button" class="btn" data-r>Voltar</button><button type="button" class="btn" data-so>Registrar a medição</button><button type="button" class="btn pri" data-aj hidden>Registrar e ajustar o estoque</button></div></div>`;
+ document.body.appendChild(v);
+ const ler=()=>{const d=v.querySelector('#mpData').value||d0;const t=v.querySelector('#mpQ').value;const teo=teoricoLenha(d);const med=t===''||!isFinite(+t)?null:+t;
+  const dif=med==null?null:med-teo;const pct=dif==null||Math.abs(teo)<1e-9?null:dif/teo*100;const fora=dif!=null&&(pct==null?Math.abs(dif)>1e-6:Math.abs(pct)>C.tolMedicao+1e-9);return{d,med,teo,dif,pct,fora}};
+ const mostrar=()=>{const x=ler();
+  v.querySelector('#mpRes').innerHTML=`Estoque teórico no fim de ${esc(fData(x.d))}: <b>${esc(fM3(x.teo))}</b>`+(x.med==null?'':`<br>Medido: <b>${esc(fM3(x.med))}</b> · diferença: <b style="color:var(${x.fora?'--pe':'--ok'})">${esc(fSinal(x.dif,2))} m³${x.pct==null?'':' ('+esc(fSinal(x.pct,1))+'%)'}</b><br>`+(x.fora?`Passou da tolerância de ${esc(fNum(C.tolMedicao,1))}%. Confira a medição; se estiver certa, ajuste o estoque: ${x.dif<0?'perda extra':'sobra'} de ${esc(fM3(Math.abs(x.dif)))}.`:'Dentro da tolerância: o estoque teórico continua valendo.'));
+  v.querySelector('[data-aj]').hidden=!x.fora};
+ v.addEventListener('input',mostrar);mostrar();
+ v.addEventListener('click',async e=>{if(e.target===v||e.target.closest('[data-r]')){v.remove();return}
+  const b=e.target.closest('[data-so],[data-aj]');if(!b)return;const x=ler();
+  if(x.med==null||x.med<0){toast('Informe a lenha medida no pátio.','erro');return}
+  if(!x.d||x.d>hoje()){toast('A data não pode ser futura.','erro');return}
+  const ajustar=b.hasAttribute('data-aj')&&x.fora;$$('button',v).forEach(y=>y.disabled=true);
+  try{await gravarMedicao(p,x,ajustar);toast(ajustar?'Medição registrada e estoque ajustado.':'Medição registrada.','ok');v.remove();renderTela()}
+  catch(err){$$('button',v).forEach(y=>y.disabled=false);toast(msgFalhaSalvar(err),'erro')}});
+}
+async function gravarMedicao(p,x,ajustar){
+ const C=CFGL();const id=novoId();
+ await gravarRegistro('estoqueMov',{id,tipo:'Medição',produtoId:p.id,data:x.d,hora:horaAgora(),quantidade:0,
+  motivo:'Medição do pátio: '+fM3(x.med)+' medidos; estoque teórico '+fM3(x.teo)+' ('+fSinal(x.dif,2)+' m³'+(x.pct==null?'':'; '+fSinal(x.pct,1)+'%')+')',
+  medicao:{medido:round3(x.med),teorico:round3(x.teo),dif:round3(x.dif),pct:x.pct==null?null:Math.round(x.pct*10)/10,tolerancia:C.tolMedicao}},null,true);
+ if(ajustar)await ajustarPorMedicao(p,id,x);
+}
+async function ajustarPorMedicao(p,medId,x){
+ const s=saldoP(p.id);
+ await gravarRegistro('estoqueMov',{id:novoId(),tipo:'Ajuste',produtoId:p.id,data:x.d,hora:horaAgora(),contado:round3(s+x.dif),medicaoId:medId,
+  motivo:'Medição do pátio de '+fData(x.d)+': '+(x.dif<0?'perda extra de ':'sobra de ')+fM3(Math.abs(x.dif))+' (teórico '+fM3(x.teo)+', medido '+fM3(x.med)+')'},null,true);
+}
+function ajustarMedicao(id){
+ if(!pode('estoqueMov','e')){toast('Sem permissão para lançar no estoque.','erro');return}
+ const R=calcLenha();const md=R.medicoes.find(x=>x.id===id);const p=prodLenhaM3();if(!md||!p)return;
+ if(md.aj){toast('Esta medição já foi ajustada.');return}
+ if(Math.abs(md.dif)<1e-6){toast('Não há diferença para ajustar.');return}
+ const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
+ v.innerHTML=`<div class="modal vv-modal" role="dialog" aria-modal="true" style="max-width:480px"><h3>Ajustar o estoque pela medição</h3>
+  <p style="margin:0 0 8px">Medição de ${esc(fData(md.data))}: <b>${esc(fM3(md.medido))}</b> medidos, estoque teórico <b>${esc(fM3(md.teorico))}</b>.</p>
+  <p style="margin:0 0 8px">O ajuste lança uma <b>${md.dif<0?'perda extra':'sobra'} de ${esc(fM3(Math.abs(md.dif)))}</b> em ${esc(fData(md.data))}, pelo custo médio do momento, sem mudar a média.</p>
+  <div class="acoes" style="margin-top:14px"><button type="button" class="btn" data-r>Voltar</button><button type="button" class="btn pri" data-ok>Ajustar o estoque</button></div></div>`;
+ document.body.appendChild(v);
+ v.addEventListener('click',async e=>{if(e.target===v||e.target.closest('[data-r]')){v.remove();return}const b=e.target.closest('[data-ok]');if(!b)return;
+  b.disabled=true;try{await ajustarPorMedicao(p,md.id,{d:md.data,med:md.medido,teo:md.teorico,dif:md.dif});toast('Estoque ajustado pela medição.','ok');v.remove();renderTela()}
+  catch(err){b.disabled=false;toast(msgFalhaSalvar(err),'erro')}});
+}
+
+/* ---------- PENDÊNCIAS (V182): os avisos da lenha também vão para o botão Pendências ----------
+   As caixas amarelas de aviso ficam desligadas nas telas (padrão do programa). Por isso a medição fora da
+   tolerância, a lenha por milheiro bom alta, o estoque negativo e o lembrete de medir o pátio no fim do mês
+   entram na lista de pendências (mês atual e anterior). Só leitura: nada é gravado. */
+function lembretesLenhaV182(){
+ const L=[];if(!APP.carregado||!prodsM3().length)return L;
+ const R=calcLenha();const rows=R.rows||[];if(!rows.length)return L;
+ const C=R.C;const h=hoje();const mA=mesAtual();const recente=m=>m>=mesMenos(mA,1);
+ const ultDia=m=>{const [y,mo]=String(m).split('-').map(Number);return m+'-'+String(new Date(y,mo,0).getDate()).padStart(2,'0')};
+ const it=(key,prio,titulo,det)=>L.push({key,mod:'lcusto',setor:'Lenha',prio,titulo,det,rota:'#/lcusto'});
+ const ult=rows[rows.length-1];
+ if(ult.fim<-1e-6)it('lenha-neg','alta','Estoque de lenha negativo','O estoque calculado está em '+fM3(ult.fim)+': saiu mais lenha do que entrou. Confira as compras e as queimas lançadas ou meça o pátio.');
+ rows.filter(r=>recente(r.m)&&r.medicao&&r.medicao.fora&&!r.medicao.aj).forEach(r=>it('lenha-med-'+r.medicao.id,'media','Medição do pátio passou de '+fNum(C.tolMedicao,1)+'%',
+  fMesL(r.m)+': medido '+fM3(r.medicao.medido)+', estoque teórico '+fM3(r.medicao.teorico)+'. Confira a medição ou ajuste como perda extra em Custo da lenha.'));
+ rows.filter(r=>recente(r.m)&&r.alertaBom).forEach(r=>it('lenha-bom-'+r.m,'media','Lenha por milheiro bom subiu',
+  fMesL(r.m)+': '+fRz(r.m3Bom)+' m³ por milheiro bom; média dos 3 meses anteriores: '+fRz(r.media3)+' m³. Pode ser mais perda de tijolo ou queima mal controlada.'));
+ const mMed=h===ultDia(mA)?mA:(+h.slice(8,10)<=7?mesMenos(mA,1):'');
+ if(mMed&&mMed>=R.inicio&&!rows.some(r=>r.m===mMed&&r.medicao)&&pode('estoqueMov','e'))
+  it('lenha-medir-'+mMed,'baixa','Medir a lenha do pátio ('+fMesL(mMed)+')','Fim do mês: meça a lenha e compare com o estoque teórico em Custo da lenha › Medição do pátio.');
+ return L;
+}
+(function(){const ligar=()=>{const l0=window.LEMBRETES_V61;if(typeof l0!=='function'||l0._lenhaV182)return;
+ const f=function(){const L=l0.apply(this,arguments)||[];try{L.push(...lembretesLenhaV182())}catch(e){console.warn('pendências da lenha',e)}return L};f._lenhaV182=true;window.LEMBRETES_V61=f};
+ /* o V61 e os outros setores montam a lista depois deste bloco: liga quando a página terminou de carregar */
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ligar);else setTimeout(ligar,0)})();
 
 /* ================= tela: Diagnóstico das compras ================= */
 function diagDe(cs,pnRef){const q=soma(cs,x=>x.q),v=soma(cs,x=>x.v);const n=cs.filter(x=>x.p<=LIM()),k=cs.filter(x=>x.p>LIM());
@@ -25016,8 +25239,8 @@ const CAMPOS=[
  {k:'devolucoes',l:'Devoluções e descontos',g:'prod',t:'r'},
  {k:'estIni',l:'Estoque inicial (milheiros)',g:'prod',t:'q',aj:'Vazio: usa o estoque final do mês anterior.'},
  {k:'estIniValor',l:'Estoque inicial (R$)',g:'prod',t:'r',aj:'Vazio: usa o estoque final do mês anterior.'},
- {k:'lenhaUsadaSt',l:'Lenha queimada (estéreos)',g:'etapas',t:'st'},
- {k:'lenhaPerdaSt',l:'Lenha perdida (estéreos)',g:'etapas',t:'st'},
+ {k:'lenhaUsadaSt',l:'Lenha queimada (m³)',g:'etapas',t:'st',aj:'Vem do Setor da Lenha.'},
+ {k:'lenhaPerdaSt',l:'Lenha perdida (m³)',g:'etapas',t:'st',aj:'Perda padrão das compras e perda extra da medição do pátio (Setor da Lenha).'},
  {k:'moldados',l:'Moldados',g:'etapas',t:'q'},{k:'perdaSec',l:'Perda na secagem',g:'etapas',t:'q'},
  {k:'enfornados',l:'Enfornados',g:'etapas',t:'q'},{k:'perdaEnf',l:'Perda na enforna',g:'etapas',t:'q'},
  {k:'desenfornados',l:'Desenfornados',g:'etapas',t:'q'},{k:'perdaDes',l:'Perda na desenforna',g:'etapas',t:'q'},
@@ -25122,11 +25345,13 @@ function setoresMes(m){
    const dsc=r2(soma(xs,x=>x.descGeral+x.devolvido));if(dsc>0)add('devolucoes',dsc,o,'Descontos no total da venda e devoluções');
    setQ('vendidos',milheirosV(xs),o,'Milheiros dos produtos vendidos em milheiro');
    const ent=xs.filter(x=>x.v&&x.v.tipoVenda==='Entrega pela cerâmica');setQ('entregues',milheirosV(ent),o,ent.length+' venda(s) com entrega pela cerâmica')}}}catch(e){console.warn('ctl vendas',e)}
- /* Setor da Lenha: queima × custo médio ponderado do mês; estoque no fim × custo médio */
+ /* Setor da Lenha (V182): queima × custo médio do momento; estoque no fim × custo médio; lenha queimada e perdida em m³ */
  try{if(window.LENHA_V50&&LENHA_V50.calcLenha){const L=LENHA_V50.calcLenha();const R=L.rows.find(x=>x.m===m);
   if(R){const o='Setor da Lenha';
-   if(R.qq>0)add('lenha',r2(R.custo),o,fNum(R.qq,2)+' m³ queimados × '+fMoeda(R.cm)+' (custo médio ponderado do mês)');
-   const tem=R.n>0||R.qq>0||R.aj||L.rows.some(x=>x.m<m&&(x.n>0||x.qq>0));if(tem)setQ('estLenha',r2(Math.max(0,R.vf)),o,fNum(Math.max(0,R.fim),2)+' m³ no fim do mês × '+fMoeda(R.cm))}}}catch(e){console.warn('ctl lenha',e)}
+   if(R.qq>0)add('lenha',r2(R.custo),o,fNum(R.qq,2)+' m³ queimados × custo médio do momento (média de '+fMoeda(R.cmq||0)+' por m³)');
+   const tem=R.n>0||R.qq>0||R.aj||L.rows.some(x=>x.m<m&&(x.n>0||x.qq>0));if(tem)setQ('estLenha',r2(Math.max(0,R.vf)),o,fNum(Math.max(0,R.fim),2)+' m³ no fim do mês × '+fMoeda(R.cm));
+   if(R.qq>0)setQ('lenhaUsadaSt',Math.round(R.qq*1000)/1000,o,'Lenha queimada no mês: '+fNum(R.qq,2)+' m³');
+   const perd=(+R.perdaM3||0)+(+R.perdaExtra||0);if(R.n>0||perd>0)setQ('lenhaPerdaSt',Math.round(perd*1000)/1000,o,'Perda padrão das compras: '+fNum(+R.perdaM3||0,2)+' m³'+(R.perdaExtra>0?' + perda extra da medição do pátio: '+fNum(R.perdaExtra,2)+' m³':''))}}}catch(e){console.warn('ctl lenha',e)}
  /* Setor de Combustível: abastecimentos em máquina da fábrica, pelo custo gravado no abastecimento */
  try{(DATA.consumos||[]).filter(c=>c.setor==='combustivel'&&emMes(c.data,m)).forEach(c=>{
   const val=+c.custoTotal||0;const p=typeof PROD==='function'?PROD(c.produtoId)||{}:{};const nm=(p.nome||'item')+' · '+fNum(c.quantidade,0)+' '+(c.unidade||'');
@@ -25408,7 +25633,7 @@ const fPct=(v,d=1)=>v==null||!isFinite(v)?'—':fNum(v*100,d)+'%';
 const fMil=v=>v==null||!isFinite(v)?'—':(+v).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:1});
 const fX=(v,d=2)=>v==null||!isFinite(v)?'—':fNum(v,d);
 const fDias=v=>v==null||!isFinite(v)?'—':fNum(v,1).replace(/,0$/,'')+' dias';
-const fCampo=(k,x)=>{if(x==null)return '—';const t=CK[k]?CK[k].t:'r';return t==='r'?fMoeda(x):t==='q'?fMil(x)+' mil.':t==='pct'?fNum(x,2).replace(/,?0+$/,'')+'%':t==='d'?fDias(x):t==='km'?fNum(x)+' km':t==='st'?fNum(x,2).replace(/,?0+$/,'')+' st':fNum(x,2).replace(/,?0+$/,'')};
+const fCampo=(k,x)=>{if(x==null)return '—';const t=CK[k]?CK[k].t:'r';return t==='r'?fMoeda(x):t==='q'?fMil(x)+' mil.':t==='pct'?fNum(x,2).replace(/,?0+$/,'')+'%':t==='d'?fDias(x):t==='km'?fNum(x)+' km':t==='st'?fNum(x,2).replace(/,?0+$/,'')+' m³':fNum(x,2).replace(/,?0+$/,'')};
 const valCampo=(k,x)=>{if(x==null||x==='')return '';const t=CK[k]?CK[k].t:'r';return t==='r'?fMoedaCampo(x):String(+x).replace('.',',')};
 /* semáforo: verde ≥ 1º limite, amarelo ≥ 2º, vermelho abaixo */
 function semaforo(id,x){const S=cfgC().sem[id];if(!S||x==null||!isFinite(x))return '';const val=id==='lc'?x:x*100;return val>=+S[0]?'ok':val>=+S[1]?'at':'pe'}
@@ -25914,7 +26139,7 @@ function telaPerdasC(c){
  const m=mesSel();const R=calcMes(m);const v=R.v;const C=cfgC();const L=listaMeses().filter(x=>x<=m);
  const meta=k=>C.metas[k]===''||C.metas[k]==null?null:+C.metas[k]/100;
  const st=(x,mt)=>x==null||mt==null?'':x<=mt?tag('dentro da meta','ok'):tag('acima da meta','pe');
- const et=[['Lenha','pLenha','lenha',v.lenhaPerdaSt!=null?fNum(v.lenhaPerdaSt,2)+' st · '+fR(R.pLenhaR):'—'],['Secagem','pSec','sec',fMil(v.perdaSec)],['Enforna','pEnf','enf',fMil(v.perdaEnf)],
+ const et=[['Lenha','pLenha','lenha',v.lenhaPerdaSt!=null?fNum(v.lenhaPerdaSt,2)+' m³ · '+fR(R.pLenhaR):'—'],['Secagem','pSec','sec',fMil(v.perdaSec)],['Enforna','pEnf','enf',fMil(v.perdaEnf)],
   ['No forno','pForno','forno',v.enfornados!=null&&v.desenfornados!=null?fMil(v.enfornados-v.desenfornados):'—'],['Desenforna','pDes','des',fMil(v.perdaDes)],['Total do processo','pTotal','total','']];
  const conf=[];
  if(v.desenfornados!=null&&v.produzidos!=null&&Math.abs(v.desenfornados-v.produzidos)>0.05)conf.push('Desenfornados ('+fMil(v.desenfornados)+') não batem com os milheiros produzidos ('+fMil(v.produzidos)+').');
@@ -26255,7 +26480,7 @@ function telaPremC(c){
  const cmpN=(id,l,v,aj)=>H.campoM(id,l,`<input id="${id}" data-p inputmode="decimal" value="${esc(v===''||v==null?'':String(v).replace('.',','))}" ${ed?'':'readonly'}>`,aj);
  const MAPA=[['Setor de Produção','Produzidos, perdas após o forno, moldados, perdas na secagem, enfornados, desenfornados, perda na desenforna e queimas (só lançamentos confirmados; tijolos ÷ 1.000)'],
   ['Setor de Vendas','Receita bruta (produtos + frete + outros), devoluções e descontos, milheiros vendidos e entregues pela cerâmica (vendas faturadas, pela data do faturamento)'],
-  ['Setor da Lenha','Lenha (m³ queimados × custo médio ponderado do mês) e estoque de lenha no fim do mês'],
+  ['Setor da Lenha','Lenha (m³ queimados × custo médio do momento, com a perda padrão das compras), estoque de lenha no fim do mês e lenha queimada e perdida (m³)'],
   ['Setor de Combustível','Combustível das máquinas da produção; da frota de entrega vai para Fretes (óleo e graxa para Peças da frota); de máquinas do barro para Barro; administrativo para Despesas administrativas; óleo e graxa das outras máquinas para Manutenção. Abastecimento de veículo de terceiro fica de fora.'],
   ['Almoxarifado / Cozinha','Requisições pelo custo médio: peças, ferramentas e elétrico → Manutenção; EPI e material de produção → Insumos; limpeza e escritório → Despesas administrativas; o resto → Outros custos indiretos. A cozinha entra na compra, como outros custos indiretos.'],
   ['Setor de Paletes','Compras e consertos de paletes → Insumos'],
@@ -33838,8 +34063,8 @@ const SETS={
    {k:'cq',l:'Lenha comprada',u:'qtd',suf:'m³',dec:1,bom:0,v:B=>B.R?r2(B.R.cq):null},
    {k:'qq',l:'Lenha queimada',u:'qtd',suf:'m³',dec:1,bom:0,v:B=>B.R?r2(B.R.qq):null},
    {k:'custo',l:'Custo da lenha queimada',u:'moeda',bom:'-',v:B=>B.R?r2(B.R.custo):null},
-   {k:'cm',l:'Custo médio do m³',u:'moeda',bom:'-',v:B=>B.R&&B.R.cm>0?r2(B.R.cm):null,ajuda:'custo médio ponderado do mês'},
-   {k:'rpm',l:'Lenha por milheiro',u:'moeda',bom:'-',v:B=>B.R&&B.R.rpm!=null&&isFinite(B.R.rpm)?r2(B.R.rpm):null,ajuda:'custo da lenha ÷ milheiros queimados'},
+   {k:'cm',l:'Custo médio do m³',u:'moeda',bom:'-',v:B=>B.R&&B.R.cm>0?r2(B.R.cm):null,ajuda:'custo médio ponderado móvel no fim do mês'},
+   {k:'rpm',l:'Custo da lenha por milheiro bom',u:'moeda',bom:'-',v:B=>B.R&&B.R.rpm!=null&&isFinite(B.R.rpm)?r2(B.R.rpm):null,ajuda:'custo da lenha queimada ÷ milheiros bons'},
    {k:'fim',l:'Estoque no fim do mês',u:'qtd',suf:'m³',dec:1,bom:0,v:B=>B.R?r2(B.R.fim):null}]},
 
  combustivel:{nome:'Setor de Combustível',curto:'Combustível',ic:'bomba',
@@ -35092,7 +35317,7 @@ function acoesCentral(s){const cb=ehCb(s);const A=[];const add=(ok,r,i,t,d,pri)=
   add(pode('compra','e'),'#/compra/nova','entrada','Registrar entrada','Carga do fornecedor: quantidade, preço e conta a pagar.',1);
   add(pode('consumos','e'),'#/consumos/novo','chama','Registrar consumo','Forno, quantidade, fornada e responsável.',1);
   add(pode('clFoto','e'),'#/clFoto','camera','Lançar por fotografia','Nota, romaneio, ticket ou ficha do forno.');
-  add(pode('estoqueMov','e'),'javascript:window.CL112.mov("Ajuste")','caixa','Contagem do pátio','Ajuste do estoque pela contagem física.');
+  add(pode('estoqueMov','e'),'javascript:window.LENHA_V50.medirPatio()','caixa','Medição do pátio','Fim do mês: medir a lenha, comparar com o estoque teórico e ajustar se passar da tolerância.');
   add(pode('clProg','e'),'#/clProg/novo','calendario','Programar consumo','Previsto por forno. Não mexe no estoque.');
   add(pode('clDesc','e'),'#/clDesc/novo','escudo','Pedir desconto','Desconto do fornecedor ligado a uma carga ou ao contrato.');
   add(pode('clComb','e'),'#/clComb/novo','bomba','Combustível do fornecedor','Lançar à mão o combustível que ele recebeu fora da bomba. Desconta sozinho do que a cerâmica deve.');
@@ -42620,7 +42845,8 @@ html.casca2 #conteudo.lc-fab .filtros.lc-f>.lc-x{flex:1 1 100%;width:100%;min-wi
    Não cria, não apaga e não move nada: só põe classes na tabela que o programa já desenhou. */
 (function(){
  const so=s=>String(s||'').replace(/[↑↓▲▼⇅]/g,'').replace(/\s+/g,' ').trim();
- const NUNCA=/\b(tbl-folha|vd-itens|v56-lote|fis-itens|fis-imp-ed|espelho|jorn|vr-tab|dir-tab|ctl-tb)\b/;
+ /* sem-cartoes (V182): tabela de análise mês a mês (meses nas linhas, contas nas colunas) continua tabela */
+ const NUNCA=/\b(tbl-folha|vd-itens|v56-lote|fis-itens|fis-imp-ed|espelho|jorn|vr-tab|dir-tab|ctl-tb|sem-cartoes)\b/;
  const TIT=[/^cliente$/i,/^fornecedor/i,/^compromisso$/i,/^funcion[aá]rio$/i,/^nome$/i,/^para$/i,/^item$/i,/^produto$/i,/^descri[cç][aã]o$/i,/^documento$/i,/^tabela$/i,/^conta$/i,/^forma$/i,/^forno$/i,/^fornada$/i,/^jazida$/i,/^motorista$/i,/^placa$/i,/^ferramenta$/i,/^epi$/i,/^o que foi$/i,/^movimento$/i,/^turno$/i,/^tipo$/i,/^setor$/i,/^categoria$/i];
  const SIT=/^(situa[cç][aã]o|status|compra)$/i;
  const VAL=[/^falta pagar$/i,/^total$/i,/^valor( \(custo\))?$/i,/^l[ií]quida$/i,/^custo estimado$/i,/^custo$/i,/^realizado$/i,/^estimado$/i,/^valor /i,/^quantidade$/i,/^qtd\.?$/i,/^toneladas$/i,/^horas$/i,/^saldo$/i,/^em aberto$/i,/^pre[cç]o$/i,/^meta$/i];
@@ -45434,11 +45660,11 @@ const idsM3=()=>new Set(DATA.produtos.filter(p=>p.setor===LS&&String(p.unidade||
 const movAtivo=m=>!!m&&!m.cancelado;
 let MEMO={k:null,v:null};
 function saldosLocais(){
- const k=[DATA.compras,DATA[MV],DATA.consumos,DATA.estoqueMov,DATA.produtos,DATA.vendas];
+ const k=[DATA.compras,DATA[MV],DATA.consumos,DATA.estoqueMov,DATA.produtos,DATA.vendas,typeof CFG!=='undefined'&&CFG?CFG.lenha:null];
  if(MEMO.k&&MEMO.k.every((x,i)=>x===k[i]))return MEMO.v;
  const ids=idsM3();let total=0;ids.forEach(id=>{total+=saldoP(id)});total=r3(total);
  const L={};const add=(dep,cl,q)=>{if(!dep||dep===CHAO||!q)return;const o=L[dep]||(L[dep]={q:0,cl:{}});o.q=r3(o.q+q);const c=String(cl||'').trim();o.cl[c]=r3((o.cl[c]||0)+q)};
- DATA.compras.forEach(c=>{if(c.setor!==LS||cancV(c)||!c.lenhaLocal)return;(c.itens||[]).forEach(i=>{if(ids.has(i.produtoId)&&i.baixaEstoque!==false)add(c.lenhaLocal,c.lenhaClasse||i.lenhaClasse,+i.qtd||0)})});
+ DATA.compras.forEach(c=>{if(c.setor!==LS||cancV(c)||!c.lenhaLocal)return;(c.itens||[]).forEach(i=>{if(ids.has(i.produtoId)&&i.baixaEstoque!==false)add(c.lenhaLocal,c.lenhaClasse||i.lenhaClasse,entraEstoqueV(i.produtoId,i.qtd,c.data))})}); /* V182: só a lenha boa */
  let temIni=false;
  (DATA[MV]||[]).forEach(m=>{if(!movAtivo(m))return;const q=+m.quantidade||0;
   if(m.tipo==='saldoInicial'){temIni=true;add(m.deposito,m.classe,q)}

@@ -1630,10 +1630,12 @@ teste('variacoes', 'V181: visual novo da tela Variações (resumo, destaques, ca
   const app = ler('app/jb-gestao.html');
   const v73 = /<script id="variacoes-v73">([\s\S]*?)<\/script>/.exec(app); assert.ok(v73, 'bloco das variações (V73)');
   const b = v73[1];
-  /* as contas: de "const okM=" até o fim de comparar(), letra por letra as da V180 (impressão digital do trecho) */
+  /* as contas: de "const okM=" até o fim de comparar(), letra por letra as da V180 (impressão digital do trecho).
+     V182 (28/11/2026): na Lenha, "Lenha por milheiro" virou "Custo da lenha por milheiro bom" (custo da lenha queimada ÷
+     milheiros bons) e o custo médio passou a ser o móvel no fim do mês; por isso a impressão digital mudou. */
   const i = b.indexOf('const okM='), j = b.indexOf('function comparar(I,a,b){'), k = b.indexOf('\n}\n', j) + 3;
   assert.ok(i > 0 && j > i && k > j, 'trecho das contas das variações');
-  assert.equal(sha256(b.slice(i, k)), 'c71a15fc7c55093b324d60b2030494d51dc8de79f92de782b4c0c53ac7adaff8',
+  assert.equal(sha256(b.slice(i, k)), '28025bcb39d7165a6241304e045cf8ebb030b8d311ee13fc753e97d4713e959f',
     'as contas das variações (SETS, val, media3, fmt, fmtDif, comparar) são as mesmas da V180; se uma versão futura mudar uma conta de propósito, atualize esta impressão digital');
   /* a tela só desenha o que essas funções devolvem */
   const d = b.slice(k).replace(/\/\*[\s\S]*?\*\//g, '');
@@ -1656,6 +1658,74 @@ teste('variacoes', 'V181: visual novo da tela Variações (resumo, destaques, ca
   assert.ok(n > 150 && !soltos.length, 'toda regra vale só para a tela Variações' + (soltos.length ? ': ' + soltos.slice(0, 3).join(' | ') : ''));
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   if (ci) assert.ok(ci.includes('node scripts/testar-variacoes-visual.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+/* ---------- V182: controle de lenha pelas regras do Jeferson (28/11/2026) ---------- */
+teste('lenha', 'V182: compra com perda padrão (só a lenha boa entra em m³, o valor inteiro), custo médio móvel a cada entrada, queima pelo custo do momento, ajuste sem mudar a média, m³ e R$ fechando', () => {
+  const app = ler('app/jb-gestao.html');
+  const trecho = (ini, fim) => { const i = app.indexOf(ini); assert.ok(i >= 0, ini); const j = app.indexOf(fim, i + ini.length); assert.ok(j > i, fim); return app.slice(i, j); };
+  const puro = trecho('function calcLenhaV182(E){', '/* fim do cálculo puro V182 */');
+  for (const proibido of ['DATA', 'CFG', 'gravar', 'apagar', 'document', 'window', 'localStorage', 'fetch(']) assert.ok(!puro.includes(proibido), 'o cálculo puro não pode usar ' + proibido);
+  const calc = new Function(puro + ';return calcLenhaV182;')();
+  const prox = (m) => { let [y, mo] = m.split('-').map(Number); mo++; if (mo > 12) { mo = 1; y++; } return y + '-' + String(mo).padStart(2, '0'); };
+  const perto = (a, b, t = 1e-6) => Math.abs(a - b) <= t;
+  const compra = (data, q, v, pct = 6, hora = '') => { const perda = Math.round(q * pct / 100 * 1000) / 1000; return { data, hora, em: '', mes: data.slice(0, 7), q, perda, boa: Math.round((q - perda) * 1000) / 1000, v }; };
+  const queima = (data, q, extra = {}) => ({ data, hora: '', em: '', mes: data.slice(0, 7), q, ...extra });
+  // exemplo do Jeferson: 100 m³ por R$ 6.700,00 → entram 94 m³ por R$ 6.700,00 → R$ 71,28 por m³ de lenha boa
+  let r = calc({ comps: [compra('2026-12-01', 100, 6700)], queimas: [], movs: [], inicio: '2026-12', fimM: '2026-12', proxMes: prox });
+  let R = r.rows[0];
+  assert.ok(perto(R.cq, 100) && perto(R.perdaM3, 6) && perto(R.boa, 94) && perto(R.cv, 6700) && perto(R.fim, 94) && perto(R.vf, 6700), 'perda de 6 m³, 94 m³ de lenha boa e o valor inteiro no estoque');
+  assert.equal(Math.round(R.cm * 100) / 100, 71.28, 'custo de R$ 71,28 por m³ de lenha boa');
+  // exemplo da queima: 58 milheiros enfornados × 1,03 = 59,74 m³ pelo custo do momento; 55 bons → 1,09 por milheiro bom
+  r = calc({ comps: [compra('2026-12-01', 100, 6700)], queimas: [queima('2026-12-02', 58 * 1.03, { enf: 58, bons: 55 })], movs: [], inicio: '2026-12', fimM: '2026-12', proxMes: prox });
+  R = r.rows[0];
+  assert.ok(perto(R.qq, 59.74) && perto(R.custo, 59.74 * 6700 / 94) && perto(R.fim, 94 - 59.74) && perto(R.vf, 6700 - 59.74 * 6700 / 94), 'queima de 59,74 m³ pelo custo médio do momento');
+  assert.equal(Math.round(R.qqB / R.bons * 100) / 100, 1.09, '59,74 ÷ 55 = 1,09 m³ por milheiro bom');
+  assert.ok(perto(R.enf, 58) && perto(R.bons, 55), 'milheiros enfornados e bons somados no mês');
+  // custo médio móvel: a segunda queima usa o custo depois da segunda compra (não a média do mês)
+  r = calc({ comps: [compra('2026-12-01', 100, 6000), compra('2026-12-10', 100, 9400)], queimas: [queima('2026-12-05', 50), queima('2026-12-15', 50)], movs: [], inicio: '2026-12', fimM: '2026-12', proxMes: prox });
+  const [q1, q2] = r.queimas;
+  const cm1 = 6000 / 94, cm2 = (6000 - 50 * cm1 + 9400) / (94 - 50 + 94);
+  assert.ok(perto(q1.cu, cm1) && perto(q2.cu, cm2), 'cada queima sai pelo custo médio do momento');
+  R = r.rows[0];
+  assert.ok(perto(R.custo, 50 * cm1 + 50 * cm2) && perto(R.difM3, 0) && perto(R.difRS, 0, 1e-6), 'm³ e R$ do mês fecham');
+  // no mesmo dia, a entrada vem antes da queima
+  r = calc({ comps: [compra('2026-12-01', 100, 6000), compra('2026-12-10', 100, 9400, 6, '17:00')], queimas: [queima('2026-12-10', 10, { hora: '08:00' })], movs: [], inicio: '2026-12', fimM: '2026-12', proxMes: prox });
+  assert.ok(perto(r.queimas[0].cu, 15400 / 188), 'queima do dia de uma compra usa o custo com a compra do dia');
+  // ajuste (contagem/medição) entra pelo custo médio e não muda a média; negativo = perda extra
+  r = calc({ comps: [compra('2026-12-01', 100, 6700)], queimas: [queima('2026-12-20', 10)], movs: [{ data: '2026-12-15', hora: '', em: '', mes: '2026-12', d: -4, val: null }], inicio: '2026-12', fimM: '2026-12', proxMes: prox });
+  R = r.rows[0];
+  assert.ok(perto(r.queimas[0].cu, 6700 / 94) && perto(R.cm, 6700 / 94) && perto(R.perdaExtra, 4) && perto(R.perdaExtraV, 4 * 6700 / 94) && perto(R.fim, 80), 'ajuste de −4 m³: perda extra pelo custo médio, a média não muda');
+  assert.ok(perto(R.difM3, 0) && perto(R.difRS, 0, 1e-6), 'com ajuste, m³ e R$ continuam fechando');
+  // estoque negativo: avisa, não zera e a conta continua fechando nos meses seguintes
+  r = calc({ comps: [compra('2026-11-01', 10, 700), compra('2026-12-05', 100, 6700)], queimas: [queima('2026-11-20', 20)], movs: [], inicio: '2026-11', fimM: '2026-12', proxMes: prox });
+  assert.ok(r.rows[0].neg === '2026-11-20' && r.rows[0].alerta && r.rows[0].fim < 0, 'mês negativo marcado com a data');
+  assert.ok(perto(r.rows[1].ini, r.rows[0].fim) && perto(r.rows[1].val, r.rows[0].vf) && r.rows.every((x) => perto(x.difM3, 0) && perto(x.difRS, 0, 1e-6)), 'o mês seguinte começa do saldo negativo (sem zerar) e tudo fecha');
+  // estoque inicial: o que veio antes do mês inicial, com valor
+  r = calc({ comps: [], queimas: [], movs: [{ data: '2025-12-31', hora: '', em: '', mes: '2025-12', d: 3272, val: 154602 }], inicio: '2026-01', fimM: '2026-01', proxMes: prox });
+  assert.ok(perto(r.est0.q, 3272) && perto(r.est0.v, 154602) && perto(r.rows[0].cm, 47.25), 'estoque inicial com valor (R$ 47,25 por m³)');
+  // perda padrão: só lenha em m³, só com a configuração, a partir do mês configurado
+  const aj = trecho('const ehLenhaM3V=', '/* ---------- estoque: saldo');
+  const mk = (cfg) => new Function('PROD', 'CFG', 'round3', aj + ';return {perdaCompraM3V,entraEstoqueV};')(
+    (id) => ({ l: { setor: 'lenha', unidade: 'm³' }, st: { setor: 'lenha', unidade: 'st (estéreo)' }, d: { setor: 'combustivel', unidade: 'L' } })[id], { lenha: cfg }, (v) => Math.round(v * 1000) / 1000);
+  let f = mk({ perdaNormal: 6 });
+  assert.ok(f.perdaCompraM3V('l', 100, '2026-12-01') === 6 && f.entraEstoqueV('l', 100, '2026-12-01') === 94 && f.entraEstoqueV('st', 100, '2026-12-01') === 100 && f.entraEstoqueV('d', 100, '2026-12-01') === 100, '6% só na lenha em m³');
+  f = mk({ perdaNormal: 6, perdaDesde: '2026-10' });
+  assert.ok(f.entraEstoqueV('l', 100, '2026-09-30') === 100 && f.entraEstoqueV('l', 100, '2026-10-01') === 94, 'a perda vale a partir do mês configurado');
+  f = mk({});
+  assert.ok(f.entraEstoqueV('l', 100, '2026-12-01') === 100, 'sem configuração, nada muda');
+  // o saldo do estoque, a compra, o cancelamento e o estoque por local usam a mesma conta; a Controladoria recebe m³ queimados e perdidos
+  assert.ok(app.includes('add(i.produtoId,entraEstoqueV(i.produtoId,i.qtd,v.data))'), 'saldo do estoque: compra de lenha entra só a lenha boa');
+  assert.ok(app.includes('const qE=venda?(+i.qtd||0):entraEstoqueV(i.produtoId,i.qtd,d.data);if(baixa)sd[i.produtoId]=round3(ant+O.sinal*qE);'), 'compra confirmada: antes/depois pela lenha boa');
+  assert.ok(app.includes('const qE=venda?(+i.qtd||0):entraEstoqueV(i.produtoId,i.qtd,atual.data);sd[i.produtoId]=round3(ant-O.sinal*qE);'), 'compra cancelada: estorna a mesma quantidade');
+  assert.ok(app.includes('add(c.lenhaLocal,c.lenhaClasse||i.lenhaClasse,entraEstoqueV(i.produtoId,i.qtd,c.data))'), 'estoque por local: lenha boa');
+  assert.ok(app.includes("setQ('lenhaUsadaSt',") && app.includes("setQ('lenhaPerdaSt',") && app.includes("l:'Lenha queimada (m³)'") && app.includes("l:'Lenha perdida (m³)'"), 'Controladoria: lenha queimada e perdida (m³) vêm do Setor da Lenha');
+  assert.ok(app.includes("{k:'milheirosEnfornados',l:'Milheiros enfornados',t:'num',sh:()=>ehL()") && app.includes('milheirosEnfornados:round3(n0(f.quantidade)/1000)'), 'queima com milheiros enfornados (manual e automática da enforna)');
+  const med = trecho('function medirPatio(mes){', '\nfunction ajustarMedicao(id){');
+  assert.ok(med.includes("gravarRegistro('estoqueMov',") && !/apagar\(|\.delete\(|location\.hash\s*=/.test(med), 'medição do pátio só acrescenta lançamentos de estoque');
+  const pend = trecho('function lembretesLenhaV182(){', '\n/* ================= tela: Diagnóstico das compras');
+  assert.ok(pend.includes("setor:'Lenha'") && pend.includes("mod:'lcusto'") && pend.includes('window.LEMBRETES_V61=f') && !/gravar|apagar\(|\.delete\(/.test(pend), 'avisos da lenha (medição, milheiro bom, estoque negativo, medir o pátio) vão para Pendências, só leitura');
+  assert.ok(/const NUNCA=\/\\b\([^)]*\|sem-cartoes\)\\b\//.test(app) && app.includes('<table class="tbl cartao fi-tbl sem-cartoes lenha-an">') && app.includes('.resumo.lcu-res{display:grid}'), 'Custo da lenha: tabelas de análise continuam tabelas e os indicadores do topo aparecem no celular');
 });
 
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
