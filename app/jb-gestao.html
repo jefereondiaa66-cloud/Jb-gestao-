@@ -14276,6 +14276,7 @@ function inicioConsumoV(c,s){
    ${s==='lenha'?kpiV('c2','carrinho','Compras de hoje',fMoeda(soma(N.dia,v=>v.total)),N.dia.length+' compra(s)','#/compras'):''}
    ${escContas?kpiV('c5','moeda','Custo abastecido hoje',fMoeda(soma(csDia,x=>x.custoTotal)),custoPorComb(csDia),'#/consumos'):kpiV('c5','carteira','Contas a pagar',fMoeda(soma(N.aberto,x=>x.f.saldo)),N.aberto.length+' conta(s) em aberto','#/pagar')}
    ${escContas?kpiV('c6','moeda','Custo abastecido em '+fMes(m),fMoeda(soma(csMes,x=>x.custoTotal)),custoPorComb(csMes),'#/consumos'):kpiV('c6','aviso','Contas vencidas',fMoeda(soma(N.venc,x=>x.f.saldo)),N.venc.length?N.venc.length+' conta(s) vencida(s)':'nenhuma vencida','#/pagar')}
+   ${(s==='combustivel'||s==='lenha')&&typeof kpiDreSetor==='function'?kpiDreSetor(s==='combustivel'?'Setor de Combustível':'Setor da Lenha',m):''}
    ${cb?kpiV('c1','bomba','Despesa com combustível',fMoeda(soma(entMes,t=>t.valor)),'em '+esc(fMes(m))+' · hoje '+fMoeda(soma(entDia,t=>t.valor)),'#/combEntrega'):''}
    ${window.CB_LENHA?window.CB_LENHA.kpi(s,m):''}
   </div>
@@ -20567,6 +20568,16 @@ window.histMaqV48=id=>{const st=ui('consumos');st.f={...st.f,localId:id};st.pag=
  const f0=ML.filtros;Object.defineProperty(ML,'filtros',{configurable:true,enumerable:true,get(){return noComb()?[...f0,{k:'setorTrabalho',l:'Setor',op:SETORES_MAQ},{k:'propriedade',l:'Propriedade',op:['Própria','Arrendada']}]:f0}});}
 /* abastecimentos */
 const MC=MODS.consumos;
+/* 29/11/2026 (Jeferson): em cada setor, o custo do mês separado em "vai para a DRE" e "fora da DRE" (terceiros,
+   fornecedor de lenha, pagamento etc.), com o mesmo cálculo da Controladoria. origem = nome do setor como a DRE grava. */
+function custoDreSetor(origem,m){const r={dre:0,fora:0,motivos:{}};try{const C=window.CONTROLADORIA;if(!C||!C.setoresMes)return r;const S=C.setoresMes(m);
+ Object.values(S.det||{}).forEach(xs=>(xs||[]).forEach(x=>{if(String(x.o||'').startsWith(origem))r.dre+=+x.v||0}));
+ (S.fora||[]).forEach(x=>{if(String(x.o||'').startsWith(origem)){r.fora+=+x.v||0;const k=x.porque||'fora';r.motivos[k]=(r.motivos[k]||0)+(+x.v||0)}})}catch(e){console.warn('custoDreSetor',e)}
+ r.dre=Math.round(r.dre*100)/100;r.fora=Math.round(r.fora*100)/100;return r}
+function kpiDreSetor(origem,m,href){const r=custoDreSetor(origem,m);
+ const mot=Object.entries(r.motivos).filter(([,v])=>Math.abs(v)>0.004).map(([k,v])=>fMoeda(v)+' '+k).join(' · ');
+ return kpiV('c4','moeda','Custo na DRE em '+fMes(m),fMoeda(r.dre),(r.fora>0.004?'fora da DRE '+fMoeda(r.fora)+(mot?' ('+mot+')':''):'nada fora da DRE')+' · total '+fMoeda(r.dre+r.fora),href||'#/ctl')}
+window.kpiDreSetor=kpiDreSetor;
 const ehTerc=r=>noComb()&&r.abastecidoEm==='Veículo de terceiro';
 const VEIC_EMP='Veículo da empresa (entrega e administrativo)';
 const TIPOS_MAQ_PROD=/p[áa] carregadeira|empilhadeira|escavadeira|trator|retro|rolo|motoniveladora|maromba|gerador/i;
@@ -22089,6 +22100,7 @@ function inicioAlm(c){
    ${k('c4','limpeza','Estoque da limpeza',fMoeda(valL),atL.filter(i=>estI(i.id).saldo>0).length+' de '+atL.length+' item(ns) com saldo','#/almLimpeza')}
    ${k('c1','entrada','Entradas em '+fMes(m),fMoeda(soma(entM,e=>e.total)),entM.length+' entrada(s)','#/almEntradas')}
    ${k('c4','saida','Saídas em '+fMes(m)+' (custo)',fMoeda(soma(saiM,x=>x.v)),saiM.length?contaSaidas(saiM):'nenhuma saída','#/almSaidas')}
+   ${typeof kpiDreSetor==='function'?kpiDreSetor('Almoxarifado / Cozinha',m):''}
    ${k('c5','moeda','Contas a pagar',fMoeda(soma(aberto,x=>x.f.saldo)),venc.length?venc.length+' vencida(s)':aberto.length+' em aberto','#/almPagar')}
    ${k(ab.length?'c6':'c2','aviso','Abaixo do mínimo',String(ab.length),ab.length?'repor':'nenhum item','#/almEstoque')}
    ${k('c2','carrinho','Compras da cozinha em '+fMes(m),fMoeda(coz),'alimentos e gás comprados','#/almRel')}
@@ -22929,6 +22941,7 @@ function inicioPal(c){
    ${k('c1','carrinho','Carregados no pátio',fQtd(z.carregado),'esperando sair','#/palEstoque')}
    ${k('c4','pessoas','Com clientes',fQtd(z.clientes),cs.length+' cliente(s)','#/palClientes')}
    ${k(soma(cs,x=>x.atrasado)>0?'c6':'c2','aviso','Devolução atrasada',fQtd(soma(cs,x=>x.atrasado)),'passou do prazo','#/palClientes')}
+   ${typeof kpiDreSetor==='function'?kpiDreSetor('Setor de Paletes',JB_MES.de('paletes')):''}
    ${k('c5','engrenagem','Aguardando conserto',fQtd(z.conserto),ab.length?fMoeda(soma(ab,f=>f.saldo))+' a pagar em compras/consertos':'quebrados','#/palEstoque')}
   </div>
   ${(()=>{const mq=JB_MES.de('paletes');const mv=DATA.paleteMov.filter(x=>String(x.data||'').startsWith(mq));const q=tp=>soma(mv.filter(x=>x.tipo===tp),x=>+x.qtd||0);
