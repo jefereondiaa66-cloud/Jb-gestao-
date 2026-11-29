@@ -19004,6 +19004,7 @@ MODS.fTitulos={titulo:'Compromissos lançados no Financeiro',sing:'compromisso',
  fields:[
   {k:'_num',l:'Número',t:'calc',calc:r=>r.numero?'Nº '+r.numero:'gerado ao salvar',s:'Compromisso'},
   {k:'data',l:'Data de lançamento',t:'data',req:1,s:'Compromisso'},
+  {k:'competencia',l:'Competência (mês do gasto)',t:'mes',req:1,aj:'Mês em que o gasto aconteceu, não o do pagamento. Ex.: conta de energia que vence em novembro, do consumo de outubro → outubro. É o mês em que entra na DRE.',s:'Compromisso'},
   {k:'descricao',l:'Descrição',t:'txt',req:1,w2:1,aj:'Ex.: Conta de energia de outubro, frete da carrada de barro, ICMS de setembro.',s:'Compromisso'},
   {k:'categoria',l:'Categoria',t:'sel',req:1,op:()=>fcfg().categorias,s:'Compromisso'},
   {k:'motorista',l:'Motorista',t:'txt',req:1,sh:r=>r.categoria===CAT_ENTREGA,aj:'Quem abasteceu o caminhão da entrega.',s:'Compromisso'},
@@ -19033,9 +19034,12 @@ MODS.fTitulos={titulo:'Compromissos lançados no Financeiro',sing:'compromisso',
   {k:'_s',l:'Situação',v:r=>{const o=OB('t:'+r.id);return o?tagSit(o.s.st):''},o:r=>{const o=OB('t:'+r.id);return o?o.s.st:''}}],
  filtros:[{k:'categoria',l:'Categoria',op:()=>fcfg().categorias},{k:'vencimento',l:'Vencimento',t:'periodo',campo:'vencimento'}],
  ordem:['vencimento','asc'],semExcluir:true,rotaItem:'#/fTitulos/',
- padrao:()=>({data:hoje(),setorOrigem:'Geral (Financeiro)',beneficiarioTipo:'Outro',formaPrevista:'PIX',repetir:'Não repete',pagamentos:[]}),
+ padrao:()=>({data:hoje(),competencia:hoje().slice(0,7),setorOrigem:'Geral (Financeiro)',beneficiarioTipo:'Outro',formaPrevista:'PIX',repetir:'Não repete',pagamentos:[]}),
  aoMudar(st,k){if(k==='fornecedorId'){const f=FORN(st.fornecedorId);if(f&&!st.categoria){if(f.setor==='lenha')st.categoria='Lenha';else if(f.setor==='combustivel')st.categoria='Combustíveis';else st.categoria='Fornecedores'}}
   if(k==='beneficiarioTipo'&&st.beneficiarioTipo==='Funcionário'&&!st.categoria)st.categoria='Funcionários';
+  if(k==='competencia')st._compTocada=1;
+  if(k==='data'&&st.data&&!st._compTocada&&!st.criadoEm)st.competencia=String(st.data).slice(0,7);
+  if(k==='categoria'&&/^Energia/.test(st.categoria||'')&&!st._compTocada&&!st.criadoEm){const b=String(st.vencimento||st.data||hoje()).slice(0,7)+'-01';st.competencia=addMeses(b,-1).slice(0,7)}
   if(k==='vencimento'&&st.vencimento&&!st.dataPrevista&&!st.criadoEm&&st.vencimento>=hoje())st.dataPrevista=st.vencimento},
  validar(st){const e={};const o=st.criadoEm?OB('t:'+st.id):null;
   if(!(r2(st.valor)>0))e.valor='Informe um valor maior que zero.';
@@ -19051,7 +19055,7 @@ MODS.fTitulos={titulo:'Compromissos lançados no Financeiro',sing:'compromisso',
   return e},
  preparar(rec,novo){rec.beneficiarioNome=benefNome(rec);if(rec.categoria!==CAT_ENTREGA)delete rec.motorista;else rec.motorista=String(rec.motorista||'').trim();
   if(rec.beneficiarioTipo!=='Fornecedor cadastrado')delete rec.fornecedorId;if(rec.beneficiarioTipo!=='Funcionário')delete rec.funcionarioId;if(rec.beneficiarioTipo!=='Outro')delete rec.beneficiario;
-  rec.valor=r2(rec.valor);
+  rec.valor=r2(rec.valor);delete rec._compTocada;
   if(novo){if(!rec.numero)rec.numero=Math.max(0,...DATA.fTitulos.map(t=>+t.numero||0))+1;rec.pagamentos=rec.pagamentos||[];
    const n=+rec.nVezes;if(rec.repetir&&rec.repetir!=='Não repete'&&n>=2){rec.grupo=rec.id;rec.parcela=1;rec.parcelas=n;rec.recorrente=rec.repetir==='Repetir todo mês';
     if(!rec.recorrente){rec.valorTotalParcelado=rec.valor;rec.valor=r2(Math.floor(rec.valor/n*100)/100)}}}
@@ -19062,7 +19066,7 @@ posSalvarV=function(mod,rec,ant){
  if(mod==='fTitulos'&&!ant&&rec.parcelas>1&&rec.parcela===1&&rec.grupo===rec.id){(async()=>{try{
   const n=rec.parcelas;let numero=Math.max(0,...DATA.fTitulos.map(t=>+t.numero||0),+rec.numero||0);
   const ult=rec.recorrente?rec.valor:r2(r2(rec.valorTotalParcelado)-r2(rec.valor)*(n-1));
-  for(let i=2;i<=n;i++){numero++;const st={...clone(rec),id:novoId(),numero,parcela:i,valor:i===n?ult:rec.valor,vencimento:addMeses(rec.vencimento,i-1),
+  for(let i=2;i<=n;i++){numero++;const st={...clone(rec),id:novoId(),numero,parcela:i,valor:i===n?ult:rec.valor,vencimento:addMeses(rec.vencimento,i-1),competencia:rec.recorrente&&rec.competencia?addMeses(rec.competencia+'-01',i-1).slice(0,7):rec.competencia,
     dataPrevista:rec.dataPrevista?addMeses(rec.dataPrevista,i-1):'',pagamentos:[],anexo:null};
    delete st.criadoEm;delete st.alteradoEm;delete st.criadoPor;delete st.alteradoPor;
    await gravarRegistro('fTitulos',st,null,true)}
@@ -25280,7 +25284,7 @@ const BAL=['receber','estoques','imob','fornecedores','obrig','empLP','pl'];
 
 /* ================= premissas (seção 5) ================= */
 const PADRAO={margem:30,lucroMin:190000,pctEntregues:80,carga:7,km:13504,
- pctPrazo:40,pzCli:15,diasLenha:30,diasProd:7,diasPatio:0,pzForn:20,salPagar:110000,prazosConfirmados:false,
+ pctPrazo:40,pzCli:15,diasLenha:30,diasProd:7,diasPatio:0,pzForn:20,salPagar:110000,vidaPalete:12,prazosConfirmados:false,
  metas:{lenha:'',sec:'',enf:'',forno:'',des:'',total:''},
  sem:{imc:[40,30],ml:[10,5],lc:[1.5,1],ms:[30,10]}};
 const CFGDOC=()=>DATA[COLC].find(x=>x.id==='config')||null;
@@ -25379,10 +25383,11 @@ function setoresMes(m){
   DATA.almEntradas.filter(e=>emMes(e.data,m)).forEach(e=>{const ls=(e.itens||[]).filter(l=>l&&l.itemId);const base=soma(ls,l=>(+l.qtd||0)*(+l.preco||0));const fr=+e.frete||0;
    ls.forEach(l=>{const it=IT(l.itemId);if(it.categoria!=='Cozinha')return;const val=(+l.qtd||0)*(+l.preco||0);add('cifOutros',val+(fr&&base>0?fr*val/base:0),o,'Cozinha (compra de '+fData(e.data)+') · '+(it.nome||'item'),'Cozinha (alimentação)')})})}}catch(e){console.warn('ctl almoxarifado',e)}
  /* Paletes: compras e consertos */
- try{(DATA.paleteCompras||[]).filter(x=>emMes(x.data,m)).forEach(x=>add('insumos',+x.total||0,'Setor de Paletes',(x.kind==='conserto'?'Conserto':'Compra')+' de '+fNum(x.qtd||0)+' palete(s) · '+fData(x.data),'Paletes (compra e conserto)'))}catch(e){console.warn('ctl paletes',e)}
+ try{const vp=Math.max(1,Math.round(+cfgC().vidaPalete||12));(DATA.paleteCompras||[]).forEach(x=>{if(!x.data)return;const k=mi(m)-mi(String(x.data).slice(0,7));if(k<0||k>=vp)return;
+  add('insumos',r2((+x.total||0)/vp),'Setor de Paletes',(x.kind==='conserto'?'Conserto':'Compra')+' de '+fNum(x.qtd||0)+' palete(s) de '+fData(x.data)+' · parcela '+(k+1)+'/'+vp+' de '+fMoeda(+x.total||0),'Paletes (compra e conserto)')})}catch(e){console.warn('ctl paletes',e)}
  /* Setor Pessoal: folha fechada do mês. Base com carteira × 1,29 (13º, férias + 1/3 e FGTS); sem carteira pelo bruto.
     Produção → Mão de obra da produção (custo); administrativo (escritório, vendas, gerência geral) → Folha administrativa (despesa). */
- try{const cf=typeof custoFolhaMes==='function'?custoFolhaMes(m):null;if(cf&&cf.fechada&&cf.pessoas){const o='Setor Pessoal';const p=cf.prod,a=cf.adm;
+ try{const cf=typeof custoFolhaMes==='function'?custoFolhaMes(m,{previa:true}):null;if(cf&&cf.pessoas){const o=cf.fechada?'Setor Pessoal':'Setor Pessoal (folha estimada, ainda não fechada)';const p=cf.prod,a=cf.adm;
   if(p.comFator)add('mod',p.comFator,o,'Folha de '+fMes(m)+' com carteira: base '+fMoeda(p.base)+' × 1,29',G_FCC);if(p.semCarteira)add('mod',p.semCarteira,o,'Folha de '+fMes(m)+' sem carteira: valor bruto',G_FSC);
   if(a.comFator)add('folhaAdm',a.comFator,o,'Folha administrativa com carteira: base '+fMoeda(a.base)+' × 1,29',G_FCC);if(a.semCarteira)add('folhaAdm',a.semCarteira,o,'Folha administrativa sem carteira: valor bruto',G_FSC)}}catch(e){console.warn('ctl folha',e)}
  /* Setor Pessoal: rescisões do mês. Só o custo novo (o que o fator 1,29 não guardou); sem carteira, o acerto inteiro */
@@ -26204,7 +26209,7 @@ function telaPrecoC(c){
 async function salvarPrem(mud){const ant=CFGDOC();const p0=(ant&&ant.p)||{};const n={...(ant?clone(ant):{id:'config',tipo:'config',criadoEm:agoraIso(),criadoPor:eu()}),p:{...clone(p0),...mud},alteradoEm:agoraIso(),alteradoPor:eu()};
  await gravar(COLC,n,ant);const pl=o=>Object.fromEntries(Object.entries(o||{}).map(([k,x])=>[k,typeof x==='object'?JSON.stringify(x):x]));
  try{await registrarLog('ctl','config',ant?'alterou':'criou',pl(p0),pl(n.p),ROT_PREM)}catch(e){}}
-const ROT_PREM={margem:'Margem de lucro desejada (%)',lucroMin:'Lucro mínimo desejado',pctEntregues:'% das vendas entregues',carga:'Milheiros por carga',km:'Km por mês',pctPrazo:'% das vendas a prazo',pzCli:'Prazo dos clientes',diasLenha:'Dias de lenha no estoque',diasProd:'Dias em produção',diasPatio:'Dias no pátio',pzForn:'Prazo dos fornecedores',salPagar:'Salários a pagar',prazosConfirmados:'Prazos confirmados',metas:'Metas de perda',sem:'Semáforos'};
+const ROT_PREM={margem:'Margem de lucro desejada (%)',lucroMin:'Lucro mínimo desejado',pctEntregues:'% das vendas entregues',carga:'Milheiros por carga',km:'Km por mês',pctPrazo:'% das vendas a prazo',pzCli:'Prazo dos clientes',diasLenha:'Dias de lenha no estoque',diasProd:'Dias em produção',diasPatio:'Dias no pátio',pzForn:'Prazo dos fornecedores',salPagar:'Salários a pagar',vidaPalete:'Vida útil do palete (meses)',prazosConfirmados:'Prazos confirmados',metas:'Metas de perda',sem:'Semáforos'};
 
 /* ================= Ponto de equilíbrio ================= */
 function telaPEC(c){
@@ -26492,7 +26497,7 @@ function telaPremC(c){
  c.innerHTML=cabC('engrenagem','Premissas','Configurações globais da Controladoria. Mudar uma premissa recalcula todos os meses; os lançamentos de meses fechados não mudam.')+
   `<div class="ctl-lanc">
   <fieldset class="sec"><legend>Preço e frota</legend><div class="campos">${cmpN('pmMg','Margem de lucro desejada (%)',C.margem)}${cmpN('pmLm','Lucro mínimo desejado (R$)',fMoedaCampo(C.lucroMin))}${cmpN('pmEn','% das vendas entregues',C.pctEntregues)}${cmpN('pmCg','Milheiros por carga',C.carga)}${cmpN('pmKm','Km por mês',C.km)}</div></fieldset>
-  <fieldset class="sec"><legend>Capital de giro</legend><div class="campos">${cmpN('pmPp','% das vendas a prazo',C.pctPrazo)}${cmpN('pmPc','Prazo dos clientes (dias)',C.pzCli)}${cmpN('pmDl','Dias de lenha no estoque',C.diasLenha,'Usado só quando não há estoque de lenha lançado.')}${cmpN('pmDp','Dias em produção',C.diasProd)}${cmpN('pmDt','Dias no pátio',C.diasPatio)}${cmpN('pmPf','Prazo dos fornecedores (dias)',C.pzForn)}${cmpN('pmSp','Salários a pagar (R$)',fMoedaCampo(C.salPagar))}
+  <fieldset class="sec"><legend>Capital de giro</legend><div class="campos">${cmpN('pmPp','% das vendas a prazo',C.pctPrazo)}${cmpN('pmPc','Prazo dos clientes (dias)',C.pzCli)}${cmpN('pmDl','Dias de lenha no estoque',C.diasLenha,'Usado só quando não há estoque de lenha lançado.')}${cmpN('pmDp','Dias em produção',C.diasProd)}${cmpN('pmDt','Dias no pátio',C.diasPatio)}${cmpN('pmPf','Prazo dos fornecedores (dias)',C.pzForn)}${cmpN('pmSp','Salários a pagar (R$)',fMoedaCampo(C.salPagar))}${cmpN('pmVp','Vida útil do palete (meses)',C.vidaPalete,'A compra e o conserto de paletes viram custo aos poucos, nesse número de meses (competência).')}
    <div class="cmp w2"><label class="ctl-chk"><input type="checkbox" id="pmConf" ${C.prazosConfirmados?'checked':''} ${ed?'':'disabled'}> Prazos confirmados (tira o aviso “prazos não confirmados”)</label></div></div></fieldset>
   <fieldset class="sec"><legend>Metas de perda por etapa (%, opcionais)</legend><div class="campos">${[['lenha','Lenha'],['sec','Secagem'],['enf','Enforna'],['forno','No forno'],['des','Desenforna'],['total','Total do processo']].map(([k,l])=>cmpN('pmM_'+k,l,C.metas[k])).join('')}</div></fieldset>
   <fieldset class="sec"><legend>Semáforos (verde a partir do 1º limite, amarelo a partir do 2º, vermelho abaixo)</legend><div class="campos">${[['imc','IMC (%)'],['ml','Margem líquida (%)'],['lc','Liquidez corrente'],['ms','Margem de segurança (%)']].map(([k,l])=>cmpN('pmS1_'+k,l+' · verde',C.sem[k][0])+cmpN('pmS2_'+k,l+' · amarelo',C.sem[k][1])).join('')}</div></fieldset>
@@ -26503,7 +26508,7 @@ function telaPremC(c){
   <fieldset class="sec"><legend>De onde vêm os números dos setores</legend>${tabC(['Setor','O que entra'],MAPA.map(([a,b])=>`<tr>${tdC('Setor','<b>'+esc(a)+'</b>')}${tdC('O que entra',esc(b))}</tr>`))}<p class="ajuda" style="margin:8px 2px 0">Ordem: o lançado à mão vence; depois os setores; depois os automáticos. Em cada mês dá para desligar os setores (Lançamentos › Mês).</p></fieldset>
   </div>`;
  const b=$('#pmSalvar',c);if(b)b.onclick=async()=>{const g=id=>{const x=$('#'+id,c).value.trim();return x===''?'':lerMoeda(x)};const bad=x=>x===''||isNaN(x)||x<0;
-  const n={margem:g('pmMg'),lucroMin:g('pmLm'),pctEntregues:g('pmEn'),carga:g('pmCg'),km:g('pmKm'),pctPrazo:g('pmPp'),pzCli:g('pmPc'),diasLenha:g('pmDl'),diasProd:g('pmDp'),diasPatio:g('pmDt'),pzForn:g('pmPf'),salPagar:g('pmSp')};
+  const n={margem:g('pmMg'),lucroMin:g('pmLm'),pctEntregues:g('pmEn'),carga:g('pmCg'),km:g('pmKm'),pctPrazo:g('pmPp'),pzCli:g('pmPc'),diasLenha:g('pmDl'),diasProd:g('pmDp'),diasPatio:g('pmDt'),pzForn:g('pmPf'),salPagar:g('pmSp'),vidaPalete:g('pmVp')};
   for(const[k,x]of Object.entries(n))if(bad(x)){toast('Confira: '+ROT_PREM[k]+'.','erro');return}
   if(n.margem>=100||n.pctEntregues>100||n.pctPrazo>100){toast('Percentuais de 0 a 100.','erro');return}if(!(n.carga>0)){toast('Milheiros por carga deve ser maior que zero.','erro');return}
   n.prazosConfirmados=$('#pmConf',c).checked;n.metas={};for(const k of ['lenha','sec','enf','forno','des','total']){const x=g('pmM_'+k);if(x!==''&&(isNaN(x)||x<0||x>100)){toast('Metas de perda de 0 a 100%.','erro');return}n.metas[k]=x}
