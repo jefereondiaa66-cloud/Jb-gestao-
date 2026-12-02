@@ -14943,6 +14943,18 @@ const periodoDoMesV=m=>/^\d{4}-\d{2}$/.test(m||'')?[m+'-01',addDias(addMeses(m+'
 const mesInteiroV=U=>{if(!U.ini||!U.fim||U.ini.slice(0,7)!==U.fim.slice(0,7))return '';const p=periodoDoMesV(U.ini.slice(0,7));return p&&p[0]===U.ini&&p[1]===U.fim?U.ini.slice(0,7):''};
 const noPeriodoV=(d,U)=>(!U.ini||String(d||'')>=U.ini)&&(!U.fim||String(d||'')<=U.fim);
 const periodoTxtV=U=>mesInteiroV(U)?mesLongo(mesInteiroV(U)):U.ini||U.fim?(U.ini?fData(U.ini):'início')+' a '+(U.fim?fData(U.fim):'hoje'):'todo o período';
+/* V183 (02/12/2026, pedido do Jeferson): relatórios com o total de cada mês, em todos os setores (não só dia a dia).
+   Meses do relatório: do primeiro ao último mês com lançamento dentro do período escolhido (um mês do meio sem
+   lançamento entra zerado). O nome do mês avisa quando o período não pega o mês inteiro, como o mês em andamento:
+   "dezembro de 2026 (até 02/12)". Só leitura: as contas são as mesmas dos relatórios de cada setor. */
+function mesesDoPeriodoV(U,datas){U=U||{};
+ const ms=[...new Set((datas||[]).map(d=>String(d||'').slice(0,10)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&noPeriodoV(d,U)).map(d=>d.slice(0,7)))].sort();
+ return ms.length?mesesRange(ms[0],ms[ms.length-1]):[]}
+function rotMesV(m,U){U=U||{};const i=m+'-01',f=addDias(addMeses(i,1),-1),h=hoje();
+ const a=U.ini&&U.ini>i?U.ini:i;let b=U.fim&&U.fim<f?U.fim:f;if(b>h&&h>=i)b=h;
+ const dm=d=>d.slice(8,10)+'/'+d.slice(5,7);
+ const p=a!==i&&b!==f?dm(a)+' a '+dm(b):a!==i?'a partir de '+dm(a):b!==f?'até '+dm(b):'';
+ return mesLongo(m)+(p?' ('+p+')':'')}
 function opsRelV(O,U,o){o=o||{};const s=U.setor;
  return listaOp(O).filter(v=>v.setor===s&&(o.semPeriodo||noPeriodoV(v.data,U))&&(!U.cliente||(U.cliente===SEM_CLIENTE?!v.clienteId:v.clienteId===U.cliente))&&(!U.fornecedor||v.fornecedorId===U.fornecedor)
   &&(!U.produto||(v.itens||[]).some(i=>i.produtoId===U.produto))&&(!U.usuario||v.criadoPor===U.usuario)&&(!U.forma||v.forma===U.forma)
@@ -14989,6 +15001,23 @@ function notasRel(O,U){const vs=opsRelV(O,U,{comCanceladas:true}).sort((a,b)=>(+
  return{cols:[{k:'numero',l:O.Sing},{k:'data',l:'Data',t:'data'},{k:'parte',l:O.Parte},{k:'total',l:'Total',t:'moeda'},{k:'status',l:'Situação da nota'},{k:'modelo',l:'Modelo'},{k:'nf',l:'Número / série'},{k:'chave',l:'Chave de acesso'}],
   rows:vs.map(v=>{const f=v.fiscal||{};return{numero:fNumV(v.numero),data:v.data,parte:parteSnap(v).nome||'',total:v.total,status:(f.status||'Pendente')+(cancV(v)?' · '+O.sing+' cancelada':''),modelo:f.modelo||'',nf:[f.numero,f.serie].filter(Boolean).join(' / '),chave:f.chave||''}}),total:true,nota:'Situação registrada no JB ERP. O sistema não consulta a SEFAZ.'}}
 const FV=['rapido','periodo'];
+/* V183: o consumo de cada mês por veículo e máquina (Combustível) ou por forno e local (Lenha), mais o total de cada mês
+   e o de cada tipo. Os mesmos lançamentos e o mesmo custo estimado de "Abastecimentos" / "Consumo (lançamentos)". */
+function relConsumoMesLocalV(U){const cb=U.setor==='combustivel';const cs=consumosRelV(U);const ms=mesesDoPeriodoV(U,cs.map(c=>c.data));
+ const mesDe=c=>String(c.data).slice(0,7);const unid=xs=>{const us=[...new Set(xs.map(c=>c.unidade||''))];return us.length===1?us[0]:null};
+ const g=somaPorV(cs,c=>mesDe(c)+'|'+(c.localId||'')+'|'+(c.unidade||''),c=>({_:[],m:mesDe(c),id:c.localId,un:c.unidade||''}));
+ const rows=g.map(x=>{const l=LOCAL(x.id);const q=round3(soma(x._,c=>c.quantidade)),cu=round2(soma(x._,c=>c.custoTotal));
+   return{_m:x.m,mes:rotMesV(x.m,U),local:nomeLocal(l)||'Sem local',tipo:l?l.tipo||'':'',qtd:q,un:x.un,n:x._.length,custo:cu,cm:q?round2(cu/q):''}})
+  .sort((a,b)=>a._m.localeCompare(b._m)||b.custo-a.custo||a.local.localeCompare(b.local,'pt-BR'));
+ const u=unid(cs),tq=round3(soma(cs,c=>c.quantidade)),tc=round2(soma(cs,c=>c.custoTotal));
+ const porMes={titulo:'Total de cada mês',cols:[{k:'mes',l:'Mês'},{k:'qtd',l:'Quantidade'},{k:'n',l:'Lançamentos',t:'num'},{k:'custo',l:'Custo estimado',t:'moeda'}],
+  rows:ms.map(m=>{const xs=cs.filter(c=>mesDe(c)===m);return{mes:rotMesV(m,U),qtd:xs.length?txtUnid(porUnidade(xs,c=>c.quantidade,c=>c.unidade)):'—',n:xs.length,custo:round2(soma(xs,c=>c.custoTotal))}}),total:true,vazio:'Nenhum lançamento no período.'};
+ const gi=somaPorV(cs,c=>mesDe(c)+'|'+c.produtoId+'|'+(c.unidade||''),c=>({_:[],m:mesDe(c),id:c.produtoId,un:c.unidade||''}));
+ const porItem={titulo:cb?'Por mês e combustível':'Por mês e tipo de lenha',cols:[{k:'mes',l:'Mês'},{k:'item',l:cb?'Combustível':'Tipo de lenha'},{k:'qtd',l:'Quantidade',t:'num',semTotal:1},{k:'un',l:'Unidade'},{k:'n',l:'Lançamentos',t:'num'},{k:'custo',l:'Custo estimado',t:'moeda'}],
+  rows:gi.map(x=>({_m:x.m,mes:rotMesV(x.m,U),item:nomeProduto(PROD(x.id)),qtd:round3(soma(x._,c=>c.quantidade)),un:x.un,n:x._.length,custo:round2(soma(x._,c=>c.custoTotal))})).sort((a,b)=>a._m.localeCompare(b._m)||b.custo-a.custo),total:true,vazio:'Nenhum lançamento no período.'};
+ return{cols:[{k:'mes',l:'Mês'},{k:'local',l:cb?'Veículo ou máquina':'Forno ou local'},{k:'tipo',l:'Tipo'},{k:'qtd',l:'Quantidade',t:'num',semTotal:1},{k:'un',l:'Unidade'},{k:'n',l:'Lançamentos',t:'num'},{k:'custo',l:'Custo estimado',t:'moeda'},{k:'cm',l:'Custo médio por unidade',t:'moeda',semTotal:1}],
+  rows,total:rows.length?{qtd:u!=null?tq:'',un:u!=null?u:'',n:cs.length,custo:tc,cm:u!=null&&tq?round2(tc/tq):''}:false,extras:[porMes,porItem],
+  nota:'Período: '+periodoTxtV(U)+' · '+nomeSetorV(U.setor)+'. Soma dos lançamentos de '+(cb?'abastecimento':'consumo')+' de cada mês; custo estimado pelo custo médio das compras no momento de cada lançamento. Quantidades só se somam na mesma unidade.'}}
 const RELS_V=[
  /* Setor de Vendas */
  {id:'rv_vendas',modo:'venda',n:'Vendas',m:'relvendas',f:[...FV,'cliente','produto','usuario','forma','stvenda','stfin'],b:U=>listaOpRel(OP.venda,U)},
@@ -15016,10 +15045,11 @@ const RELS_V=[
  {id:'rc_item',modo:'consumo',get n(){return setorAtualV()==='combustivel'?'Litros por tipo de combustível':'Consumo por tipo de lenha'},m:'relvendas',f:[...FV,'local'],b:U=>{const g=somaPorV(consumosRelV(U),c=>c.produtoId+'|'+c.unidade,c=>({_:[],id:c.produtoId,un:c.unidade||''}));
   return{cols:[{k:'item',l:'Item'},{k:'tipo',l:'Tipo'},{k:'qtd',l:'Quantidade consumida',t:'num',semTotal:1},{k:'un',l:'Unidade'},{k:'n',l:'Lançamentos',t:'num'},{k:'custo',l:'Custo estimado',t:'moeda'},{k:'cm',l:'Custo médio por unidade',t:'moeda',semTotal:1}],
    rows:g.map(x=>{const p=PROD(x.id);const q=round3(soma(x._,c=>c.quantidade)),cu=round2(soma(x._,c=>c.custoTotal));return{item:nomeProduto(p),tipo:nomeTipoP(p),qtd:q,un:x.un,n:x._.length,custo:cu,cm:q?round2(cu/q):0}}).sort((a,b)=>b.custo-a.custo),total:true,nota:'Período: '+periodoTxtV(U)+'.'}}},
- {id:'rc_mes',modo:'consumo',n:'Consumo e compras por mês',m:'relvendas',f:[...FV,'produto'],b:U=>{const cs=consumosRelV(U);const vs=opsRelV(OP.compra,U);const meses=[...new Set([...cs.map(c=>String(c.data).slice(0,7)),...vs.map(v=>String(v.data).slice(0,7))])].sort();
+ {id:'rc_mes',modo:'consumo',porMes:1,n:'Consumo e compras por mês',m:'relvendas',f:[...FV,'produto'],b:U=>{const cs=consumosRelV(U);const vs=opsRelV(OP.compra,U);const meses=[...new Set([...cs.map(c=>String(c.data).slice(0,7)),...vs.map(v=>String(v.data).slice(0,7))])].sort();
   return{cols:[{k:'mes',l:'Mês'},{k:'qc',l:'Consumido'},{k:'cc',l:'Custo do consumo',t:'moeda'},{k:'qe',l:'Comprado'},{k:'ve',l:'Valor das compras',t:'moeda'},{k:'pg',l:'Pago',t:'moeda'}],
    rows:meses.map(m=>{const c=cs.filter(x=>String(x.data).startsWith(m)),v=vs.filter(x=>String(x.data).startsWith(m));const its=itensRelV(v,U);
     return{mes:mesLongo(m),qc:txtUnid(porUnidade(c,x=>x.quantidade,x=>x.unidade)),cc:round2(soma(c,x=>x.custoTotal)),qe:txtUnid(porUnidade(its,x=>x.i.qtd,x=>x.i.unidade)),ve:round2(soma(v,x=>x.total)),pg:round2(soma(v,x=>finVenda(x).pago))}}),total:true,nota:'Período: '+periodoTxtV(U)+'.'}}},
+ {id:'rc_mes_local',modo:'consumo',porMes:1,get n(){return setorAtualV()==='combustivel'?'Consumo por mês e veículo ou máquina':'Consumo por mês e forno ou local'},m:'relvendas',f:[...FV,'produto','local'],b:U=>relConsumoMesLocalV(U)},   /* V183 */
  {id:'rc_compras',modo:'consumo',n:'Compras',m:'relvendas',f:[...FV,'fornecedor','produto','usuario','forma','stvenda','stfin'],b:U=>listaOpRel(OP.compra,U)},
  {id:'rc_itens',modo:'consumo',n:'Itens comprados e preço médio',m:'relvendas',f:[...FV,'fornecedor','produto'],b:U=>porItemRel(OP.compra,U)},
  {id:'rc_fornecedores',modo:'consumo',n:'Compras por fornecedor',m:'relvendas',f:[...FV,'produto','forma'],b:U=>porParteRel(OP.compra,U)},
@@ -16423,10 +16453,11 @@ MODS.metas={titulo:'Metas comerciais',sing:'meta',ic:'grafico',
 
 /* ---------- relatórios do Setor de Vendas (substituem os antigos do modo venda; os de estoque continuam) ---------- */
 const FVR=['rapido','periodo'];
-function relPeriodo(U){const xs=vendasFatV(U);const dias=U.ini&&U.fim?diasEntre(U.ini,U.fim):999;const porDia=dias<=62;
+function relPeriodo(U,porMes){const xs=vendasFatV(U);const dias=U.ini&&U.fim?diasEntre(U.ini,U.fim):999;const porDia=!porMes&&dias<=62;   /* V183: porMes = sempre um mês por linha */
  const g=somaPorV(xs,x=>porDia?x.data:String(x.data).slice(0,7),x=>({_:[],k:porDia?x.data:String(x.data).slice(0,7)}));
  const lin=x=>{const pc=pecasV(x._);return{per:porDia?fData(x.k):mesLongo(x.k),n:x._.length,bruto:round2(soma(x._,y=>y.bruto)),desc:round2(-soma(x._,y=>y.descGeral)),frete:round2(soma(x._,y=>y.frete+y.outros)),dev:round2(-soma(x._,y=>y.devolvido)),liq:round2(soma(x._,liquidoV)),total:round2(soma(x._,y=>y.total)),mil:milheirosV(x._),pecas:pc.ok?pc.t:''}};
- const rows=g.sort((a,b)=>String(a.k).localeCompare(String(b.k))).map(lin);
+ let rows=g.sort((a,b)=>String(a.k).localeCompare(String(b.k))).map(lin);
+ if(porMes){const G=new Map(g.map(x=>[x.k,x]));rows=mesesDoPeriodoV(U,xs.map(x=>x.data)).map(m=>({...lin(G.get(m)||{_:[],k:m}),per:rotMesV(m,U)}))}   /* V183: meses do meio sem venda entram zerados */
  const A=periodoAntV(U);let comp='';if(A){const ya=vendasFatV(A);comp=' Comparativo com o período anterior ('+fData(A.ini)+' a '+fData(A.fim)+'): faturamento '+fMoeda(soma(ya,y=>y.total))+' → '+fMoeda(soma(xs,y=>y.total))+' ('+pctVarV(soma(xs,y=>y.total),soma(ya,y=>y.total))+'); milheiros '+fQtd(milheirosV(ya))+' → '+fQtd(milheirosV(xs))+'.'}
  return{cols:[{k:'per',l:porDia?'Dia':'Mês'},{k:'n',l:'Vendas',t:'num'},{k:'bruto',l:'Bruto (produtos)',t:'moeda'},{k:'desc',l:'Descontos',t:'moeda'},{k:'frete',l:'Fretes e outros',t:'moeda'},{k:'dev',l:'Devoluções',t:'moeda'},{k:'liq',l:'Líquido comercial',t:'moeda'},{k:'total',l:'Faturado',t:'moeda'},{k:'mil',l:'Milheiros',t:'num'},{k:'pecas',l:'Tijolos (peças)',t:'num'}],
   rows,total:true,nota:'Venda faturada: venda rápida ou pedido com contas a receber geradas, pela data do faturamento. Líquido comercial = bruto − descontos − devoluções'+(CFGV().liquidoFrete==='Com frete'?' + fretes':' (sem frete)')+', conforme as Configurações. Peças só quando o produto tem “peças por milheiro”.'+comp}}
@@ -16535,6 +16566,7 @@ function relABCProdutosV(U){const xs=vendasFatV(U);const its=[];xs.forEach(x=>x.
  const vend=['cliente','produto','vendedor','regiao','forma'];
  const novos=[
   {id:'rv_periodo',n:'1. Vendas por período',f:[...FVR,...vend],b:relPeriodo},
+  {id:'rv_mes',n:'Vendas por mês (total de cada mês)',porMes:1,f:[...FVR,...vend],b:U=>relPeriodo(U,true)},   /* V183 */
   {id:'rv_clientes',n:'2. Vendas por cliente',f:[...FVR,'produto','vendedor','regiao','forma'],b:relClientes},
   {id:'rv_produtos',n:'3. Vendas por produto',f:[...FVR,'cliente','vendedor','regiao','forma'],b:relProdutos},
   {id:'rv_vendedores',n:'4. Vendas por vendedor',f:[...FVR,'cliente','produto','regiao'],b:relVendedores},
@@ -16542,13 +16574,13 @@ function relABCProdutosV(U){const xs=vendasFatV(U);const its=[];xs.forEach(x=>x.
   {id:'rv_expedicao',n:'6. Carregamentos e entregas',f:[...FVR,'cliente','produto'],b:relExpedicao},
   {id:'rv_descontos',n:'7. Descontos e preços',f:[...FVR,'cliente','produto','vendedor'],b:relDescontos},
   {id:'rv_cancelamentos',n:'8. Cancelamentos e devoluções',f:[...FVR,'cliente','produto','vendedor'],b:relCancelamentos},
-  {id:'rv_mensal',n:'9. Desempenho comercial mensal',f:[...FVR,'cliente','produto','vendedor','regiao'],b:relMensal},
+  {id:'rv_mensal',n:'9. Desempenho comercial mensal',porMes:1,f:[...FVR,'cliente','produto','vendedor','regiao'],b:relMensal},
   {id:'rv_gerencial',n:'10. Resumo gerencial de vendas',f:[...FVR],b:relGerencial},
   {id:'rv_abc_clientes',n:'11. Curva ABC de clientes',f:[...FVR,'produto','vendedor','regiao','forma'],b:relABCClientesV},
   {id:'rv_abc_produtos',n:'12. Curva ABC de produtos',f:[...FVR,'cliente','vendedor','regiao','forma'],b:relABCProdutosV},
   {id:'rv_margem',n:'Resultado e margem por produto (estimativa)',f:[...FVR,'cliente','produto','vendedor'],b:U=>relMargem(U,'produto')},
   {id:'rv_margem_cli',n:'Resultado e margem por cliente (estimativa)',f:[...FVR,'produto','vendedor'],b:U=>relMargem(U,'cliente')},
-  {id:'rv_margem_mes',n:'Resultado e margem por mês (estimativa)',f:[...FVR,'cliente','produto','vendedor'],b:U=>relMargem(U,'mes')},
+  {id:'rv_margem_mes',n:'Resultado e margem por mês (estimativa)',porMes:1,f:[...FVR,'cliente','produto','vendedor'],b:U=>relMargem(U,'mes')},
   {id:'rv_metas',n:'Metas e resultados',f:[...FVR],b:relMetas}];
  novos.forEach(r=>{r.modo='venda';r.m='relvendas';r.s=U=>modoV(U.setor)==='venda';const b=r.b;r.b=U=>{const e={...U};Object.entries(CHAVES_FILTRO_V).forEach(([f,ks])=>{if(!(r.f||[]).includes(f))ks.forEach(k=>{e[k]=''})});return b(e)}});
  const iv=RELS_V.findIndex(r=>r.id==='rv_vendas');RELS_V.splice(Math.max(0,iv),0,...novos);
@@ -18296,7 +18328,9 @@ function inicioProd(c){
  $$('[data-rel]',c).forEach(a=>a.addEventListener('click',e=>{const R=relProd(a.dataset.rel,N);if(!R)return;e.preventDefault();
   const v=modalV(R.t,R.h,'Abrir a tela completa',()=>{JBNAV.ir(R.href)});const m=v.querySelector('.modal');if(m)m.classList.add('v56-modal-larga','pm-rel')}));
  /* relatório certo já escolhido ao abrir */
- $$('[data-pprel]',c).forEach(a=>a.addEventListener('click',()=>{if(typeof UIRP!=='undefined')UIRP.id=a.dataset.pprel}));
+ $$('[data-pprel]',c).forEach(a=>a.addEventListener('click',()=>{if(typeof UIRP!=='undefined'){UIRP.id=a.dataset.pprel;
+  /* V183: relatório "por mês" aberto daqui com período de um mês ou menos mostra o ano até hoje (como na lista de relatórios) */
+  const r=RELS_P.find(x=>x.id===UIRP.id);if(r&&r.porMes&&['hoje','ontem','7d','mes'].includes(UIRP.rapido)&&typeof periodoRapidoV==='function'){const pr=periodoRapidoV('ano');if(pr){UIRP.rapido='ano';UIRP.ini=pr[0];UIRP.fim=pr[1]}}}}));
  try{if(typeof window.posTelaProdV56==='function')window.posTelaProdV56(c,'setor-producao')}catch(e){console.warn(e)}
  /* o aviso "ontem não teve lançamento" (Lançar agora / Não houve atividade) entra no topo da lista de avisos */
  const avl=$('#ppAvl',c);const sem=c.querySelector('.v56-semlanc');
@@ -18605,8 +18639,8 @@ function telaLenhaP(c){
 const UIRP={id:'',rapido:'mes',ini:hoje().slice(0,8)+'01',fim:hoje(),mes:hoje().slice(0,7)};
 const noPer=(d,U)=>(!U.ini||String(d)>=U.ini)&&(!U.fim||String(d)<=U.fim);
 const perTxt=U=>U.ini||U.fim?(U.ini?fData(U.ini):'início')+' a '+(U.fim?fData(U.fim):'hoje'):'todo o período';
-function indicMes(m){
- const em=d=>String(d||'').startsWith(m);
+function indicMes(m,U){   /* V183: U (opcional) = período do relatório; sem ele, o mês inteiro, como sempre */
+ const em=U&&typeof U==='object'?d=>String(d||'').startsWith(m)&&noPer(d,U):d=>String(d||'').startsWith(m);
  const mar=DATA.pmaromba.filter(r=>conf(r)&&em(r.data));const cs=mar.map(calcMar);
  const ef=soma(cs,x=>x.efet);const liq=soma(cs,x=>x.liquida);
  const par=DATA.pparadas.filter(p=>em(p.data));const fal=par.filter(p=>!ehRefeicao(p.motivo));
@@ -18668,6 +18702,39 @@ const RELS_P=[
    ...DATA.pprontomov.filter(x=>noPer(x.data,U)).map(x=>({data:x.data,tipo:x.mov,q1:x.mov==='Contagem inicial'?n0(x.contado1):qk(x.qualidade)==='1'?n0(x.delta):0,q2:x.mov==='Contagem inicial'?n0(x.contado2):qk(x.qualidade)==='2'?n0(x.delta):0,orig:x.destino||x.motivo||x.justificativa||''}))].sort((a,b)=>String(a.data).localeCompare(String(b.data)));
   return{cols:[{k:'data',l:'Data',t:'data'},{k:'tipo',l:'Tipo'},{k:'q1',l:'1ª qualidade',t:'num'},{k:'q2',l:'2ª qualidade',t:'num'},{k:'orig',l:'Origem / destino / motivo'}],rows,total:false,nota:'Período: '+perTxt(U)+'. Saídas, perdas e ajustes para menos aparecem negativos.'}}}
 ];
+/* ---------- V183 (02/12/2026, pedido do Jeferson): relatórios com o total de cada mês ----------
+   "Produção da maromba por mês": o mesmo do relatório "por dia", somado mês a mês (só confirmados; pendente à parte).
+   "Resumo da produção por mês": todas as etapas, com as mesmas contas do Comparativo e da tela Produção por mês
+   (indicMes), dentro do período escolhido. Só leitura. */
+{
+ const zM=()=>({dias:new Set(),n:0,grades:0,bruta:0,perdas:0,liq:0,ef:0,par:0,pend:0});
+ const linM=o=>({dias:o.dias.size,n:o.n,grades:o.grades,bruta:o.bruta,perdas:o.perdas,liq:o.liq,mil:round2(o.liq/1000),ef:o.ef,par:o.par,
+  th:o.ef?Math.round(o.liq/(o.ef/60)):'',md:o.dias.size?Math.round(o.liq/o.dias.size):'',pend:o.pend});
+ const marMes={id:'rp_mar_mes',n:'Produção da maromba por mês',m:'prel',porMes:1,f:['rapido','periodo'],b:U=>{
+  const xs=DATA.pmaromba.filter(r=>noPer(r.data,U));const ms=mesesDoPeriodoV(U,xs.map(r=>r.data));const g={};ms.forEach(m=>{g[m]=zM()});const T=zM();
+  xs.forEach(r=>{const x=g[String(r.data).slice(0,7)];if(!x)return;const c=calcMar(r);
+   if(!conf(r)){x.pend+=c.liquida;T.pend+=c.liquida;return}
+   [x,T].forEach(o=>{o.dias.add(r.data);o.n++;o.grades+=n0(r.grades);o.bruta+=c.bruta;o.perdas+=c.perdas;o.liq+=c.liquida;o.ef+=c.efet;o.par+=c.parFalha})});
+  return{cols:[{k:'mes',l:'Mês'},{k:'dias',l:'Dias com produção',t:'num'},{k:'grades',l:'Grades',t:'num'},{k:'bruta',l:'Bruta',t:'num'},{k:'perdas',l:'Perdas',t:'num'},{k:'liq',l:'Líquida',t:'num'},{k:'mil',l:'Líquida em milheiros',t:'num'},{k:'ef',l:'Horas efetivas',t:'hm'},{k:'par',l:'Parado (falhas)',t:'hm'},{k:'th',l:'Tijolos/hora',t:'num',semTotal:1},{k:'md',l:'Média por dia',t:'num',semTotal:1},{k:'pend',l:'Pendente de confirmação',t:'num'}],
+   rows:ms.map(m=>({mes:rotMesV(m,U),...linM(g[m])})),total:ms.length?linM(T):false,
+   nota:'Período: '+perTxt(U)+'. Tijolos. Cada linha é a soma dos dias do mês no relatório “Produção da maromba por dia” (lançamentos confirmados); a última coluna mostra o que ainda está pendente de confirmação e não entra nos totais. Tijolos/hora = líquida ÷ horas efetivas; média por dia = líquida ÷ dias com produção; 1 milheiro = 1.000 tijolos.'}}};
+ const resMes={id:'rp_mes',n:'Resumo da produção por mês',m:'prel',porMes:1,f:['rapido','periodo'],b:U=>{
+  const lenhaF=c=>c.setor==='lenha'&&FORNOS().some(l=>l.id===c.localId);
+  const ms=mesesDoPeriodoV(U,[...DATA.pmaromba,...DATA.pparadas,...DATA.psecmov.filter(x=>x.mov==='Perda'),...DATA.pfornadas,...DATA.pdesenf,...(DATA.consumos||[]).filter(lenhaF)].map(r=>r.data));
+  const rows=ms.map(m=>{const X=indicMes(m,U);return{mes:rotMesV(m,U),liq:X.liq,enf:X.enf,nEnf:X.nEnf,des:X.des,mil:round2(X.des/1000),p1:X.p1,p2:X.p2,aprov:X.aprov==null?'—':fNum(X.aprov,1)+'%',
+   perMar:X.perMar,perSec:X.perSec,perDes:X.perDes,perTot:X.perTot,lenha:X.lenha||'—',pend:X.pend}});
+  const S=k=>soma(rows,r=>r[k]);const tDes=S('des');
+  const len=(DATA.consumos||[]).filter(c=>lenhaF(c)&&noPer(c.data,U)&&ms.includes(String(c.data).slice(0,7)));
+  /* as perdas e as pendências de cada mês saem num quadro logo abaixo (a tabela principal cabe na folha A4) */
+  const perdas={titulo:'Perdas e pendências de cada mês',cols:[{k:'mes',l:'Mês'},{k:'perMar',l:'Perdas na maromba',t:'num'},{k:'perSec',l:'Perdas na secagem',t:'num'},{k:'perDes',l:'Perdas na desenforna',t:'num'},{k:'perTot',l:'Perdas totais',t:'num'},{k:'pend',l:'Lançamentos pendentes de confirmação',t:'num'}],
+   rows:rows.map(r=>({mes:r.mes,perMar:r.perMar,perSec:r.perSec,perDes:r.perDes,perTot:r.perTot,pend:r.pend})),total:true,vazio:'Nenhum lançamento no período.'};
+  return{cols:[{k:'mes',l:'Mês'},{k:'liq',l:'Maromba (líquido)',t:'num'},{k:'enf',l:'Enfornado',t:'num'},{k:'nEnf',l:'Fornadas',t:'num'},{k:'des',l:'Desenfornado',t:'num'},{k:'mil',l:'Produzido em milheiros',t:'num'},{k:'p1',l:'1ª qualidade',t:'num'},{k:'p2',l:'2ª qualidade',t:'num'},{k:'aprov',l:'Aproveitamento'},{k:'lenha',l:'Lenha nos fornos'}],
+   rows,total:rows.length?{liq:S('liq'),enf:S('enf'),nEnf:S('nEnf'),des:tDes,mil:round2(tDes/1000),p1:S('p1'),p2:S('p2'),aprov:tDes?fNum((S('p1')+S('p2'))/tDes*100,1)+'%':'—',perMar:S('perMar'),perSec:S('perSec'),perDes:S('perDes'),perTot:S('perTot'),
+    lenha:len.length?txtUnid(porUnidade(len,c=>c.quantidade,c=>c.unidade)):'—',pend:S('pend')}:false,extras:[perdas],
+   nota:'Período: '+perTxt(U)+'. Tijolos, só lançamentos confirmados (os ainda pendentes não entram; a contagem deles está no quadro de perdas e pendências). Produzido = desenforna confirmada (1 milheiro = 1.000 tijolos); meses importados do sistema de Índices entram pelo total do mês. Aproveitamento = (1ª + 2ª) ÷ desenfornado. Lenha: a lançada nos fornos pelo Setor da Lenha, sem converter a unidade. As mesmas contas do “Comparativo: mês × mês anterior”.'}}};
+ const iC=RELS_P.findIndex(r=>r.id==='rp_comp');RELS_P.splice(iC+1,0,resMes);
+ const iD=RELS_P.findIndex(r=>r.id==='rp_dia');RELS_P.splice(iD+1,0,marMes);
+}
 /* ---------- Produção por mês (31/10/2026) ----------
    Escolhe o mês e mostra o que foi produzido: desenforna confirmada (milheiros e tijolos), perdas,
    aproveitamento, maromba, enforna e saídas do tijolo pronto, mais a produção mês a mês do ano.
@@ -19822,7 +19889,7 @@ const agrupa=(xs,kf,cols)=>{const g={};xs.forEach(o=>{const k=kf(o)||'(sem)';con
 const colsG=l=>[{k:'k',l},{k:'n',l:'Compromissos',t:'num'},{k:'valor',l:'Previsto',t:'moeda'},{k:'pago',l:'Pago informado',t:'moeda'},{k:'banco',l:'No banco',t:'moeda'},{k:'saldo',l:'Saldo',t:'moeda'}];
 const RELS_F=[
  {id:'rf_dia',n:'Contas a pagar por dia',m:'frel',f:['rapido','periodo'],b:U=>{const xs=obsU(U).filter(o=>!o.cancelado&&noU(o.dataCal,U));return{cols:[{...colsG('Dia')[0],t:'data'},...colsG().slice(1)],rows:agrupa(xs,o=>o.dataCal).sort((a,b)=>a.k.localeCompare(b.k)),total:true,nota:'Pela data programada ou, sem programação, pelo vencimento. Período: '+perF(U)+'.'}}},
- {id:'rf_mes',n:'Contas a pagar por mês',m:'frel',f:['rapido','periodo'],b:U=>{const xs=obsU(U).filter(o=>!o.cancelado&&noU(o.dataCal||o.lanc,U));return{cols:colsG('Mês'),rows:agrupa(xs,o=>fMes((o.dataCal||o.lanc).slice(0,7))).sort((a,b)=>a.k.localeCompare(b.k)),total:true,nota:'Período: '+perF(U)+'. Sem data programada nem vencimento, vale o lançamento (no DP, a competência).'}}},
+ {id:'rf_mes',n:'Contas a pagar por mês',m:'frel',porMes:1,f:['rapido','periodo'],b:U=>{const xs=obsU(U).filter(o=>!o.cancelado&&noU(o.dataCal||o.lanc,U));return{cols:colsG('Mês'),rows:agrupa(xs,o=>fMes((o.dataCal||o.lanc).slice(0,7))).sort((a,b)=>a.k.localeCompare(b.k)),total:true,nota:'Período: '+perF(U)+'. Sem data programada nem vencimento, vale o lançamento (no DP, a competência).'}}},
  {id:'rf_prog',n:'Programado × pago',m:'frel',f:['rapido','periodo'],b:U=>({cols:[...colsO,{k:'dif',l:'Pago − previsto',t:'moeda'}],rows:obsU(U).filter(o=>!o.cancelado&&noU(o.dataCal,U)).map(linO).sort((a,b)=>String(a.data).localeCompare(String(b.data))),total:true,nota:'Pago informado e identificado no banco aparecem separados. Período: '+perF(U)+'.'})},
  {id:'rf_banco',n:'Saídas bancárias por conta',m:'frel',f:['rapido','periodo'],b:U=>{const g={};DATA.fExtrato.filter(l=>validaL(l)&&noU(l.data,U)&&(!U.fconta||l.conta===U.fconta)).forEach(l=>{const x=g[l.conta]||(g[l.conta]={conta:nomeConta(l.conta),n:0,saidas:0,ident:0,conc:0,naoid:0,entradas:0});
    if(l.valor<0){x.n++;x.saidas=r2(x.saidas-l.valor);if(pendenteL(l))x.naoid=r2(x.naoid-l.valor);else if(l.conc.st==='conciliado')x.conc=r2(x.conc-l.valor);else x.ident=r2(x.ident-l.valor)}else x.entradas=r2(x.entradas+l.valor)});
@@ -22661,16 +22728,27 @@ function telaPagarAlm(c){
 }
 
 /* ================= almoxarifado: relatórios ================= */
-const REL_A=[['setor','Consumo por setor'],['maquina','Consumo por máquina'],['item','Consumo por item'],['forn','Compras por fornecedor'],['cat','Compras por categoria'],['cozinha','Cozinha: compras por mês e tipo'],['epi','EPIs entregues por funcionário'],['minimo','Itens abaixo do mínimo'],['repor','Sugestão de compra (ponto de reposição)'],['abc','Curva ABC (consumo de 12 meses)'],['grupo','Estoque por grupo de materiais'],['saldo','Posição do estoque (saldo de cada produto)']];
+const REL_A=[['mes','Consumo e compras por mês'],['setor','Consumo por setor'],['maquina','Consumo por máquina'],['item','Consumo por item'],['forn','Compras por fornecedor'],['cat','Compras por categoria'],['cozinha','Cozinha: compras por mês e tipo'],['epi','EPIs entregues por funcionário'],['minimo','Itens abaixo do mínimo'],['repor','Sugestão de compra (ponto de reposição)'],['abc','Curva ABC (consumo de 12 meses)'],['grupo','Estoque por grupo de materiais'],['saldo','Posição do estoque (saldo de cada produto)']];
 const REL_SEM_PER=['minimo','repor','abc','grupo','saldo'];
 const URA={id:'setor',de:'',ate:''};
 function dadosRelAlm(){
  const de=URA.de||'0000',ate=URA.ate||'9999';const noP=d=>!!d&&d>=de&&d<=ate;
  const saidas=DATA.almSaidas.filter(s=>noP(s.data));const devs=DATA.almDevolucoes.filter(d=>noP(d.data));const ents=DATA.almEntradas.filter(e=>noP(e.data));
- const consumo=[];saidas.forEach(s=>(s.itens||[]).forEach(l=>consumo.push({s,itemId:l.itemId,q:+l.qtd||0,v:l.custoTotal!=null?+l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm})));
- devs.forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId);if(!s)return;(d.itens||[]).forEach(l=>{const o=(s.itens||[]).find(i=>i.itemId===l.itemId);consumo.push({s,itemId:l.itemId,q:-(+l.qtd||0),v:-(+l.qtd||0)*(o&&o.custoUnit!=null?+o.custoUnit:estI(l.itemId).cm)})})});
+ const consumo=[];saidas.forEach(s=>(s.itens||[]).forEach(l=>consumo.push({s,dt:s.data,itemId:l.itemId,q:+l.qtd||0,v:l.custoTotal!=null?+l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm})));
+ devs.forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId);if(!s)return;(d.itens||[]).forEach(l=>{const o=(s.itens||[]).find(i=>i.itemId===l.itemId);consumo.push({s,dt:d.data,itemId:l.itemId,q:-(+l.qtd||0),v:-(+l.qtd||0)*(o&&o.custoUnit!=null?+o.custoUnit:estI(l.itemId).cm)})})});   /* V183: dt = data da requisição ou da devolução (para o mês) */
  const grupo=(xs,k,rot)=>{const m=new Map();xs.forEach(x=>{const kk=k(x);const g=m.get(kk)||{k:kk,rot:rot(x),n:new Set(),q:0,v:0};g.q+=x.q;g.v+=x.v;if(x.s)g.n.add(x.s.id);m.set(kk,g)});return [...m.values()].map(g=>({...g,n:g.n.size,v:r2(g.v),q:r3(g.q)})).sort((a,b)=>b.v-a.v)};
  const id=URA.id;
+ /* V183: consumo e compras de cada mês, com o consumo de cada setor no mês. Mesmas contas dos relatórios ao lado:
+    consumo = requisições − devoluções pelo custo médio (o mês é o da requisição ou o da devolução); compras = entradas */
+ if(id==='mes'){const P={ini:URA.de,fim:URA.ate};const mesDe=d=>String(d||'').slice(0,7);const epis=DATA.almEpis.filter(x=>noP(x.data));
+  const ms=mesesDoPeriodoV(P,[...consumo.map(x=>x.dt),...ents.map(e=>e.data),...epis.map(x=>x.data)]);
+  const rows=ms.map(m=>{const c=consumo.filter(x=>mesDe(x.dt)===m),e=ents.filter(x=>mesDe(x.data)===m),fs=e.map(finDe);
+   return{mes:rotMesV(m,P),req:saidas.filter(x=>mesDe(x.data)===m).length,dev:devs.filter(x=>mesDe(x.data)===m).length,v:r2(soma(c,x=>x.v)),ent:e.length,comp:r2(soma(e,x=>+x.total||0)),pago:r2(soma(fs,f=>f.pago)),saldo:r2(soma(fs,f=>f.saldo)),epi:r3(soma(epis.filter(x=>mesDe(x.data)===m),x=>+x.qtd||0))}});
+  const gs=new Map();consumo.forEach(x=>{const k=mesDe(x.dt)+'|'+(x.s.setor||'(sem setor)');const o=gs.get(k)||{m:mesDe(x.dt),setor:x.s.setor||'(sem setor)',req:new Set(),v:0};if(x.q>0)o.req.add(x.s.id);o.v+=x.v;gs.set(k,o)});
+  return{cols:[{k:'mes',l:'Mês'},{k:'req',l:'Requisições',t:'num'},{k:'dev',l:'Devoluções',t:'num'},{k:'v',l:'Consumo (custo médio)',t:'moeda'},{k:'ent',l:'Entradas (compras)',t:'num'},{k:'comp',l:'Total comprado',t:'moeda'},{k:'pago',l:'Pago',t:'moeda'},{k:'saldo',l:'Em aberto',t:'moeda'},{k:'epi',l:'EPIs entregues',t:'num'}],
+   rows,total:true,extras:[{titulo:'Consumo de cada setor por mês',cols:[{k:'mes',l:'Mês'},{k:'setor',l:'Setor'},{k:'req',l:'Requisições',t:'num'},{k:'v',l:'Consumo (custo médio)',t:'moeda'}],
+    rows:[...gs.values()].sort((a,b)=>a.m.localeCompare(b.m)||b.v-a.v).map(o=>({mes:rotMesV(o.m,P),setor:o.setor,req:o.req.size,v:r2(o.v)})),total:true,vazio:'Nenhuma requisição no período.'}],
+   nota:'Consumo = requisições menos devoluções, pelo custo médio (o mesmo de “Consumo por setor”); a devolução entra no mês em que foi feita. Compras = entradas no almoxarifado, com o pago e o que falta pagar de cada uma hoje. EPIs: quantidade entregue no mês.'}}
  if(id==='setor')return{cols:[{k:'rot',l:'Setor'},{k:'n',l:'Requisições',t:'num'},{k:'v',l:'Valor (custo médio)',t:'moeda'}],rows:grupo(consumo,x=>x.s.setor||'(sem setor)',x=>x.s.setor||'(sem setor)')};
  if(id==='maquina')return{cols:[{k:'rot',l:'Máquina, veículo ou forno'},{k:'n',l:'Requisições',t:'num'},{k:'v',l:'Valor (custo médio)',t:'moeda'}],rows:grupo(consumo.filter(x=>x.s.maquinaId),x=>x.s.maquinaId,x=>nomeMaq(x.s.maquinaId))};
  if(id==='item')return{cols:[{k:'rot',l:'Item'},{k:'cat',l:'Categoria'},{k:'q',l:'Quantidade',t:'num'},{k:'un',l:'Unidade'},{k:'v',l:'Valor (custo médio)',t:'moeda'}],rows:grupo(consumo,x=>x.itemId,x=>rotItem(ITEM(x.itemId))).map(g=>({...g,cat:(ITEM(g.k)||{}).categoria||'',un:un((ITEM(g.k)||{}).unidade)}))};
@@ -22701,8 +22779,9 @@ function dadosRelAlm(){
 const URAL={id:'setor',rapido:'tudo',ini:'',fim:''};
 function telaRelAlm(c){
  const qtdCol=x=>x.t==='num'?{...x,v:r=>esc(r[x.k]==null||r[x.k]===''?'':fQtd(r[x.k]))}:x;
- const rels=REL_A.map(([id,n])=>({id,n,m:'almRel',f:REL_SEM_PER.includes(id)?[]:['rapido','periodo'],
-  b(U){URA.id=id;URA.de=REL_SEM_PER.includes(id)?'':(U.ini||'');URA.ate=REL_SEM_PER.includes(id)?'':(U.fim||'');const R=dadosRelAlm();return {cols:R.cols.map(qtdCol),rows:R.rows}}}));
+ const rels=REL_A.map(([id,n])=>({id,n,m:'almRel',f:REL_SEM_PER.includes(id)?[]:['rapido','periodo'],...(id==='mes'?{porMes:1}:{}),
+  b(U){URA.id=id;URA.de=REL_SEM_PER.includes(id)?'':(U.ini||'');URA.ate=REL_SEM_PER.includes(id)?'':(U.fim||'');const R=dadosRelAlm();
+   return {cols:R.cols.map(qtdCol),rows:R.rows,...(R.total?{total:R.total}:{}),...(R.extras?{extras:R.extras.map(x=>({...x,cols:x.cols.map(qtdCol)}))}:{}),...(R.nota?{nota:R.nota}:{})}}}));   /* V183: total, quadros extras e nota quando o relatório tiver */
  if(window.JB_DOCL)rels.push(JB_DOCL.relLanc('almox',URAL,{m:'almRel'}));
  telaRelatorios(c,{rels,ui:URAL,h1:'Relatórios do almoxarifado',p:'Consumo pelas requisições (menos as devoluções) e pelo custo médio; compras pelas entradas; e todos os lançamentos do setor. Visualize, imprima ou exporte em PDF, Excel ou CSV.'});
 }
@@ -23043,11 +23122,24 @@ function modalPrazoPal(){
   const ant=P.rec;const n={...(ant?clone(ant):{id:'geral',data:hoje(),criadoEm:agoraIso(),criadoPor:eu()}),prazoDias:d,updatedAt:agoraIso(),alteradoEm:agoraIso(),alteradoPor:eu()};
   await gravar('paleteConfig',n,ant);await registrarLog('paleteConfig','geral',ant?'alterou':'criou',ant||{},n,{prazoDias:'Prazo de devolução (dias)'});toast('Prazo de devolução: '+d+' dias.','ok')});
 }
-const REL_P=[['mov','Movimentações por tipo'],['cli','Paletes com clientes'],['compras','Compras e consertos'],['perdas','Quebras, descartes e cobranças']];
+const REL_P=[['mes','Movimentações por mês'],['mov','Movimentações por tipo'],['cli','Paletes com clientes'],['compras','Compras e consertos'],['perdas','Quebras, descartes e cobranças']];
 const URP={id:'mov',de:'',ate:''};
 /* V120: os mesmos cálculos de antes, separados da tela */
 function dadosRelPal(){
- const de=URP.de||'0000',ate=URP.ate||'9999';const noP=d=>!!d&&d>=de&&d<=ate;let cols=[],rows=[];
+ const de=URP.de||'0000',ate=URP.ate||'9999';const noP=d=>!!d&&d>=de&&d<=ate;let cols=[],rows=[],total=false,nota='';
+ /* V183: o total de cada mês, com as mesmas regras do saldo dos paletes (devolução = voltaram bons + quebrados;
+    cobrança de venda cancelada não conta). Compras e consertos pela data da compra. */
+ if(URP.id==='mes'){const P={ini:URP.de,fim:URP.ate};const mesDe=d=>String(d||'').slice(0,7);
+  const mv=DATA.paleteMov.filter(x=>noP(x.data)),cp=DATA.paleteCompras.filter(x=>noP(x.data));
+  const devQ=m=>{const temBQ=(m.bom!==''&&m.bom!=null)||(m.quebrado!==''&&m.quebrado!=null);return temBQ?[(+m.bom||0)+(+m.quebrado||0),+m.quebrado||0]:[+m.qtd||0,0]};
+  const cobOk=m=>{const v=m.vendaId&&typeof VEN==='function'?VEN(m.vendaId):null;return !(v&&cancV(v))};
+  const ms=mesesDoPeriodoV(P,[...mv.map(x=>x.data),...cp.map(x=>x.data)]);
+  cols=[{k:'mes',l:'Mês'},{k:'sai',l:'Saídas para clientes',t:'num'},{k:'dev',l:'Devolvidos',t:'num'},{k:'devq',l:'Devolvidos quebrados',t:'num'},{k:'que',l:'Quebras',t:'num'},{k:'desc',l:'Descartes',t:'num'},{k:'cob',l:'Cobrados',t:'num'},{k:'vcob',l:'Valor cobrado',t:'moeda'},{k:'comp',l:'Comprados',t:'num'},{k:'vcomp',l:'Custo das compras',t:'moeda'},{k:'cons',l:'Consertados',t:'num'},{k:'vcons',l:'Custo dos consertos',t:'moeda'}];
+  rows=ms.map(m=>{const a=mv.filter(x=>mesDe(x.data)===m),b=cp.filter(x=>mesDe(x.data)===m);const q=t=>r3(soma(a.filter(x=>x.tipo===t),x=>+x.qtd||0));
+   const dv=a.filter(x=>x.tipo==='devolucao').map(devQ),cb=a.filter(x=>x.tipo==='cobranca'&&cobOk(x)),co=b.filter(x=>x.kind!=='conserto'),ce=b.filter(x=>x.kind==='conserto');
+   return{mes:rotMesV(m,P),sai:q('saida'),dev:r3(soma(dv,x=>x[0])),devq:r3(soma(dv,x=>x[1])),que:q('quebra'),desc:q('descarte'),cob:r3(soma(cb,x=>+x.qtd||0)),vcob:r2(soma(cb,x=>+x.total||0)),
+    comp:r3(soma(co,x=>+x.qtd||0)),vcomp:r2(soma(co,x=>+x.total||0)),cons:r3(soma(ce,x=>+x.qtd||0)),vcons:r2(soma(ce,x=>+x.total||0))}});
+  total=true;nota='Paletes de todos os tipos. Devolvidos = os que voltaram bons mais os quebrados; cobrança de venda cancelada não conta. Compras e consertos pela data do lançamento.'}
  if(URP.id==='mov'){const m=new Map();DATA.paleteMov.filter(x=>noP(x.data)).forEach(x=>{const k=x.tipo+'|'+x.palTipo;const g=m.get(k)||{mov:ROT_MOV[x.tipo]||x.tipo,pt:nomePT(x.palTipo),n:0,q:0};g.n++;g.q+=+x.qtd||0;m.set(k,g)});
   cols=[{k:'mov',l:'Movimento'},{k:'pt',l:'Palete'},{k:'n',l:'Lançamentos',t:'num'},{k:'q',l:'Paletes',t:'num'}];rows=[...m.values()]}
  if(URP.id==='cli'){cols=[{k:'cli',l:'Cliente'},{k:'pt',l:'Palete'},{k:'saldo',l:'Com o cliente',t:'num'},{k:'atr',l:'Atrasados',t:'num'},{k:'prox',l:'Devolver até',t:'data'}];
@@ -23057,14 +23149,14 @@ function dadosRelPal(){
  if(URP.id==='perdas'){cols=[{k:'data',l:'Data',t:'data'},{k:'mov',l:'Movimento'},{k:'pt',l:'Palete'},{k:'q',l:'Paletes',t:'num'},{k:'det',l:'Detalhe'}];
   rows=DATA.paleteMov.filter(x=>noP(x.data)&&(['quebra','descarte','cobranca'].includes(x.tipo)||(x.tipo==='devolucao'&&+x.quebrado>0))).sort((a,b)=>String(a.data).localeCompare(String(b.data)))
    .map(x=>({data:x.data,mov:x.tipo==='devolucao'?'Devolvido quebrado':ROT_MOV[x.tipo],pt:nomePT(x.palTipo),q:x.tipo==='devolucao'?+x.quebrado:+x.qtd||0,det:x.tipo==='cobranca'?nomeCli(x.clienteId)+' · '+fMoeda(x.total):x.clienteId?nomeCli(x.clienteId):'de '+ROT_EST[x.origem||'livre']}))}
- return {cols,rows};
+ return {cols,rows,total,nota};
 }
 /* V120: a mesma tela de relatórios dos outros setores, com os mesmos relatórios de paletes (sem período: tudo), mais os Lançamentos do setor */
 const URPL={id:'mov',rapido:'tudo',ini:'',fim:''};
 function telaRelPal(c){
  const qtdCol=x=>x.t==='num'?{...x,v:r=>esc(r[x.k]==null||r[x.k]===''?'':fQtd(r[x.k]))}:x;
- const rels=REL_P.map(([id,n])=>({id,n,m:'palRel',f:id==='cli'?[]:['rapido','periodo'],
-  b(U){URP.id=id;URP.de=id==='cli'?'':(U.ini||'');URP.ate=id==='cli'?'':(U.fim||'');const R=dadosRelPal();return {cols:R.cols.map(qtdCol),rows:R.rows}}}));
+ const rels=REL_P.map(([id,n])=>({id,n,m:'palRel',f:id==='cli'?[]:['rapido','periodo'],...(id==='mes'?{porMes:1}:{}),
+  b(U){URP.id=id;URP.de=id==='cli'?'':(U.ini||'');URP.ate=id==='cli'?'':(U.fim||'');const R=dadosRelPal();return {cols:R.cols.map(qtdCol),rows:R.rows,...(R.total?{total:R.total}:{}),...(R.nota?{nota:R.nota}:{})}}}));   /* V183: total e nota quando o relatório tiver */
  if(window.JB_DOCL)rels.push(JB_DOCL.relLanc('paletes',URPL,{m:'palRel'}));
  telaRelatorios(c,{rels,ui:URPL,h1:'Relatórios de paletes',p:'Movimentações, saldo com clientes, compras e consertos, perdas e todos os lançamentos do setor. Visualize, imprima ou exporte em PDF, Excel ou CSV.'});
 }
@@ -29177,7 +29269,7 @@ function docMotorista(r){
  D.notaFinal='Emitido em '+fDataHora(agoraIso())+' pelo '+SPOT_NOME+'.';return D}
 
 /* ================= relatórios (timbrados, PDF e Excel) ================= */
-const RELS=[['periodo','Extração por período (dia a dia)'],['jazida','Por jazida'],['motorista','Por motorista'],['maquina','Por máquina (horas, litros e custo)'],['mensal','Evolução mensal do custo por tonelada'],['resumo','Resumo mensal do barro (estoque)'],['consdia','Consumo do estoque de barro (dia a dia)'],['consmes','Consumo do estoque de barro (mês a mês)']];
+const RELS=[['periodo','Extração por período (dia a dia)'],['extmes','Extração por mês (total de cada mês, com os custos)'],['jazida','Por jazida'],['motorista','Por motorista'],['maquina','Por máquina (horas, litros e custo)'],['mensal','Evolução mensal do custo por tonelada'],['resumo','Resumo mensal do barro (estoque)'],['consdia','Consumo do estoque de barro (dia a dia)'],['consmes','Consumo do estoque de barro (mês a mês)']];
 const UR={id:'periodo',de:'',ate:'',jaz:''};
 function mesesEntre(de,ate){const out=[];let m=String(de).slice(0,7);const fim=String(ate).slice(0,7);let n=0;while(m<=fim&&n++<120){out.push(m);m=JB_MES.somar(m,1)}return out}
 function dadosRel(){
@@ -29185,6 +29277,11 @@ function dadosRel(){
  if(id==='periodo'){const cols=[{k:'data',l:'Data',t:'data'},{k:'jaz',l:'Jazida'},{k:'car',l:'Carradas',t:'num'},{k:'ton',l:'Toneladas',t:'num'},{k:'frete',l:'Frete',t:'moeda'},{k:'comb',l:'Combustível',t:'moeda'},{k:'mo',l:'Mão de obra',t:'moeda'},{k:'maq',l:'Máquinas',t:'moeda'},{k:'out',l:'Outros',t:'moeda'},{k:'total',l:'Custo total',t:'moeda'},{k:'pt',l:'Custo/t',t:'moeda'}];
   const rows=xs.map(e=>{const k=custoExt(e);return{data:e.data,jaz:nomeJaz(e.jazidaId),car:k.carradas,ton:k.ton,frete:k.frete,comb:k.comb,mo:k.mo,maq:k.maq,out:r2(k.outros+k.arrend),total:k.total,pt:k.porTon}});
   const t=custoDe(xs);return{cols,rows,tot:{data:'',jaz:'Total',car:t.carradas,ton:t.ton,frete:t.frete,comb:t.comb,mo:t.mo,maq:t.maq,out:r2(t.outros+t.arrend),total:t.total,pt:t.porTon}}}
+ /* V183: o relatório "dia a dia" somado mês a mês, com os mesmos custos separados (custoDe de cada mês) */
+ if(id==='extmes'){const cols=[{k:'mes',l:'Mês'},{k:'n',l:'Lançamentos',t:'num'},{k:'car',l:'Carradas',t:'num'},{k:'ton',l:'Toneladas',t:'num'},{k:'frete',l:'Frete',t:'moeda'},{k:'comb',l:'Combustível',t:'moeda'},{k:'mo',l:'Mão de obra',t:'moeda'},{k:'maq',l:'Máquinas',t:'moeda'},{k:'out',l:'Outros',t:'moeda'},{k:'total',l:'Custo total',t:'moeda'},{k:'pt',l:'Custo/t',t:'moeda'}];
+  const P={ini:UR.de,fim:UR.ate};const ms=mesesDoPeriodoV(P,xs.map(e=>e.data));
+  const rows=ms.map(m=>{const L=xs.filter(e=>String(e.data).startsWith(m));const t=custoDe(L);return{mes:rotMesV(m,P),n:L.length,car:t.carradas,ton:t.ton,frete:t.frete,comb:t.comb,mo:t.mo,maq:t.maq,out:r2(t.outros+t.arrend),total:t.total,pt:t.porTon}});
+  const t=custoDe(xs);return{cols,rows,tot:rows.length?{mes:'Total',n:xs.length,car:t.carradas,ton:t.ton,frete:t.frete,comb:t.comb,mo:t.mo,maq:t.maq,out:r2(t.outros+t.arrend),total:t.total,pt:t.porTon}:null}}
  if(id==='jazida'){const cols=[{k:'jaz',l:'Jazida'},{k:'km',l:'Distância (km)',t:'num'},{k:'n',l:'Lançamentos',t:'num'},{k:'car',l:'Carradas',t:'num'},{k:'ton',l:'Toneladas',t:'num'},{k:'total',l:'Custo total',t:'moeda'},{k:'pc',l:'Custo/carrada',t:'moeda'},{k:'pt',l:'Custo/t',t:'moeda'}];
   const g={};xs.forEach(e=>{(g[e.jazidaId]=g[e.jazidaId]||[]).push(e)});
   const rows=Object.entries(g).map(([j,L])=>{const t=custoDe(L);return{jaz:nomeJaz(j),km:(JAZ(j)||{}).distanciaKm||'',n:L.length,car:t.carradas,ton:t.ton,total:t.total,pc:t.porCarrada,pt:t.porTon}}).sort((a,b)=>b.ton-a.ton);
@@ -29228,8 +29325,9 @@ function telaRel(c){
  const qtdCol=x=>x.t==='num'?{...x,v:r=>esc(fmtR(x,r[x.k]))}:x;
  const NOTA={consdia:'Calculado dos lançamentos confirmados da maromba a partir de '+fData(parB().desde)+': tijolos × peso do tijolo cru ÷ 1.000; valor = toneladas × R$/t vigente no dia.',
   consmes:'Calculado dos lançamentos confirmados da maromba a partir de '+fData(parB().desde)+': tijolos × peso do tijolo cru ÷ 1.000; valor = toneladas × R$/t vigente no dia.',
-  resumo:'Estoque inicial + extraído − consumido na produção − vendido ± ajustes = estoque final. O saldo inicial (contagem) entra na coluna de ajustes do mês em que foi lançado.'};
- const rels=RELS_V().map(([id,n])=>({id,n,m:'barroRel',f:['rapido','periodo',...(comJaz(id)?['extra']:[])],
+  resumo:'Estoque inicial + extraído − consumido na produção − vendido ± ajustes = estoque final. O saldo inicial (contagem) entra na coluna de ajustes do mês em que foi lançado.',
+  extmes:'Os mesmos custos do relatório “Extração por período (dia a dia)”, somados mês a mês. Outros = outros custos + arrendamento. Custo/t = custo total ÷ toneladas.'};   /* V183 */
+ const rels=RELS_V().map(([id,n])=>({id,n,m:'barroRel',f:['rapido','periodo',...(comJaz(id)?['extra']:[])],...(['extmes','mensal','resumo','consmes'].includes(id)?{porMes:1}:{}),   /* V183 */
   extra:comJaz(id)?{l:'Jazida',op:()=>optsJaz(UR.jaz).map(x=>x[1])}:undefined,
   b(U){UR.id=id;URB._sinc=id;UR.de=U.ini||'';UR.ate=U.fim||'';UR.jaz=comJaz(id)&&U.extra?((optsJaz(UR.jaz).find(x=>x[1]===U.extra)||[''])[0]):'';
    const R=dadosRel();return {cols:R.cols.map(qtdCol),rows:R.rows,total:R.tot||false,nota:NOTA[id]||''}}}));
@@ -38892,7 +38990,8 @@ html.casca2 .filtros input[type=month]:invalid::-webkit-datetime-edit{color:#9a9
  function atualizarAlertas(){
   const box=document.getElementById('c2alertas');if(!box)return;
   const q=document.getElementById('qtSino');const pdb=document.querySelector('#top .pd-bt b');const n=pdb?pdb.textContent.trim():(q&&!q.hidden?q.textContent:'');
-  let pend=0;try{if(APP.carregado&&pode('meusPend')&&typeof pendentes==='function')pend=pendentes(false).length}catch(e){}
+  /* 30/11/2026: a contagem de "Meus pendentes" usa window.PENDENTES_V56 (a função mora dentro de outro bloco; o nome solto nunca existia aqui, e o contador ficava sempre vazio) */
+  let pend=0;try{if(APP.carregado&&pode('meusPend')&&typeof window.PENDENTES_V56==='function')pend=window.PENDENTES_V56(false).length}catch(e){}
   const b=document.getElementById('c2qt');if(b){b.hidden=!n;if(b.textContent!==n)b.textContent=n}
   $$('.c2-rqt,.c2-qtal').forEach(x=>{x.hidden=!n;if(x.textContent!==n)x.textContent=n});
   /* 22/11/2026 (desempenho): o quadro de avisos só é refeito quando muda (antes era refeito a cada 10 s) */
@@ -39647,7 +39746,11 @@ function telaRelatorios(el,cfg){
   <div class="tabwrap">${res.rows.length?`<table class="tbl cartao"${res.semTotal?' data-sem-total':''}><thead><tr>${res.cols.map(c=>`<th class="${['moeda','num','hm'].includes(c.t)?'num':''}">${esc(c.l)}</th>`).join('')}</tr></thead><tbody>${res.rows.map((r,i)=>`<tr${linhaAbreRel(r)?` class="clic" data-ri="${i}" tabindex="0" title="Abrir o lançamento ou o documento dele"`:''}>${res.cols.map(c=>`<td data-l="${esc(c.l)}" class="${['moeda','num','hm'].includes(c.t)?'num':''}">${celula(c,r)}</td>`).join('')}</tr>`).join('')}</tbody>${totais?`<tfoot><tr>${res.cols.map((c,i)=>`<td class="${c.k in totais?'num':''}">${c.k in totais?celula(c,totais):i===0?'Total':''}</td>`).join('')}</tr></tfoot>`:''}</table>`:'<div class="vazio"><b>Sem dados para estes filtros</b>Ajuste o período ou os filtros.</div>'}</div>
   ${res.nota?`<p class="ajuda" style="margin:10px 2px 0">${esc(res.nota)}</p>`:''}
   <div class="pag"><span>${res.rows.length} linha(s)${fx.ativo?' de '+fx.base:''}</span></div>${(res.extras||[]).map(x=>htmlExtraRel(x)).join('')}`:'<div class="vazio">Nenhum relatório disponível para o seu perfil.</div>'}</div></div>`;
- $$('[data-rel]',el).forEach(a=>a.onclick=e=>{e.preventDefault();U.id=a.dataset.rel;U.extra='';U._q='';U._sit='';U._resp='';REL_LISTA.fechada=true;renderTela();
+ $$('[data-rel]',el).forEach(a=>a.onclick=e=>{e.preventDefault();U.id=a.dataset.rel;U.extra='';U._q='';U._sit='';U._resp='';REL_LISTA.fechada=true;
+  /* V183: relatório "por mês" aberto com período de um mês ou menos (Hoje, Ontem, 7 dias, Este mês) mostra o ano até hoje.
+     Mês anterior e Escolher o mês continuam: são o total daquele mês. */
+  {const nr=L.find(r=>r.id===U.id);if(nr&&nr.porMes&&['hoje','ontem','7d','mes'].includes(U.rapido)&&typeof periodoRapidoV==='function'){const pr=periodoRapidoV('ano');if(pr){U.rapido='ano';U.ini=pr[0];U.fim=pr[1]}}}
+  renderTela();
   if(matchMedia('(max-width:960px)').matches){const g=document.querySelector('.relgrid');if(g)window.scrollTo(0,Math.max(0,g.getBoundingClientRect().top+window.scrollY-84))}});
  {const tr=el.querySelector('.rel-trocar'),li=el.querySelector('.rel-lista');if(tr&&li)tr.onclick=()=>{REL_LISTA.fechada=!REL_LISTA.fechada;li.classList.toggle('fechada',REL_LISTA.fechada);tr.setAttribute('aria-expanded',String(!REL_LISTA.fechada));tr.querySelector('.ac').textContent=REL_LISTA.fechada?'Trocar':'Fechar'}}
  $$('[data-r]',el).forEach(i=>i.onchange=()=>{if(i.dataset.r==='mesrel'){const pr=typeof periodoDoMesV==='function'?periodoDoMesV(i.value):null;if(pr){U.mesrel=i.value;U.ini=pr[0];U.fim=pr[1]}renderTela();return}if(i.dataset.r==='rapido'&&i.value==='mesesc'&&typeof periodoDoMesV==='function'){U.rapido='mesesc';U.mesrel=U.mesrel||(U.ini?U.ini.slice(0,7):hoje().slice(0,7));const pr=periodoDoMesV(U.mesrel);if(pr){U.ini=pr[0];U.fim=pr[1]}renderTela();return}if(i.dataset.r==='rapido'){U.rapido=i.value;const pr=typeof periodoRapidoV==='function'?periodoRapidoV(i.value):null;if(pr){U.ini=pr[0];U.fim=pr[1]}renderTela();return}if(cfg.rels&&(i.dataset.r==='ini'||i.dataset.r==='fim'))U.rapido='pers';if(!cfg.rels&&i.dataset.r==='mes'&&/^\d{4}-\d{2}$/.test(i.value))return setComp(i.value);U[i.dataset.r]=i.value;if(U.fim<U.ini)U.fim=U.ini;renderTela()});
@@ -46338,6 +46441,11 @@ const buscarDigitado=r=>{const v=r.custoBuscar;if(v===''||v==null)return BUSCAR_
 .relgrid>*{min-width:0}
 .filtros .rel-busca{max-width:none;flex-basis:100%}}
 </style>
+<style id="relatorios-mensais-v183-css">
+/* V183 (02/12/2026) · relatórios com o total de cada mês: no computador, o nome do mês fica numa linha só
+   (no celular a tabela vira cartões e o nome quebra normalmente). Só aparência. */
+@media (min-width:721px){.relgrid table.tbl td[data-l="Mês"],.relgrid .rel-extra table.tbl td[data-l="Mês"]{white-space:nowrap}}
+</style>
 <script id="v120-relatorios-documentos">
 "use strict";
 /* ================= V120 · Lançamentos do setor e documentos nos relatórios (13/11/2026) =================
@@ -51579,7 +51687,7 @@ function refPag(L,setorTxt){
 
 /* ---------- 15. Relatórios: por trabalhador, por setor, lançamentos, pagamentos e lista para assinatura ---------- */
 const UIR={tipo:'mes',ref:'',de:'',ate:'',setor:'',trab:'',rel:'trab'};
-const RELS=[['trab','Por trabalhador'],['setor','Por setor'],['lanc','Lançamentos'],['emp','Empreitas do forno'],['pag','Pagamentos'],['ass','Lista para assinatura']];
+const RELS=[['trab','Por trabalhador'],['setor','Por setor'],['mes','Por mês'],['lanc','Lançamentos'],['emp','Empreitas do forno'],['pag','Pagamentos'],['ass','Lista para assinatura']];
 function dadosRel(U){
  const I=intervalo(U);const s=U.setor,tr=U.trab;
  const T=DATA[COL_T].filter(t=>(!tr||t.id===tr)&&(!s||noSetor(t,s)));
@@ -51595,6 +51703,7 @@ function dadosRel(U){
  return {I,L,Pg,ok,okP,porT,C,E}}
 const COLS_R={
  trab:[{k:'nome',l:'Trabalhador'},{k:'setor',l:'Setor'},{k:'grades',l:'Grades',t:'num'},{k:'media',l:'Média por grade',t:'moeda'},{k:'lanc',l:'Lançado no período',t:'moeda'},{k:'pago',l:'Pago no período',t:'moeda'},{k:'saldo',l:'Falta receber (hoje)',t:'moeda'}],
+ mes:[{k:'mes',l:'Mês'},{k:'gE',l:'Grades na Enforna',t:'num'},{k:'gD',l:'Grades na Desenforna',t:'num'},{k:'grades',l:'Total de grades',t:'num'},{k:'emp',l:'Empreitas do forno',t:'moeda'},{k:'devido',l:'Total devido',t:'moeda'},{k:'pago',l:'Total pago',t:'moeda'}],   /* V183 */
  setor:[{k:'setor',l:'Setor'},{k:'ativos',l:'Trabalhadores ativos',t:'num'},{k:'grades',l:'Grades',t:'num'},{k:'media',l:'Média por grade',t:'moeda'},{k:'devido',l:'Total devido',t:'moeda'},{k:'pago',l:'Total pago',t:'moeda'},{k:'saldo',l:'Saldo pendente (hoje)',t:'moeda'}],
  lanc:[{k:'data',l:'Data',t:'data'},{k:'nome',l:'Trabalhador'},{k:'setor',l:'Setor'},{k:'grades',l:'Grades',t:'num'},{k:'vg',l:'Valor por grade',t:'moeda'},{k:'total',l:'Total',t:'moeda'},{k:'sit',l:'Situação'},{k:'por',l:'Lançado por'}],
  emp:[{k:'data',l:'Data',t:'data'},{k:'forno',l:'Forno'},{k:'grupo',l:'Grupo (parte de cada um)'},{k:'n',l:'Peões',t:'num'},{k:'div',l:'Divisão'},{k:'pag',l:'Pagamento'},{k:'total',l:'Valor da empreita',t:'moeda'},{k:'sit',l:'Situação'},{k:'por',l:'Lançado por'}],
@@ -51603,6 +51712,10 @@ const COLS_R={
 function linhasRel(k,R){
  if(k==='trab')return R.porT.map(o=>({nome:o.t.nome,setor:o.t.setor,grades:o.grades,media:o.media,lanc:o.lanc,pago:o.pago,saldo:o.x.saldo}));
  if(k==='setor')return ['Enforna','Desenforna','Total'].map(s=>{const c=R.C[s];return {setor:s,ativos:c.ativos,grades:c.grades,media:c.grades?r2(c.devG/c.grades):0,devido:c.devido,pago:c.pago,saldo:c.saldo}});
+ /* V183: o total de cada mês do período, com os mesmos filtros (setor e trabalhador): lançamentos não cancelados e pagamentos não estornados */
+ if(k==='mes'){const P={ini:R.I.de,fim:R.I.ate};const mesDe=d=>String(d||'').slice(0,7);
+  return mesesDoPeriodoV(P,[...R.ok.map(l=>l.data),...R.okP.map(p=>p.data)]).map(m=>{const L=R.ok.filter(l=>mesDe(l.data)===m),Pg=R.okP.filter(p=>mesDe(p.data)===m);const gs=s=>soma(L.filter(l=>l.setor===s),l=>n0(l.grades));
+   return{mes:rotMesV(m,P),gE:gs('Enforna'),gD:gs('Desenforna'),grades:soma(L,l=>n0(l.grades)),emp:r2(soma(L.filter(ehEmp),tot)),devido:r2(soma(L,tot)),pago:r2(soma(Pg,p=>n0(p.valor)))}})}
  if(k==='lanc')return R.L.map(l=>({data:l.data,nome:nomeT(l.trabId),setor:(l.setor||'')+(ehEmp(l)?' · '+descL(l):''),grades:ehEmp(l)?'':n0(l.grades),vg:ehEmp(l)?'':l.valorGrade,total:tot(l),sit:l.cancelamento?'Cancelado':'Lançado',por:quem(l.criadoPor)}));
  if(k==='emp')return (R.E||[]).map(g=>({data:g.data,forno:g.fornoNome,grupo:g.nomes,n:g.n,div:g.divisao==='manual'?'Digitada':'Partes iguais',pag:g.modo==='resp'?'Ao responsável ('+nomeT(g.resp)+')':'Cada um a sua parte',total:g.total,sit:g.cancelado?'Cancelada':'Lançada',por:quem(g.por)}));
  if(k==='pag')return R.Pg.map(p=>({data:p.data,nome:nomeT(p.trabId),forma:p.forma||'',conta:nomeConta(p.contaId),valor:n0(p.valor),sit:p.estorno?'Estornado':'Pago',por:quem(p.criadoPor)}));
@@ -51610,6 +51723,7 @@ function linhasRel(k,R){
 function fmtCel(c,v){if(v===''||v==null)return '';if(c.t==='moeda')return /^saldo/.test(c.k)&&v<-0.004?fMoeda(-v)+' (crédito)':fMoeda(v);if(c.t==='num')return fG(v);if(c.t==='data')return fData(v);return String(v)}
 function totaisRel(k,rows){
  if(k==='trab')return ['Total','',fG(soma(rows,r=>r.grades)),'',fMoeda(soma(rows,r=>r.lanc)),fMoeda(soma(rows,r=>r.pago)),fMoeda(soma(rows,r=>Math.max(0,r.saldo)))];
+ if(k==='mes')return ['Total',fG(soma(rows,r=>r.gE)),fG(soma(rows,r=>r.gD)),fG(soma(rows,r=>r.grades)),fMoeda(soma(rows,r=>r.emp)),fMoeda(soma(rows,r=>r.devido)),fMoeda(soma(rows,r=>r.pago))];   /* V183 */
  if(k==='lanc'){const ok=rows.filter(r=>r.sit!=='Cancelado');return ['Total (sem cancelados)','','',fG(soma(ok,r=>n0(r.grades))),'',fMoeda(soma(ok,r=>r.total)),'','']}
  if(k==='emp'){const ok=rows.filter(r=>r.sit!=='Cancelada');return ['Total (sem canceladas)','',pl(ok.length,'empreita'),'','','',fMoeda(soma(ok,r=>r.total)),'','']}
  if(k==='pag'){const ok=rows.filter(r=>r.sit!=='Estornado');return ['Total (sem estornados)','','','',fMoeda(soma(ok,r=>r.valor)),'','']}
@@ -51650,7 +51764,10 @@ function telaRel(c){
  ligarPer(c,UIR,'rel');
  const s1=$('#pgRs',c);if(s1)s1.onchange=()=>{UIR.setor=s1.value;renderTela()};
  const s2=$('#pgRt',c);if(s2)s2.onchange=()=>{UIR.trab=s2.value;renderTela()};
- $$('[data-pgrel]',c).forEach(b=>b.onclick=()=>{UIR.rel=b.dataset.pgrel;renderTela()});
+ $$('[data-pgrel]',c).forEach(b=>b.onclick=()=>{UIR.rel=b.dataset.pgrel;
+  /* V183: "Por mês" com o período de um dia, uma semana ou um mês mostra o ano até hoje */
+  if(UIR.rel==='mes'&&['dia','semana','mes'].includes(UIR.tipo)){UIR.tipo='periodo';UIR.de=hoje().slice(0,4)+'-01-01';UIR.ate=hoje()}
+  renderTela()});
  const tituloX=tit+' · '+filtrosTxt(UIR);
  $('#pgRx',c).onclick=()=>abrirMenuMais($('#pgRx',c),[...itensAcaoDoc(()=>docRel(UIR,[k]),tituloX),
   {l:'Exportar Excel',sub:'a tabela da tela',fn:()=>exportar('xlsx',(k==='ass'?'Lista_assinatura_grade_':'Grade_'+k+'_')+hoje(),cols,rows,tituloX,{filtros:filtrosTxt(UIR)})}]);
@@ -53026,37 +53143,44 @@ function dadosRel(U){const refs=U.ref&&REF[U.ref]?[U.ref]:REFS.map(r=>r.k);
   return{data:r.data,ref:REF[refDe(r)].l,nome:nomeDe(r.funcionarioId),funcao:funcaoDe(f),valor:r2(+r.valor||0),por:u?quem(u[1]):'',em:u?quando(u[2]):'',_uid:u?u[1]:''}});
  const tot={...zeroRefs(),total:recs.length,sim:recs.length,valor:r2(recs.reduce((a,r)=>a+(+r.valor||0),0)),pessoas:FS.length,dias:DS.length};
  recs.forEach(r=>{tot[refDe(r)]++});
- return{FS,DS,LS,tot,refs}}
+ /* V183: o total de cada mês (refeições de cada tipo, dias com refeição, pessoas e valor a descontar) */
+ const pm=new Map(),zM=()=>({...zeroRefs(),total:0,valor:0,_d:new Set(),_p:new Set()});
+ recs.forEach(r=>{const m=r.data.slice(0,7);let z=pm.get(m);if(!z){z=zM();pm.set(m,z)}z[refDe(r)]++;z.total++;z.valor=r2(z.valor+(+r.valor||0));z._d.add(r.data);z._p.add(r.funcionarioId)});
+ const P={ini:U.de,fim:U.ate};
+ const MS=mesesDoPeriodoV(P,recs.map(r=>r.data)).map(m=>{const z=pm.get(m)||zM();const o={mes:rotMesV(m,P),dias:z._d.size,pessoas:z._p.size,total:z.total,valor:z.valor};REFS.forEach(x=>{o[x.k]=z[x.k]});return o});
+ return{FS,DS,LS,MS,tot,refs}}
 /* colunas: uma para cada refeição escolhida (e o total, com mais de uma) */
 function colsRel(aba,refs){const R=refs.map(k=>REF[k]),porRef=R.map(r=>({k:r.k,l:r.pl,t:'num'})).concat(R.length>1?[{k:'total',l:'Refeições',t:'num'}]:[]);
  if(aba==='func')return [{k:'nome',l:'Funcionário'},{k:'matricula',l:'Matrícula'},{k:'funcao',l:'Função'},...porRef,{k:'valor',l:'Valor a descontar',t:'moeda'}];
  if(aba==='dia')return [{k:'data',l:'Data',t:'data'},{k:'dia',l:'Dia da semana'},...porRef,{k:'valor',l:'Valor do dia',t:'moeda'}];
+ if(aba==='mes')return [{k:'mes',l:'Mês'},{k:'dias',l:'Dias',t:'num'},{k:'pessoas',l:'Pessoas',t:'num',semTotal:1},...porRef,{k:'valor',l:'Valor a descontar',t:'moeda'}];   /* V183 */
  return [{k:'data',l:'Data',t:'data'},{k:'ref',l:'Refeição'},{k:'nome',l:'Funcionário'},{k:'funcao',l:'Função'},{k:'valor',l:'Valor',t:'moeda'},{k:'por',l:'Marcado por'},{k:'em',l:'Quando'}]}
-const TIT_R={func:'Refeições por funcionário',dia:'Refeições por dia',lanc:'Refeições lançadas'};
+const TIT_R={func:'Refeições por funcionário',dia:'Refeições por dia',mes:'Refeições por mês',lanc:'Refeições lançadas'};
 function linhasExp(aba,R){
  if(aba==='func')return R.FS.map(x=>({...x})).concat(R.FS.length?[{nome:'TOTAL ('+plN(R.tot.pessoas,'pessoa')+')',matricula:'',funcao:'',...R.tot}]:[]);
  if(aba==='dia')return R.DS.map(x=>({...x})).concat(R.DS.length?[{...R.tot,data:'Total',dia:plN(R.tot.dias,'dia')}]:[]);
+ if(aba==='mes')return R.MS.map(x=>({...x})).concat(R.MS.length?[{...R.tot,mes:'Total'}]:[]);   /* V183 */
  return R.LS.map(x=>({...x}))}
 function filtrosTxt(U){return 'Período: '+perTxt(U)+(U.ref&&REF[U.ref]?' · Refeição: '+REF[U.ref].l:'')+(U.fid?' · Funcionário: '+nomeDe(U.fid):'')}
 function chipsFolha(U){const ms=mesesRange(U.de.slice(0,7),U.ate.slice(0,7));if(!ms.length||ms.length>24)return '';
  return `<div class="alm-folhas">${ms.map(m=>{const t=travado(m);return `<span class="${t?'fe':''}">${t?ic('almCad'):''}${esc(fMes(m))} · folha ${t?((folhaDoMes(m)||{}).situacao==='Paga'?'paga':'fechada'):'aberta'}</span>`}).join('')}</div>`}
-function exportarRel(btn,U,R){const aba=U.aba;const nome={func:'Refeicoes_por_funcionario',dia:'Refeicoes_por_dia',lanc:'Refeicoes_lancadas'}[aba];
+function exportarRel(btn,U,R){const aba=U.aba;const nome={func:'Refeicoes_por_funcionario',dia:'Refeicoes_por_dia',mes:'Refeicoes_por_mes',lanc:'Refeicoes_lancadas'}[aba];
  const tit=TIT_R[aba]+' · '+perTxt(U);const fx=f=>exportar(f,nome+'_'+hoje(),colsRel(aba,R.refs),linhasExp(aba,R),tit,{filtros:filtrosTxt(U)});
- const completo=f=>exportar(f,'Relatorio_refeicoes_'+hoje(),colsRel('func',R.refs),linhasExp('func',R),'Relatório das refeições da cozinha · '+perTxt(U),{filtros:filtrosTxt(U),extras:[{titulo:'Por dia',cols:colsRel('dia',R.refs),rows:R.DS.map(x=>({...x})),vazio:'Nenhuma refeição no período.'}]});
+ const completo=f=>exportar(f,'Relatorio_refeicoes_'+hoje(),colsRel('func',R.refs),linhasExp('func',R),'Relatório das refeições da cozinha · '+perTxt(U),{filtros:filtrosTxt(U),extras:[{titulo:'Por dia',cols:colsRel('dia',R.refs),rows:R.DS.map(x=>({...x})),vazio:'Nenhuma refeição no período.'},...(R.MS.length>1?[{titulo:'Por mês',cols:colsRel('mes',R.refs),rows:R.MS.map(x=>({...x})),total:true}]:[])]});   /* V183: com mais de um mês, a tabela por mês */
  abrirMenuMais(btn,[{l:'Visualizar',sub:'esta tabela, com os filtros da tela',fn:()=>fx('ver')},{l:'Imprimir',fn:()=>fx('imprimir')},{l:'Exportar PDF',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha',fn:()=>fx('xlsx')},'-',
   {l:'Relatório completo (PDF)',sub:'por funcionário e por dia',fn:()=>completo('pdf')},{l:'Relatório completo (Excel)',sub:'uma aba para cada tabela',fn:()=>completo('xlsx')}])}
 function perHtml(U,id,extra){const fs=[...new Map((DATA[COL]||[]).filter(r=>r&&r.funcionarioId).map(r=>[r.funcionarioId,nomeDe(r.funcionarioId)])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
  return `<div class="alm-per" id="${id}">
   <label>De<input type="date" data-alm-p="de" value="${esc(U.de)}"></label>
   <label>Até<input type="date" data-alm-p="ate" value="${esc(U.ate)}"></label>
-  <div class="alm-rap"><button type="button" data-alm-r="mes">Este mês</button><button type="button" data-alm-r="ant">Mês passado</button><button type="button" data-alm-r="hoje">Hoje</button></div>
+  <div class="alm-rap"><button type="button" data-alm-r="mes">Este mês</button><button type="button" data-alm-r="ant">Mês passado</button><button type="button" data-alm-r="hoje">Hoje</button>${id==='almRP'?'<button type="button" data-alm-r="ano">Este ano</button>':''}</div>
   <label>Refeição<select data-alm-p="ref"><option value="">Todas</option>${REFS.map(r=>`<option value="${r.k}"${U.ref===r.k?' selected':''}>${esc(r.l)}</option>`).join('')}</select></label>
   <label>Funcionário<select data-alm-p="fid"><option value="">Todos</option>${fs.map(([fid,n])=>`<option value="${esc(fid)}"${U.fid===fid?' selected':''}>${esc(n)}</option>`).join('')}</select></label>
   ${extra||''}
  </div>`}
 function ligarPer(c,U){c.querySelectorAll('[data-alm-p]').forEach(i=>i.onchange=()=>{const k=i.dataset.almP;if(k==='fid'||k==='por'||k==='ref')U[k]=i.value;else if(dataOk(i.value))U[k]=i.value;U.n=60;periodo(U);renderTela()});
  c.querySelectorAll('[data-alm-r]').forEach(b=>b.onclick=()=>{const r=b.dataset.almR,m=mesAtual();
-  if(r==='mes'){U.de=m+'-01';U.ate=hoje()}else if(r==='ant'){const a=mesMenos(m,1);U.de=a+'-01';U.ate=fimMes(a)}else{U.de=hoje();U.ate=hoje()}U.n=60;renderTela()})}
+  if(r==='mes'){U.de=m+'-01';U.ate=hoje()}else if(r==='ant'){const a=mesMenos(m,1);U.de=a+'-01';U.ate=fimMes(a)}else if(r==='ano'){U.de=hoje().slice(0,4)+'-01-01';U.ate=hoje()}else{U.de=hoje();U.ate=hoje()}U.n=60;renderTela()})}   /* V183: Este ano */
 function telaRel(c){periodo(UR);const R=dadosRel(UR);const aba=UR.aba;const cols=colsRel(aba,R.refs);
  const tb=(rows,foot)=>`<div class="painel tabwrap"><table class="tbl cartao alm-tb"><thead><tr>${cols.map(k=>`<th class="${['num','moeda'].includes(k.t)?'num':''}">${esc(k.l)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>${foot||''}</table></div>`;
  const td=(k,v)=>`<td data-l="${esc(k.l)}"${['num','moeda'].includes(k.t)?' class="num"':''}>${v}</td>`;
@@ -53067,6 +53191,7 @@ function telaRel(c){periodo(UR);const R=dadosRel(UR);const aba=UR.aba;const cols
  let corpo='';
  if(aba==='func')corpo=R.FS.length?tb(linhas(R.FS),rod('Total de '+plN(R.tot.pessoas,'pessoa'))):'<div class="vazio"><b>Nenhuma refeição no período</b>Escolha outro período, outra refeição ou outro funcionário.</div>';
  else if(aba==='dia')corpo=R.DS.length?tb(linhas(R.DS),rod('Total de '+plN(R.tot.dias,'dia'))):'<div class="vazio"><b>Nenhuma refeição no período</b>Escolha outro período ou outra refeição.</div>';
+ else if(aba==='mes')corpo=R.MS.length?tb(linhas(R.MS),rod('Total de '+plN(R.MS.length,'mês','meses'))):'<div class="vazio"><b>Nenhuma refeição no período</b>Escolha outro período ou outra refeição.</div>';   /* V183 */
  else{const L=R.LS.slice(0,UR.n);corpo=R.LS.length?tb(linhas(L),rod('Total de '+plN(R.LS.length,'refeição','refeições')))+(R.LS.length>L.length?`<div class="alm-mais"><button type="button" class="btn" data-alm-mais="">Mostrar mais (${fNum(R.LS.length-L.length)})</button></div>`:''):'<div class="vazio"><b>Nenhuma refeição lançada no período</b>Escolha outro período.</div>';
   resolverNomes(L.map(x=>x._uid).filter(u=>u&&u!=='sistema'))}
  const kp=R.refs.map(k=>[REF[k].pl,fNum(R.tot[k])]).concat([['Valor a descontar',fMoeda(R.tot.valor)],['Pessoas',fNum(R.tot.pessoas)]]);
@@ -53075,12 +53200,15 @@ function telaRel(c){periodo(UR);const R=dadosRel(UR);const aba=UR.aba;const cols
   ${perHtml(UR,'almRP')}
   ${chipsFolha(UR)}
   <div class="alm-num">${kp.map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>
-  <div class="alm-abas"><div class="alm-chips" role="group" aria-label="Tabela" style="margin:0">${[['func','Por funcionário'],['dia','Por dia'],['lanc','Refeições lançadas']].map(([k,l])=>`<button type="button" data-alm-aba="${k}" aria-pressed="${aba===k}">${esc(l)}</button>`).join('')}</div>
+  <div class="alm-abas"><div class="alm-chips" role="group" aria-label="Tabela" style="margin:0">${[['func','Por funcionário'],['dia','Por dia'],['mes','Por mês'],['lanc','Refeições lançadas']].map(([k,l])=>`<button type="button" data-alm-aba="${k}" aria-pressed="${aba===k}">${esc(l)}</button>`).join('')}</div>
    <div class="alm-x"><button type="button" class="btn" id="almRx">${ic('baixar')}<span>Exportar</span></button></div></div>
   ${corpo}
   <p class="ajuda" style="margin-top:10px">Cada refeição vai para a folha do mês em que aconteceu, com o valor do dia em que foi marcada. Quem não foi marcado conta como NÃO. Mês com a folha fechada no Setor Pessoal não muda mais.</p>`;
  ligarPer(c,UR);
- c.querySelectorAll('[data-alm-aba]').forEach(b=>b.onclick=()=>{UR.aba=b.dataset.almAba;UR.n=60;renderTela()});
+ c.querySelectorAll('[data-alm-aba]').forEach(b=>b.onclick=()=>{UR.aba=b.dataset.almAba;UR.n=60;
+  /* V183: "Por mês" com o período dentro de um mês só mostra o ano até hoje */
+  if(UR.aba==='mes'&&String(UR.de).slice(0,7)===String(UR.ate).slice(0,7)){UR.de=hoje().slice(0,4)+'-01-01';UR.ate=hoje()}
+  renderTela()});
  const mx=c.querySelector('[data-alm-mais]');if(mx)mx.onclick=()=>{UR.n+=200;renderTela()};
  $('#almRx',c).onclick=e=>exportarRel(e.currentTarget,UR,R)}
 

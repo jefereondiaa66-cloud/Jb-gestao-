@@ -361,7 +361,8 @@ try {
     const D = JB_GRADE.docRel({ tipo: 'tudo', ref: hoje(), de: '', ate: '', setor: '', trab: '' }, ['trab', 'setor', 'lanc', 'pag']);
     return { r, doc: !!D && (D.blocos || []).length > 0, tit: D && (D.titulo || D.tipo) };
   });
-  ok(Object.keys(rel.r).join() === 'trab,setor,lanc,emp,pag,ass' && Object.entries(rel.r).every(([k, n]) => (k === 'emp' ? n === 0 : n > 0)), 'relatórios por trabalhador, por setor, lançamentos, empreitas do forno (nenhuma ainda), pagamentos e lista para assinatura: ' + JSON.stringify(rel.r));
+  /* V183 (02/12/2026): a aba "Por mês" entrou depois de "Por setor" */
+  ok(Object.keys(rel.r).join() === 'trab,setor,mes,lanc,emp,pag,ass' && Object.entries(rel.r).every(([k, n]) => (k === 'emp' ? n === 0 : n > 0)), 'relatórios por trabalhador, por setor, por mês, lançamentos, empreitas do forno (nenhuma ainda), pagamentos e lista para assinatura: ' + JSON.stringify(rel.r));
   ok(rel.doc, 'o relatório completo sai no padrão de documentos da empresa (imprimir e PDF): ' + rel.tit);
 
   console.log('Financeiro');

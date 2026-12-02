@@ -1728,6 +1728,50 @@ teste('lenha', 'V182: compra com perda padrão (só a lenha boa entra em m³, o 
   assert.ok(/const NUNCA=\/\\b\([^)]*\|sem-cartoes\)\\b\//.test(app) && app.includes('<table class="tbl cartao fi-tbl sem-cartoes lenha-an">') && app.includes('.resumo.lcu-res{display:grid}'), 'Custo da lenha: tabelas de análise continuam tabelas e os indicadores do topo aparecem no celular');
 });
 
+/* ---------- V183: relatórios com o total de cada mês, em todos os setores (02/12/2026) ---------- */
+teste('relatorios-mensais', 'V183: relatório com o total de cada mês em todos os setores (Produção, Lenha, Combustível, Vendas, Almoxarifado, Paletes, Barro, Controle por grade e Refeições): só leitura, as contas dos relatórios de sempre', () => {
+  const app = ler('app/jb-gestao.html');
+  const trecho = (ini, fim) => { const i = app.indexOf(ini); assert.ok(i >= 0, ini); const j = app.indexOf(fim, i + ini.length); assert.ok(j > i, fim); return app.slice(i, j); };
+  /* meses do período e nome do mês pego em parte: funções puras, testadas aqui mesmo */
+  const ajuda = trecho('function mesesDoPeriodoV(U,datas){', '\nfunction rotMesV(m,U){') + trecho('function rotMesV(m,U){', "return mesLongo(m)+(p?' ('+p+')':'')}") + "return mesLongo(m)+(p?' ('+p+')':'')}";
+  const pad = (n) => String(n).padStart(2, '0');
+  const addMeses = (iso, n) => { const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 + n; const d = new Date(Date.UTC(y, m, 1)); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + iso.slice(8, 10); };
+  const addDias = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const mesesRange = (a, b) => { const r = []; let [y, m] = a.split('-').map(Number); const [fy, fm] = b.split('-').map(Number); while (y < fy || (y === fy && m <= fm)) { r.push(y + '-' + pad(m)); if (++m > 12) { m = 1; y++; } } return r; };
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const mesLongo = (m) => MESES[+m.slice(5, 7) - 1] + ' de ' + m.slice(0, 4);
+  const noPeriodoV = (d, U) => (!U.ini || d >= U.ini) && (!U.fim || d <= U.fim);
+  const f = new Function('mesesRange', 'addMeses', 'addDias', 'mesLongo', 'noPeriodoV', 'hoje', ajuda + ';return{mesesDoPeriodoV,rotMesV};')(mesesRange, addMeses, addDias, mesLongo, noPeriodoV, () => '2026-12-02');
+  assert.deepEqual(f.mesesDoPeriodoV({ ini: '2026-01-01', fim: '2026-12-02' }, ['2026-03-10', '2026-05-02', '2025-12-31', 'x', '2026-03-01']), ['2026-03', '2026-04', '2026-05'], 'meses do 1º ao último lançamento do período (o do meio entra zerado)');
+  assert.deepEqual(f.mesesDoPeriodoV({}, []), [], 'sem lançamento, sem meses');
+  assert.equal(f.rotMesV('2026-10', { ini: '2026-10-15', fim: '2026-11-30' }), 'outubro de 2026 (a partir de 15/10)');
+  assert.equal(f.rotMesV('2026-11', { ini: '2026-10-15', fim: '2026-11-10' }), 'novembro de 2026 (até 10/11)');
+  assert.equal(f.rotMesV('2026-12', { ini: '2026-01-01', fim: '2026-12-02' }), 'dezembro de 2026 (até 02/12)');
+  assert.equal(f.rotMesV('2026-09', { ini: '2026-01-01', fim: '2026-12-02' }), 'setembro de 2026');
+  assert.equal(f.rotMesV('2026-02', { ini: '2026-02-03', fim: '2026-02-20' }), 'fevereiro de 2026 (03/02 a 20/02)');
+  /* cada setor tem o relatório por mês na lista */
+  for (const [peca, o] of [["{id:'rp_mar_mes',n:'Produção da maromba por mês',m:'prel',porMes:1,", 'Produção: maromba por mês'], ["{id:'rp_mes',n:'Resumo da produção por mês',m:'prel',porMes:1,", 'Produção: resumo por mês'],
+    ["{id:'rc_mes_local',modo:'consumo',porMes:1,", 'Lenha e Combustível: consumo por mês e local'], ["{id:'rv_mes',n:'Vendas por mês (total de cada mês)',porMes:1,", 'Vendas por mês'],
+    ["const REL_A=[['mes','Consumo e compras por mês'],", 'Almoxarifado: consumo e compras por mês'], ["const REL_P=[['mes','Movimentações por mês'],", 'Paletes: movimentações por mês'],
+    ["['extmes','Extração por mês (total de cada mês, com os custos)']", 'Barro: extração por mês'], ["const RELS=[['trab','Por trabalhador'],['setor','Por setor'],['mes','Por mês'],", 'Controle por grade: por mês'],
+    ["[['func','Por funcionário'],['dia','Por dia'],['mes','Por mês'],['lanc','Refeições lançadas']]", 'Refeições: por mês']]) assert.ok(app.includes(peca), o);
+  /* as contas são as de sempre: a Produção usa indicMes (o mesmo do Comparativo; sem período, o mês inteiro como antes) e calcMar/conf do "por dia" */
+  assert.ok(app.includes("function indicMes(m,U){") && app.includes("const em=U&&typeof U==='object'?d=>String(d||'').startsWith(m)&&noPer(d,U):d=>String(d||'').startsWith(m);"), 'indicMes sem período continua igual');
+  const prod = trecho('/* ---------- V183 (02/12/2026, pedido do Jeferson): relatórios com o total de cada mês ----------', '/* ---------- Produção por mês (31/10/2026) ----------');
+  assert.ok(prod.includes('const c=calcMar(r);') && prod.includes('if(!conf(r)){x.pend+=c.liquida;T.pend+=c.liquida;return}') && prod.includes('const X=indicMes(m,U);'), 'Produção por mês sai de calcMar, conf e indicMes');
+  const alm = trecho("if(id==='mes'){const P={ini:URA.de,fim:URA.ate};", " if(id==='setor')return{cols:[{k:'rot',l:'Setor'}");
+  assert.ok(alm.includes('consumo.filter(') && alm.includes('finDe'), 'Almoxarifado por mês sai do mesmo consumo (custo médio) e do mesmo financeiro das compras');
+  const cons = trecho('function relConsumoMesLocalV(U){', '\nconst RELS_V=[');
+  assert.ok(cons.includes('const cs=consumosRelV(U);'), 'Lenha e Combustível por mês saem dos mesmos lançamentos de "Abastecimentos" / "Consumo"');
+  /* só leitura: nada grava, apaga ou navega fora do JBNAV nos trechos novos */
+  const novos = [prod, alm, cons, trecho("if(URP.id==='mes'){const P={ini:URP.de,fim:URP.ate};", " if(URP.id==='mov')"), trecho("if(id==='extmes'){const cols=", " if(id==='jazida')"), trecho("if(k==='mes'){const P={ini:R.I.de,fim:R.I.ate};", " if(k==='lanc')return R.L.map(")];
+  for (const t of novos) for (const proibido of ['gravar(', 'apagar(', 'gravarRegistro(', 'bucketPut(', 'registrarLog(', 'localStorage', 'fetch(', 'location.hash']) assert.ok(!t.includes(proibido), 'relatório por mês não pode usar ' + proibido);
+  /* "por mês" aberto com um mês ou menos (Hoje, Ontem, 7 dias, Este mês) mostra o ano; Mês anterior e Escolher o mês ficam */
+  assert.ok(app.includes("if(nr&&nr.porMes&&['hoje','ontem','7d','mes'].includes(U.rapido)&&typeof periodoRapidoV==='function'){const pr=periodoRapidoV('ano');if(pr){U.rapido='ano';U.ini=pr[0];U.fim=pr[1]}}"), 'relatório por mês abre com o ano');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) assert.ok(ci.includes('node scripts/testar-relatorios-mensais.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
