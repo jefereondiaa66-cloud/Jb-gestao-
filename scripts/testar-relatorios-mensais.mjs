@@ -189,6 +189,14 @@ const conferirConsumo = (page, setor) => page.evaluate((setor) => {
   /* por tipo × "Litros por tipo" / "Consumo por tipo" de cada mês */
   const I = M.extras[1]; meses.forEach((m) => { const it = rel('rc_item').b(T.mesDe(m, U)); const rs = I.rows.filter((x) => x._m === m);
     if (!T.igual(T.soma(rs, (x) => x.custo), T.soma(it.rows, (x) => x.custo), 0.02)) prob.push(`${m}: custo por tipo`); });
+  /* V184: compras por mês × lista de compras do período */
+  const CP = rel('rc_compras_mes'); if (!CP) prob.push('falta Compras por mês'); else {
+    const K = CP.b(U), L = rel('rc_compras').b(U); const tl = T.soma(L.rows, (x) => x.total);
+    if (!T.igual(K.total === true ? T.soma(K.rows, (x) => x.total) : 0, tl, 0.02)) prob.push(`compras por mês ${T.soma(K.rows, (x) => x.total)} ≠ ${tl}`);
+    if (T.soma(K.rows, (x) => x.n) !== L.rows.length) prob.push('compras por mês: nº de compras');
+    if (!T.igual(T.soma(K.extras[0].rows, (x) => x.total), tl, 0.02)) prob.push('compras por fornecedor e mês');
+    K.rows.forEach((x) => { const L2 = rel('rc_compras').b(T.mesDe(x._m, U)); if (!T.igual(T.soma(L2.rows, (y) => y.total), x.total, 0.02)) prob.push(`compras ${x._m}: ${x.total}`); });
+  }
   return { prob, meses: meses.length, nome: R.n, custo: M.total.custo };
 }, setor);
 

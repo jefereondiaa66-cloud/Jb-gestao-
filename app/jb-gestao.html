@@ -15018,6 +15018,22 @@ function relConsumoMesLocalV(U){const cb=U.setor==='combustivel';const cs=consum
  return{cols:[{k:'mes',l:'Mês'},{k:'local',l:cb?'Veículo ou máquina':'Forno ou local'},{k:'tipo',l:'Tipo'},{k:'qtd',l:'Quantidade',t:'num',semTotal:1},{k:'un',l:'Unidade'},{k:'n',l:'Lançamentos',t:'num'},{k:'custo',l:'Custo estimado',t:'moeda'},{k:'cm',l:'Custo médio por unidade',t:'moeda',semTotal:1}],
   rows,total:rows.length?{qtd:u!=null?tq:'',un:u!=null?u:'',n:cs.length,custo:tc,cm:u!=null&&tq?round2(tc/tq):''}:false,extras:[porMes,porItem],
   nota:'Período: '+periodoTxtV(U)+' · '+nomeSetorV(U.setor)+'. Soma dos lançamentos de '+(cb?'abastecimento':'consumo')+' de cada mês; custo estimado pelo custo médio das compras no momento de cada lançamento. Quantidades só se somam na mesma unidade.'}}
+/* V184 (03/12/2026, pedido do Jeferson): compras de cada mês (lenha, combustível e outros setores de consumo),
+   separadas por fornecedor e por item, para puxar o relatório do mês de forma prática. Só leitura: as mesmas compras
+   do relatório "Compras" (canceladas ficam fora). */
+function relCompraMesV(U){const O=OP.compra;const vs=opsRelV(O,U);const ms=mesesDoPeriodoV(U,vs.map(v=>v.data));const mesDe=v=>String(v.data).slice(0,7);
+ const its=itensRelV(vs,U);const qtdTxt=xs=>xs.length?txtUnid(porUnidade(xs,x=>x.i.qtd,x=>x.i.unidade)):'—';
+ const rows=ms.map(m=>{const v=vs.filter(x=>mesDe(x)===m);const i=its.filter(x=>mesDe(x.v)===m);
+  return{_m:m,mes:rotMesV(m,U),n:v.length,forn:new Set(v.map(x=>parteSnap(x).nome||'')).size,qtd:qtdTxt(i),total:round2(soma(v,x=>x.total)),pago:round2(soma(v,x=>finVenda(x).pago)),saldo:round2(soma(v,x=>finVenda(x).saldo))}});
+ const gf=somaPorV(vs,v=>mesDe(v)+'|'+(parteSnap(v).nome||''),v=>({_:[],m:mesDe(v),nome:parteSnap(v).nome||'(sem fornecedor)'}));
+ const porForn={titulo:'Por mês e fornecedor',cols:[{k:'mes',l:'Mês'},{k:'forn',l:'Fornecedor'},{k:'n',l:'Compras',t:'num'},{k:'qtd',l:'Quantidade'},{k:'total',l:'Valor comprado',t:'moeda'},{k:'pago',l:'Pago',t:'moeda'},{k:'saldo',l:'Em aberto',t:'moeda'}],
+  rows:gf.map(x=>{const ids=new Set(x._.map(v=>v.id));return{_m:x.m,mes:rotMesV(x.m,U),forn:x.nome,n:x._.length,qtd:qtdTxt(its.filter(y=>ids.has(y.v.id))),total:round2(soma(x._,v=>v.total)),pago:round2(soma(x._,v=>finVenda(v).pago)),saldo:round2(soma(x._,v=>finVenda(v).saldo))}})
+   .sort((a,b)=>a._m.localeCompare(b._m)||b.total-a.total),total:true,vazio:'Nenhuma compra no período.'};
+ const gi=somaPorV(its,x=>mesDe(x.v)+'|'+x.i.produtoId+'|'+(x.i.unidade||''),x=>({_:[],m:mesDe(x.v),nome:x.i.nome,un:x.i.unidade||''}));
+ const porItem={titulo:U.setor==='lenha'?'Por mês e tipo de lenha':'Por mês e item',cols:[{k:'mes',l:'Mês'},{k:'item',l:'Item'},{k:'qtd',l:'Quantidade',t:'num',semTotal:1},{k:'un',l:'Unidade'},{k:'medio',l:'Preço médio',t:'moeda',semTotal:1},{k:'total',l:'Valor comprado',t:'moeda'}],
+  rows:gi.map(x=>{const q=round3(soma(x._,y=>y.i.qtd)),t=round2(soma(x._,y=>y.i.total));return{_m:x.m,mes:rotMesV(x.m,U),item:x.nome,qtd:q,un:x.un,medio:q?round2(t/q):0,total:t}}).sort((a,b)=>a._m.localeCompare(b._m)||b.total-a.total),total:true,vazio:'Nenhuma compra no período.'};
+ return{cols:[{k:'mes',l:'Mês'},{k:'n',l:'Compras',t:'num'},{k:'forn',l:'Fornecedores',t:'num',semTotal:1},{k:'qtd',l:'Quantidade comprada'},{k:'total',l:'Valor comprado',t:'moeda'},{k:'pago',l:'Pago',t:'moeda'},{k:'saldo',l:'Em aberto',t:'moeda'}],
+  rows,total:true,extras:[porForn,porItem],nota:'Compras de cada mês pela data da compra. Quantidades só se somam na mesma unidade. '+notaV(U,O)}}
 const RELS_V=[
  /* Setor de Vendas */
  {id:'rv_vendas',modo:'venda',n:'Vendas',m:'relvendas',f:[...FV,'cliente','produto','usuario','forma','stvenda','stfin'],b:U=>listaOpRel(OP.venda,U)},
@@ -15050,6 +15066,7 @@ const RELS_V=[
    rows:meses.map(m=>{const c=cs.filter(x=>String(x.data).startsWith(m)),v=vs.filter(x=>String(x.data).startsWith(m));const its=itensRelV(v,U);
     return{mes:mesLongo(m),qc:txtUnid(porUnidade(c,x=>x.quantidade,x=>x.unidade)),cc:round2(soma(c,x=>x.custoTotal)),qe:txtUnid(porUnidade(its,x=>x.i.qtd,x=>x.i.unidade)),ve:round2(soma(v,x=>x.total)),pg:round2(soma(v,x=>finVenda(x).pago))}}),total:true,nota:'Período: '+periodoTxtV(U)+'.'}}},
  {id:'rc_mes_local',modo:'consumo',porMes:1,get n(){return setorAtualV()==='combustivel'?'Consumo por mês e veículo ou máquina':'Consumo por mês e forno ou local'},m:'relvendas',f:[...FV,'produto','local'],b:U=>relConsumoMesLocalV(U)},   /* V183 */
+ {id:'rc_compras_mes',modo:'consumo',porMes:1,n:'Compras por mês (fornecedor e item)',m:'relvendas',f:[...FV,'fornecedor','produto','forma'],b:U=>relCompraMesV(U)},   /* V184 */
  {id:'rc_compras',modo:'consumo',n:'Compras',m:'relvendas',f:[...FV,'fornecedor','produto','usuario','forma','stvenda','stfin'],b:U=>listaOpRel(OP.compra,U)},
  {id:'rc_itens',modo:'consumo',n:'Itens comprados e preço médio',m:'relvendas',f:[...FV,'fornecedor','produto'],b:U=>porItemRel(OP.compra,U)},
  {id:'rc_fornecedores',modo:'consumo',n:'Compras por fornecedor',m:'relvendas',f:[...FV,'produto','forma'],b:U=>porParteRel(OP.compra,U)},
