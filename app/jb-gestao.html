@@ -14927,8 +14927,11 @@ function telaFinV(el,O){
     if(linhas.length>1)linhas.push({parte:'Total',n:soma(G,g=>g.n),nAb:soma(G,g=>g.nAb),venc:'',total:round2(soma(G,g=>g.total)),pago:round2(soma(G,g=>g.pago)),saldo:faltaG,vencido:vencG,status:''});
     const det={titulo:'Compras de cada fornecedor',total:true,cols:colsC,rows:G.flatMap(g=>g.xs.map(linhaC)),vazio:'Nenhuma compra.'};
     fx=f=>exportar(f,'Contas_a_pagar_por_fornecedor_'+curtoSetorV(s)+'_'+hoje(),cols,linhas,O.finTit+' por fornecedor · '+nomeSetorV(s),{extras:[det]})}
-   else{const linhas=rows.map(linhaC);n=linhas.length;
-    fx=f=>exportar(f,O.finTit.replace(/\s/g,'_')+'_'+curtoSetorV(s)+(fSel?'_'+nomeSel:'')+'_'+hoje(),colsC,linhas,O.finTit+' · '+nomeSetorV(s)+(fSel?' · '+nomeSel:''),fSel?{}:{extras:[totalPorParteRel(O,rows.map(x=>x.v))]})} /* V128: total por fornecedor (ou cliente) embaixo */
+   else{/* V188 (04/12/2026, pedido do Jeferson): o saldo vai somando linha a linha e a lista fecha com a linha de total */
+    let ac=0;const linhas=rows.map(x=>{const l=linhaC(x);ac=round2(ac+(+l.saldo||0));l.acum=ac;return l});n=linhas.length;
+    const colsC0=colsC,colsA=[...colsC0.slice(0,-1),{k:'acum',l:'Saldo acumulado',t:'moeda',semTotal:1},colsC0[colsC0.length-1]];
+    if(linhas.length>1)linhas.push({numero:'Total',parte:'',data:'',vencimento:'',atraso:'',total:round2(soma(linhas,l=>l.total)),pago:round2(soma(linhas,l=>l.pago)),saldo:ac,acum:'',status:''});
+    fx=f=>exportar(f,O.finTit.replace(/\s/g,'_')+'_'+curtoSetorV(s)+(fSel?'_'+nomeSel:'')+'_'+hoje(),colsA,linhas,O.finTit+' · '+nomeSetorV(s)+(fSel?' · '+nomeSel:''),fSel?{}:{extras:[totalPorParteRel(O,rows.map(x=>x.v))]})} /* V128: total por fornecedor (ou cliente) embaixo */
    abrirMenuMais($('#frExp',c),[{l:'Visualizar',sub:(grupos?plFinV(n,'fornecedor','fornecedores'):n+' conta(s)')+', com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha para conferir',fn:()=>fx('xlsx')}])};
  });
 }
@@ -14975,9 +14978,10 @@ function porParteRel(O,U){const vs=opsRelV(O,U);const g=somaPorV(vs,v=>v[O.campo
  return{cols:[{k:'nome',l:O.Parte},{k:'doc',l:'CPF/CNPJ'},{k:'cid',l:'Cidade'},{k:'n',l:O.K==='venda'?'Compras':'Compras feitas',t:'num'},{k:'total',l:O.K==='venda'?'Total comprado':'Total comprado dele',t:'moeda'},{k:'pago',l:O.K==='venda'?'Pago':'Pago a ele',t:'moeda'},{k:'saldo',l:'Em aberto',t:'moeda'},{k:'ult',l:'Última',t:'data'}],
   rows:g.map(x=>{const p=O.achar(x.id);const v0=x._[0];return{nome:p?O.nomeP(p):parteSnap(v0).nome||'Consumidor final',doc:p?O.docP(p):'',cid:p?[p.cidade,p.uf].filter(Boolean).join(' – '):'',n:x._.length,total:round2(soma(x._,v=>v.total)),pago:round2(soma(x._,v=>finVenda(v).pago)),saldo:round2(soma(x._,v=>finVenda(v).saldo)),ult:x._.map(v=>v.data).sort().pop()}}).sort((a,b)=>b.total-a.total),
   total:true,nota:notaV(U,O)}}
-function contasRel(O,U,sts,tit){const vs=opsRelV(O,U).filter(v=>{const f=finVenda(v);return f.saldo>0&&(!sts||sts.includes(f.status))});
- return{cols:[{k:'numero',l:O.Sing},{k:'parte',l:O.Parte},{k:'data',l:'Emissão',t:'data'},{k:'venc',l:'Vencimento',t:'data'},{k:'dias',l:'Dias de atraso',t:'num',semTotal:1},{k:'total',l:'Valor',t:'moeda'},{k:'pago',l:O.K==='venda'?'Recebido':'Pago',t:'moeda'},{k:'saldo',l:'Saldo',t:'moeda'},{k:'status',l:'Situação'}],
-  rows:vs.sort((a,b)=>String(a.vencimento).localeCompare(String(b.vencimento))).map(v=>{const f=finVenda(v);const d=v.vencimento&&v.vencimento<hoje()?diasEntre(v.vencimento,hoje()):0;return{numero:fNumV(v.numero),parte:parteSnap(v).nome||'',data:v.data,venc:v.vencimento,dias:d,total:f.total,pago:f.pago,saldo:f.saldo,status:f.status}}),
+function contasRel(O,U,sts,tit){const vs=opsRelV(O,U).filter(v=>{const f=finVenda(v);return f.saldo>0&&(!sts||sts.includes(f.status))});let acum=0;
+ return{cols:[{k:'numero',l:O.Sing},{k:'parte',l:O.Parte},{k:'data',l:'Emissão',t:'data'},{k:'venc',l:'Vencimento',t:'data'},{k:'dias',l:'Dias de atraso',t:'num',semTotal:1},{k:'total',l:'Valor',t:'moeda'},{k:'pago',l:O.K==='venda'?'Recebido':'Pago',t:'moeda'},{k:'saldo',l:'Saldo',t:'moeda'},{k:'acum',l:'Saldo acumulado',t:'moeda',semTotal:1},{k:'status',l:'Situação'}],
+  /* V188 (04/12/2026, pedido do Jeferson): o saldo vai somando linha a linha, até fechar no total em aberto */
+  rows:vs.sort((a,b)=>String(a.vencimento).localeCompare(String(b.vencimento))).map(v=>{const f=finVenda(v);acum=round2(acum+f.saldo);const d=v.vencimento&&v.vencimento<hoje()?diasEntre(v.vencimento,hoje()):0;return{numero:fNumV(v.numero),parte:parteSnap(v).nome||'',data:v.data,venc:v.vencimento,dias:d,total:f.total,pago:f.pago,saldo:f.saldo,acum,status:f.status}}),
   total:true,nota:tit+' com saldo em aberto, de '+(O.K==='venda'?'vendas':'compras')+' do período ('+periodoTxtV(U)+'). Para ver todas, use “Todo o período”.',
   /* V128 (16/11/2026, pedido do Jeferson): embaixo da lista, o total em aberto de cada fornecedor (ou cliente) */
   extras:[totalPorParteRel(O,vs)]}}
