@@ -275,11 +275,23 @@ try {
     return { campos, e1, e2, e3, e4, fechou: !v(), f, sens: f && window.__srv.estado.docs.get('sensivel/' + f.id), log: f && DATA.log.some((l) => l.recId === f.id && l.acao === 'criou'),
       naLista: f && !!T.linha(f.id), novo: f && T.linha(f.id) && T.linha(f.id).classList.contains('novo'), n: DATA.funcionarios.length };
   }, { CPF_ANA, CPF_NOVO });
-  ok(cr.campos.join() === 'Nome completo,CPF,Função,Data de admissão', 'formulário curto: nome, CPF, função e data de admissão');
+  ok(cr.campos.join() === 'Nome completo,CPF (opcional),Função,Data de admissão', 'formulário curto: nome, CPF (opcional), função e data de admissão');
   ok(/nome completo/.test(cr.e1) && /CPF inválido/.test(cr.e2) && /já está cadastrado no Setor Pessoal: Ana Teste Ativa/.test(cr.e3), 'confere nome completo, CPF válido e CPF que já existe no Setor Pessoal' + (/nome completo/.test(cr.e1) && /CPF inválido/.test(cr.e2) && /já está cadastrado/.test(cr.e3) ? '' : ': ' + JSON.stringify([cr.e1, cr.e2, cr.e3, cr.e4])));
   ok(cr.e4 === '' && cr.fechou && cr.f && cr.f.situacao === 'Ativo' && cr.f.cargo === 'Forneiro' && cr.f.admissao === HOJE && cr.f.cadastroRapido && cr.f.cadastroRapido.origem === 'Cozinha' && /^\d{4}$/.test(cr.f.matricula || ''), 'salva no cadastro do Setor Pessoal (não numa lista da cozinha), ativo, com matrícula e a marca de cadastro rápido');
   ok(cr.sens && cr.sens.dados.cpf === CPF_NOVO && Object.keys(cr.sens.dados).sort().join() === 'cpf,id', 'o CPF vai para a parte protegida do Setor Pessoal (só números)');
   ok(cr.log && cr.naLista && cr.novo && cr.n === 7, 'fica no histórico do Pessoal e já aparece (destacado) na lista do dia');
+
+  /* 04/12/2026: o CPF é opcional no cadastro rápido */
+  const semCpf = await avaliar(async () => {
+    document.querySelector('.sec-cab [data-alm-novo]').click(); await T.dorme(250);
+    const v = () => document.querySelector('.veu:not(.saindo) .alm-modal');
+    const set = (sel, x) => { const e = v().querySelector(sel); e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); };
+    set('#almNN', 'Helena Sem Cpf'); await T.dorme(750); v().querySelector('#almNOk').click(); await T.dorme(350);
+    const erro = v() ? v().querySelector('#almNE').textContent : ''; await T.sincronizado();
+    const f = DATA.funcionarios.find((x) => x.nome === 'Helena Sem Cpf'); const sens = f && window.__srv.estado.docs.get('sensivel/' + f.id);
+    return { erro, f: !!f, cpf: sens ? sens.dados.cpf || '' : '', naLista: f && !!T.linha(f.id) };
+  });
+  ok(semCpf.erro === '' && semCpf.f && semCpf.cpf === '' && semCpf.naLista, 'cadastra sem CPF (opcional) e já aparece na lista' + (semCpf.erro ? ': ' + semCpf.erro : ''));
 
   console.log('Valor das refeições: só daqui pra frente');
   await ir('#/almocoValor', '#almVOk');
@@ -515,7 +527,7 @@ try {
   ok(ce.alt >= 48 && ce.larg >= 60, `botões SIM e NÃO grandes para o dedo (${Math.round(ce.larg)} × ${Math.round(ce.alt)} px)`);
   ok(ce.refAlt >= 48 && ce.refLarg >= 100, `botões Café, Almoço e Janta grandes, lado a lado (${Math.round(ce.refLarg)} × ${Math.round(ce.refAlt)} px)`);
   ok(ce.rodVisivel && ce.primeira && ce.lado, 'o rodapé com a refeição, o valor e o total do dia fica à vista (acima da barra de baixo), a primeira pessoa aparece sem rolar e nada rola para o lado', ce.med);
-  ok(ce.car === 'sim' && ce.volta === 4, 'no celular, os dados voltam iguais do banco central e o SIM funciona');
+  ok(ce.car === 'sim' && ce.volta === 5, 'no celular, os dados voltam iguais do banco central e o SIM funciona');
   for (const r of ['#/almocoRel', '#/almocoHist', '#/almocoValor']) {
     await m.page.evaluate((x) => JBNAV.ir(x), r); await m.page.waitForTimeout(600);
     ok(await m.page.evaluate(() => T.semRolagemLateral()), 'celular: ' + r + ' sem rolagem para o lado');
