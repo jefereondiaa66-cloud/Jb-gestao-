@@ -1772,6 +1772,87 @@ teste('relatorios-mensais', 'V183: relatório com o total de cada mês em todos 
   if (ci) assert.ok(ci.includes('node scripts/testar-relatorios-mensais.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('lenha', 'V186: Controle de pagamentos e formas de quitação da lenha: dinheiro separado de combustível, EPIs, botas e descontos; uma obrigação com várias modalidades; pendências e diferenças sinalizadas; só leitura', () => {
+  const app = ler('app/jb-gestao.html');
+  const ini = '/* V186 (04/12/2026, pedido do Jeferson): Controle de pagamentos e formas de quitação da lenha';
+  const i = app.indexOf(ini); assert.ok(i >= 0, 'bloco V186');
+  const fimM = 'window.LENHA_QUIT_V186={controle:controleQ,classeForma:classeFormaQ,classeProd:classeProdQ,ratear:ratearQ};}';
+  const j = app.indexOf(fimM, i); assert.ok(j > i, 'fim do bloco V186');
+  const bloco = app.slice(i, j + fimM.length);
+  /* só leitura: nada grava, apaga, navega ou muda cálculo existente */
+  for (const proibido of ['gravar(', 'apagar(', 'gravarRegistro(', 'bucketPut(', 'registrarLog(', 'salvarOpV(', 'localStorage', 'fetch(', 'location.hash', 'finVenda=', 'DATA.compras.push', '.pagamentos.push'])
+    assert.ok(!bloco.includes(proibido), 'o relatório não pode usar ' + proibido);
+  /* atalho no Setor da Lenha, com a mesma permissão dos relatórios */
+  assert.ok(app.includes("['#/lenhaQuitacao','recibo','Controle de pagamentos e quitação',['lenhaQuitacao'],'relvendas'],") && app.includes("['lenhaQuitacao','rc_lenha_quit','mes']") && app.includes('lenhaQuitacao:PERM.relvendas'), 'atalho no menu da Lenha');
+  /* roda o relatório com dados de exemplo (os do pedido: R$ 5.000,00 quitados por várias modalidades) */
+  const r2 = (v) => Math.round((+v || 0) * 100) / 100;
+  const fData = (d) => (d ? String(d).split('-').reverse().join('/') : '');
+  const fMoeda = (v) => 'R$ ' + r2(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const creds = {
+    'u:ab1': { id: 'u:ab1', man: false, data: '2026-11-05', qtd: 100, un: 'L', prod: 'Diesel S500', valor: 800, sobra: 0 },
+    'p:bt1': { id: 'p:bt1', prodPag: true, data: '2026-11-06', qtd: 2, un: 'par', prod: 'Bota de segurança', valor: 200, rec: { itemId: 'i-bota' }, sobra: 0 },
+    'a:s1': { id: 'a:s1', prodPag: true, almSaida: true, data: '2026-11-07', prod: 'itens', valor: 300, rec: { pagLenha: { itens: [{ itemId: 'i-luva', nome: 'Luva de raspa', qtd: 4, unidade: 'par', preco: 25 }, { itemId: 'i-cap', nome: 'Capacete', qtd: 2, unidade: 'un', preco: 100 }] } }, sobra: 0 },
+    'u:ab9': { id: 'u:ab9', man: false, data: '2026-11-20', qtd: 20, un: 'L', prod: 'Diesel S500', valor: 150, sobra: 150 },
+  };
+  const c1 = { id: 'c1', numero: 12, data: '2026-11-03', total: 5000, pagamentos: [
+    { id: 'p1', data: '2026-11-10', valor: 2000, forma: 'PIX', contaId: 'b1' }, { id: 'p2', data: '2026-11-10', valor: 1000, forma: 'Dinheiro', contaId: 'cx' },
+    { id: 'p3', data: '2026-11-11', valor: 500, forma: 'Cheque', contaId: 'b1' }, { id: 'p4', data: '2026-11-11', valor: 999, forma: 'PIX', contaId: 'b1', estornado: { motivo: 'erro' } }],
+    abatimentos: [{ srcId: 'cb:a:s1', valor: 300, acertoNumero: 3 }] };
+  const c2 = { id: 'c2', numero: 13, data: '2026-11-15', total: 1000, pagamentos: [
+    { id: 'p5', data: '2026-11-16', valor: 300, forma: 'Transferência bancária', contaId: 'b1' }, { id: 'p6', data: '2026-11-16', valor: 100, forma: 'BOTA', contaId: '' },
+    { id: 'p7', data: '2026-11-17', valor: 50, forma: 'Baixa por ajuste de saldo', semDinheiro: true }, { id: 'p8', data: '2026-11-17', valor: 60, forma: 'Combustível da fábrica', semDinheiro: true, consumoId: 'x' }],
+    abatimentos: [{ srcId: 'ac:1', valor: 40, acertoNumero: 4, origem: 'Lenha molhada' }] };
+  const fin = { c1: { saldo: 200, combPartes: [{ id: 'u:ab1', valor: 800 }, { id: 'p:bt1', valor: 200 }] }, c2: { saldo: 250, adtPartes: [{ tituloId: 't-adt', valor: 200 }] } };
+  const conta = { fid: 'f1', nome: 'Fornecedor Exemplo', credAdt: 70,
+    ents: [{ tipo: 'entrega', c: c1, id: 'c1', numero: 12, data: c1.data, venc: '2026-12-20', bruto: 5000, saldo: 200, status: 'Parcial', qtdTxt: '50 m³' }, { tipo: 'entrega', c: c2, id: 'c2', numero: 13, data: c2.data, venc: '2026-11-20', bruto: 1000, saldo: 250, status: 'Vencido', qtdTxt: '10 m³' }],
+    tits: [{ tipo: 'titulo', t: { id: 't1', pagamentos: [{ id: 'p9', data: '2026-11-21', valor: 380, forma: 'Dinheiro' }] }, id: 't1', numero: 7, data: '2026-11-18', venc: '2026-11-25', desc: 'Frete da lenha', bruto: 400, saldo: 0, vencido: false }] };
+  const RELS_V = [];
+  const window = { CPL_LENHA: { contas: () => [conta] }, CB_LENHA: { credPorId: (id) => creds[id] || null, aloc: () => ({ porForn: { f1: { creds: Object.values(creds) } } }) }, COMB_V62: 'Combustível da fábrica', PERMUTA_V48: 'Milheiros (tijolos)', formaSemDinheiroV62: (f) => f === 'Combustível da fábrica' };
+  const DATA = { almItens: [{ id: 'i-bota', nome: 'Bota de segurança', categoria: 'EPI' }, { id: 'i-luva', nome: 'Luva de raspa', categoria: 'EPI' }, { id: 'i-cap', nome: 'Capacete', categoria: 'EPI' }],
+    fTitulos: [{ id: 't-adt', pagamentos: [{ id: 'pa', data: '2026-11-01', valor: 270, forma: 'PIX' }] }] };
+  new Function('RELS_V', 'window', 'DATA', 'FV', 'semAcento', 'soma', 'round2', 'fData', 'fMoeda', 'fQtd', 'fNumV', 'finVenda', 'noPeriodoV', 'periodoTxtV', 'hoje', 'pode', bloco)(
+    RELS_V, window, DATA, ['rapido', 'periodo'], (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), (l, f) => l.reduce((a, x) => a + (+f(x) || 0), 0), r2, fData, fMoeda, (v) => String(v), (n) => String(n),
+    (c) => fin[c.id] || { saldo: 0 }, (d, U) => (!U.ini || d >= U.ini) && (!U.fim || d <= U.fim), () => 'novembro', () => '2026-12-04', () => true);
+  assert.equal(RELS_V.length, 1); const R = RELS_V[0];
+  assert.equal(R.id, 'rc_lenha_quit'); assert.ok(R.s({ setor: 'lenha' }) && !R.s({ setor: 'combustivel' }), 'só no Setor da Lenha');
+  assert.deepEqual(R.f, ['rapido', 'periodo', 'fornecedor'], 'filtros de período e de favorecido');
+  const res = R.b({ setor: 'lenha', ini: '2026-11-01', fim: '2026-11-30', fornecedor: '' });
+  assert.deepEqual(res.cols.map((c) => c.l), ['Data', 'Favorecido', 'Obrigação', 'Valor bruto', 'Pix', 'Dinheiro', 'Cheque', 'Outras formas financeiras', 'Combustível', 'EPIs', 'Botas', 'Outros descontos', 'Total quitado', 'Líquido pago (dinheiro)', 'Saldo pendente', 'Situação', 'Avisos']);
+  const [a, b, t] = res.rows; const pega = (r) => ['bruto', 'pix', 'din', 'chq', 'fin', 'comb', 'epi', 'bota', 'out', 'quit', 'liq', 'saldo', 'dif'].map((k) => r[k]);
+  /* o exemplo do pedido: 5.000 = Pix 2.000 + dinheiro 1.000 + cheque 500 + combustível 800 + EPIs 300 + botas 200 + 200 a pagar; estornado fora */
+  assert.deepEqual(pega(a), [5000, 2000, 1000, 500, 0, 800, 300, 200, 0, 4800, 3500, 200, 0]);
+  assert.equal(a.sit, 'Pago em parte'); assert.ok(/falta pagar R\$ 200,00/.test(a.obs) && a._go === '#/compra/c1');
+  /* formas escritas à mão ("BOTA"), ajuste sem dinheiro, combustível da fábrica, desconto do acerto e adiantamento em Pix */
+  assert.deepEqual(pega(b), [1000, 200, 0, 0, 300, 60, 0, 100, 90, 750, 500, 250, 0]);
+  assert.equal(b.sit, 'Vencido'); assert.ok(/VENCIDO desde 20\/11\/2026/.test(b.obs));
+  /* compromisso quitado por valor menor: a diferença aparece, não some */
+  assert.deepEqual(pega(t), [400, 0, 380, 0, 0, 0, 0, 0, 0, 380, 380, 0, 20]); assert.equal(t.sit, 'Quitado'); assert.ok(/DIFERENÇA: R\$ 20,00/.test(t.obs));
+  for (const r of res.rows) assert.equal(r2(r.pix + r.din + r.chq + r.fin + r.comb + r.epi + r.bota + r.out), r.quit, 'as modalidades fecham com o total quitado');
+  const [resumo, porForn, itens, pend, livres] = res.extras; const item = (l) => (resumo.itens.find((x) => x[0].startsWith(l)) || [])[1];
+  assert.equal(item('Total geral das obrigações'), 'R$ 6.400,00'); assert.equal(item('Total pago via Pix'), 'R$ 2.200,00'); assert.equal(item('Total pago em dinheiro'), 'R$ 1.380,00');
+  assert.equal(item('Total pago em cheque'), 'R$ 500,00'); assert.equal(item('Total em outras formas financeiras'), 'R$ 300,00'); assert.equal(item('Total efetivamente desembolsado'), 'R$ 4.380,00');
+  assert.equal(item('Total descontado em combustível'), 'R$ 860,00'); assert.equal(item('Total referente a EPIs'), 'R$ 300,00'); assert.equal(item('Total referente a botas'), 'R$ 300,00');
+  assert.equal(item('Total de outros descontos'), 'R$ 90,00'); assert.equal(item('Total quitado sem saída de dinheiro'), 'R$ 1.550,00'); assert.equal(item('Total quitado (dinheiro'), 'R$ 5.930,00');
+  assert.equal(item('Saldo pendente'), 'R$ 450,00'); assert.equal(item('Diferença entre o valor bruto e o desembolsado'), 'R$ 2.020,00'); assert.equal(item('Diferenças a conferir'), 'R$ 20,00');
+  assert.equal(porForn.rows.length, 1); assert.equal(porForn.rows[0].bruto, 6400); assert.equal(porForn.rows[0].liq, 4380); assert.equal(porForn.rows[0].n, 3);
+  /* cada desconto, fornecimento ou outra forma com a sua descrição (materiais dos EPIs, litros do combustível); Pix, dinheiro e cheque não se repetem */
+  const D = (mod) => itens.rows.filter((x) => x.mod === mod).map((x) => [x.desc, x.valor]);
+  assert.deepEqual(D('EPIs'), [['4 par de Luva de raspa em 07/11/2026', 100], ['2 un de Capacete em 07/11/2026', 200]]);
+  assert.deepEqual(D('Botas'), [['2 par de Bota de segurança em 06/11/2026', 200], ['BOTA em 16/11/2026', 100]]);
+  assert.deepEqual(D('Combustível'), [['Combustível em 05/11/2026: bomba da fábrica, 100 L de Diesel S500', 800], ['Combustível da fábrica em 17/11/2026', 60]]);
+  assert.deepEqual(D('Outras formas financeiras'), [['Transferência bancária em 16/11/2026', 300]]);
+  assert.deepEqual(D('Outros descontos e compensações'), [['Baixa por ajuste de saldo em 17/11/2026', 50], ['Desconto do acerto nº 4 · Lenha molhada', 40]]);
+  assert.deepEqual(D('Pix'), [['Adiantamento: PIX em 01/11/2026', 200]]); assert.equal(D('Dinheiro').length + D('Cheque').length, 0);
+  assert.equal(pend.rows.length, 3);
+  /* crédito sobrando (combustível a mais e adiantamento) fica à parte, sem entrar em nenhuma obrigação */
+  assert.deepEqual(livres.rows.map((x) => [x.tipo, x.valor]), [['Adiantamento pago (dinheiro que já saiu)', 70], ['Combustível', 150]]);
+  /* filtros: fora do período não entra; sem lançamento, nada é inventado */
+  assert.equal(R.b({ setor: 'lenha', ini: '2026-12-01', fim: '2026-12-31', fornecedor: '' }).rows.length, 0);
+  assert.equal(R.b({ setor: 'lenha', ini: '2026-11-01', fim: '2026-11-30', fornecedor: 'outro' }).rows.length, 0);
+  const L = window.LENHA_QUIT_V186; assert.deepEqual(L.ratear(100, [1, 1, 1]), [33.33, 33.33, 33.34]);
+  assert.equal(L.classeForma('Depósito bancário', false), 'fin'); assert.equal(L.classeForma('Milheiros (tijolos)', true), 'out'); assert.equal(L.classeProd('Enxada', ''), 'out'); assert.equal(L.classeProd('Botina nº 42', ''), 'bota');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

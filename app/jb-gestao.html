@@ -15112,6 +15112,115 @@ RELS_V.forEach(r=>{if(r.modo!=='todos')r.s=U=>modoV(U.setor)===r.modo});
     (()=>{const T={};out.forEach(r=>{const o=T[r.tipo]||(T[r.tipo]={tipo:r.tipo,n:0,valor:0});o.n++;o.valor=round2(o.valor+r.valor)});return{titulo:'Total por forma de pagamento',total:true,cols:[{k:'tipo',l:'Forma de pagamento'},{k:'n',l:'Lançamentos',t:'num'},{k:'valor',l:'Valor',t:'moeda'}],rows:Object.values(T).sort((a,b)=>b.valor-a.valor),vazio:'Nenhum pagamento no período.'}})(),
     {titulo:'Total por fornecedor',total:true,cols:[{k:'forn',l:'Fornecedor'},{k:'din',l:'Pago em dinheiro (PIX, cheque…)',t:'moeda'},{k:'comb',l:'Combustível e produtos',t:'moeda'},{k:'valor',l:'Total pago',t:'moeda'},{k:'saldo',l:'Saldo devedor hoje',t:'moeda'}],rows:Object.values(g).sort((a,b)=>b.valor-a.valor),vazio:'Nenhum pagamento no período.'}],
    nota:'Período: '+periodoTxtV(U)+'. Dinheiro = baixas no Financeiro; combustível = abastecimentos na bomba e lançados à mão para o fornecedor; produto = bota, EPI etc. O saldo devedor é a posição de hoje.'}}});}
+/* V186 (04/12/2026, pedido do Jeferson): Controle de pagamentos e formas de quitação da lenha, para o
+   financeiro e a controladoria. Uma linha por obrigação (entrega de lenha ou compromisso do fornecedor),
+   com o que foi pago em Pix, dinheiro, cheque e outras formas financeiras, e o que foi quitado sem saída
+   de dinheiro: combustível da bomba da fábrica, EPIs, botas e outros descontos e compensações.
+   Só leitura: lê a mesma conta do fornecedor do Financeiro (CPL_LENHA) e os mesmos lançamentos de
+   combustível e produtos (CB_LENHA). Não grava nada, não muda cálculo nem estoque e não cria valor:
+   o que não está lançado não aparece. Cada valor entra uma vez só, na obrigação em que foi abatido. */
+{const MOD_Q=[['pix','Pix'],['din','Dinheiro'],['chq','Cheque'],['fin','Outras formas financeiras'],['comb','Combustível'],['epi','EPIs'],['bota','Botas'],['out','Outros descontos e compensações']];
+ const FIN_Q=['pix','din','chq','fin'],NFIN_Q=['comb','epi','bota','out'];
+ const ROT_Q=Object.fromEntries(MOD_Q);
+ const RE_BOTA=/\bbot(a|ina)s?\b/,RE_EPI=/\bepis?\b|\bluvas?\b|capacete|oculos|protetor|mascara|respirador|perneira|avental|mangote/;
+ const semAcessoQ=()=>{try{return typeof pode==='function'&&!pode('clComb','v')&&!pode('clComb','e')}catch(e){return false}};
+ const contasQ=U=>{const C=window.CPL_LENHA;if(!C||typeof C.contas!=='function')return [];return C.contas().filter(x=>!U.fornecedor||x.fid===U.fornecedor)};
+ const semDinQ=(p,f)=>!!(p&&p.semDinheiro)||(typeof window.formaSemDinheiroV62==='function'&&window.formaSemDinheiroV62(f))||(!!window.PERMUTA_V48&&f===window.PERMUTA_V48);
+ /* forma de pagamento escrita no lançamento → modalidade do relatório */
+ const classeFormaQ=(forma,sd)=>{const n=semAcento(forma).trim();
+  if(/combust/.test(n))return 'comb';if(RE_BOTA.test(n))return 'bota';if(/\bepis?\b/.test(n))return 'epi';
+  if(sd||/ajuste|permuta|milheiro|abatimento|desconto|compensa/.test(n))return 'out';
+  if(/\bpix\b/.test(n))return 'pix';if(/dinheiro|especie/.test(n))return 'din';if(/cheque/.test(n))return 'chq';return 'fin'};
+ /* produto entregue ao fornecedor → Botas, EPIs (categoria EPI do almoxarifado ou nome do material) ou Outros */
+ const classeProdQ=(nome,itemId)=>{const n=semAcento(nome);if(RE_BOTA.test(n))return 'bota';
+  let it=null;try{it=itemId?(DATA.almItens||[]).find(i=>i.id===itemId)||null:null}catch(e){}
+  if(it&&RE_BOTA.test(semAcento(it.nome)))return 'bota';
+  return (it&&it.categoria==='EPI')||RE_EPI.test(n)?'epi':'out'};
+ /* reparte um valor em partes proporcionais aos pesos, sem perder centavo */
+ const ratearQ=(valor,pesos)=>{const t=soma(pesos,p=>p);if(!(t>0))return pesos.map((p,i)=>i===0?round2(valor):0);let r=round2(valor);
+  return pesos.map((p,i)=>{if(i===pesos.length-1)return round2(r);const q=round2(valor*p/t);r=round2(r-q);return q})};
+ /* combustível ou produto que o fornecedor recebeu (lançado no Setor de Combustível, na Lenha ou no Almoxarifado) */
+ function partesCredQ(cr,valor,origemTxt){
+  if(!cr){const n=semAcento(origemTxt);return [{k:RE_BOTA.test(n)?'bota':/\bepis?\b/.test(n)?'epi':/produto/.test(n)?'out':'comb',v:valor,d:origemTxt||'Combustível'}]}
+  if(!cr.prodPag)return [{k:'comb',v:valor,d:'Combustível em '+fData(cr.data)+': '+(cr.man?'lançado à mão'+(cr.origem?' ('+cr.origem+')':''):'bomba da fábrica')+(cr.qtd?', '+fQtd(cr.qtd)+' '+(cr.un||'L')+(cr.prod?' de '+cr.prod:''):'')}];
+  const its=cr.almSaida?((cr.rec&&cr.rec.pagLenha&&cr.rec.pagLenha.itens)||[]).map(i=>({nome:i.nome||'item',id:i.itemId||'',qtd:+i.qtd||0,un:i.unidade||'',peso:(+i.qtd||0)*(+i.preco||0)}))
+   :[{nome:cr.prod||'produto',id:(cr.rec&&cr.rec.itemId)||'',qtd:cr.qtd||0,un:cr.un||'',peso:1}];
+  if(!its.length)return [{k:classeProdQ(cr.prod,''),v:valor,d:(cr.prod||'Produto')+' em '+fData(cr.data)}];
+  const vs=ratearQ(valor,its.some(i=>!(i.peso>0))?its.map(()=>1):its.map(i=>i.peso));
+  return its.map((i,j)=>({k:classeProdQ(i.nome,i.id),v:vs[j],d:(i.qtd?fQtd(i.qtd)+(i.un?' '+i.un:'')+' de ':'')+i.nome+' em '+fData(cr.data)}))}
+ const credQ=id=>{try{return window.CB_LENHA&&window.CB_LENHA.credPorId?window.CB_LENHA.credPorId(id):null}catch(e){return null}};
+ /* um pagamento lançado (na compra, no compromisso ou no adiantamento) */
+ function pagQ(add,p,valor,pref){const f=String(p.forma||'').trim();
+  if(f===(window.COMB_V62||'Combustível da fábrica')||(p.consumoId&&p.semDinheiro)){add('comb',valor,(pref||'')+'Combustível da fábrica em '+fData(p.data));return}
+  const k=classeFormaQ(f,semDinQ(p,f));const basico=k==='pix'||k==='din'||k==='chq';
+  add(k,valor,basico&&!pref?'':(pref||'')+(f||'Forma não informada')+' em '+fData(p.data))}
+ function linhaQ(x,o){
+  const m=Object.fromEntries(MOD_Q.map(([k])=>[k,0]));const det=[];
+  const add=(k,v,d)=>{v=round2(+v||0);if(!(v>0.004))return;m[k]=round2(m[k]+v);if(d)det.push({k,d,v})};
+  if(o.tipo==='entrega'){const c=o.c;const fv=finVenda(c);
+   (c.pagamentos||[]).forEach(p=>{if(!p.estornado)pagQ(add,p,p.valor)});
+   (c.abatimentos||[]).forEach(a=>{if(a.estornado)return;const s=String(a.srcId||'');
+    if(s.startsWith('cb:'))partesCredQ(credQ(s.slice(3)),round2(+a.valor||0),a.origem||'').forEach(q=>add(q.k,q.v,q.d));
+    else{const d='Desconto do acerto nº '+fNumV(a.acertoNumero)+(a.origem?' · '+a.origem:'');add('out',a.valor,d)}});
+   (fv.combPartes||[]).forEach(p=>partesCredQ(credQ(p.id),round2(+p.valor||0),'').forEach(q=>add(q.k,q.v,q.d)));
+   (fv.adtPartes||[]).forEach(p=>{const t=(DATA.fTitulos||[]).find(z=>z.id===p.tituloId);const pgs=t?(t.pagamentos||[]).filter(z=>!z.estornado&&+z.valor>0):[];
+    if(!pgs.length){add('fin',p.valor,'Adiantamento (forma não informada)');return}
+    ratearQ(round2(+p.valor||0),pgs.map(z=>+z.valor)).forEach((v,i)=>pagQ(add,pgs[i],v,'Adiantamento: '))})}
+  else (o.t.pagamentos||[]).forEach(p=>{if(!p.estornado)pagQ(add,p,p.valor)});
+  const liq=round2(soma(FIN_Q,k=>m[k])),nfin=round2(soma(NFIN_Q,k=>m[k])),quit=round2(liq+nfin);
+  const bruto=round2(o.bruto),saldo=round2(Math.max(0,+o.saldo||0)),dif=round2(bruto-quit-saldo);
+  const vencido=o.tipo==='entrega'?o.status==='Vencido':!!o.vencido;
+  const sit=saldo<=0.004?'Quitado':vencido?'Vencido':quit>0.004?'Pago em parte':'Pendente';
+  const al=[];if(saldo>0.004)al.push((vencido?'VENCIDO desde '+fData(o.venc)+': ':'')+'falta pagar '+fMoeda(saldo));
+  if(Math.abs(dif)>0.009)al.push(dif>0?'DIFERENÇA: '+fMoeda(dif)+' do valor bruto sem quitação lançada (conferir)':'DIFERENÇA: quitado '+fMoeda(-dif)+' acima do valor bruto (conferir)');
+  if(!bruto&&o.tipo==='entrega')al.push('Entrega sem preço lançado');
+  return{data:o.data,forn:x.nome,obr:o.tipo==='entrega'?'Entrega de lenha nº '+fNumV(o.numero)+(o.qtdTxt?' · '+o.qtdTxt:''):(o.desc||'Compromisso')+(o.numero?' (compromisso nº '+o.numero+')':''),
+   bruto,...m,quit,liq,nfin,saldo,dif,sit,obs:al.join('; '),_det:det,_al:al,_fid:x.fid,...(o.tipo==='entrega'?{_go:'#/compra/'+o.id}:{})}}
+ function controleQ(U){
+  const L=contasQ(U);const rows=[];
+  L.forEach(x=>{[...(x.ents||[]),...(x.tits||[])].forEach(o=>{if(noPeriodoV(o.data,U))rows.push(linhaQ(x,o))})});
+  rows.sort((a,b)=>String(a.data).localeCompare(String(b.data))||String(a.forn).localeCompare(String(b.forn),'pt-BR')||String(a.obr).localeCompare(String(b.obr),'pt-BR'));
+  const T=k=>round2(soma(rows,r=>r[k]));const tot=Object.fromEntries(['bruto',...MOD_Q.map(([k])=>k),'quit','liq','nfin','saldo','dif'].map(k=>[k,T(k)]));
+  /* por favorecido */
+  const G={};rows.forEach(r=>{const g=G[r._fid]||(G[r._fid]={forn:r.forn,n:0,bruto:0,...Object.fromEntries(MOD_Q.map(([k])=>[k,0])),quit:0,liq:0,saldo:0});g.n++;['bruto',...MOD_Q.map(([k])=>k),'quit','liq','saldo'].forEach(k=>{g[k]=round2(g[k]+r[k])})});
+  /* o que foi cada desconto, fornecimento ou outra forma: combustível (litros), EPIs e botas (material) e outros, com a descrição */
+  const ORD_Q=MOD_Q.map(([k])=>k);const itens=rows.flatMap(r=>r._det.map(z=>({data:r.data,forn:r.forn,obr:r.obr,mod:ROT_Q[z.k],desc:z.d,valor:z.v,_o:ORD_Q.indexOf(z.k)})))
+   .sort((a,b)=>a._o-b._o||String(a.data).localeCompare(String(b.data))||String(a.forn).localeCompare(String(b.forn),'pt-BR'));
+  /* crédito que o fornecedor ainda tem com a cerâmica (combustível, produto ou adiantamento além do que ele entregou): posição de hoje */
+  const livres=[];L.forEach(x=>{let cs=[];try{cs=((window.CB_LENHA&&window.CB_LENHA.aloc().porForn[x.fid])||{}).creds||[]}catch(e){}
+   cs.forEach(cr=>{if(!(cr.sobra>0.004))return;partesCredQ(cr,round2(cr.sobra),'').forEach(q=>livres.push({forn:x.nome,data:cr.data,tipo:ROT_Q[q.k],det:q.d,valor:q.v}))});
+   if(x.credAdt>0.004)livres.push({forn:x.nome,data:'',tipo:'Adiantamento pago (dinheiro que já saiu)',det:'Desconta sozinho das próximas entregas',valor:round2(x.credAdt)})});
+  livres.sort((a,b)=>String(a.forn).localeCompare(String(b.forn),'pt-BR')||String(a.data).localeCompare(String(b.data)));
+  const pend=rows.filter(r=>r._al.length);
+  const M=k=>({k,l:ROT_Q[k],t:'moeda'});
+  return{cols:[{k:'data',l:'Data',t:'data'},{k:'forn',l:'Favorecido'},{k:'obr',l:'Obrigação'},{k:'bruto',l:'Valor bruto',t:'moeda'},M('pix'),M('din'),M('chq'),M('fin'),M('comb'),M('epi'),M('bota'),{k:'out',l:'Outros descontos',t:'moeda'},
+    {k:'quit',l:'Total quitado',t:'moeda'},{k:'liq',l:'Líquido pago (dinheiro)',t:'moeda'},{k:'saldo',l:'Saldo pendente',t:'moeda'},{k:'sit',l:'Situação'},{k:'obs',l:'Avisos'}],
+   rows,total:true,
+   extras:[
+    {tipo:'quadro',titulo:'Resumo geral por modalidade',itens:[
+     ['Total geral das obrigações (valor bruto)',fMoeda(tot.bruto)],
+     ['Total pago via Pix',fMoeda(tot.pix)],['Total pago em dinheiro',fMoeda(tot.din)],['Total pago em cheque',fMoeda(tot.chq)],['Total em outras formas financeiras (transferência, boleto…)',fMoeda(tot.fin)],
+     ['Total efetivamente desembolsado financeiramente',fMoeda(tot.liq),1],
+     ['Total descontado em combustível (bomba da fábrica)',fMoeda(tot.comb)],['Total referente a EPIs',fMoeda(tot.epi)],['Total referente a botas',fMoeda(tot.bota)],['Total de outros descontos e compensações',fMoeda(tot.out)],
+     ['Total quitado sem saída de dinheiro',fMoeda(tot.nfin),1],
+     ['Total quitado (dinheiro + descontos e fornecimentos)',fMoeda(tot.quit),1],
+     ['Saldo pendente (ainda a pagar)',fMoeda(tot.saldo),1],
+     ['Diferença entre o valor bruto e o desembolsado em dinheiro',fMoeda(round2(tot.bruto-tot.liq))],
+     ...(Math.abs(tot.dif)>0.009?[['Diferenças a conferir (bruto − quitado − saldo)',fMoeda(tot.dif),1]]:[])]},
+    {titulo:'Resumo por favorecido',total:true,cols:[{k:'forn',l:'Favorecido'},{k:'n',l:'Obrigações',t:'num'},{k:'bruto',l:'Valor bruto',t:'moeda'},M('pix'),M('din'),M('chq'),M('fin'),M('comb'),M('epi'),M('bota'),{k:'out',l:'Outros descontos',t:'moeda'},{k:'quit',l:'Total quitado',t:'moeda'},{k:'liq',l:'Líquido pago (dinheiro)',t:'moeda'},{k:'saldo',l:'Saldo pendente',t:'moeda'}],
+     rows:Object.values(G).sort((a,b)=>b.bruto-a.bruto||String(a.forn).localeCompare(String(b.forn),'pt-BR')),vazio:'Nenhuma obrigação no período.'},
+    {titulo:'Combustível, EPIs, botas e outras modalidades: o que foi cada valor',total:true,cols:[{k:'data',l:'Data da obrigação',t:'data'},{k:'forn',l:'Favorecido'},{k:'obr',l:'Obrigação'},{k:'mod',l:'Modalidade'},{k:'desc',l:'Descrição'},{k:'valor',l:'Valor',t:'moeda'}],
+     rows:itens,vazio:'Nenhum desconto, fornecimento ou outra forma no período.',
+     nota:'Pix, dinheiro e cheque não se repetem aqui. “Outras formas financeiras” são dinheiro que saiu (entram no total desembolsado); combustível, EPIs, botas e “Outros descontos e compensações” não são saída de dinheiro.'},
+    {titulo:'Pendências e diferenças',total:true,cols:[{k:'data',l:'Data',t:'data'},{k:'forn',l:'Favorecido'},{k:'obr',l:'Obrigação'},{k:'bruto',l:'Valor bruto',t:'moeda'},{k:'quit',l:'Total quitado',t:'moeda'},{k:'saldo',l:'Saldo pendente',t:'moeda'},{k:'sit',l:'Situação'},{k:'aviso',l:'Aviso'}],
+     rows:pend.map(r=>({data:r.data,forn:r.forn,obr:r.obr,bruto:r.bruto,quit:r.quit,saldo:r.saldo,sit:r.sit,aviso:r._al.join('; ')})),vazio:'Nenhuma pendência ou diferença no período.'},
+    {titulo:'Créditos ainda não abatidos de nenhuma obrigação (posição de hoje)',total:true,cols:[{k:'forn',l:'Favorecido'},{k:'data',l:'Data',t:'data'},{k:'tipo',l:'Modalidade'},{k:'det',l:'Descrição'},{k:'valor',l:'Valor',t:'moeda'}],
+     rows:livres,vazio:'Nenhum crédito sobrando.',nota:'Combustível, produto ou adiantamento que o favorecido recebeu além do que entregou. Fica fora das linhas acima para não contar duas vezes: entra na próxima obrigação dele.'}],
+   nota:'Período pela data da obrigação: '+periodoTxtV(U)+'. A quitação de cada obrigação é a posição de hoje ('+fData(hoje())+'). Total quitado = dinheiro (Pix, dinheiro, cheque e outras formas financeiras) + combustível + EPIs + botas + outros descontos. Combustível, EPIs e botas não são saída de dinheiro e já estão lançados nos seus controles (Setor de Combustível e Almoxarifado): aqui só aparecem como forma de quitação, sem lançar de novo. Estornos e compras canceladas ficam fora. Nenhum valor é presumido: só entra o que está lançado.'}}
+ RELS_V.push({id:'rc_lenha_quit',modo:'consumo',n:'Controle de pagamentos e formas de quitação da lenha',m:'relvendas',f:[...FV,'fornecedor'],s:U=>U.setor==='lenha',b:U=>{
+  if(semAcessoQ())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
+  return controleQ(U)}});
+ window.LENHA_QUIT_V186={controle:controleQ,classeForma:classeFormaQ,classeProd:classeProdQ,ratear:ratearQ};}
 /* cada relatório só usa os filtros que mostra na tela; o setor é sempre o setor aberto */
 const CHAVES_FILTRO_V={cliente:['cliente'],fornecedor:['fornecedor'],produto:['produto'],local:['local'],usuario:['usuario'],forma:['forma'],stvenda:['stvenda'],stfin:['stfin'],periodo:['ini','fim']};
 RELS_V.forEach(r=>{const b=r.b;r.b=U=>{const e={...U};Object.entries(CHAVES_FILTRO_V).forEach(([f,ks])=>{if(!(r.f||[]).includes(f))ks.forEach(k=>{e[k]=''})});return b(e)}});
@@ -35955,7 +36064,7 @@ function gruposMenu(s){
   {g:'Financeiro',it:[['#/clAcerto','ctlBalanca','Acerto de lenha',['clAcerto'],'clAcerto'],['#/clAPagar','carteira','Valores a pagar',['clAPagar'],'clAPagar'],['#/clComb','bomba','Combustível e produtos dos fornecedores',['clComb'],'clComb'],['#/clDesc','escudo','Descontos autorizados',['clDesc'],'clDesc'],['#/clPag','moeda','Pagamentos',['clPag'],'clPag'],
    ['#/clRel/acertos','livro','Histórico financeiro',[],'clRel'],['#/compras','carrinho','Compras',['compras','compra'],'compras'],['#/pagar','moeda','Contas a pagar',['pagar'],'pagar'],['#/lcusto','grafico','Custo da lenha',['lcusto'],'lcusto'],['#/ldiag','lupa','Diagnóstico das compras',['ldiag'],'ldiag']]},
   {g:'Relatórios',it:[['#/clRel/entradas','entrada','Entradas',[],'clRel'],['#/clRel/consumo','chama','Consumo',[],'clRel'],['#/clRel/estoque','caixa','Estoque',[],'clRel'],['#/clRel/porForno','chama','Consumo por forno',[],'clRel'],['#/clRel/porFornada','chama','Consumo por fornada',[],'clRel'],
-   ['#/lenhaPagForma','moeda','Pagamentos por forma (PIX, cheque, combustível…)',['lenhaPagForma'],'relvendas'],['#/lenhaSaldoForn','carteira','Saldo devedor por fornecedor',['lenhaSaldoForn'],'relvendas'],
+   ['#/lenhaPagForma','moeda','Pagamentos por forma (PIX, cheque, combustível…)',['lenhaPagForma'],'relvendas'],['#/lenhaSaldoForn','carteira','Saldo devedor por fornecedor',['lenhaSaldoForn'],'relvendas'],['#/lenhaQuitacao','recibo','Controle de pagamentos e quitação',['lenhaQuitacao'],'relvendas'],
    ['#/clRel/fornecedores','predio','Fornecedores',[],'clFin'],['#/clRel/acertos','ctlBalanca','Acertos financeiros',[],'clFin'],['#/relvendas','grafico','Relatórios gerais',['relvendas'],'relvendas']]}];
  if(cb&&TELAS_V.combFoto)G[0].it.splice(7,0,['#/combFoto','camera','Lançar por foto (ficha do dia)',['combFoto'],'consumos',1]);
  const R=G.map(x=>({g:x.g,it:x.it.filter(([r,i,l,at,m,e])=>PERM[m]&&pode(m,e?'e':'v')).map(([r,i,l,at,m,e,n])=>({r,i,l,at,n}))})).filter(x=>x.it.length);
@@ -35965,10 +36074,10 @@ function gruposMenu(s){
  return R;
 }
 const FIXOS={combustivel:['Início','Central de lançamentos','Despesas de entrega','Movimentações','Abastecimentos','Estoque','Programações','Revisões e manutenção'],   /* V177: despesas de entrega */   /* V157: revisões da frota */
- lenha:['Início','Central de lançamentos','Movimentações','Consumo nos fornos','Estoque de lenha','Acerto de lenha','Pagar fornecedor com produto','Pagamentos por forma (PIX, cheque, combustível…)','Saldo devedor por fornecedor']};   /* V185 */   /* V151: Movimentações = o setor inteiro (#/movCombustivel, #/movLenha) */
+ lenha:['Início','Central de lançamentos','Movimentações','Consumo nos fornos','Estoque de lenha','Acerto de lenha','Pagar fornecedor com produto','Pagamentos por forma (PIX, cheque, combustível…)','Saldo devedor por fornecedor','Controle de pagamentos e quitação']};   /* V185 */   /* V151: Movimentações = o setor inteiro (#/movCombustivel, #/movLenha) */
 /* V185: atalhos do Setor da Lenha que abrem direto os dois relatórios dos fornecedores */
-try{Object.assign(PERM,{lenhaPagForma:PERM.relvendas,lenhaSaldoForn:PERM.relvendas});['lenhaPagForma','lenhaSaldoForn'].forEach(r=>{if(!ROTAS_SETOR.includes(r))ROTAS_SETOR.push(r)})}catch(e){console.warn('V185 rotas',e)}
-[['lenhaPagForma','rc_lenha_pag','mes'],['lenhaSaldoForn','rc_lenha_saldo','tudo']].forEach(([rt,id,rp])=>{TELAS_V[rt]=el=>{try{if(typeof marcarSetor==='function')marcarSetor('lenha')}catch(e){}
+try{Object.assign(PERM,{lenhaPagForma:PERM.relvendas,lenhaSaldoForn:PERM.relvendas,lenhaQuitacao:PERM.relvendas});['lenhaPagForma','lenhaSaldoForn','lenhaQuitacao'].forEach(r=>{if(!ROTAS_SETOR.includes(r))ROTAS_SETOR.push(r)})}catch(e){console.warn('V185 rotas',e)}
+[['lenhaPagForma','rc_lenha_pag','mes'],['lenhaSaldoForn','rc_lenha_saldo','tudo'],['lenhaQuitacao','rc_lenha_quit','mes']].forEach(([rt,id,rp])=>{TELAS_V[rt]=el=>{try{if(typeof marcarSetor==='function')marcarSetor('lenha')}catch(e){}
  Object.assign(UIRV,{id,cliente:'',fornecedor:'',produto:'',usuario:'',forma:'',stvenda:'',stfin:'',local:'',rapido:rp,ini:rp==='mes'?hoje().slice(0,8)+'01':'',fim:rp==='mes'?hoje():''});setTimeout(()=>JBNAV.subst('#/relvendas'),0)}});
 const MENU112={aberto:false,q:'',s:''};
 function menuAgrupado(el,s,ativa){
