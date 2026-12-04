@@ -368,7 +368,7 @@ try {
   ok(ui.aberto && ui.grupos.slice(0, 3).join() === 'Operações,Controle,Gestão', `menu de funções do Combustível em grupos: ${ui.grupos.join(', ')}`);
   ok(ui.achou.some((x) => /saída/i.test(x)), `pesquisa de funções encontra “${ui.achou.join(', ')}”`);
   ok(ui.cartoes >= 8, `central de lançamentos com ${ui.cartoes} ações`);
-  ok(ui.gl.slice(0, 4).join() === 'Operações,Controle,Financeiro,Relatórios', `menu da Lenha em grupos: ${ui.gl.join(', ')}`);
+  ok(ui.gl.join() === 'Lançar,Consultar e conferir,Fornecedores e pagamentos,Relatórios · Compras e estoque,Relatórios · Consumo nos fornos,Relatórios · Pagamentos,Cadastros', `menu da Lenha em grupos: ${ui.gl.join(', ')}`);
 
   /* capturas de tela opcionais para conferência visual: FOTOS=<pasta> */
   if (process.env.FOTOS) {

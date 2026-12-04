@@ -1783,7 +1783,7 @@ teste('lenha', 'V186: Controle de pagamentos e formas de quitação da lenha: di
   for (const proibido of ['gravar(', 'apagar(', 'gravarRegistro(', 'bucketPut(', 'registrarLog(', 'salvarOpV(', 'localStorage', 'fetch(', 'location.hash', 'finVenda=', 'DATA.compras.push', '.pagamentos.push'])
     assert.ok(!bloco.includes(proibido), 'o relatório não pode usar ' + proibido);
   /* atalho no Setor da Lenha, com a mesma permissão dos relatórios */
-  assert.ok(app.includes("['#/lenhaQuitacao','recibo','Controle de pagamentos e quitação',['lenhaQuitacao'],'relvendas'],") && app.includes("['lenhaQuitacao','rc_lenha_quit','mes']") && app.includes('lenhaQuitacao:PERM.relvendas'), 'atalho no menu da Lenha');
+  assert.ok(app.includes("['#/lenhaQuitacao','recibo','Controle de pagamentos e quitação',['lenhaQuitacao'],'relvendas']") && app.includes("['lenhaQuitacao','rc_lenha_quit','mes']") && app.includes('lenhaQuitacao:PERM.relvendas'), 'atalho no menu da Lenha');
   /* roda o relatório com dados de exemplo (os do pedido: R$ 5.000,00 quitados por várias modalidades) */
   const r2 = (v) => Math.round((+v || 0) * 100) / 100;
   const fData = (d) => (d ? String(d).split('-').reverse().join('/') : '');
