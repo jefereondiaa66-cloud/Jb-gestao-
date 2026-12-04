@@ -26055,7 +26055,7 @@ const ABAS_C=[
 const NOME_SETOR='Setor de Controladoria e Análise';
 
 /* ---------- mês escolhido: o mesmo em todas as abas ---------- */
-const UC={mes:'',foco:'',cmp:'',rasc:{},sim:null};
+const UC={mes:'',foco:'',cmp:'',rasc:{},sim:null,ab:{},dre:'abs'};
 try{UC.mes=localStorage.getItem('jb_ctl_mes')||''}catch(e){}
 function mesSel(){if(!/^\d{4}-\d{2}$/.test(UC.mes||'')){const L=listaMeses();UC.mes=L[L.length-1]||mesAtual()}return UC.mes}
 function trocarMes(m){if(!/^\d{4}-\d{2}$/.test(m||''))return;UC.mes=m;MEMO_C={k:null,res:{},lista:null};try{localStorage.setItem('jb_ctl_mes',m)}catch(e){}renderTela()}
@@ -26067,21 +26067,87 @@ function seletorMes(){
   <button type="button" class="btn min" data-mes-p="${esc(mv(m,-1))}" aria-label="Mês anterior">${ic('esquerda')}</button>
   <select id="ctlMes" aria-label="Mês">${[...new Set(ops)].sort().reverse().map(x=>`<option value="${x}" ${x===m?'selected':''}>${esc(mesLongo(x))}${fechado(x)?' · fechado':docMes(x)?'':' · sem lançamentos'}</option>`).join('')}</select>
   <button type="button" class="btn min" data-mes-p="${esc(mv(m,1))}" aria-label="Mês seguinte">${ic('direita')}</button>
-  ${fechado(m)?`<span class="ctl-fech">${ic('ctlCadeado')}Mês fechado em ${esc(fData(docMes(m).fech))}</span>${podeLancar()?`<button type="button" class="btn min" data-ctl-reab="${esc(m)}">${ic('ctlCadeado')}Reabrir</button>`:''}`:`<span class="ctl-aberto">Mês em aberto</span>${podeLancar()?`<button type="button" class="btn min" data-ctl-fech="${esc(m)}">${ic('ctlCadeado')}Fechar o mês</button>`:''}`}</div>`;
+  ${fechado(m)?`<span class="ctl-fech">${ic('ctlCadeado')}Fechado em ${esc(fData(docMes(m).fech))}</span>${podeLancar()?`<button type="button" class="btn min" data-ctl-reab="${esc(m)}">${ic('ctlCadeado')}Reabrir</button>`:''}`:`<span class="ctl-aberto">Em aberto</span>${podeLancar()?`<button type="button" class="btn min" data-ctl-fech="${esc(m)}">${ic('ctlCadeado')}Fechar o mês</button>`:''}`}</div>`;
 }
 function ligarMes(c){const s=$('#ctlMes',c);if(s)s.onchange=e=>trocarMes(e.target.value);$$('[data-ctl-fech]',c).forEach(b=>b.onclick=()=>fecharMes(b.dataset.ctlFech));$$('[data-ctl-reab]',c).forEach(b=>b.onclick=()=>reabrirMes(b.dataset.ctlReab));$$('[data-mes-p]',c).forEach(b=>b.onclick=()=>{if(b.dataset.mesP)trocarMes(b.dataset.mesP)})}
 
+/* ---------- V189 (04/12/2026, pedido do Jeferson) · layout do setor: menu agrupado e barra do mês ----------
+   Só aparência: os números continuam vindo de calcMes, alvo3 e alertasMes, sem nenhuma conta nova. */
+const MENU_C=[['Visão geral',['setor-control']],['Lançamentos',['ctlLanc']],['Resultado',['ctlDRE','ctlCustos','ctlPreco','ctlPE']],
+ ['Gestão',['ctlGiro','ctlPerdas','ctlInd']],['Ferramentas',['ctlDesc','ctlImob']],['Administração',['ctlPrem','ctlAcesso']]];
+const ROT_MENU={ctlLanc:'Lançamentos do mês',ctlPreco:'Margem e Preço',ctlPE:'Ponto de Equilíbrio',ctlGiro:'Capital de Giro',ctlInd:'Índices Financeiros',ctlDesc:'Calculadora de Desconto'};
+if(typeof IC==='object'){Object.assign(IC,{
+ ctlLua:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+ ctlImp:'<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/>',
+ ctlCopia:'<path d="M12 4v10"/><path d="M8 10l4 4 4-4"/><path d="M5 18h14"/>'})}
+const temaEsc=()=>{try{return localStorage.getItem('jb_ctl_tema')==='escuro'}catch(e){return false}};
+const PAL_C={claro:['#1F2A44','#2F5D7C','#8A94A3','#5F6B7A','#B4BCC8','#3F4B66'],escuro:['#C9D3E6','#93BDD8','#8A94A3','#A9B3C4','#5F6B7A','#7F8DA8']};
+const TXT_ST={ok:'Bom',at:'Atenção',pe:'Ruim'};
+/* números das tabelas na tela: negativo entre parênteses e zero como traço (relatórios, PDF e planilhas não mudam) */
+const fT=x=>x==null||!isFinite(x)?'—':Math.abs(x)<0.005?'–':x<0?'('+fMoeda(-x)+')':fMoeda(x);
+const parN=s=>String(s).replace(/[-−]R\$(\s?)([\d.]+,\d{2})/g,'(R$$$1$2)').replace(/(^|>)R\$\s?0,00( \(0,0%\))?(?=$|<)/g,'$1–');
+const mesMais=(x,n)=>{const [y,mo]=x.split('-').map(Number);const d=new Date(y,mo-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+/* "Novo mês": abre os lançamentos do mês seguinte ao último que já tem lançamento. Não grava nada. */
+function novoMesC(){const ds=DATA[COLC].filter(x=>x.tipo==='mes').map(x=>x.mes).sort();const ult=ds[ds.length-1];
+ UC.mes=ult?mesMais(ult,1):mesAtual();MEMO_C={k:null,res:{},lista:null};try{localStorage.setItem('jb_ctl_mes',UC.mes)}catch(e){}
+ if(location.hash==='#/ctlLanc')renderTela();else JBNAV.ir('#/ctlLanc')}
+function situacaoMesTxt(m){const d=docMes(m);return d&&d.fech?'Mês fechado em '+fData(d.fech):'PRÉVIA: mês em aberto'}
+/* bloco recolhível: o estado aberto/fechado fica na memória da tela (só o clique da pessoa é lembrado) */
+const recC=(id,t,inner,ab,extra)=>{const k='rec_'+id;const open=k in UC.ab?UC.ab[k]:ab!==false;return `<details class="ctl-rec" data-rec="${k}" ${open?'open':''}><summary><span>${t}</span>${extra||''}</summary><div class="ctl-rec-c">${inner}</div></details>`};
+const ligarRec=c=>$$('details[data-rec]>summary',c).forEach(su=>su.addEventListener('click',e=>{if(e.target.closest('button,a'))return;const d=su.parentNode;UC.ab[d.dataset.rec]=!d.open}));
+
 function shellC(el,ativa,corpo){
  if(typeof marcarSetor==='function')marcarSetor('control');
- const abas=ABAS_C.filter(a=>pode(a.m)&&(!a.dono||souDono()));
- el.innerHTML=`<div class="spot sv ctl"><div class="sv-topo">${cabSpot(NOME_SETOR,razaoMostra()+' · CNPJ '+cnpjMostra(),`<a class="btn" href="#/setores" data-tip="Voltar à seleção de setores">${ic('esquerda')}<span>Setores</span></a>`)}
+ const abas=ABAS_C.filter(a=>pode(a.m)&&(!a.dono||souDono()));const porM=Object.fromEntries(abas.map(a=>[a.m,a]));
+ const esc_=temaEsc();corC.splice(0,corC.length,...(esc_?PAL_C.escuro:PAL_C.claro));
+ const nomeM=a=>ROT_MENU[a.m]||a.l;const usadas=new Set();
+ const lk=a=>{usadas.add(a.m);const on=a.m===ativa;return `<a class="${on?'on':''}" href="${a.r}"${on?' aria-current="page"':''}>${ic(a.ic)}<span>${esc(nomeM(a))}</span></a>`};
+ let menu=MENU_C.map(([g,ms])=>{const xs=ms.map(x=>porM[x]).filter(Boolean);return xs.length?`<div class="ctl-mg"><span class="ctl-mgt">${esc(g)}</span>${xs.map(lk).join('')}</div>`:''}).join('');
+ const resto=abas.filter(a=>!usadas.has(a.m));if(resto.length)menu+=`<div class="ctl-mg"><span class="ctl-mgt">Outras telas</span>${resto.map(lk).join('')}</div>`;
+ const m=mesSel();const at=porM[ativa];const emp=razaoMostra();
+ el.innerHTML=`<div class="spot sv ctl ctl2${esc_?' ctl-esc':''}"><div class="sv-topo">${cabSpot(NOME_SETOR,razaoMostra()+' · CNPJ '+cnpjMostra(),`<a class="btn" href="#/setores" data-tip="Voltar à seleção de setores">${ic('esquerda')}<span>Setores</span></a>`)}
   <nav class="dir-abas sv-abas" aria-label="Telas do ${esc(NOME_SETOR)}">${abas.map(a=>{const on=a.m===ativa;return `<a class="dir-aba${on?' on':''}" href="${a.r}"${on?' aria-current="page"':''}>${ic(a.ic)}<span>${esc(a.l)}</span></a>`}).join('')}</nav></div>
-  <main class="sv-corpo" id="svCorpo"></main></div>`;
+  <div class="ctl-lay${esc_?' ctl-esc':''}" id="ctlLay">
+   <nav class="ctl-menu" id="ctlMenu" aria-label="Telas da Controladoria"><div class="ctl-mtit">Controladoria</div>${menu}</nav>
+   <div class="ctl-main">
+    <div class="ctl-top" id="ctlTop">
+     <button type="button" class="btn ctl-mbtn" id="ctlMenuBt" aria-expanded="false" aria-controls="ctlMenu">${ic('menu')}<span>Menu · ${esc(at?nomeM(at):'Controladoria')}</span></button>
+     ${seletorMes()}
+     <div class="ctl-top-ac">
+      ${podeLancar()?`<button type="button" class="btn" id="ctlNovoMes" title="Abrir os lançamentos do próximo mês">${ic('mais')}Novo mês</button>`:''}
+      ${pode('ctlPrem')?`<button type="button" class="btn" id="ctlBackup" title="Baixar a cópia dos dados da Controladoria (JSON)">${ic('ctlCopia')}Backup</button>`:''}
+      <button type="button" class="btn" data-pdf>${ic('ctlImp')}Imprimir relatório</button>
+      <button type="button" class="btn ctl-so-ic" id="ctlTema" aria-pressed="${esc_?'true':'false'}" aria-label="Modo escuro" title="${esc_?'Voltar ao modo claro':'Modo escuro'}">${ic(esc_?'sol':'ctlLua')}</button>
+     </div>
+    </div>
+    <main class="sv-corpo" id="svCorpo"></main>
+   </div>
+  </div></div>`;
+ /* cabeçalho e rodapé de cada página ao imprimir uma tela do setor (onde o navegador aceita) */
+ try{let st=document.getElementById('ctlPagina');if(!st){st=document.createElement('style');st.id='ctlPagina';document.head.appendChild(st)}
+  const tx=s=>String(s).replace(/[\\"\n]/g,' ');
+  st.textContent=`@page ctl{margin:16mm 12mm 15mm;@top-left{content:"Controladoria · ${tx(emp)} · ${tx(at?nomeM(at):'')} · ${tx(mesLongo(m))} · ${tx(situacaoMesTxt(m))}";font:8.5pt sans-serif;color:#5F6B7A}@bottom-left{content:"Controladoria · JB Custos e Gestão";font:8.5pt sans-serif;color:#5F6B7A}@bottom-right{content:"Página " counter(page) " de " counter(pages);font:8.5pt sans-serif;color:#5F6B7A}}`}catch(e){}
+ /* a barra do mês fica presa logo abaixo do cabeçalho geral do sistema */
+ const lay=$('#ctlLay',el);const topo=$('#ctlTop',el);
+ const medir=()=>{if(!lay||!topo||!topo.isConnected)return;let t0=0;const g=document.getElementById('top');
+  if(g){const p=getComputedStyle(g).position;if(p==='sticky'||p==='fixed')t0=Math.max(0,Math.round(g.getBoundingClientRect().bottom))}
+  lay.style.setProperty('--ctl-top0',t0+'px');lay.style.setProperty('--ctl-toph',(getComputedStyle(topo).position==='sticky'?t0+topo.offsetHeight:0)+'px')};medir();setTimeout(medir,400);
+ if(window.ResizeObserver&&topo){try{new ResizeObserver(medir).observe(topo)}catch(e){}}
+ ligarMes(el);
+ const mb=$('#ctlMenuBt',el);if(mb)mb.onclick=()=>{const n=$('#ctlMenu',el);const ab=n.classList.toggle('ab');mb.setAttribute('aria-expanded',ab?'true':'false')};
+ const nm=$('#ctlNovoMes',el);if(nm)nm.onclick=novoMesC;
+ const bk=$('#ctlBackup',el);if(bk)bk.onclick=()=>exportarJSON();
+ const tm=$('#ctlTema',el);if(tm)tm.onclick=()=>{try{localStorage.setItem('jb_ctl_tema',esc_?'':'escuro')}catch(e){}renderTela()};
+ $$('[data-pdf]',el).forEach(b=>b.onclick=()=>menuPdf(b,ativa));
  const c=$('#svCorpo',el);if(!APP.carregado){c.innerHTML=typeof esqueletoTela==='function'?esqueletoTela():'<div class="carrega">Carregando…</div>';return}
  try{corpo(c)}catch(e){console.error(e);c.innerHTML='<div class="vazio"><b>Não foi possível montar esta tela</b>'+esc(e&&e.message||String(e))+'</div>'}
- ligarMes(c);
- $$('[data-aj]',c).forEach(b=>b.onclick=()=>abrirAjuda(b.dataset.aj,calcMes(mesSel())));
- $$('[data-pdf]',c).forEach(b=>b.onclick=()=>menuPdf(b,ativa));
+ c.insertAdjacentHTML('beforeend',`<div class="ctl-imp"><b>Controladoria</b> · ${esc(emp)} · ${esc(at?nomeM(at):'')} · ${esc(mesLongo(m))} · ${esc(situacaoMesTxt(m))}</div>`);
+ ligarRec(c);
+ /* a ajuda abre no clique, mesmo em trechos redesenhados depois (simuladores) */
+ c.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-aj]');if(b&&c.contains(b)){e.stopPropagation();abrirAjuda(b.dataset.aj,calcMes(mesSel()))}});
+ /* Enter salva: lançamentos e premissas */
+ c.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing)return;const t=e.target;if(!t||t.tagName!=='INPUT'||['checkbox','radio','file','button'].includes(t.type))return;
+  const b=c.querySelector('#clSalvar,#pmSalvar,#cpSalvar');if(!b||b.closest('[hidden]'))return;e.preventDefault();t.blur();if(!b.closest('[hidden]'))b.click()});
  try{acabarC(el.querySelector('.ctl'))}catch(e){console.warn('controladoria: acabamento',e)}
 }
 /* ---------- V178 (26/11/2026, pedido do Jeferson) · acabamento de cada tela: só aparência, nenhum número muda ---------- */
@@ -26108,24 +26174,29 @@ function acabarC(raiz){
  if(window.ResizeObserver){let t=null;OBS_C=new ResizeObserver(()=>{clearTimeout(t);t=setTimeout(tudo,80)});OBS_C.observe(raiz);[...raiz.querySelectorAll('.ctl-kpi'),...tabs].forEach(x=>OBS_C.observe(x))}
 }
 /* cabeçalho de cada tela: título, explicação, seletor do mês e ações */
-const cabC=(ico,t,p,acoes)=>`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic(ico)}</span><div><h1>${esc(t)}</h1><p>${p}</p></div></div><div class="acoes">${acoes||''}<button type="button" class="btn" data-pdf>${ic('baixar')}Relatório PDF</button></div></div>
- <div class="ctl-barra">${seletorMes()}</div>`;
+const cabC=(ico,t,p,acoes)=>`<div class="sec-cab ctl-cab"><div class="sec-id"><span class="sec-ic">${ic(ico)}</span><div><h1>${esc(t)}</h1>${p?`<details class="ctl-mais"><summary>Saiba mais</summary><p>${p}</p></details>`:''}</div></div><div class="acoes">${acoes||''}</div></div>`;
 /* aviso curto dos esquecidos nas outras abas */
 function avisoEsq(m){const e=esquecidos(m);return e.length?`<div class="aviso at ctl-av"><span><b>${e.length} lançamento(s) esquecido(s) em ${esc(fMes(m))}:</b> ${esc(e.slice(0,5).map(k=>ROT[k]).join(', '))}${e.length>5?'…':''}. <a href="#/ctlLanc" data-esq="${esc(e[0])}">Ir aos lançamentos</a></span></div>`:''}
 /* indicador com o botão de ajuda e o motivo quando falta dado */
 function kpiC(R,id,cls,ico,sub){const I=IND[id];const x=valInd(R,id);const sem=I.sem&&x!=null?semaforo(I.sem,x):'';const mot=x==null||!isFinite(x)?(R.falta[id]||(NO_B.has(id)?R.falta.bal:'')||'faltam dados'):'';
  return `<div class="kpi ${cls||'c3'} ctl-kpi${sem?' sem-'+sem:''}"><div class="ic">${ic(ico||'grafico')}</div><div class="l"><span>${esc(I.n)}</span> ${btnQ(id)}</div><div class="v">${x==null||!isFinite(x)?'—':esc(I.fmt(x))}</div>
-  ${mot?`<div class="ctl-mot">${esc(mot)}</div>`:sub?`<div class="delta neutro"><b>${sub}</b></div>`:''}${sem?`<span class="ctl-sem ${sem}" title="Semáforo: ${esc(TXT_SEM[sem])}"></span>`:''}</div>`}
+  ${mot?`<div class="ctl-mot">${esc(mot)}</div>`:sub?`<div class="delta neutro"><b>${sub}</b></div>`:''}${sem?`<span class="ctl-sem ctl-st ${sem}" title="Semáforo: ${esc(TXT_SEM[sem])}">${TXT_ST[sem]}</span>`:''}</div>`}
 /* linha de tabela de indicador */
 function linhaInd(R,id,extra){const I=IND[id];const x=valInd(R,id);const sem=I.sem&&x!=null?semaforo(I.sem,x):'';
- return `<tr><td data-l="Indicador">${esc(I.n)} ${btnQ(id)}</td><td class="num" data-l="${esc(mesLongo(R.m))}">${x==null||!isFinite(x)?`<span class="ctl-tr" title="${esc(R.falta[id]||R.falta.bal||'faltam dados')}">—</span>`:esc(I.fmt(x))}${sem?` <span class="ctl-sem ${sem} pq" title="${esc(TXT_SEM[sem])}"></span>`:''}</td><td data-l="Fórmula" class="ctl-f">${esc(I.f)}${extra?'<br>'+extra:''}</td></tr>`}
+ return `<tr><td data-l="Indicador">${esc(I.n)} ${btnQ(id)}</td><td class="num" data-l="${esc(mesLongo(R.m))}">${x==null||!isFinite(x)?`<span class="ctl-tr" title="${esc(R.falta[id]||R.falta.bal||'faltam dados')}">—</span>`:esc(I.fmt(x))}${sem?` <span class="ctl-st ${sem}" title="Semáforo: ${esc(TXT_SEM[sem])}">${TXT_ST[sem]}</span>`:''}</td><td data-l="Fórmula" class="ctl-f ctl-como">${extra?'<span class="ctl-fx">'+extra+'</span>':''}<button type="button" class="ctl-lk" data-aj="${id}" aria-label="Como é calculado: ${esc(I.n)}">Como é calculado</button></td></tr>`}
 /* V178: tabela contínua, uma linha por item (antes, no celular, cada linha virava um cartão com os campos empilhados);
    no celular a 1ª coluna fica fixa e as outras rolam de lado. Os textos e números das células são os mesmos. */
-const tabC=(head,linhas,cls)=>`<div class="ctl-tx"><div class="painel tabwrap ctl-tw"><table class="tbl dir-tab ctl-tb ctl-t ${cls||''}"><thead><tr>${head.map(h=>{const[t,n]=Array.isArray(h)?h:[h,0];return `<th class="${n?'num':''}">${esc(t)}</th>`}).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div></div>`;
-const tdC=(l,v,n,cls)=>`<td data-l="${esc(l)}" class="${n?'num':''} ${cls||''}">${v}</td>`;
+const tabC=(head,linhas,cls)=>`<div class="ctl-tx"><div class="painel tabwrap ctl-tw"><table class="tbl dir-tab ctl-tb ctl-t ${cls||''}"><thead><tr>${head.map(h=>{const[t,n]=Array.isArray(h)?h:[h,0];return `<th class="${n?'num':''}">${t==='Fórmula'?'<span class="sr">Como é calculado</span>':esc(t)}</th>`}).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div></div>`;
+const tdC=(l,v,n,cls)=>`<td data-l="${esc(l)}" class="${n?'num':''} ${cls||''}">${n?parN(v):v}</td>`;
 const blocoC=(t,inner,link)=>`<div class="bloco ctl-bl"><h3>${esc(t)}${link||''}</h3><div class="ctl-bl-c">${inner}</div></div>`;
 const vazioC=(t,s)=>`<div class="vazio"><b>${esc(t)}</b>${s||''}</div>`;
-function grafC(id,cfg){if(!window.Chart){const cv=document.getElementById(id);if(cv&&cv.parentNode)cv.parentNode.innerHTML='<div class="ex-vazio">O gráfico não carregou (biblioteca indisponível).</div>';return}grafV(id,cfg)}
+function grafC(id,cfg){if(!window.Chart){const cv=document.getElementById(id);if(cv&&cv.parentNode)cv.parentNode.innerHTML='<div class="ex-vazio">O gráfico não carregou (biblioteca indisponível).</div>';return}
+ /* V189: poucas cores, linhas finas e grade leve, só nos gráficos deste setor */
+ const esc_=temaEsc();const tx=esc_?'#A9B3C4':'#5F6B7A',gr=esc_?'rgba(255,255,255,.07)':'rgba(31,42,68,.07)';const o=cfg.options=cfg.options||{};o.scales=o.scales||{};
+ Object.keys(o.scales).forEach(a=>{const s=o.scales[a];s.ticks={...(s.ticks||{}),color:tx,font:{size:11}};s.grid={color:gr,drawTicks:false,...(s.grid||{})};s.border={display:false,...(s.border||{})}});
+ if(o.plugins&&o.plugins.legend&&o.plugins.legend.labels)o.plugins.legend.labels.color=tx;
+ (cfg.data.datasets||[]).forEach(d=>{if((d.type||cfg.type)==='line'){d.borderWidth=d.borderWidth||1.6;d.pointRadius=2;d.pointHoverRadius=4}});
+ grafV(id,cfg)}
 const corC=['#111114','#D3121C','#8A8A94','#3D5B66','#B47A0C','#2C7A52'];
 /* V178: valor escrito na ponta de cada barra deitada (só desenho: o número é o mesmo da barra) */
 const rotPontaC=()=>({id:'ctlPonta',afterDatasetsDraw(ch){const ctx=ch.ctx;ctx.save();ctx.font='600 11px Inter,system-ui,sans-serif';ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--suave').trim()||'#5E6A6D';ctx.textAlign='left';ctx.textBaseline='middle';
@@ -26168,7 +26239,7 @@ function cartaoD(R,d,pq){
  const q=d.id==='receita'?`<button type="button" class="ctl-q" data-ctl-comp="receita" aria-label="De onde vem o número: Receita bruta" title="De onde vem o número">?</button>`:btnQ(d.id);
  return `<div class="kpi ${d.cls} ctl-kpi ctl-dkc${pq?' pq':''}${sem?' sem-'+sem:''}" title="${esc((I?I.n:d.n)+' · abrir '+(NOME_MOD[d.ir]||''))}"><div class="ic">${ic(d.ic)}</div>
   <div class="l"><a class="ctl-dk-ir" href="${d.ir}">${esc(d.n)}</a>${q}</div><div class="v">${tem?esc(fmtD(d,x)):'—'}</div>
-  ${tem?(sub?`<div class="ctl-dsub">${esc(sub)}</div>`:''):`<div class="ctl-mot">${esc(motD(R,d))}</div>`}${tem?compD(R,d):''}${sem?`<span class="ctl-sem ${sem}" title="Semáforo: ${esc(TXT_SEM[sem])}"></span>`:''}</div>`}
+  ${tem?(sub?`<div class="ctl-dsub">${esc(sub)}</div>`:''):`<div class="ctl-mot">${esc(motD(R,d))}</div>`}${tem?compD(R,d):''}${sem?`<span class="ctl-sem ctl-st ${sem}" title="Semáforo: ${esc(TXT_SEM[sem])}">${TXT_ST[sem]}</span>`:''}</div>`}
 /* o que falta lançar: as mensagens que já existem (as dos "—"), uma vez cada, com o botão que leva ao campo do lançamento */
 const CAMPO_MSG=(()=>{const o={};CAMPOS.forEach(c=>{o['falta '+c.l.toLowerCase()]=c.k});Object.entries(MOTIVO).forEach(([k,t])=>{o[t]=k});
  Object.assign(o,{'falta o caixa do fim do mês (Capital de giro)':'caixa','o balanço do fim do mês não foi lançado':'receber','os milheiros bons do mês são zero':'produzidos','a receita líquida é zero':'receita','a receita é zero':'receita','os milheiros entregues são zero':'entregues','os km rodados são zero':'kmFrota'});return o})();
@@ -26204,21 +26275,38 @@ function medidorD(id,R,curto){const I=IND[id];const x=valInd(R,id);const tem=x!=
  const sem=tem?semaforo(I.sem,x):'';const[nx,ny]=pt(tem?x*100:0,58);
  return `<div class="ctl-gz${tem?'':' vazio-g'}"><svg viewBox="0 0 200 110" role="img" aria-label="${esc(I.n)}: ${esc(tem?I.fmt(x):'sem valor')}${sem?' ('+TXT_SEM[sem]+')':''}"><path d="M22 100A78 78 0 0 1 178 100" class="fd"/>${arco(0,a0,'pe')}${arco(a0,a1,'at')}${arco(a1,100,'ok')}${tem?`<line x1="100" y1="100" x2="${nx}" y2="${ny}" class="ag"/>`:''}<circle cx="100" cy="100" r="6" class="ag"/></svg>
   <div class="ctl-gz-v ${sem}">${tem?esc(I.fmt(x)):'—'}</div><div class="ctl-gz-n">${esc(curto)} ${btnQ(id)}</div><small>${esc(tem?txtSemaforo(I.sem,x):(R.falta[id]||'faltam dados'))}</small></div>`}
-function painelD(R,al){const m=R.m;const d2=DASH2.filter(d=>!d.so||d.so(R));
+/* V189: os 6 números principais em cima (com a comparação e a situação), os 2 gráficos de linha logo abaixo;
+   os outros indicadores e as análises continuam todos na tela, em blocos que abrem e fecham; avisos por último. */
+const DASH6=['receita','cpm','LL','IMC','PEc','MS'];
+function painelD(R,al){const m=R.m;const todos=[...DASH,...DASH2.filter(d=>!d.so||d.so(R))];
+ const seis=DASH6.map(id=>todos.find(d=>d.id===id)).filter(Boolean);const outros=todos.filter(d=>!DASH6.includes(d.id));
  return `<section class="hero ctl-dash" aria-label="Painel da Controladoria de ${esc(mesLongo(m))}">
-  <div class="ctl-dk">${DASH.map(d=>cartaoD(R,d)).join('')}</div>
-  <div class="ctl-dk ctl-dk2">${d2.map(d=>cartaoD(R,d,true)).join('')}</div>
-  ${atencaoD(R,al)}
-  <div class="ctl-dg">
+  <div class="ctl-dk ctl-dk6">${seis.map(d=>cartaoD(R,d)).join('')}</div>
+  <div class="ctl-g2 ctl-g2p">
+   ${blocoC('Receita × custo × lucro, mês a mês',`<div class="cv"><canvas id="cgRes" aria-label="Receita, custos e lucro por mês"></canvas></div>`)}
+   ${blocoC('Preço praticado × sugerido × preço alvo',`<div class="cv"><canvas id="cgPreco" aria-label="Preço praticado, sugerido e alvo por mês"></canvas></div>`)}
+  </div></section>`}
+function painelMaisD(R,al,A){const m=R.m;const g=R.g;const todos=[...DASH,...DASH2.filter(d=>!d.so||d.so(R))];const outros=todos.filter(d=>!DASH6.includes(d.id));
+ const mini=ls=>`<table class="ctl-mini dir-tab">${ls.map(([l,x,t])=>`<tr><td>${esc(l)}</td><td class="num${t?' txt':''}">${esc(t?x:parN(x))}</td></tr>`).join('')}</table>`;
+ const fs=faltasD(R);const n=fs.length+al.length;
+ return `<h3 class="grupo-t ctl-gt2">Mais números de ${esc(mesLongo(m))}</h3>
+  ${recC('maisInd','Outros indicadores',`<div class="hero ctl-dash ctl-dash2"><div class="ctl-dk ctl-dk2">${outros.map(d=>cartaoD(R,d,true)).join('')}</div></div>`,true,`<span class="ctl-rec-n">${outros.length}</span>`)}
+  ${recC('analises','DRE em cascata, NCG, custos e medidores',`<div class="ctl-dg">
    ${blocoC('DRE em cascata · '+fMes(m),`<div class="cv ctl-cv-casc"><canvas id="cdCasc" aria-label="DRE em cascata: da receita bruta ao lucro líquido"></canvas></div>`,`<a href="#/ctlDRE">DRE</a>`)}
    ${blocoC('NCG e ciclo financeiro',`<div class="cv"><canvas id="cdNcg" aria-label="NCG e ciclo financeiro por mês"></canvas></div>`,`<a href="#/ctlGiro">Capital de giro</a>`)}
    ${blocoC('Custos e despesas de '+fMes(m),composicaoD(R),`<a href="#/ctlCustos">Custos</a>`)}
    ${blocoC('Margem de segurança e IMC',`<div class="ctl-gzs">${medidorD('MS',R,'Margem de segurança')}${medidorD('IMC',R,'IMC')}</div>`,`<a href="#/ctlPE">Ponto de equilíbrio</a>`)}
-  </div></section>`}
+  </div>`,true)}
+  ${recC('resumo','Resumo em tabelas',`<div class="ctl-g3">
+   ${blocoC('Resultado de '+fMes(m),mini([['Receita bruta',fR(R.v.receita)],['Receita líquida',fR(R.RL)],['CPV',fR(R.CPV)],['Lucro bruto',fR(R.LB)],['Despesas variáveis e fixas',fR(R.DV+R.DF)],['Resultado operacional',fR(R.RO)],['Lucro líquido',fR(R.LL)],['EBITDA',fR(R.EBITDA)]]),`<a href="#/ctlDRE">DRE</a>`)}
+   ${blocoC('Preço do milheiro',mini([['Praticado no mês',fR(R.pm)],['Sugerido geral',fR(R.precoSug)],['Retirada',fR(R.precoRet)],['Entrega',fR(R.precoEnt)],['Alvo de retirada (3 meses)',fR(A.ret)],['Alvo de entrega (3 meses)',fR(A.ent2)],['Piso (3 meses)',fR(A.piso)]]),`<a href="#/ctlPreco">Margem e preço</a>`)}
+   ${blocoC('Capital de giro',mini([['NCG',fR(g.NCG)],['Ciclo operacional',fDias(g.CO)],['Ciclo financeiro',fDias(g.CF)],['Saldo de tesouraria',fR(g.T)],['Tamanho da NCG',g.tamTxt||'—',1],['Do lucro ao caixa',fR(R.caixaLivre)]]),`<a href="#/ctlGiro">Capital de giro</a>`)}
+  </div>`,true)}
+  ${n?recC('avisos','Avisos e pontos de atenção',atencaoD(R,al),al.some(a=>a.n==='pe'),`<span class="ctl-rec-n">${n}</span>`):''}`}
 /* gráficos do painel: cascata da DRE (barras flutuantes) e NCG × ciclo financeiro (linha), com as cores do tema */
 const rgbaC=(cor,a)=>{const h=String(cor||'').trim().replace('#','');if(!/^[0-9a-f]{6}$/i.test(h))return cor;const n=parseInt(h,16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`};
 function grafDash(R,L){
- const m=R.m,v=R.v;const cs=getComputedStyle(document.documentElement);const cor=(n,p)=>cs.getPropertyValue(n).trim()||p;
+ const m=R.m,v=R.v;const cs=getComputedStyle(document.getElementById('ctlLay')||document.documentElement);const cor=(n,p)=>cs.getPropertyValue(n).trim()||p;
  const tinta=cor('--carvao','#1C2427'),dest=cor('--brasa','#C8640F'),verde=cor('--ok','#2C7A52'),verm=cor('--pe','#B3302A'),suave=cor('--suave','#5E6A6D');
  if(![v.receita,R.RL,R.CPV,R.LB,R.RO,R.LL].every(x=>x!=null&&isFinite(x)))vaziaCv('cdCasc','A cascata de '+fMes(m)+' precisa da DRE completa: '+(R.falta.LL||'faltam dados')+'.');
  else{const cv=document.getElementById('cdCasc');const deitado=!!cv&&cv.parentNode.clientWidth<520;
@@ -26249,23 +26337,14 @@ function telaPainelC(c){
  c.innerHTML=cabC('grafico','Controladoria e Análise','Indicadores gerenciais do mês com semáforo. Custeio por absorção na DRE e custeio variável na margem e no ponto de equilíbrio. Relatório gerencial: não substitui as demonstrações contábeis oficiais.',
   podeLancar()?`<a class="btn pri" href="#/ctlLanc">${ic('editar')}Lançamentos de ${esc(fMes(m))}</a>`:'')+
   (!docMes(m)&&!Object.keys(R.orig).some(k=>R.orig[k]==='setores')?`<div class="aviso in"><span><b>Primeiros passos.</b> Lance os números de ${esc(mesLongo(m))} em Lançamentos. O que os outros setores já registraram (lenha, combustível, produção, vendas…) entra sozinho e aparece marcado. Nenhum número é inventado: o que falta aparece como “—” com o motivo.</span></div>`:'')+
-  painelD(R,al)+
-  `<div class="ctl-g2">
-   ${blocoC('Receita × custo × lucro',`<div class="cv"><canvas id="cgRes" aria-label="Receita, custos e lucro por mês"></canvas></div>`)}
-   ${blocoC('Preço praticado × sugerido × preço alvo',`<div class="cv"><canvas id="cgPreco" aria-label="Preço praticado, sugerido e alvo por mês"></canvas></div>`)}
-  </div>
-  <div class="ctl-g3">
-   ${blocoC('Resultado de '+fMes(m),`<table class="ctl-mini dir-tab">${[['Receita bruta',fR(R.v.receita)],['Receita líquida',fR(R.RL)],['CPV',fR(R.CPV)],['Lucro bruto',fR(R.LB)],['Despesas variáveis e fixas',fR(R.DV+R.DF)],['Resultado operacional',fR(R.RO)],['Lucro líquido',fR(R.LL)],['EBITDA',fR(R.EBITDA)]].map(([l,x])=>`<tr><td>${esc(l)}</td><td class="num">${esc(x)}</td></tr>`).join('')}</table>`,`<a href="#/ctlDRE">DRE</a>`)}
-   ${blocoC('Preço do milheiro',`<table class="ctl-mini dir-tab">${[['Praticado no mês',fR(R.pm)],['Sugerido geral',fR(R.precoSug)],['Retirada',fR(R.precoRet)],['Entrega',fR(R.precoEnt)],['Alvo de retirada (3 meses)',fR(A.ret)],['Alvo de entrega (3 meses)',fR(A.ent2)],['Piso (3 meses)',fR(A.piso)]].map(([l,x])=>`<tr><td>${esc(l)}</td><td class="num">${esc(x)}</td></tr>`).join('')}</table>`,`<a href="#/ctlPreco">Margem e preço</a>`)}
-   ${blocoC('Capital de giro',`<table class="ctl-mini dir-tab">${[['NCG',fR(g.NCG)],['Ciclo operacional',fDias(g.CO)],['Ciclo financeiro',fDias(g.CF)],['Saldo de tesouraria',fR(g.T)],['Tamanho da NCG',g.tamTxt||'—',1],['Do lucro ao caixa',fR(R.caixaLivre)]].map(([l,x,t])=>`<tr><td>${esc(l)}</td><td class="num${t?' txt':''}">${esc(x)}</td></tr>`).join('')}</table>`,`<a href="#/ctlGiro">Capital de giro</a>`)}
-  </div>`;
+  painelD(R,al)+painelMaisD(R,al,A);
  /* gráficos: os últimos 12 meses */
  const ms=L.filter(x=>x<=m).slice(-12);const Rs=ms.map(calcMes);
  const gasto=R=>R.CPV==null?null:r2(R.CPV+R.DV+R.DF+R.fin);
- if(Rs.some(x=>x.v.receita!=null))grafC('cgRes',{type:'bar',data:{labels:ms.map(fMes),datasets:[
-   {label:'Receita bruta',data:Rs.map(x=>x.v.receita),backgroundColor:corC[0],order:2},
-   {label:'Custos e despesas',data:Rs.map(gasto),backgroundColor:corC[2],order:2},
-   {label:'Lucro líquido',data:Rs.map(x=>x.LL),type:'line',borderColor:corC[1],backgroundColor:corC[1],tension:.25,order:1,spanGaps:true}]},
+ if(Rs.some(x=>x.v.receita!=null))grafC('cgRes',{type:'line',data:{labels:ms.map(fMes),datasets:[
+   {label:'Receita bruta',data:Rs.map(x=>x.v.receita),borderColor:corC[0],backgroundColor:corC[0],tension:.25,spanGaps:true},
+   {label:'Custos e despesas',data:Rs.map(gasto),borderColor:corC[2],backgroundColor:corC[2],tension:.25,spanGaps:true},
+   {label:'Lucro líquido',data:Rs.map(x=>x.LL),borderColor:corC[1],backgroundColor:corC[1],borderDash:[5,4],tension:.25,spanGaps:true}]},
   options:{plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:10,boxHeight:10}},tooltip:{callbacks:{label:x=>x.dataset.label+': '+fR(x.raw)}}},scales:{y:{ticks:{callback:v=>fMoedaCurta(v)}},x:{grid:{display:false}}}}});
  else vaziaCv('cgRes','Sem receita lançada nos últimos meses.');
  const al3=ms.map(x=>alvo3(x).ret);
@@ -26312,13 +26391,17 @@ function telaLancC(c){
   else if(o==='setores')info=`<span class="ctl-or setores">dos setores: ${esc(fCampo(k,ef))}</span> <a href="javascript:void 0" data-comp="${k}">ver composição</a>`;
   else if(o)info=`<span class="ctl-or ${o}">${esc(ORIGENS_TXT[o])}: ${esc(fCampo(k,ef))}</span>${o==='imob'?` <a href="javascript:void 0" data-comp="${k}">ver</a>`:o==='config'?' <span class="ctl-est">estimativa</span>':''}`;
   else if(ehQtd(k)&&['produzidos','perdas','vendidos','estIni'].includes(k))info=`<span class="ctl-or falta">falta dado</span>`;
+  const esq=!fx&&e.includes(k);if(esq)info=`<span class="ctl-esq-tx">preenchido em todos os meses anteriores</span> `+info;
   const ph=!fx&&o&&o!=='manual'?valCampo(k,ef):'';
-  return `<div class="cmp ctl-cmp${e.includes(k)?' ctl-esq':''}${UC.foco===k?' ctl-foco':''}" id="cc_${k}"><label for="ci_${k}">${esc(cp.l)}${cp.t==='r'?' (R$)':''}</label>
+  return `<div class="cmp ctl-cmp${esq?' ctl-esq':''}${UC.foco===k?' ctl-foco':''}" id="cc_${k}"><label for="ci_${k}">${esc(cp.l)}${cp.t==='r'?' (R$)':''}</label>
    <input id="ci_${k}" data-k="${k}" inputmode="decimal" autocomplete="off" value="${esc(fx?valCampo(k,ef):val)}" ${ed?'':'readonly'} placeholder="${esc(ph)}" aria-describedby="cx_${k}">
    <span class="ctl-info" id="cx_${k}">${info}${cp.aj&&!fx?`<span class="ajuda">${esc(cp.aj)}</span>`:''}</span><span class="msg" hidden></span></div>`};
- const grupos=GRUPOS.map(([g,t])=>`<fieldset class="sec ctl-gr"><legend>${esc(t)}</legend><div class="campos ctl-campos">${CAMPOS.filter(x=>x.g===g).map(linha).join('')}</div></fieldset>`).join('');
+ /* blocos recolhíveis, na mesma ordem; o título mostra quantos campos têm número no mês */
+ const aberto=g=>{const k='gr_'+g;if(k in UC.ab)return UC.ab[k];const cs=CAMPOS.filter(x=>x.g===g);return g==='prod'||cs.some(x=>e.includes(x.k)||UC.foco===x.k)};
+ const grupos=GRUPOS.map(([g,t])=>{const cs=CAMPOS.filter(x=>x.g===g);const n=cs.filter(x=>R.v[x.k]!=null).length;const ne=fx?0:cs.filter(x=>e.includes(x.k)).length;
+  return `<details class="ctl-rec ctl-gr" data-rec="gr_${g}" ${aberto(g)?'open':''}><summary>${fx?ic('ctlCadeado'):''}<span>${esc(t)}</span><span class="ctl-cont" title="Campos com número neste mês">${n} de ${cs.length}</span>${ne?`<span class="ctl-cont at">${ne} esquecido${ne>1?'s':''}</span>`:''}</summary><div class="ctl-rec-c"><div class="campos ctl-campos">${cs.map(linha).join('')}</div></div></details>`}).join('');
  const fora=(S.fora||[]).filter(x=>Math.abs(x.v)>0.004);
- c.innerHTML=cabC('editar','Lançamentos',`Números de ${esc(mesLongo(m))}. Campo vazio usa, nesta ordem, o que os setores já registraram e os automáticos (estoque inicial do mês anterior, DAS pela alíquota, entregues e km da configuração, depreciação do imobilizado). Custo vazio conta como zero; quantidade vazia fica como “falta dado”.`,
+ c.innerHTML=cabC('editar','Lançamentos do mês',`Números de ${esc(mesLongo(m))}. Campo vazio usa, nesta ordem, o que os setores já registraram e os automáticos (estoque inicial do mês anterior, DAS pela alíquota, entregues e km da configuração, depreciação do imobilizado). Custo vazio conta como zero; quantidade vazia fica como “falta dado”.`,
   (ed?`${d?`<button type="button" class="btn perigo" id="clExc">${ic('lixo')}Excluir mês</button>`:''}<button type="button" class="btn" id="clFechar">${ic('ctlCadeado')}Fechar o mês</button>`:'')+
   (fx&&podeLancar()?`<button type="button" class="btn" id="clReabrir">${ic('ctlCadeado')}Reabrir o mês</button>`:''))+
   (fx?`<div class="aviso in"><span><b>Mês fechado em ${esc(fDataHora(d.fech))}.</b> Os lançamentos (inclusive o que veio dos setores) estão congelados, como numa demonstração oficial. Para mudar, reabra o mês com a senha.</span></div>`:'')+
@@ -26329,12 +26412,16 @@ function telaLancC(c){
     <p class="ajuda" style="margin:4px 0 10px">Desmarque se os números de ${esc(fMes(m))} já foram lançados à mão por inteiro (por exemplo, meses trazidos do sistema antigo), para nada entrar em dobro.</p>
     <div class="cmp w2"><label for="clObs">Observação do controller</label><textarea id="clObs" ${ed?'':'readonly'} placeholder="Aparece na DRE e no relatório.">${esc(RS.obs!=null?RS.obs:(d&&d.obs)||'')}</textarea></div>
    </fieldset>
+   <div class="ctl-gr-ac"><button type="button" class="btn min" id="clAbrir">Abrir todos os blocos</button><button type="button" class="btn min" id="clRecolher">Recolher todos</button></div>
    ${grupos}
    ${fora.length&&!fx?`<fieldset class="sec"><legend>Registrado nos setores, sem campo na Controladoria</legend><p class="ajuda" style="margin:0 0 8px">Não entrou em nenhum número. Se for custo ou despesa da empresa, lance à mão no campo certo.</p>
     ${tabC(['Setor','O quê',['Valor',1],'Por quê'],fora.map(x=>`<tr>${tdC('Setor',esc(x.o))}${tdC('O quê',esc(x.t))}${tdC('Valor',esc(fMoeda(x.v)),1)}${tdC('Por quê',esc(x.porque||''))}</tr>`))}</fieldset>`:''}
    ${d&&(d.hist||[]).length?`<fieldset class="sec"><legend>Histórico de fechamento</legend><ul class="ctl-hist">${d.hist.slice().reverse().map(h=>`<li><b>${esc(h.acao==='fechou'?'Fechou':'Reabriu')}</b> em ${esc(fDataHora(h.em))} · ${esc(h.nome||nomeUsuario(h.por))}${h.motivo?' · '+esc(h.motivo):''}</li>`).join('')}</ul></fieldset>`:''}
   </div>
-  ${ed?`<div class="barra-salvar" id="clBarra" ${sujo?'':'hidden'}><div><b>Você tem alterações não salvas em ${esc(fMes(m))}.</b><span class="sub2">Nada vai para o sistema enquanto você não salvar.</span></div><span class="acoes"><button type="button" class="btn" id="clDesc">Descartar</button><button type="button" class="btn pri" id="clSalvar">Salvar lançamentos</button></span></div>`:''}`;
+  ${ed?`<div class="barra-salvar" id="clBarra" ${sujo?'':'hidden'}><div><b>Você tem alterações não salvas em ${esc(fMes(m))}.</b><span class="sub2">Nada vai para o sistema enquanto você não salvar. A tecla Enter também salva.</span></div><span class="acoes"><button type="button" class="btn" id="clDesc">Descartar</button><button type="button" class="btn pri" id="clSalvar">Salvar lançamentos</button></span></div>`:''}`;
+ ligarRec(c);
+ const todos=ab=>$$('details.ctl-gr',c).forEach(x=>{x.open=ab;UC.ab[x.dataset.rec]=ab});
+ const ba=$('#clAbrir',c);if(ba)ba.onclick=()=>todos(true);const bc=$('#clRecolher',c);if(bc)bc.onclick=()=>todos(false);
  const barra=()=>{const b=$('#clBarra',c);if(b)b.hidden=!(Object.keys(RS.v).length||RS.obs!=null)};
  $$('[data-k]',c).forEach(i=>{i.addEventListener('input',()=>{const k=i.dataset.k;const orig=valCampo(k,man[k]);if(i.value===orig)delete RS.v[k];else RS.v[k]=i.value;barra()});
   i.addEventListener('blur',()=>{const k=i.dataset.k;const r=lerValor(k,i.value);const box=i.closest('.cmp');const msg=box.querySelector('.msg');box.classList.toggle('erro',!r.ok);msg.hidden=r.ok;msg.textContent=r.ok?'':r.msg;
@@ -26351,7 +26438,7 @@ function telaLancC(c){
  const br=$('#clReabrir',c);if(br)br.onclick=()=>reabrirMes(m);
  const bx=$('#clExc',c);if(bx)bx.onclick=()=>excluirMes(m);
 }
-function focar(c,k){const b=$('#cc_'+k,c);if(!b)return;b.scrollIntoView({behavior:'smooth',block:'center'});b.classList.add('ctl-foco');const i=$('input',b);if(i&&!i.readOnly)setTimeout(()=>i.focus({preventScroll:true}),350);setTimeout(()=>b.classList.remove('ctl-foco'),4000)}
+function focar(c,k){const b=$('#cc_'+k,c);if(!b)return;const dt=b.closest('details');if(dt&&!dt.open){dt.open=true;UC.ab[dt.dataset.rec]=true}b.scrollIntoView({behavior:'smooth',block:'center'});b.classList.add('ctl-foco');const i=$('input',b);if(i&&!i.readOnly)setTimeout(()=>i.focus({preventScroll:true}),350);setTimeout(()=>b.classList.remove('ctl-foco'),4000)}
 function verComposicao(m,k){
  const R=calcMes(m);const d=docMes(m);const S=d&&d.fech?{det:R.det}:(d&&d.semSetores?{det:{}}:setoresMes(m));
  const D=(R.orig[k]==='imob'?R.det[k]:(S.det[k]||R.det[k]))||[];const tot=soma(D,x=>x.v);
@@ -26578,29 +26665,91 @@ function tabDRE(a,b,R,m,cmp,cls){
 /* "Do lucro ao caixa" no mesmo desenho (os mesmos valores de antes) */
 function tabCaixaC(R){const ls=[['Lucro líquido',R.LL],['(+) Depreciação',R.deprecTot],['(−) Retiradas dos sócios',-(+R.v.retiradas||0)],['(−) Parcelas de empréstimos e financiamentos',-(+R.v.parcelas||0)],['(−) Investimentos',-(+R.v.investimentos||0)],['= Sobra no caixa',R.caixaLivre]];
  return `<div class="ctl-tx"><div class="painel tabwrap ctl-tw"><table class="tbl dir-tab ctl-tb ctl-t ctl-dre ctl-caixa"><thead><tr><th class="ctl-dsc">Descrição</th><th class="num">Valor</th></tr></thead><tbody>${ls.map(([a,v],i)=>`<tr class="${i===ls.length-1?'ctl-tt':i===0?'ctl-ini':/^\(−\)/.test(a)?'ctl-red':''}">${tdC('Descrição',nomeConta(a),0,'ctl-dsc')}${tdC('Valor',valDRE(v),1)}</tr>`).join('')}</tbody></table></div></div>`}
+/* V189: as duas visões em abas (trocam sem redesenhar a tela), blocos de apoio que abrem e fecham e a DRE numa
+   página só (imagem ou PDF). As linhas e os valores são os de sempre: linhasDRE, linhasDREDet e linhasGer. */
+function quadroDRE(vis,R,Q){let a,b;if(vis==='ger'){a=linhasGer(R);b=Q?linhasGer(Q):null}else if(UC.dreRes!==true){[a,b]=linhasDREDet(R,Q)}else{a=linhasDRE(R);b=Q?linhasDRE(Q):null}
+ return a.map((x,i)=>{const y=b?b[i][1]:null;const v=x[1];return{rot:x[0],x:v,y,tipo:x[2]||'',nv:x[3]||0,av:v==null||!R.RL?null:v/R.RL,d:v==null||y==null?null:v-y,dp:v==null||y==null||!y?null:(v-y)/Math.abs(y)}})}
 function telaDREC(c){
  const m=mesSel();const R=calcMes(m);const L=listaMeses();const cmp=UC.cmp==='-'?'':(UC.cmp&&L.includes(UC.cmp)&&UC.cmp!==m?UC.cmp:(L[L.indexOf(m)-1]||''));const Q=cmp?calcMes(cmp):null;
  const tab=(fn,cls)=>tabDRE(fn(R),Q?fn(Q):null,R,m,cmp,cls);
  const det=UC.dreRes!==true;const tabAbs=()=>{if(!det)return tab(linhasDRE,'ctl-dre-abs');const [A,B]=linhasDREDet(R,Q);return tabDRE(A,B,R,m,cmp,'ctl-dre-abs ctl-dre-det')};   /* V179: detalhada (padrão) ou resumida */
- const obs=(R.doc&&R.doc.obs)||'';
+ const obs=(R.doc&&R.doc.obs)||'';const vis=UC.dre==='ger'?'ger':'abs';const rec=+R.v.receita||0;
+ /* só reapresenta linhas que a DRE por absorção já tem (nenhuma conta nova) */
+ const vai=rec>0&&R.LL!=null?[['Devoluções, descontos e tributos',R.ded],['Custo dos tijolos vendidos (CPV)',R.CPV],['Despesas variáveis (comissões e fretes)',R.DV],['Despesas fixas (administrativas, folha, comerciais, depreciação adm.)',R.DFsf],['Frota de entrega',R.frotaFixa],['Despesas financeiras',R.fin],['Lucro líquido',R.LL,1]]:null;
  c.innerHTML=cabC('doc','DRE','Demonstração do resultado por absorção (societária e gerencial) e a visão do custeio variável. Regime de competência: receitas e custos entram no mês em que ocorrem.',
-  `<label class="ctl-cmp-sel">Comparar com <select id="cdCmp">${['',...L.filter(x=>x!==m)].reverse().map(x=>`<option value="${x}" ${x===cmp?'selected':''}>${x?esc(mesLongo(x)):'nenhum mês'}</option>`).join('')}</select></label><button type="button" class="btn" id="cdDre12" data-tip="DRE mês a mês dos últimos 12 meses e o acumulado do ano, em PDF ou Excel">${ic('baixar')}DRE de 12 meses ▾</button>`)+avisoEsq(m)+
+  `<button type="button" class="btn" id="cdDre12" data-tip="DRE mês a mês dos últimos 12 meses e o acumulado do ano, em PDF ou Excel">${ic('baixar')}DRE de 12 meses ▾</button><button type="button" class="btn pri" id="cdExp">${ic('baixar')}Exportar imagem / PDF da DRE</button>`)+avisoEsq(m)+
   (R.LL==null?`<div class="aviso at"><span>O resultado de ${esc(fMes(m))} não pôde ser calculado: ${esc(R.falta.LL||'faltam dados')}.</span></div>`:'')+
-  `<h3 class="grupo-t ctl-dre-tit">DRE por absorção ${btnQ('LL')}<span class="ctl-dre-modo" role="group" aria-label="Como mostrar a DRE"><button type="button" data-dre-modo="det" class="${det?'on':''}" aria-pressed="${det}">Detalhada</button><button type="button" data-dre-modo="res" class="${det?'':'on'}" aria-pressed="${!det}">Resumida</button></span></h3>${tabAbs()}
-  <p class="ajuda ctl-nota">AV %: quanto cada linha representa da receita líquida do mês.${Q?' Variação: diferença em relação a '+esc(fMes(cmp))+' (▲ subiu, ▼ desceu).':''}</p>
-  <h3 class="grupo-t">Visão gerencial (custeio variável) ${btnQ('MC')}</h3>${tab(linhasGer,'ctl-dre-ger')}
-  <div class="ctl-g2">
-   <div><h3 class="grupo-t">Do lucro ao caixa ${btnQ('caixaLivre')}</h3>
-    ${tabCaixaC(R)}
-    <p class="ajuda ctl-nota">Retiradas: gasto pessoal do sócio pago pela empresa não é custo (princípio da entidade).</p></div>
-   <div><h3 class="grupo-t">Observação do controller</h3>
-    <div class="ctl-obs">${obs?esc(obs).replace(/\n/g,'<br>'):'<span class="ajuda">Nenhuma observação para '+esc(fMes(m))+'. Escreva em Lançamentos.</span>'}</div>
+  `<div class="ctl-dre-abas" id="cdDre">
+   <div class="ctl-tabs" role="tablist" aria-label="Visão da DRE">
+    <button type="button" class="ctl-tab" role="tab" id="cdT_abs" data-vis="abs" aria-controls="cdP_abs" aria-selected="${vis==='abs'}" tabindex="${vis==='abs'?0:-1}">Custeio por absorção</button>
+    <button type="button" class="ctl-tab" role="tab" id="cdT_ger" data-vis="ger" aria-controls="cdP_ger" aria-selected="${vis==='ger'}" tabindex="${vis==='ger'?0:-1}">Custeio variável</button>
+    <span class="ctl-tabs-ac"><label class="ctl-cmp-sel">Comparar com <select id="cdCmp">${['',...L.filter(x=>x!==m)].reverse().map(x=>`<option value="${x}" ${x===cmp?'selected':''}>${x?esc(mesLongo(x)):'nenhum mês'}</option>`).join('')}</select></label></span>
    </div>
+   <div role="tabpanel" id="cdP_abs" aria-labelledby="cdT_abs" ${vis==='abs'?'':'hidden'}>
+    <h3 class="grupo-t ctl-dre-tit">DRE por absorção ${btnQ('LL')}<span class="ctl-dre-modo" role="group" aria-label="Mostrar ou ocultar os detalhes da DRE"><button type="button" data-dre-modo="det" class="${det?'on':''}" aria-pressed="${det}">Detalhada</button><button type="button" data-dre-modo="res" class="${det?'':'on'}" aria-pressed="${!det}">Resumida</button></span></h3>${tabAbs()}</div>
+   <div role="tabpanel" id="cdP_ger" aria-labelledby="cdT_ger" ${vis==='ger'?'':'hidden'}>
+    <h3 class="grupo-t">Visão gerencial (custeio variável) ${btnQ('MC')}</h3>${tab(linhasGer,'ctl-dre-ger')}</div>
+   <p class="ajuda ctl-nota">AV %: quanto cada linha representa da receita líquida do mês.${Q?' Variação: diferença em relação a '+esc(fMes(cmp))+' (▲ subiu, ▼ desceu).':''}</p>
   </div>
-  <h3 class="grupo-t">Margens</h3>${tabC(['Indicador',[mesLongo(m),1],'Fórmula'],['mb','mo','ml','me','lucroMil'].map(id=>linhaInd(R,id)))}`;
+  <h3 class="grupo-t ctl-gt2">Para entender o resultado</h3>
+  <div class="ctl-g2">
+   <div>
+   ${recC('vai','Para onde vai o dinheiro das vendas',vai?`<div class="ctl-vai">${vai.map(([l,x,lu])=>`<span class="${lu?'t':''}">${esc(l)}</span><span class="b"><i class="${lu?'lu':''}" style="width:${Math.max(0,Math.min(100,x/rec*100)).toFixed(1)}%"></i></span><span class="n ${lu?'t':''}">${esc(fT(x))}</span><span class="p">${esc(fPct(x/rec))}</span>`).join('')}
+     <span class="t">Receita bruta de vendas</span><span class="b"></span><span class="n t">${esc(fT(rec))}</span><span class="p">100,0%</span></div>
+     <p class="ajuda ctl-nota2">De cada R$ 100 vendidos em ${esc(fMes(m))}, quanto foi para cada grupo da DRE por absorção e quanto sobrou de lucro.</p>`:`<p class="ajuda ctl-nota2">Sem receita ou sem resultado calculado em ${esc(fMes(m))}.</p>`)}
+   ${recC('margens','Margens',tabC(['Indicador',[mesLongo(m),1],'Fórmula'],['mb','mo','ml','me','lucroMil'].map(id=>linhaInd(R,id))))}
+   </div>
+   <div>
+   ${recC('caixa','Do lucro ao caixa '+btnQ('caixaLivre'),tabCaixaC(R)+`<p class="ajuda ctl-nota2">Retiradas: gasto pessoal do sócio pago pela empresa não é custo (princípio da entidade).</p>`)}
+   ${recC('obs','Observação do controller',`<div class="ctl-obs">${obs?esc(obs).replace(/\n/g,'<br>'):'<span class="ajuda">Nenhuma observação para '+esc(fMes(m))+'. Escreva em Lançamentos.</span>'}</div>`)}
+   </div>
+  </div>`;
  const s=$('#cdCmp',c);if(s)s.onchange=e=>{UC.cmp=e.target.value||'-';renderTela()};
  c.querySelectorAll('[data-dre-modo]').forEach(b=>b.onclick=()=>{UC.dreRes=b.dataset.dreModo==='res';renderTela()});
  const b12=$('#cdDre12',c);if(b12)b12.onclick=()=>menuDre12(b12,m);
+ /* abas: trocam a visão sem redesenhar a tela */
+ const abas=$$('.ctl-tab',c);const trocar=v=>{UC.dre=v;abas.forEach(b=>{const on=b.dataset.vis===v;b.setAttribute('aria-selected',on?'true':'false');b.tabIndex=on?0:-1;const p=$('#'+b.getAttribute('aria-controls'),c);if(p)p.hidden=!on});try{acabarC(c.closest('.ctl'))}catch(e){}};
+ abas.forEach(b=>{b.onclick=()=>trocar(b.dataset.vis);b.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const o=abas[(abas.indexOf(b)+1)%abas.length];trocar(o.dataset.vis);o.focus()}}});
+ const be=$('#cdExp',c);if(be)be.onclick=()=>abrirMenuMais(be,[{l:'Imagem (PNG)',sub:'a DRE inteira numa página',fn:()=>exportarDRE(m,cmp,'png')},{l:'PDF',sub:'uma página A4',fn:()=>exportarDRE(m,cmp,'pdf')}]);
+}
+/* DRE inteira numa página só (as duas visões), desenhada numa imagem: serve para mandar no celular ou guardar em PDF */
+function desenharDRE(m,cmp){
+ const R=calcMes(m);const Q=cmp?calcMes(cmp):null;const W=1240,H=1754,mg=64;const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+ const F='"Inter","IBM Plex Sans",system-ui,Arial,sans-serif';const NAV='#1F2A44',TX='#1F2328',CZ='#5F6B7A',LN='#D9DDE3',PET='#2F5D7C';
+ x.fillStyle='#fff';x.fillRect(0,0,W,H);x.textBaseline='alphabetic';
+ const t=(s,px,py,o)=>{o=o||{};x.font=(o.b?'700 ':o.m?'600 ':'400 ')+(o.s||15)+'px '+F;x.fillStyle=o.c||TX;x.textAlign=o.a||'left';let tx=String(s);
+  if(o.w){let sz=o.s||15;while(x.measureText(tx).width>o.w&&sz>11){sz-=.5;x.font=(o.b?'700 ':o.m?'600 ':'400 ')+sz+'px '+F}while(x.measureText(tx).width>o.w&&tx.length>4)tx=tx.slice(0,-2)+'…'}
+  x.fillText(tx,px,py)};
+ const emp=razaoMostra();
+ t('Demonstração do Resultado (DRE)',mg,mg+26,{b:1,s:28,c:NAV});
+ t(emp+' · CNPJ '+cnpjMostra(),mg,mg+54,{s:15,c:CZ});
+ t(mesLongo(m).replace(/^./,ch=>ch.toUpperCase()),W-mg,mg+26,{b:1,s:20,c:NAV,a:'right'});
+ t(situacaoMesTxt(m),W-mg,mg+54,{m:1,s:15,c:fechado(m)?CZ:'#9A6A12',a:'right'});
+ x.fillStyle=NAV;x.fillRect(mg,mg+70,W-2*mg,2);
+ const cols=Q?[W-mg-560,W-mg-390,W-mg-200,W-mg]:[W-mg-170,W-mg];const wConta=cols[0]-150-mg;let y=mg+112;
+ const A=quadroDRE('abs',R,Q),G=quadroDRE('ger',R,Q);
+ const nL=A.length+G.length;const hL=Math.max(19,Math.min(34,Math.floor((H-y-150-2*86)/nL)));const fs=hL>=28?15:hL>=25?14:hL>=22?13:12;
+ const quadro=(tit,ls)=>{t(tit,mg,y,{b:1,s:17,c:NAV});y+=26;x.fillStyle='#F5F6F8';x.fillRect(mg,y-17,W-2*mg,26);
+  t('CONTA',mg+10,y,{m:1,s:11.5,c:CZ});t('VALOR · '+fMes(m).toUpperCase(),cols[0],y,{m:1,s:11.5,c:CZ,a:'right'});t('AV (% REC. LÍQ.)',cols[1],y,{m:1,s:11.5,c:CZ,a:'right'});
+  if(Q){t(fMes(cmp).toUpperCase(),cols[2],y,{m:1,s:11.5,c:CZ,a:'right'});t('AH (VARIAÇÃO)',cols[3],y,{m:1,s:11.5,c:CZ,a:'right'})}
+  y+=9;ls.forEach((l,i)=>{const sub=l.tipo==='t',tt=l.tipo==='tt',memo=l.tipo==='i',grp=l.tipo==='g'||l.tipo==='g2';const rec=l.nv>0;const cor=tt?PET:memo||l.nv>1?CZ:TX;const b=sub||tt||l.tipo==='g';
+   if(sub){x.fillStyle='#F5F6F8';x.fillRect(mg,y,W-2*mg,hL)}
+   x.fillStyle=tt?PET:LN;x.fillRect(mg,y,W-2*mg,tt?2:1);const by=y+hL*0.68;const o={b,s:l.nv>1?fs-1:fs,c:cor};const rc=10+l.nv*16;
+   t(l.rot,mg+rc,by,{...o,w:wConta-rc+10});t(fT(l.x),cols[0],by,{...o,a:'right'});t(l.av==null?'—':fPct(l.av),cols[1],by,{...o,a:'right'});
+   if(Q){t(fT(l.y),cols[2],by,{...o,a:'right'});const ruim=l.d!=null&&l.d<-0.005;t(l.d==null?'—':Math.abs(l.d)<0.005?'–':fT(l.d)+(l.dp!=null?'  '+fPct(l.dp):''),cols[3],by,{...o,c:ruim?'#9B2C2C':cor,a:'right',w:185})}
+   y+=hL});x.fillStyle=LN;x.fillRect(mg,y,W-2*mg,1);y+=44};
+ quadro('Custeio por absorção',A);quadro('Custeio variável',G);
+ x.fillStyle=LN;x.fillRect(mg,H-mg-26,W-2*mg,1);
+ t('Controladoria · JB Custos e Gestão',mg,H-mg,{m:1,s:13,c:CZ});t('Relatório gerencial · gerado em '+fDataHora(agoraIso()),W-mg,H-mg,{s:13,c:CZ,a:'right'});
+ return cv}
+async function exportarDRE(m,cmp,tipo){
+ try{if(document.fonts&&document.fonts.ready)await document.fonts.ready}catch(e){}
+ const cv=desenharDRE(m,cmp);const nome='DRE_'+m;const png=()=>new Promise(res=>cv.toBlob(b=>res(b),'image/png'));
+ if(tipo==='pdf'){try{if(!(window.jspdf&&window.jspdf.jsPDF)&&typeof garantirBibliotecas==='function')await garantirBibliotecas()}catch(e){}
+  if(window.jspdf&&window.jspdf.jsPDF){const pdf=new window.jspdf.jsPDF({unit:'pt',format:'a4',orientation:'portrait'});const w=pdf.internal.pageSize.getWidth(),h=pdf.internal.pageSize.getHeight();
+   pdf.addImage(cv.toDataURL('image/png'),'PNG',0,0,w,h,undefined,'FAST');const ok=await salvarArquivo(nome+'.pdf',new Blob([pdf.output('arraybuffer')],{type:'application/pdf'}));if(ok!==false)toast('PDF da DRE gerado.','ok');return}
+  toast('A biblioteca de PDF não carregou; gerando a imagem.','erro')}
+ const ok=await salvarArquivo(nome+'.png',await png());if(ok!==false)toast('Imagem da DRE gerada.','ok');
 }
 
 /* ================= Índices financeiros ================= */
@@ -56843,6 +56992,355 @@ html .ctl .ctl-mini td.num.txt{white-space:normal;text-align:right;font-weight:6
  .ctl .ctl-dal-l .btn{margin-left:21px}
 }
 @media print{.ctl{padding-bottom:0}}
+</style>
+<style id="ctl-layout-v189-css">
+/* ===== Controladoria: layout novo (V60, 04/12/2026) · só aparência, só dentro do setor =====
+   Tudo fica preso em ".ctl2 .ctl-lay": nenhuma regra alcança os outros setores nem o cabeçalho geral do sistema. */
+html .ctl2{background:#F5F6F8!important}
+html .ctl2.ctl-esc{background:#131A2B!important}
+html .ctl2 .sv-topo{position:static!important}
+html #conteudo #ctlLay{--papel:#F5F6F8!important;--papel2:#F5F6F8!important;--branco:#FFFFFF!important;--linha:#E3E6EB!important;--linha2:#ECEEF2!important;--linha3:#F5F6F8!important;--tinta:#1F2328!important;--suave:#5F6B7A!important;--fraco:#5F6B7A!important;--pri:#1F2A44!important;--pri2:#2B3A5C!important;--menu:#1F2A44!important;--brasa:#2F5D7C!important;--brasa2:#25485F!important;--brasa-bg:#EAF0F4!important;--brasa-bg2:#D5E1E9!important;--carvao:#1F2A44!important;--ardosia:#5F6B7A!important;--ardosia-bg:#ECEEF2!important;--ok:#2E6B3F!important;--ok-bg:#EDF4EE!important;--at:#9A6A12!important;--at-bg:#F9F3E3!important;--pe:#9B2C2C!important;--pe-bg:#F8ECEC!important;--in:#2F5D7C!important;--in-bg:#EAF0F4!important;--r1:6px!important;--r2:6px!important;--r3:6px!important;--s1:0 1px 2px rgba(31,42,68,.04)!important;--s2:0 1px 2px rgba(31,42,68,.04)!important;--sombra:var(--s1)!important;--anel:0 0 0 3px rgba(47,93,124,.2)!important;display:grid!important;grid-template-columns:236px minmax(0,1fr)!important;align-items:start!important;flex:1!important;background:var(--papel)!important;color:var(--tinta)!important;font-family:"Inter","IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif!important;font-size:14px!important;line-height:1.45!important;font-variant-numeric:tabular-nums!important;letter-spacing:0!important;background-image:linear-gradient(90deg,var(--menu) 236px,transparent 236px)!important}
+html #conteudo #ctlLay.ctl-esc{--papel:#131A2B!important;--papel2:#18203A!important;--branco:#1B2438!important;--linha:#2D3853!important;--linha2:#263049!important;--linha3:#1F2940!important;--tinta:#E7EAF0!important;--suave:#A9B3C4!important;--fraco:#A9B3C4!important;--pri:#41598C!important;--pri2:#4D68A3!important;--menu:#0E1422!important;--brasa:#93BDD8!important;--brasa2:#B2D2E6!important;--brasa-bg:#22344A!important;--brasa-bg2:#2C4560!important;--carvao:#0E1422!important;--ardosia:#A9B3C4!important;--ardosia-bg:#263049!important;--ok:#93CDA2!important;--ok-bg:#1D3326!important;--at:#E3BC6C!important;--at-bg:#3A2F17!important;--pe:#EBA3A3!important;--pe-bg:#3D2023!important;--in:#93BDD8!important;--in-bg:#22344A!important;color-scheme:dark!important}
+html #conteudo #ctlLay *{letter-spacing:0!important}
+html #conteudo #ctlLay a{color:var(--brasa)!important}
+/* ---------- menu do setor ---------- */
+html #conteudo #ctlLay .ctl-menu{position:sticky!important;top:0!important;height:100vh!important;overflow-y:auto!important;background:var(--menu)!important;padding:16px 10px 24px!important;display:flex!important;flex-direction:column!important;gap:14px!important}
+html #conteudo #ctlLay .ctl-mg{display:flex!important;flex-direction:column!important;gap:2px!important}
+html #conteudo #ctlLay .ctl-mgt{font-size:11px!important;font-weight:600!important;text-transform:uppercase!important;letter-spacing:.06em!important;color:#9AA6BC!important;padding:0 10px 4px!important}
+html #conteudo #ctlLay .ctl-menu a{display:flex!important;align-items:center!important;gap:9px!important;padding:9px 10px!important;border-radius:6px!important;color:#D5DBE6!important;text-decoration:none!important;font-size:13.6px!important;font-weight:500!important;border-left:3px solid transparent!important;min-height:38px!important}
+html #conteudo #ctlLay .ctl-menu a svg{width:16px!important;height:16px!important;flex:none!important;color:inherit!important}
+html #conteudo #ctlLay .ctl-menu a:hover{background:rgba(255,255,255,.07)!important;color:#fff!important}
+html #conteudo #ctlLay .ctl-menu a.on{background:#2F5D7C!important;color:#fff!important;font-weight:600!important;border-left-color:#fff!important}
+html #conteudo #ctlLay .ctl-menu a:focus-visible{outline:2px solid #fff!important;outline-offset:1px!important}
+html #conteudo #ctlLay .ctl-main{min-width:0!important;display:flex!important;flex-direction:column!important;min-height:100vh!important}
+/* ---------- barra superior do setor ---------- */
+html #conteudo #ctlLay .ctl-top{position:sticky!important;top:0!important;z-index:15!important;display:flex!important;align-items:center!important;gap:10px 14px!important;flex-wrap:wrap!important;background:var(--branco)!important;border-bottom:1px solid var(--linha)!important;padding:9px 24px!important;min-height:57px!important}
+html #conteudo #ctlLay .ctl-mbtn{display:none!important}
+html #conteudo #ctlLay .ctl-mes{display:flex!important;flex-wrap:wrap!important;gap:6px!important;align-items:center!important}
+html #conteudo #ctlLay .ctl-mes select{padding:7px 9px!important;border:1px solid var(--linha)!important;border-radius:6px!important;background:var(--branco)!important;color:var(--tinta)!important;font:600 13.5px/1.2 inherit!important;font-family:inherit!important;min-height:38px!important;min-width:0!important;max-width:100%!important}
+html #conteudo #ctlLay .ctl-fech,html #conteudo #ctlLay .ctl-aberto{display:inline-flex!important;align-items:center!important;gap:6px!important;font-size:12.5px!important;font-weight:600!important;border-radius:6px!important;padding:5px 10px!important;border:1px solid var(--linha)!important;background:var(--papel)!important;color:var(--tinta)!important}
+html #conteudo #ctlLay .ctl-fech svg{width:13px!important;height:13px!important;color:var(--suave)!important}
+html #conteudo #ctlLay .ctl-aberto{background:var(--at-bg)!important;border-color:transparent!important;color:var(--at)!important}
+html #conteudo #ctlLay .ctl-top-ac{margin-left:auto!important;display:flex!important;gap:8px!important;flex-wrap:wrap!important;align-items:center!important}
+/* ---------- botões ---------- */
+html #conteudo #ctlLay .btn{background:var(--branco)!important;border:1px solid var(--linha)!important;color:var(--tinta)!important;border-radius:6px!important;box-shadow:none!important;font-family:inherit!important;font-size:13.5px!important;font-weight:600!important;padding:7px 13px!important;min-height:38px!important;text-decoration:none!important;transition:background .12s,border-color .12s!important}
+html #conteudo #ctlLay .btn svg{width:15px!important;height:15px!important;color:inherit!important}
+html #conteudo #ctlLay .btn:hover{background:var(--papel)!important;border-color:var(--suave)!important;color:var(--tinta)!important}
+html #conteudo #ctlLay .btn:active{background:var(--linha2)!important;border-color:var(--suave)!important}
+html #conteudo #ctlLay .btn:focus-visible,html #conteudo #ctlLay .ctl-q:focus-visible,html #conteudo #ctlLay .ctl-lk:focus-visible,html #conteudo #ctlLay summary:focus-visible,html #conteudo #ctlLay .ctl-tab:focus-visible{outline:2px solid var(--brasa)!important;outline-offset:2px!important}
+html #conteudo #ctlLay .btn.pri{background:var(--pri)!important;border-color:var(--pri)!important;color:#fff!important;box-shadow:none!important}
+html #conteudo #ctlLay .btn.pri:hover,html #conteudo #ctlLay .btn.pri:active{background:var(--pri2)!important;border-color:var(--pri2)!important;color:#fff!important}
+html #conteudo #ctlLay .btn.perigo{background:var(--branco)!important;color:var(--pe)!important;border-color:var(--linha)!important;box-shadow:none!important}
+html #conteudo #ctlLay .btn.perigo:hover{background:var(--pe-bg)!important;border-color:var(--pe)!important;color:var(--pe)!important}
+html #conteudo #ctlLay .btn.min{min-height:32px!important;padding:4px 10px!important;font-size:12.8px!important}
+html #conteudo #ctlLay .btn:disabled{background:var(--linha2)!important;border-color:var(--linha2)!important;color:var(--suave)!important}
+html #conteudo #ctlLay .btn.ctl-so-ic{padding:7px 9px!important}
+/* ---------- corpo e cabeçalho de cada tela ---------- */
+html #conteudo #ctlLay .sv-corpo{flex:1!important;width:100%!important;max-width:1320px!important;margin:0 auto!important;padding:22px 24px 48px!important}
+html #conteudo #ctlLay .ctl-cab{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:12px 18px!important;flex-wrap:wrap!important;margin:0 0 16px!important}
+html #conteudo #ctlLay .ctl-cab h1{margin:0!important;font-family:inherit!important;font-size:22px!important;font-weight:700!important;color:var(--pri)!important;line-height:1.25!important}
+html #conteudo #ctlLay.ctl-esc .ctl-cab h1{color:var(--tinta)!important}
+html #conteudo #ctlLay .ctl-cab .acoes{display:flex!important;gap:8px!important;flex-wrap:wrap!important;align-items:center!important}
+html #conteudo #ctlLay details.ctl-mais{margin-top:4px!important;max-width:860px!important}
+html #conteudo #ctlLay details.ctl-mais>summary{cursor:pointer!important;font-size:12.8px!important;font-weight:600!important;color:var(--brasa)!important;list-style:none!important;display:inline-flex!important;align-items:center!important;gap:5px!important;padding:3px 0!important}
+html #conteudo #ctlLay details.ctl-mais>summary::-webkit-details-marker{display:none!important}
+html #conteudo #ctlLay details.ctl-mais>summary:before{content:"+"!important;display:inline-grid!important;place-items:center!important;width:15px!important;height:15px!important;border:1px solid currentColor!important;border-radius:50%!important;font-size:11px!important;line-height:1!important}
+html #conteudo #ctlLay details.ctl-mais[open]>summary:before{content:"–"!important}
+html #conteudo #ctlLay details.ctl-mais>p,html #conteudo #ctlLay details.ctl-mais>div{margin:4px 0 0!important;font-size:13.2px!important;color:var(--suave)!important;line-height:1.5!important}
+html #conteudo #ctlLay .ctl-imp{display:none!important}
+html #conteudo #ctlLay .ajuda{color:var(--suave)!important}
+html #conteudo #ctlLay .grupo-t{font-family:inherit!important;font-size:12px!important;font-weight:600!important;text-transform:uppercase!important;letter-spacing:.05em!important;color:var(--suave)!important;margin:22px 0 8px!important;display:flex!important;align-items:center!important;gap:8px!important}
+html #conteudo #ctlLay .grupo-t:after{background:var(--linha)!important}
+/* ---------- cartões de indicador ---------- */
+html #conteudo #ctlLay .ctl-cards{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))!important;gap:12px!important;margin:0 0 16px!important}
+html #conteudo #ctlLay .ctl-cards.c6{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+html #conteudo #ctlLay .ctl-card,html #conteudo #ctlLay .kpi{background:var(--branco)!important;border:1px solid var(--linha)!important;border-top:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:var(--s1)!important;padding:13px 15px!important;min-width:0!important;display:flex!important;flex-direction:column!important;gap:5px!important;cursor:default!important;position:relative!important}
+html #conteudo #ctlLay .kpi:hover{border-color:var(--linha)!important}
+html #conteudo #ctlLay .kpi .ic{display:none!important}
+html #conteudo #ctlLay .ctl-card-l{min-height:30px!important;padding-right:22px!important;align-items:flex-start!important}
+html #conteudo #ctlLay .ctl-card .ctl-q{position:absolute!important;top:11px!important;right:11px!important}
+html #conteudo #ctlLay .ctl-lanc{max-width:none!important}
+html #conteudo #ctlLay .ctl-card-l,html #conteudo #ctlLay .kpi .l{font-family:inherit!important;font-size:11.5px!important;font-weight:600!important;text-transform:uppercase!important;letter-spacing:.04em!important;color:var(--suave)!important;display:flex!important;align-items:center!important;gap:6px!important;flex-wrap:wrap!important;margin:0!important;line-height:1.3!important}
+html #conteudo #ctlLay .ctl-card-v,html #conteudo #ctlLay .kpi .v{font-family:inherit!important;font-size:22px!important;font-weight:700!important;color:var(--tinta)!important;line-height:1.2!important;letter-spacing:-.01em!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+html #conteudo #ctlLay .ctl-cards.c6 .ctl-card-v{font-size:19px!important}
+html #conteudo #ctlLay .ctl-card-s{display:flex!important;flex-wrap:wrap!important;gap:4px 8px!important;align-items:center!important;font-size:12px!important;color:var(--suave)!important;min-height:20px!important;margin-top:auto!important}
+html #conteudo #ctlLay .ctl-card-d{white-space:nowrap!important}
+html #conteudo #ctlLay .ctl-mot,html #conteudo #ctlLay .kpi .ctl-mot{font-size:12px!important;color:var(--suave)!important;margin:0!important;line-height:1.4!important}
+html #conteudo #ctlLay .ctl-st{display:inline-flex!important;align-items:center!important;gap:5px!important;font-size:11.5px!important;font-weight:600!important;border-radius:4px!important;padding:1px 7px!important;white-space:nowrap!important;background:var(--linha2)!important;color:var(--suave)!important}
+html #conteudo #ctlLay .ctl-st:before{content:""!important;width:6px!important;height:6px!important;border-radius:50%!important;background:currentColor!important}
+html #conteudo #ctlLay .ctl-st.ok{background:var(--ok-bg)!important;color:var(--ok)!important}html #conteudo #ctlLay .ctl-st.at{background:var(--at-bg)!important;color:var(--at)!important}html #conteudo #ctlLay .ctl-st.pe{background:var(--pe-bg)!important;color:var(--pe)!important}
+html #conteudo #ctlLay .ctl-q{width:17px!important;height:17px!important;border:1px solid var(--linha)!important;background:var(--branco)!important;color:var(--suave)!important;font-size:10.5px!important}
+html #conteudo #ctlLay .ctl-q:hover{border-color:var(--brasa)!important;color:var(--brasa)!important}
+html #conteudo #ctlLay .ctl-lk{background:none!important;border:none!important;padding:2px 0!important;font:inherit!important;font-size:12.6px!important;font-weight:600!important;color:var(--brasa)!important;cursor:pointer!important;text-decoration:none!important;white-space:nowrap!important}
+html #conteudo #ctlLay .ctl-lk:hover{text-decoration:underline!important}
+/* ---------- caixas, gráficos e blocos recolhíveis ---------- */
+html #conteudo #ctlLay .ctl-box,html #conteudo #ctlLay .bloco{background:var(--branco)!important;border:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:var(--s1)!important;overflow:hidden!important;min-width:0!important}
+html #conteudo #ctlLay .ctl-box>h3,html #conteudo #ctlLay .bloco>h3{font-family:inherit!important;font-size:13.5px!important;font-weight:600!important;color:var(--tinta)!important;margin:0!important;padding:12px 16px 8px!important;display:flex!important;justify-content:space-between!important;align-items:center!important;gap:10px!important;letter-spacing:0!important;text-transform:none!important}
+html #conteudo #ctlLay .ctl-box>h3 a,html #conteudo #ctlLay .bloco>h3 a{font-family:inherit!important;font-size:12.6px!important;font-weight:600!important;color:var(--brasa)!important;text-decoration:none!important}
+html #conteudo #ctlLay .ctl-bl .cv{height:250px!important;padding:4px 14px 14px!important}
+html #conteudo #ctlLay details.ctl-rec{background:var(--branco)!important;border:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:var(--s1)!important;margin:0 0 12px!important;min-width:0!important}
+html #conteudo #ctlLay details.ctl-rec>summary{cursor:pointer!important;list-style:none!important;display:flex!important;align-items:center!important;gap:10px!important;padding:11px 14px!important;font-size:13.5px!important;font-weight:600!important;color:var(--tinta)!important;min-height:44px!important}
+html #conteudo #ctlLay details.ctl-rec>summary::-webkit-details-marker{display:none!important}
+html #conteudo #ctlLay details.ctl-rec>summary:after{content:""!important;margin-left:auto!important;width:7px!important;height:7px!important;border-right:1.6px solid var(--suave)!important;border-bottom:1.6px solid var(--suave)!important;transform:rotate(45deg)!important;flex:none!important;transition:transform .15s!important}
+html #conteudo #ctlLay details.ctl-rec[open]>summary:after{transform:rotate(-135deg)!important}
+html #conteudo #ctlLay details.ctl-rec[open]>summary{border-bottom:1px solid var(--linha2)!important}
+html #conteudo #ctlLay details.ctl-rec>summary small{font-size:12px!important;font-weight:500!important;color:var(--suave)!important}
+html #conteudo #ctlLay details.ctl-rec>summary svg{width:14px!important;height:14px!important;color:var(--suave)!important;flex:none!important}
+html #conteudo #ctlLay .ctl-rec-c{padding:12px 14px 14px!important}
+html #conteudo #ctlLay .ctl-rec-c>.painel{border:none!important;box-shadow:none!important;border-radius:0!important;margin:-12px -14px -14px!important}
+html #conteudo #ctlLay .ctl-cont{font-size:11.5px!important;font-weight:600!important;border-radius:4px!important;padding:1px 7px!important;background:var(--linha2)!important;color:var(--suave)!important;white-space:nowrap!important}
+html #conteudo #ctlLay .ctl-cont.at{background:var(--at-bg)!important;color:var(--at)!important}
+html #conteudo #ctlLay details.ctl-avisos .aviso{margin:0 0 8px!important}html #conteudo #ctlLay details.ctl-avisos .aviso:last-child{margin:0!important}
+/* ---------- avisos e etiquetas ---------- */
+html #conteudo #ctlLay .aviso{background:var(--branco)!important;border:1px solid var(--linha)!important;border-left:3px solid var(--suave)!important;color:var(--tinta)!important;border-radius:6px!important;box-shadow:none!important;padding:10px 14px!important;font-size:13.2px!important;line-height:1.5!important;margin-bottom:12px!important}
+html #conteudo #ctlLay .aviso.at{background:var(--at-bg)!important;border-color:transparent!important;border-left-color:var(--at)!important;color:var(--tinta)!important}
+html #conteudo #ctlLay .aviso.pe{background:var(--pe-bg)!important;border-color:transparent!important;border-left-color:var(--pe)!important;color:var(--tinta)!important}
+html #conteudo #ctlLay .aviso.in{background:var(--branco)!important;border-color:var(--linha)!important;border-left-color:var(--brasa)!important;color:var(--tinta)!important}
+html #conteudo #ctlLay .aviso.ok{background:var(--ok-bg)!important;border-color:transparent!important;border-left-color:var(--ok)!important;color:var(--tinta)!important}
+html #conteudo #ctlLay .aviso a{color:var(--brasa)!important;font-weight:600!important}
+html #conteudo #ctlLay .tag{background:var(--linha2)!important;color:var(--suave)!important;border:none!important;border-radius:4px!important;padding:1px 8px!important;font-size:11.8px!important;font-weight:600!important;display:inline-block!important}
+html #conteudo #ctlLay .tag:before{display:none!important}
+html #conteudo #ctlLay .tag.ok{background:var(--ok-bg)!important;color:var(--ok)!important}html #conteudo #ctlLay .tag.at{background:var(--at-bg)!important;color:var(--at)!important}html #conteudo #ctlLay .tag.pe{background:var(--pe-bg)!important;color:var(--pe)!important}html #conteudo #ctlLay .tag.in{background:var(--in-bg)!important;color:var(--in)!important}
+html #conteudo #ctlLay .ctl-or{border-radius:4px!important;background:var(--linha2)!important;color:var(--suave)!important}
+html #conteudo #ctlLay .ctl-or.manual,html #conteudo #ctlLay .ctl-or.setores,html #conteudo #ctlLay .ctl-or.anterior,html #conteudo #ctlLay .ctl-or.imob,html #conteudo #ctlLay .ctl-or.aliquota{background:var(--brasa-bg)!important;color:var(--brasa2)!important}
+html #conteudo #ctlLay .ctl-or.config{background:var(--at-bg)!important;color:var(--at)!important}html #conteudo #ctlLay .ctl-or.falta{background:var(--pe-bg)!important;color:var(--pe)!important}
+html #conteudo #ctlLay .vazio{background:var(--branco)!important;border:1px solid var(--linha)!important;border-radius:6px!important;padding:30px 20px!important;color:var(--suave)!important}
+html #conteudo #ctlLay .vazio:before{display:none!important}
+html #conteudo #ctlLay .ctl-ver{border:1px solid var(--linha)!important;border-left:3px solid var(--suave)!important;border-top:1px solid var(--linha)!important;border-radius:6px!important;background:var(--branco)!important}
+html #conteudo #ctlLay .ctl-ver span{color:var(--suave)!important;letter-spacing:.04em!important}
+html #conteudo #ctlLay .ctl-ver.ok{border-top-color:var(--linha)!important;border-left-color:var(--ok)!important}html #conteudo #ctlLay .ctl-ver.at{border-top-color:var(--linha)!important;border-left-color:var(--at)!important}html #conteudo #ctlLay .ctl-ver.pe{border-top-color:var(--linha)!important;border-left-color:var(--pe)!important}html #conteudo #ctlLay .ctl-ver.in{border-top-color:var(--linha)!important;border-left-color:var(--brasa)!important}
+html #conteudo #ctlLay .ctl-fleur{border-radius:6px!important;border-left-width:3px!important}
+html #conteudo #ctlLay .ctl-obs{border-radius:6px!important;border-left-color:var(--brasa)!important}
+/* ---------- tabelas ---------- */
+html #conteudo #ctlLay .painel{background:var(--branco)!important;border:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:var(--s1)!important}
+html #conteudo #ctlLay .painel.tabwrap{overflow:visible!important}
+html #conteudo #ctlLay .tbl{width:100%!important;border-collapse:separate!important;border-spacing:0!important;font-size:13.5px!important;font-family:inherit!important}
+html #conteudo #ctlLay .tbl thead th{position:sticky!important;top:var(--ctl-toph,57px)!important;z-index:2!important;background:var(--papel)!important;color:var(--suave)!important;border-bottom:1px solid var(--linha)!important;font-family:inherit!important;font-size:11.5px!important;font-weight:600!important;text-transform:uppercase!important;letter-spacing:.04em!important;padding:10px 14px!important;text-align:left!important;white-space:nowrap!important}
+html #conteudo #ctlLay .tbl thead th:first-child{border-top-left-radius:5px!important}html #conteudo #ctlLay .tbl thead th:last-child{border-top-right-radius:5px!important}
+html #conteudo #ctlLay .tbl thead th.num{text-align:right!important}
+html #conteudo #ctlLay .tbl tbody td{padding:11px 14px!important;border-bottom:1px solid var(--linha2)!important;vertical-align:middle!important;font-size:13.5px!important;color:var(--tinta)!important;background:transparent!important}
+html #conteudo #ctlLay .tbl tbody tr:last-child td{border-bottom:none!important}
+html #conteudo #ctlLay .tbl tbody tr:hover{background:transparent!important}
+html #conteudo #ctlLay .tbl td.num{text-align:right!important;white-space:nowrap!important;font-variant-numeric:tabular-nums!important}
+html #conteudo #ctlLay .tbl td .sub{color:var(--suave)!important}
+html #conteudo #ctlLay .ctl-tb tr.ctl-sub td{background:var(--papel)!important;font-weight:600!important;border-top:1px solid var(--linha)!important}
+html #conteudo #ctlLay .ctl-tb tr.ctl-tot td{border-top:1px solid var(--linha)!important;font-weight:600!important}
+html #conteudo #ctlLay .ctl-tb tr.ctl-tt td{background:var(--branco)!important;font-weight:700!important;color:var(--brasa)!important;border-top:2px solid var(--brasa)!important;border-bottom:none!important}
+html #conteudo #ctlLay .ctl-tb tr.ctl-tt td:first-child{box-shadow:inset 3px 0 0 var(--brasa)!important}
+html #conteudo #ctlLay .ctl-tb tr.ctl-inf td{color:var(--suave)!important;font-style:italic!important}
+html #conteudo #ctlLay .ctl-tb tr.ctl-det td{color:var(--suave)!important;font-size:12.8px!important;padding-top:7px!important;padding-bottom:7px!important}
+html #conteudo #ctlLay .ctl-tb tr.ctl-det td:first-child{padding-left:34px!important}
+html #conteudo #ctlLay .ctl-dre:not(.det) tr.ctl-det{display:none!important}
+html #conteudo #ctlLay .ctl-ah small{display:block!important;font-size:11.5px!important;color:var(--suave)!important;font-weight:500!important}
+html #conteudo #ctlLay .ctl-ah.ruim,html #conteudo #ctlLay .ctl-ah.ruim small{color:var(--pe)!important}
+html #conteudo #ctlLay .ctl-tr{border-bottom:1px dotted var(--suave)!important;color:var(--suave)!important}
+html #conteudo #ctlLay .ctl-mini{width:100%!important;border-collapse:collapse!important;font-size:13.2px!important;margin:0!important}
+html #conteudo #ctlLay .ctl-mini td{padding:8px 16px!important;border-top:1px solid var(--linha2)!important;color:var(--tinta)!important}
+html #conteudo #ctlLay .ctl-mini td.num{text-align:right!important;font-weight:600!important;white-space:nowrap!important}
+html #conteudo #ctlLay td.ctl-como{text-align:right!important;white-space:nowrap!important;width:1%!important}
+/* ---------- abas da DRE e "para onde vai o dinheiro" ---------- */
+html #conteudo #ctlLay .ctl-tabs{display:flex!important;gap:2px!important;border-bottom:1px solid var(--linha)!important;margin:0 0 12px!important;flex-wrap:wrap!important;align-items:flex-end!important}
+html #conteudo #ctlLay .ctl-tab{background:none!important;border:none!important;border-bottom:2px solid transparent!important;margin-bottom:-1px!important;padding:10px 14px!important;font:inherit!important;font-size:13.8px!important;font-weight:600!important;color:var(--suave)!important;cursor:pointer!important;min-height:42px!important}
+html #conteudo #ctlLay .ctl-tab:hover{color:var(--tinta)!important}
+html #conteudo #ctlLay .ctl-tab[aria-selected="true"]{color:var(--brasa)!important;border-bottom-color:var(--brasa)!important}
+html #conteudo #ctlLay .ctl-tabs-ac{margin-left:auto!important;display:flex!important;gap:8px!important;align-items:center!important;flex-wrap:wrap!important;padding-bottom:6px!important}
+html #conteudo #ctlLay .ctl-cmp-sel{color:var(--suave)!important;font-size:12.8px!important}
+html #conteudo #ctlLay .ctl-cmp-sel select{border:1px solid var(--linha)!important;border-radius:6px!important;background:var(--branco)!important;color:var(--tinta)!important;min-height:34px!important;font-family:inherit!important}
+html #conteudo #ctlLay .ctl-vai{display:grid!important;grid-template-columns:minmax(150px,1.3fr) minmax(80px,2fr) auto auto!important;gap:7px 12px!important;align-items:center!important;font-size:13px!important}
+html #conteudo #ctlLay .ctl-vai i{display:block!important;height:8px!important;border-radius:2px!important;background:#8A94A3!important;min-width:1px!important}
+html #conteudo #ctlLay .ctl-vai i.lu{background:var(--pri)!important}
+html #conteudo #ctlLay .ctl-vai .b{background:var(--linha2)!important;border-radius:2px!important}
+html #conteudo #ctlLay .ctl-vai .n{text-align:right!important;white-space:nowrap!important}
+html #conteudo #ctlLay .ctl-vai .p{text-align:right!important;white-space:nowrap!important;color:var(--suave)!important;font-size:12.2px!important}
+html #conteudo #ctlLay .ctl-vai .t{font-weight:600!important}
+/* ---------- formulários e lançamentos ---------- */
+html #conteudo #ctlLay fieldset.sec{background:var(--branco)!important;border:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:var(--s1)!important}
+html #conteudo #ctlLay fieldset.sec>legend{font-family:inherit!important;font-size:11.5px!important;font-weight:600!important;text-transform:uppercase!important;letter-spacing:.04em!important;color:var(--suave)!important}
+html #conteudo #ctlLay .cmp label,html #conteudo #ctlLay .cmp>span{font-size:12.4px!important;font-weight:600!important;color:var(--suave)!important}
+html #conteudo #ctlLay .cmp input,html #conteudo #ctlLay .cmp select,html #conteudo #ctlLay .cmp textarea{border:1px solid var(--linha)!important;border-radius:6px!important;background:var(--branco)!important;color:var(--tinta)!important;font-family:inherit!important;font-size:14px!important;padding:8px 10px!important;min-height:40px!important;box-shadow:none!important}
+html #conteudo #ctlLay .cmp input:hover,html #conteudo #ctlLay .cmp select:hover,html #conteudo #ctlLay .cmp textarea:hover{border-color:var(--suave)!important}
+html #conteudo #ctlLay .cmp input:focus,html #conteudo #ctlLay .cmp select:focus,html #conteudo #ctlLay .cmp textarea:focus{outline:none!important;border-color:var(--brasa)!important;box-shadow:var(--anel)!important}
+html #conteudo #ctlLay .cmp input[readonly],html #conteudo #ctlLay .cmp textarea[readonly],html #conteudo #ctlLay .cmp select:disabled,html #conteudo #ctlLay .cmp input:disabled{background:var(--papel)!important;color:var(--suave)!important;border-color:var(--linha2)!important}
+html #conteudo #ctlLay .cmp .ajuda,html #conteudo #ctlLay .ctl-info .ajuda{color:var(--suave)!important}
+html #conteudo #ctlLay .cmp .msg{color:var(--pe)!important}
+html #conteudo #ctlLay .ctl-info{color:var(--suave)!important}
+html #conteudo #ctlLay .ctl-esq input{border-color:var(--at)!important;box-shadow:none!important}
+html #conteudo #ctlLay .ctl-esq-tx{color:var(--at)!important;font-weight:600!important;font-size:11.5px!important}
+html #conteudo #ctlLay .ctl-dif,html #conteudo #ctlLay .ctl-est{color:var(--at)!important}
+html #conteudo #ctlLay .ctl-foco{box-shadow:0 0 0 2px var(--brasa)!important;background:var(--brasa-bg)!important}
+html #conteudo #ctlLay .ctl-chk input{accent-color:var(--brasa)!important}
+html #conteudo #ctlLay .ctl-prem,html #conteudo #ctlLay .ctl-sim,html #conteudo #ctlLay .ctl-calc{border-radius:6px!important;border-color:var(--linha)!important;background:var(--branco)!important;box-shadow:var(--s1)!important}
+html #conteudo #ctlLay .ctl-gr-ac{display:flex!important;gap:8px!important;justify-content:flex-end!important;margin:0 0 8px!important}
+html #conteudo #ctlLay .barra-salvar{background:var(--branco)!important;border:1px solid var(--linha)!important;border-left:3px solid var(--at)!important;border-radius:6px!important;box-shadow:0 4px 16px rgba(31,42,68,.12)!important}
+html #conteudo #ctlLay .barra-salvar b{color:var(--tinta)!important}html #conteudo #ctlLay .barra-salvar .sub2{color:var(--suave)!important}
+html #conteudo #ctlLay .ctl-hist{color:var(--tinta)!important}
+html #conteudo #ctlLay .ctl-svg{color:var(--tinta)!important}
+/* ---------- telas menores ---------- */
+@media (max-width:1280px){html #conteudo #ctlLay .ctl-cards.c6{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media (max-width:1000px){html #conteudo #ctlLay .painel.tabwrap{overflow-x:auto!important;position:relative!important}html #conteudo #ctlLay .tbl thead th{position:static!important}html #conteudo #ctlLay .tbl{min-width:560px!important}html #conteudo #ctlLay .ctl-rec-c>.painel{margin:0!important;border:1px solid var(--linha)!important;border-radius:6px!important}}
+@media (max-width:900px){
+ html #conteudo #ctlLay{display:block!important;background-image:none!important}
+ html #conteudo #ctlLay .ctl-menu{display:none!important;position:static!important;height:auto!important;padding:10px!important}
+ html #conteudo #ctlLay .ctl-menu.ab{display:flex!important}
+ html #conteudo #ctlLay .ctl-mbtn{display:inline-flex!important;width:100%!important;justify-content:flex-start!important}
+ html #conteudo #ctlLay .ctl-top{position:static!important;padding:10px 14px!important}
+ html #conteudo #ctlLay .ctl-top-ac{margin-left:0!important;width:100%!important}
+ html #conteudo #ctlLay .ctl-top-ac .btn{flex:1 1 auto!important;justify-content:center!important}
+ html #conteudo #ctlLay .ctl-mes{width:100%!important}html #conteudo #ctlLay .ctl-mes select{flex:1 1 170px!important}
+ html #conteudo #ctlLay .sv-corpo{padding:16px 12px 40px!important}
+ html #conteudo #ctlLay .btn,html #conteudo #ctlLay .ctl-menu a{min-height:44px!important}html #conteudo #ctlLay .btn.min{min-height:40px!important}
+ html #conteudo #ctlLay .cmp input,html #conteudo #ctlLay .cmp select,html #conteudo #ctlLay .cmp textarea,html #conteudo #ctlLay .ctl-mes select{min-height:44px!important;font-size:16px!important}
+ html #conteudo #ctlLay .ctl-cards.c6{gap:8px!important}
+ html #conteudo #ctlLay .ctl-cards.c6 .ctl-card{padding:10px 9px!important}
+ html #conteudo #ctlLay .ctl-cards.c6 .ctl-card-l{font-size:10.2px!important;letter-spacing:0!important}
+ html #conteudo #ctlLay .ctl-cards.c6 .ctl-card-v{font-size:13.5px!important;white-space:normal!important;overflow-wrap:anywhere!important;letter-spacing:-.02em!important}
+ html #conteudo #ctlLay .ctl-cards.c6 .ctl-card-s{font-size:10.8px!important}
+ html #conteudo #ctlLay .ctl-cab h1{font-size:19px!important}
+ html #conteudo #ctlLay .ctl-vai{grid-template-columns:1fr auto auto!important}html #conteudo #ctlLay .ctl-vai .b{display:none!important}
+ html #conteudo #ctlLay .ctl-tabs-ac{margin-left:0!important;width:100%!important}
+ html #conteudo #ctlLay .sv-corpo,html #conteudo #ctlLay .sv-corpo div,html #conteudo #ctlLay .sv-corpo details,html #conteudo #ctlLay .sv-corpo summary,html #conteudo #ctlLay .sv-corpo section{min-width:0!important}
+ html #conteudo #ctlLay .painel.tabwrap{max-width:100%!important}
+ html #conteudo #ctlLay .ctl-vai span{white-space:normal!important;overflow-wrap:anywhere!important}
+}
+/* no celular as tabelas do setor continuam tabelas e rolam para o lado (o padrão geral do sistema vira cartões) */
+@media (max-width:700px){
+ html #conteudo #ctlLay .tbl thead{display:table-header-group!important}
+ html #conteudo #ctlLay .tbl tbody tr,html #conteudo #ctlLay .tbl tfoot tr{display:table-row!important;background:transparent!important;border:0!important;border-radius:0!important;margin:0!important;box-shadow:none!important;padding:0!important}
+ html #conteudo #ctlLay .tbl tbody td,html #conteudo #ctlLay .tbl tfoot td{display:table-cell!important;text-align:left!important;padding:10px 12px!important;border-bottom:1px solid var(--linha2)!important}
+ html #conteudo #ctlLay .tbl tfoot td:empty{display:table-cell!important}
+ html #conteudo #ctlLay .tbl tbody td:before,html #conteudo #ctlLay .tbl tfoot td[data-l]:before{content:none!important}
+ html #conteudo #ctlLay .tbl tbody tr:last-child td{border-bottom:none!important}
+}
+/* ===== V189 complemento: encaixe no padrão atual do sistema (casca nova, painel V178, DRE V179) ===== */
+html #conteudo #ctlLay{--pn-r:6px!important;--pn-r2:6px!important;--pn-l:var(--linha)!important;--pn-l2:var(--linha2)!important;--pn-b:var(--branco)!important;--pn-t:var(--tinta)!important;--pn-s:var(--suave)!important;--pn-f:var(--fraco)!important;--pn-sh:var(--s1)!important;--ctl-r:6px!important;--ctl-g:14px!important;--ctl-sombra:var(--s1)!important;--ctl-zebra:var(--branco)!important;--ctl-sub:var(--papel)!important;--ctl-tt:var(--papel)!important;--ctl-td:var(--branco)!important;--c2-verm:var(--brasa)!important;--c2-verm2:var(--brasa2)!important;--c2-vli:var(--brasa-bg)!important;--c2-preto:var(--pri)!important;border-top:1px solid var(--linha)!important;margin-top:6px!important}
+html #conteudo #ctlLay .ctl-menu{top:var(--ctl-top0,0px)!important;height:calc(100vh - var(--ctl-top0,0px))!important}
+html #conteudo #ctlLay .ctl-top{top:var(--ctl-top0,0px)!important}
+html #conteudo #ctlLay .ctl-mtit{font-size:16px!important;font-weight:700!important;color:#fff!important;padding:2px 10px 4px!important;letter-spacing:0!important}
+html #conteudo #ctlLay .sv-corpo{padding:20px 24px 48px!important;background:var(--papel)!important}
+html #conteudo #ctlLay :is(h1,h2,h3,h4,legend){font-family:inherit!important;letter-spacing:0!important;color:var(--tinta)!important}
+/* cabeçalho de cada tela */
+html #conteudo #ctlLay .sec-cab.ctl-cab{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:12px 16px!important;flex-wrap:wrap!important;margin:0 0 16px!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+html #conteudo #ctlLay .ctl-cab .sec-ic{display:none!important}
+html #conteudo #ctlLay .ctl-cab .sec-id{display:block!important;min-width:0!important}
+html #conteudo #ctlLay .ctl-cab h1{font-size:22px!important;font-weight:700!important;line-height:1.2!important;margin:0!important;color:var(--pri)!important}
+html #conteudo #ctlLay.ctl-esc .ctl-cab h1{color:var(--tinta)!important}
+html #conteudo #ctlLay .ctl-cab .acoes{display:flex!important;gap:8px!important;flex-wrap:wrap!important;align-items:center!important;margin:0!important}
+html #conteudo #ctlLay details.ctl-mais p{margin:6px 0 0!important;font-size:13px!important;color:var(--suave)!important;line-height:1.5!important}
+/* botões: no máximo um principal por tela */
+html #conteudo #ctlLay .btn{background:var(--branco)!important;color:var(--tinta)!important;border:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:none!important;font-weight:600!important;font-size:13.5px!important;min-height:38px!important;padding:7px 13px!important;text-transform:none!important;letter-spacing:0!important;font-family:inherit!important}
+html #conteudo #ctlLay .btn:hover{background:var(--papel)!important;border-color:var(--suave)!important}
+html #conteudo #ctlLay .btn svg{color:currentColor!important;width:16px!important;height:16px!important}
+html #conteudo #ctlLay .btn.pri{background:var(--pri)!important;border-color:var(--pri)!important;color:#fff!important}
+html #conteudo #ctlLay .btn.pri:hover{background:var(--pri2)!important;border-color:var(--pri2)!important}
+html #conteudo #ctlLay .btn.min{min-height:32px!important;padding:5px 10px!important;font-size:12.5px!important}
+html #conteudo #ctlLay .btn:focus-visible,html #conteudo #ctlLay select:focus-visible,html #conteudo #ctlLay input:focus-visible,html #conteudo #ctlLay summary:focus-visible,html #conteudo #ctlLay a:focus-visible,html #conteudo #ctlLay .ctl-tab:focus-visible{outline:2px solid var(--brasa)!important;outline-offset:2px!important}
+html #conteudo #ctlLay .ctl-top .ctl-mes .btn.min{min-height:38px!important}
+html #conteudo #ctlLay .ctl-fech{background:var(--ardosia-bg)!important;color:var(--tinta)!important;border-radius:6px!important;font-weight:600!important}
+html #conteudo #ctlLay .ctl-aberto{background:var(--at-bg)!important;color:var(--at)!important;border-radius:6px!important;font-weight:600!important}
+html #conteudo #ctlLay .ctl-q{border:1px solid var(--linha)!important;background:var(--branco)!important;color:var(--suave)!important}
+/* situação com texto */
+html #conteudo #ctlLay .ctl-st{display:inline-flex!important;align-items:center!important;gap:5px!important;font-size:11.5px!important;font-weight:600!important;border-radius:4px!important;padding:2px 8px!important;line-height:1.4!important;width:auto!important;height:auto!important;white-space:nowrap!important}
+html #conteudo #ctlLay .ctl-st:before{content:""!important;width:6px!important;height:6px!important;border-radius:50%!important;background:currentColor!important;flex:none!important}
+html #conteudo #ctlLay .ctl-st.ok{background:var(--ok-bg)!important;color:var(--ok)!important}html #conteudo #ctlLay .ctl-st.at{background:var(--at-bg)!important;color:var(--at)!important}html #conteudo #ctlLay .ctl-st.pe{background:var(--pe-bg)!important;color:var(--pe)!important}
+html #conteudo #ctlLay .ctl-kpi .ctl-sem.ctl-st{position:static!important;margin-top:8px!important;align-self:flex-start!important}
+/* cartões de indicador */
+html #conteudo #ctlLay .ctl-dash{display:block!important;margin:0 0 18px!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+html #conteudo #ctlLay .ctl-dk{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px!important;margin:0 0 14px!important}
+html #conteudo #ctlLay .ctl-dk.ctl-dk6{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+html #conteudo #ctlLay .hero .kpi,html #conteudo #ctlLay .kpi.ctl-kpi{background:var(--branco)!important;border:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:var(--s1)!important;padding:14px 14px 12px!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:0!important;min-width:0!important;color:var(--tinta)!important;transform:none!important}
+html #conteudo #ctlLay .hero .kpi:hover{box-shadow:var(--s1)!important;border-color:var(--suave)!important;transform:none!important}
+html #conteudo #ctlLay .kpi .ic{display:none!important}
+html #conteudo #ctlLay .kpi .l,html #conteudo #ctlLay .kpi .l a,html #conteudo #ctlLay .kpi .l span{font-size:11.5px!important;font-weight:600!important;text-transform:uppercase!important;letter-spacing:.04em!important;color:var(--suave)!important;text-decoration:none!important}
+html #conteudo #ctlLay .kpi .l{display:flex!important;align-items:center!important;gap:6px!important;width:100%!important;justify-content:space-between!important;margin:0 0 6px!important}
+html #conteudo #ctlLay .kpi .v,html #conteudo #ctlLay .sv-corpo .hero .ctl-kpi .v{font-size:21px!important;font-weight:700!important;color:var(--tinta)!important;line-height:1.2!important;letter-spacing:-.01em!important;font-family:inherit!important}
+html #conteudo #ctlLay .ctl-dk6 .kpi .v{font-size:19px!important}
+html #conteudo #ctlLay .kpi .ctl-dsub,html #conteudo #ctlLay .kpi .ctl-mot,html #conteudo #ctlLay .kpi .delta,html #conteudo #ctlLay .kpi .delta b{font-size:12px!important;color:var(--suave)!important;font-weight:400!important;margin-top:4px!important;background:none!important;padding:0!important}
+html #conteudo #ctlLay .ctl-dvar{font-size:12px!important;color:var(--suave)!important;margin-top:6px!important}
+html #conteudo #ctlLay .ctl-dvar b{font-weight:600!important;color:var(--tinta)!important}
+html #conteudo #ctlLay .ctl-dvar.ruim b{color:var(--pe)!important}html #conteudo #ctlLay .ctl-dvar.bom b{color:var(--ok)!important}
+html #conteudo #ctlLay .ctl-dvar i{font-style:normal!important;font-size:9.5px!important}
+/* blocos e gráficos */
+html #conteudo #ctlLay .bloco,html #conteudo #ctlLay .ctl-prem,html #conteudo #ctlLay .ctl-sim,html #conteudo #ctlLay .ctl-calc,html #conteudo #ctlLay .ctl-ver,html #conteudo #ctlLay .painel{background:var(--branco)!important;border:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:var(--s1)!important}
+html #conteudo #ctlLay .bloco>h3{font-size:14px!important;font-weight:600!important;color:var(--tinta)!important;margin:0 0 10px!important;text-transform:none!important}
+html #conteudo #ctlLay .bloco>h3 a,html #conteudo #ctlLay .ctl-lk{color:var(--brasa)!important;font-weight:600!important}
+html #conteudo #ctlLay .ctl-g2p{margin:0!important}
+html #conteudo #ctlLay h3.grupo-t{font-size:12px!important;font-weight:600!important;letter-spacing:.06em!important;text-transform:uppercase!important;color:var(--suave)!important;margin:20px 0 10px!important;display:flex!important;align-items:center!important;gap:8px!important}
+html #conteudo #ctlLay h3.grupo-t.ctl-gt2:after{content:""!important;flex:1!important;height:1px!important;background:var(--linha)!important}
+html #conteudo #ctlLay .ctl-rec{margin:0 0 12px!important}
+html #conteudo #ctlLay .ctl-rec-n{margin-left:8px!important;font-size:11.5px!important;font-weight:600!important;background:var(--ardosia-bg)!important;color:var(--suave)!important;border-radius:4px!important;padding:1px 7px!important}
+html #conteudo #ctlLay .ctl-rec-c>.ctl-dg,html #conteudo #ctlLay .ctl-rec-c>.ctl-g3,html #conteudo #ctlLay .ctl-rec-c .ctl-dash2,html #conteudo #ctlLay .ctl-rec-c .ctl-dk{margin-bottom:0!important}
+html #conteudo #ctlLay .ctl-rec-c .bloco{box-shadow:none!important}
+html #conteudo #ctlLay .ctl-dal{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important}
+html #conteudo #ctlLay .ctl-dal-t{display:none!important}
+html #conteudo #ctlLay .ctl-cb .c .b i{background:var(--pri)!important}html #conteudo #ctlLay .ctl-cb .d .b i{background:var(--cinza-b,#8A94A3)!important}
+html #conteudo #ctlLay .ctl-cb-leg .c i{background:var(--pri)!important}html #conteudo #ctlLay .ctl-cb-leg .d i{background:#8A94A3!important}
+/* tabelas: sem zebrado, subtotal cinza claro, linha final com destaque na borda e no texto */
+html #conteudo #ctlLay .tbl thead th{background:var(--papel)!important;color:var(--suave)!important;border-bottom:1px solid var(--linha)!important;font-size:11.5px!important;font-weight:600!important;letter-spacing:.04em!important}
+html #conteudo #ctlLay .tbl thead th small{display:block!important;font-weight:400!important;text-transform:none!important;letter-spacing:0!important;font-size:10.5px!important}
+html #conteudo #ctlLay .tbl tbody tr,html #conteudo #ctlLay .tbl tbody tr:nth-child(even),html #conteudo #ctlLay .tbl tbody tr:nth-child(odd){background:var(--branco)!important}
+html #conteudo #ctlLay .tbl tbody td{background:transparent!important;color:var(--tinta)!important}
+html #conteudo #ctlLay .tbl tbody tr.ctl-sub td,html #conteudo #ctlLay .tbl tbody tr.ctl-ini td,html #conteudo #ctlLay .tbl tbody tr.ctl-grp td{font-weight:700!important}
+html #conteudo #ctlLay .tbl tbody tr.ctl-sub,html #conteudo #ctlLay .tbl tbody tr.ctl-sub td{background:var(--papel)!important}
+html #conteudo #ctlLay .tbl tbody tr.ctl-tt td{font-weight:700!important;color:var(--brasa)!important;border-top:2px solid var(--brasa)!important;background:var(--branco)!important}
+html #conteudo #ctlLay .tbl tbody tr.ctl-tt td:first-child{box-shadow:inset 3px 0 0 var(--brasa)!important}
+html #conteudo #ctlLay .tbl tbody tr.ctl-memo td{color:var(--suave)!important;font-style:normal!important}
+html #conteudo #ctlLay .tbl .ctl-neg{color:inherit!important}
+html #conteudo #ctlLay .tbl .ctl-var,html #conteudo #ctlLay .tbl .ctl-var.sobe,html #conteudo #ctlLay .tbl .ctl-var.sobe small,html #conteudo #ctlLay .tbl .ctl-var .ctl-seta{color:var(--suave)!important}
+html #conteudo #ctlLay .tbl .ctl-var.desce,html #conteudo #ctlLay .tbl .ctl-var.desce small,html #conteudo #ctlLay .tbl .ctl-var.desce .ctl-seta{color:var(--pe)!important}
+html #conteudo #ctlLay .tbl td.ctl-como{text-align:right!important;white-space:nowrap!important}
+html #conteudo #ctlLay .ctl-fx{display:block!important;font-size:12px!important;color:var(--suave)!important;white-space:normal!important;text-align:left!important}
+html #conteudo #ctlLay .ctl-lk{background:none!important;border:0!important;padding:4px 0!important;font:inherit!important;font-size:12.5px!important;cursor:pointer!important;text-decoration:underline!important;text-underline-offset:2px!important;min-height:28px!important}
+html #conteudo #ctlLay table.ctl-mini td{border-bottom:1px solid var(--linha2)!important;padding:8px 2px!important;font-size:13.5px!important}
+html #conteudo #ctlLay table.ctl-mini tr:last-child td{border-bottom:0!important}
+html #conteudo #ctlLay table.ctl-mini td.num{font-weight:600!important;text-align:right!important}
+/* DRE: abas e o seletor Detalhada / Resumida */
+html #conteudo #ctlLay .ctl-dre-abas h3.grupo-t{margin-top:12px!important}
+html #conteudo #ctlLay .ctl-dre-modo{border:1px solid var(--linha)!important;border-radius:6px!important;background:var(--branco)!important}
+html #conteudo #ctlLay .ctl-dre-modo button{color:var(--suave)!important;border-radius:0!important;min-height:32px!important}
+html #conteudo #ctlLay .ctl-dre-modo button.on{background:var(--pri)!important;color:#fff!important}
+html #conteudo #ctlLay .ctl-nota2{margin:10px 2px 0!important;font-size:12px!important}
+html #conteudo #ctlLay .ctl-obs{border:1px solid var(--linha)!important;border-left:3px solid var(--brasa)!important;border-radius:6px!important;background:var(--branco)!important;box-shadow:none!important}
+html #conteudo #ctlLay .kpi .l{flex-wrap:nowrap!important;align-items:flex-start!important}
+/* DRE detalhada: subcontas recuadas */
+html #conteudo #ctlLay table.ctl-dre tr.ctl-red>td.ctl-dsc,html #conteudo #ctlLay table.ctl-dre tr.ctl-nv1>td.ctl-dsc{padding-left:32px!important}
+html #conteudo #ctlLay table.ctl-dre tr.ctl-nv2>td.ctl-dsc{padding-left:50px!important;color:var(--suave)!important}
+html #conteudo #ctlLay table.ctl-dre tr.ctl-nv3>td.ctl-dsc{padding-left:68px!important;color:var(--suave)!important}
+html #conteudo #ctlLay table.ctl-dre td.ctl-dsc small{display:block!important;color:var(--suave)!important;font-size:11.5px!important;font-weight:400!important}
+/* atalhos e módulos do início do setor (padrão do sistema) nas cores do setor, sem laranja */
+html #conteudo #ctlLay [class*="c2-c-"]{--c2-card:var(--branco)!important;--c2-bloco:var(--brasa-bg)!important;--c2-tx:var(--brasa)!important}
+html #conteudo #ctlLay .c2-tile,html #conteudo #ctlLay .c2-pill{border:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:none!important;color:var(--tinta)!important;background:var(--branco)!important}
+html #conteudo #ctlLay .c2-tile .c2-ti{border-radius:6px!important;box-shadow:none!important;background:var(--brasa-bg)!important;color:var(--brasa)!important}
+html #conteudo #ctlLay .c2-tile:hover,html #conteudo #ctlLay .c2-pill:hover{border-color:var(--suave)!important;transform:none!important}
+html #conteudo #ctlLay .c2-tile svg,html #conteudo #ctlLay .c2-pill svg{color:var(--brasa)!important;stroke:currentColor!important}
+html #conteudo #ctlLay .c2-bbusca{border-radius:6px!important;border:1px solid var(--linha)!important;box-shadow:none!important;background:var(--branco)!important}
+html #conteudo #ctlLay .c2-lk{color:var(--brasa)!important}
+html #conteudo #ctlLay .c2-nivel h2 svg{color:var(--brasa)!important}
+@media (max-width:1280px){html #conteudo #ctlLay .ctl-dk.ctl-dk6{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media (max-width:900px){
+ html #conteudo #ctlLay .ctl-dk,html #conteudo #ctlLay .ctl-dk.ctl-dk6{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ html #conteudo #ctlLay .sv-corpo{padding:16px 12px 40px!important}
+ html #conteudo #ctlLay .ctl-cab h1{font-size:19px!important}
+ html #conteudo #ctlLay .ctl-mtit{display:none!important}
+ html #conteudo #ctlLay{margin-top:0!important}
+}
+/* ---------- impressão das telas do setor ---------- */
+@media print{
+ html .ctl2{background:#fff!important;page:ctl!important}
+ html .ctl2 .sv-topo,html #conteudo #ctlLay .ctl-menu,html #conteudo #ctlLay .ctl-top,html #conteudo #ctlLay .barra-salvar,html #conteudo #ctlLay .ctl-cab .acoes,html #conteudo #ctlLay .ctl-tabs-ac,html #conteudo #ctlLay .ctl-q,html #conteudo #ctlLay .ctl-como,html #conteudo #ctlLay .ctl-gr-ac{display:none!important}
+ html #conteudo #ctlLay{display:block!important;background:#fff!important;background-image:none!important;--papel:#fff!important;--branco:#fff!important;--s1:none!important;--tinta:#1F2328!important;--suave:#5F6B7A!important;--linha:#C9CED6!important;--linha2:#DDE1E7!important;--brasa:#1F2A44!important;--pri:#1F2A44!important;color:#1F2328!important}
+ html #conteudo #ctlLay .ctl-main{min-height:0!important}
+ html #conteudo #ctlLay .sv-corpo{max-width:none!important;padding:0!important}
+ html #conteudo #ctlLay .ctl-imp{display:block!important;font-size:11px!important;color:#5F6B7A!important;border-bottom:1px solid #C9CED6!important;padding:0 0 6px!important;margin:0 0 12px!important}
+ html #conteudo #ctlLay .ctl-imp b{color:#1F2A44!important}
+ html #conteudo #ctlLay .tbl thead th{position:static!important;background:#fff!important;color:#1F2A44!important;border-bottom:1.5px solid #1F2A44!important}
+ html #conteudo #ctlLay .ctl-tb tr.ctl-sub td{background:#F5F6F8!important}
+ html #conteudo #ctlLay .painel,html #conteudo #ctlLay .ctl-card,html #conteudo #ctlLay .kpi,html #conteudo #ctlLay .ctl-box,html #conteudo #ctlLay .bloco,html #conteudo #ctlLay details.ctl-rec,html #conteudo #ctlLay fieldset.sec{box-shadow:none!important}
+ html #conteudo #ctlLay table,html #conteudo #ctlLay .ctl-card,html #conteudo #ctlLay .kpi,html #conteudo #ctlLay .ctl-box,html #conteudo #ctlLay .bloco,html #conteudo #ctlLay details.ctl-rec,html #conteudo #ctlLay .ctl-ver,html #conteudo #ctlLay tr{break-inside:avoid!important;page-break-inside:avoid!important}
+ html #conteudo #ctlLay .ctl-cab h1,html #conteudo #ctlLay .grupo-t,html #conteudo #ctlLay h3{break-after:avoid!important;page-break-after:avoid!important;color:#1F2A44!important}
+ html #conteudo #ctlLay details.ctl-mais{display:none!important}
+}
+
+html #conteudo #ctlLay .sr{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important}
 </style>
 </body>
 </html>
