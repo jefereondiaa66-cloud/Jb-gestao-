@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Teste do layout novo do Setor de Controladoria e Análise (V178), no programa REAL (saida/claude.html) num Chromium com
+// Teste do layout do Setor de Controladoria e Análise (V178, com o desenho da V189), no programa REAL (saida/claude.html) num Chromium com
 // o banco central simulado e dados FICTÍCIOS (três meses inventados). Nada sai para a internet. Confere:
-//   1. painel no alto do setor, acima de "Atalhos favoritos" e "Módulos": os 8 indicadores pedidos (+ os 3 que já estavam),
+//   1. painel no alto do setor, acima de "Atalhos favoritos" e "Módulos": os 6 números principais (V189) e, em
+//      "Outros indicadores", os demais que já existiam,
 //      cada um com o mesmo número que a Controladoria calcula (calcMes), "?" de ajuda, comparação com o mês anterior e
-//      valor numa linha só; grade de 4 colunas no computador e 2 no celular
+//      valor numa linha só; grade de 6 colunas no computador e 2 no celular
 //   2. gráficos do painel com os números de calcMes: cascata da DRE, NCG × ciclo financeiro, composição de custos e despesas
 //      e medidores da margem de segurança e do IMC
 //   3. mês com dado faltando: "Pontos de atenção" com a mensagem de sempre e o botão que abre o lançamento no campo certo
-//   4. DRE em tabela contínua (computador e celular): mesmas contas e valores de calcMes, redutoras recuadas e em vermelho,
+//   4. DRE em tabela contínua (computador e celular): mesmas contas e valores de calcMes, redutoras recuadas e com o negativo entre parênteses (V189),
 //      subtotais e lucro líquido em destaque, variação com ▲▼; no celular a 1ª coluna fica fixa e as outras rolam de lado
 //   5. nenhuma tabela do setor vira cartões no celular; Capital de giro em tabela; nada fica escondido atrás do selo do
 //      Netlify nem da barra de baixo; navegar não grava nada no banco; sem erro de página
@@ -106,34 +107,34 @@ try {
   const P1 = await A.page.evaluate(() => {
     const d = document.querySelector('#svCorpo > .hero.ctl-dash'); const fav = document.querySelector('#svCorpo .c2-favblk'); const mod = document.querySelector('#svCorpo .c2-acesso');
     const antes = (a, b) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const cards = [...document.querySelectorAll('.ctl-dash .ctl-dk:not(.ctl-dk2) > .kpi')].map((k) => ({ l: k.querySelector('.l a').textContent.trim(), v: k.querySelector('.v').textContent.trim(), q: !!k.querySelector('.l .ctl-q'), cmp: (k.querySelector('.ctl-dvar') || {}).className || '', cmpT: (k.querySelector('.ctl-dvar') || {}).textContent || '' }));
-    const sec = [...document.querySelectorAll('.ctl-dash .ctl-dk2 > .kpi')].map((k) => ({ l: k.querySelector('.l a').textContent.trim(), v: k.querySelector('.v').textContent.trim() }));
+    const cards = [...document.querySelectorAll('.ctl-dash .ctl-dk6 > .kpi')].map((k) => ({ l: k.querySelector('.l a').textContent.trim(), v: k.querySelector('.v').textContent.trim(), q: !!k.querySelector('.l .ctl-q'), cmp: (k.querySelector('.ctl-dvar') || {}).className || '', cmpT: (k.querySelector('.ctl-dvar') || {}).textContent || '' }));
+    const sec = [...document.querySelectorAll('.ctl-dash2 .ctl-dk2 > .kpi')].map((k) => ({ l: k.querySelector('.l a').textContent.trim(), v: k.querySelector('.v').textContent.trim() }));
     const vs = [...document.querySelectorAll('.ctl-dash .ctl-kpi .v')];
     const colunas = getComputedStyle(document.querySelector('.ctl-dash .ctl-dk')).gridTemplateColumns.split(' ').length;
     return { temDash: !!d, acima: antes(d, fav) && antes(d, mod), cards, sec, colunas,
       linha: vs.every((v) => getComputedStyle(v).whiteSpace === 'nowrap' && v.scrollWidth <= v.clientWidth + 1),
       mes: (document.getElementById('ctlMes') || {}).value, selo: !!document.querySelector('.ctl-barra .ctl-aberto, .ctl-mes .ctl-aberto'),
-      pdf: !!document.querySelector('[data-pdf]'), atencao: document.querySelectorAll('.ctl-dash .ctl-dal-f').length };
+      pdf: !!document.querySelector('[data-pdf]'), atencao: document.querySelectorAll('.ctl-dal-f').length };
   });
   ok(P1.temDash && P1.acima, 'painel (dashboard) no início do setor, acima de "Atalhos favoritos" e "Módulos"');
-  ok(P1.mes === '2026-10' && P1.selo && P1.pdf, 'o mesmo seletor de mês de sempre, o selo "Mês em aberto" e o botão Relatório PDF');
-  const ordem = ['Receita bruta', 'Lucro líquido', 'Margem líquida', 'IMC', 'Ponto de equilíbrio', 'Margem de segurança', 'NCG', 'Ciclo operacional'];
-  ok(P1.cards.map((c) => c.l).join('|') === ordem.join('|'), 'os 8 indicadores pedidos, na ordem: ' + P1.cards.map((c) => c.l).join(', '));
-  const ids8 = ['receita', 'LL', 'ml', 'IMC', 'PEc', 'MS', 'NCG', 'CO'];
+  ok(P1.mes === '2026-10' && P1.selo && P1.pdf, 'o mesmo seletor de mês de sempre, o selo "Em aberto" e o botão do relatório em PDF');
+  const ordem = ['Receita bruta', 'Custo por milheiro bom', 'Lucro líquido', 'IMC', 'Ponto de equilíbrio', 'Margem de segurança'];   /* V189: os 6 números principais */
+  ok(P1.cards.map((c) => c.l).join('|') === ordem.join('|'), 'os 6 números principais, na ordem: ' + P1.cards.map((c) => c.l).join(', '));
+  const ids8 = ['receita', 'cpm', 'LL', 'IMC', 'PEc', 'MS'];
   ok(P1.cards.every((c, i) => c.v === E10.kpi[ids8[i]].txt), 'cada cartão mostra exatamente o número que a Controladoria calcula (' + P1.cards.map((c) => c.v).join(' · ') + ')');
-  ok(P1.sec.map((c) => c.l + '=' + c.v).join('|') === ['Custo por milheiro bom=' + E10.kpi.cpm.txt, 'Preço médio praticado=' + E10.kpi.pm.txt, 'Liquidez corrente=' + E10.kpi.lc.txt].join('|'), 'os indicadores que já estavam no painel continuam (custo por milheiro, preço médio e liquidez corrente)');
+  ok(P1.sec.map((c) => c.l + '=' + c.v).join('|') === ['Margem líquida=' + E10.kpi.ml.txt, 'NCG=' + E10.kpi.NCG.txt, 'Ciclo operacional=' + E10.kpi.CO.txt, 'Preço médio praticado=' + E10.kpi.pm.txt, 'Liquidez corrente=' + E10.kpi.lc.txt].join('|'), 'os outros indicadores continuam na tela, em "Outros indicadores" (margem líquida, NCG, ciclo operacional, preço médio e liquidez corrente)');
   ok(P1.cards.every((c) => c.q), 'todo cartão tem o "?" de ajuda');
   const sobeRec = E10.kpi.receita.x > E10.kpi.receita.y, sobePE = E10.kpi.PEc.x > E10.kpi.PEc.y;
   ok(/▲/.test(P1.cards[0].cmpT) === sobeRec && /\bbom\b/.test(P1.cards[0].cmp) === sobeRec && /vs set\/26/.test(P1.cards[0].cmpT), 'comparação com o mês anterior: ▲ e verde quando a receita sobe');
   ok(/▲/.test(P1.cards[4].cmpT) === sobePE && /\bruim\b/.test(P1.cards[4].cmp) === sobePE, 'no ponto de equilíbrio, subir é vermelho (precisa vender mais)');
   ok(P1.linha, 'nenhum número grande quebra a linha (todos numa linha só, sem cortar)');
-  ok(P1.colunas === 4, 'grade de 4 colunas no computador');
+  ok(P1.colunas === 6, 'grade de 6 colunas no computador');
   ok(P1.atencao === 0, 'mês completo: nada em "Pontos de atenção"');
   /* "?" abre a explicação de sempre; tocar no cartão abre o módulo */
-  await A.page.click('.ctl-dash .ctl-dk > .kpi:nth-child(2) .ctl-q'); await A.page.waitForTimeout(500);
+  await A.page.click('.ctl-dash .ctl-dk6 > .kpi:nth-child(3) .ctl-q'); await A.page.waitForTimeout(500);
   ok(await A.page.evaluate(() => { const v = document.querySelector('.veu'); return !!v && /fórmula/i.test(v.innerText) && /resultado operacional/i.test(v.innerText); }), 'o "?" do lucro líquido abre a explicação de sempre (fórmula e conta)');
   await A.page.click('.veu [data-r]'); await A.page.waitForTimeout(400);
-  await A.page.click('.ctl-dash .ctl-dk > .kpi:nth-child(7) .v'); await A.page.waitForTimeout(900);
+  await A.page.click('.ctl-dash2 .ctl-dk2 > .kpi:nth-child(2) .v'); await A.page.waitForTimeout(900);
   ok(await A.page.evaluate(() => location.hash === '#/ctlGiro'), 'tocar no número da NCG abre o Capital de giro');
   await A.ir('setor-control'); await A.page.waitForTimeout(600);
 
@@ -143,8 +144,8 @@ try {
     const c = ult('cdCasc'), n = ult('cdNcg');
     return { casc: c && { labels: c.cfg.data.labels, data: c.cfg.data.datasets[0].data, tipo: c.cfg.type },
       ncg: n && { nds: n.cfg.data.datasets.length, a: n.cfg.data.datasets[0].data, b: n.cfg.data.datasets[1].data },
-      comp: [...document.querySelectorAll('.ctl-dash .ctl-cb > li')].map((li) => [li.querySelector('.n').textContent, li.querySelector('.x').textContent]),
-      gz: [...document.querySelectorAll('.ctl-dash .ctl-gz')].map((g) => ({ v: g.querySelector('.ctl-gz-v').textContent, svg: !!g.querySelector('svg path.ok') })) };
+      comp: [...document.querySelectorAll('.ctl-cb > li')].map((li) => [li.querySelector('.n').textContent, li.querySelector('.x').textContent]),
+      gz: [...document.querySelectorAll('.ctl-gz')].map((g) => ({ v: g.querySelector('.ctl-gz-v').textContent, svg: !!g.querySelector('svg path.ok') })) };
   });
   const r = E10.R;
   ok(!!G.casc && G.casc.tipo === 'bar' && JSON.stringify(G.casc.data) === JSON.stringify([[0, r.receita], [r.RL, r.receita], [r.LB, r.RL], [0, r.LB], [r.RO, r.LB], [r.LL, r.RO], [0, r.LL]]),
@@ -166,11 +167,11 @@ try {
   /* =================== 3. mês com dado faltando =================== */
   console.log('\n3. mês com dado faltando: pontos de atenção');
   await A.mesTela('2026-11');
-  const F = await A.page.evaluate(() => [...document.querySelectorAll('.ctl-dash .ctl-dal-f')].map((li) => ({ t: li.querySelector('b').textContent, n: li.querySelector('small').textContent, b: (li.querySelector('button') || {}).textContent })));
+  const F = await A.page.evaluate(() => [...document.querySelectorAll('.ctl-dal-f')].map((li) => ({ t: li.querySelector('b').textContent, n: li.querySelector('small').textContent, b: (li.querySelector('button') || {}).textContent })));
   const motivo = await A.page.evaluate(() => { const C = window.CONTROLADORIA; C.limparMemo(); return C.calcMes('2026-11').falta.LL; });
   ok(F.length >= 1 && F[0].t.toLowerCase() === motivo.toLowerCase() && /Lucro líquido/.test(F[0].n) && F[0].b === 'Lançar', 'a mensagem de sempre ("' + motivo + '"), os indicadores que ela afeta e o botão Lançar');
   ok(await A.page.evaluate(() => [...document.querySelectorAll('.ctl-dash .ctl-dk > .kpi')].filter((k) => k.querySelector('.v').textContent.trim() === '—').every((k) => !!k.querySelector('.ctl-mot'))), 'indicador sem valor mostra "—" com o motivo');
-  await A.page.click('.ctl-dash .ctl-dal-f button'); await A.page.waitForTimeout(1200);
+  await A.page.click('.ctl-dal-f button'); await A.page.waitForTimeout(1200);
   ok(await A.page.evaluate(() => location.hash === '#/ctlLanc' && !!document.querySelector('#cc_perdas.ctl-foco')), '"Lançar" abre os lançamentos já no campo que falta (perdas após o forno)');
   await A.ir('setor-control'); await A.mesTela('2026-10');
 
@@ -180,7 +181,8 @@ try {
   /* V179: a DRE abre detalhada (grupos → contas → subgrupos); os totais são os mesmos da resumida */
   const DD = await A.page.evaluate(() => { const C = window.CONTROLADORIA; const R = C.calcMes('2026-10'), Q = C.calcMes('2026-09');
     const [Aa] = C.linhasDREDet(R, Q); const t = document.querySelector('table.ctl-dre-abs'); const rows = [...t.tBodies[0].rows];
-    const tela = rows.map((r) => r.cells[1].textContent.trim()); const esper = Aa.map((x) => (x[1] == null || !isFinite(x[1]) || Math.abs(x[1]) < 0.005 ? '—' : fMoeda(x[1])));
+    const tela = rows.map((r) => r.cells[1].textContent.trim()); const par = (s) => s.replace(/^[-−]R\$(\s?)(.*)$/, '(R$$$1$2)');   /* V189: negativo entre parênteses */
+    const esper = Aa.map((x) => (x[1] == null || !isFinite(x[1]) || Math.abs(x[1]) < 0.005 ? '—' : par(fMoeda(x[1]))));
     const res = C.linhasDRE(R); const pega = (L, n) => (L.find((x) => x[0] === n) || [])[1];
     const tot = [['= Receita líquida', '= Receita líquida'], ['(−) CPV', '(−) CPV (custo dos produtos vendidos)'], ['= Lucro bruto', '= Lucro bruto'], ['(−) Despesas variáveis (comissões e fretes)', '(−) Despesas variáveis'],
       ['(−) Despesas fixas (administrativas, folha, comerciais, depreciação adm.)', '(−) Despesas fixas'], ['(−) Frota (depreciação, peças, motoristas, IPVA e seguro)', '(−) Frota'], ['= Resultado operacional', '= Resultado operacional'], ['= Lucro líquido', '= Lucro líquido'], ['EBITDA', 'EBITDA']].every(([a, b]) => pega(res, a) === pega(Aa, b));
@@ -194,10 +196,10 @@ try {
       rows: [...t.tBodies[0].rows].map((r) => ({ cls: r.className, nome: r.cells[0].textContent.replace(/\s+/g, ' ').trim(), v: r.cells[1].textContent.trim(), av: r.cells[2].textContent.trim(), ant: r.cells[3].textContent.trim(), varT: r.cells[4].textContent.trim(), neg: !!r.cells[1].querySelector('.ctl-neg'), sobe: !!r.cells[4].querySelector('.sobe'), desce: !!r.cells[4].querySelector('.desce') })) }; });
   ok(D1.th.join('|') === 'Descrição|out/26|AV %|set/26|Variação', 'colunas: Descrição | mês atual | AV % | mês de comparação | Variação');
   const fm = (x) => (x == null || !isFinite(x) ? '—' : Math.abs(x) < 0.005 ? '—' : null);
-  const textos = await A.page.evaluate((xs) => xs.map((x) => (x == null || !isFinite(x) ? '—' : fMoeda(x))), E10.dre);
+  const textos = await A.page.evaluate((xs) => xs.map((x) => (x == null || !isFinite(x) ? '—' : fMoeda(x).replace(/^[-−]R\$(\s?)(.*)$/, '(R$$$1$2)'))), E10.dre);
   ok(D1.rows.length === 14 && D1.rows.every((r, i) => r.v === (fm(E10.dre[i]) || textos[i])), 'os 14 valores da DRE são os de calcMes (receita, deduções, CPV, lucro bruto, despesas, resultado, lucro líquido, EBITDA)');
   const red = D1.rows.filter((r) => /^\(−\)/.test(r.nome));
-  ok(red.length === 8 && red.every((r) => /ctl-red/.test(r.cls)) && red.filter((r) => r.v !== '—').every((r) => r.neg), 'contas redutoras recuadas e com o valor negativo em vermelho');
+  ok(red.length === 8 && red.every((r) => /ctl-red/.test(r.cls)) && red.filter((r) => r.v !== '—').every((r) => r.neg && /^\(R\$.*\)$/.test(r.v)), 'contas redutoras recuadas e com o valor negativo entre parênteses');
   ok(['= Receita líquida', '= Lucro bruto', '= Resultado operacional'].every((n) => /ctl-sub/.test(D1.rows.find((r) => r.nome === n).cls)) && /ctl-tt/.test(D1.rows.find((r) => r.nome === '= Lucro líquido').cls), 'subtotais destacados e lucro líquido como linha final de destaque');
   ok(D1.rows.every((r, i) => { const x = E10.dre[i], y = E10.dreAnt[i]; if (x == null || y == null || Math.abs(x - y) < 0.005) return !r.sobe && !r.desce; return x > y ? r.sobe && /▲/.test(r.varT) : r.desce && /▼/.test(r.varT); }), 'variação positiva em verde com ▲ e negativa em vermelho com ▼');
   ok(await A.page.evaluate(() => !document.querySelector('.ctl .tbl.cartao') && !!document.querySelector('.ctl-dre-ger') && !!document.querySelector('.ctl-caixa') && !!document.getElementById('cdCmp') && !!document.getElementById('cdDre12')), 'visão gerencial e "do lucro ao caixa" no mesmo desenho; "Comparar com" e "DRE de 12 meses" continuam');
@@ -210,7 +212,7 @@ try {
   A = await abrir({ width: 390, height: 844 }, 'position:fixed;left:6px;bottom:84px;width:150px;height:40px;z-index:2147483000;background:#00AD9F');
   const bancoCel = await escritas(A.page);
   const C1 = await A.page.evaluate(() => ({ colunas: getComputedStyle(document.querySelector('.ctl-dash .ctl-dk')).gridTemplateColumns.split(' ').length,
-    dg: getComputedStyle(document.querySelector('.ctl-dash .ctl-dg')).gridTemplateColumns.split(' ').length,
+    dg: getComputedStyle(document.querySelector('.ctl-dg')).gridTemplateColumns.split(' ').length,
     linha: [...document.querySelectorAll('.ctl-dash .ctl-kpi .v')].every((v) => v.scrollWidth <= v.clientWidth + 1), pagina: document.documentElement.scrollWidth }));
   ok(C1.colunas === 2 && C1.dg === 1, 'celular: cartões em 2 colunas e gráficos em largura total');
   ok(C1.linha, 'celular: nenhum número quebra a linha (a fonte diminui para caber)');
