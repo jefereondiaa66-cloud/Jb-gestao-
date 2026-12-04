@@ -15079,6 +15079,32 @@ const RELS_V=[
  {id:'rx_mov',modo:'todos',n:'Movimentações de estoque',m:'relvendas',f:[...FV,'produto'],b:U=>movRel(U)}
 ];
 RELS_V.forEach(r=>{if(r.modo!=='todos')r.s=U=>modoV(U.setor)===r.modo});
+/* V185 (04/12/2026, pedido do Jeferson): no Setor da Lenha, pagamentos e saldo devedor de cada fornecedor,
+   com o combustível (e produtos) que eles receberam. Lê a conta do fornecedor do Financeiro (CPL_LENHA). Só leitura. */
+{const contasL=U=>{const C=window.CPL_LENHA;if(!C||typeof C.contas!=='function')return [];return C.contas().filter(x=>(x.ents.length||x.tits.length||x.pags.length||x.creds.length||x.credito>0.004)&&(!U.fornecedor||x.fid===U.fornecedor))};
+ const semAcessoL=()=>{try{return typeof pode==='function'&&!pode('clComb','v')&&!pode('clComb','e')}catch(e){return false}};
+ const SO_LENHA=U=>U.setor==='lenha';
+ RELS_V.push(
+ {id:'rc_lenha_saldo',modo:'consumo',n:'Saldo devedor por fornecedor (com combustível)',m:'relvendas',f:['fornecedor'],s:SO_LENHA,b:U=>{
+  if(semAcessoL())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
+  const L=contasL(U);
+  return{cols:[{k:'forn',l:'Fornecedor'},{k:'doc',l:'CPF/CNPJ'},{k:'bruto',l:'Valor das entregas',t:'moeda'},{k:'comb',l:'Pago com combustível',t:'moeda'},{k:'prod',l:'Pago com produtos',t:'moeda'},{k:'desc',l:'Descontos',t:'moeda'},{k:'pago',l:'Pago em dinheiro',t:'moeda'},{k:'saldo',l:'Saldo devedor',t:'moeda'},{k:'cred',l:'Crédito do fornecedor',t:'moeda'},{k:'sit',l:'Situação'}],
+   rows:L.map(x=>({forn:x.nome,doc:x.doc||'',bruto:x.bruto,comb:x.combSo!=null?x.combSo:x.comb,prod:x.prod||0,desc:x.desc||0,pago:x.pago,saldo:x.saldo,cred:x.credito||0,sit:x.sit})).sort((a,b)=>b.saldo-a.saldo||String(a.forn).localeCompare(String(b.forn),'pt-BR')),
+   total:true,nota:'Posição de hoje ('+fData(hoje())+'), igual à conta de cada fornecedor no Financeiro: valor das entregas − combustível − produtos − descontos − pago em dinheiro = saldo devedor. Combustível inclui o da bomba e o lançado à mão.'}}},
+ {id:'rc_lenha_pag',modo:'consumo',n:'Pagamentos aos fornecedores (dinheiro e combustível)',m:'relvendas',f:[...FV,'fornecedor'],s:SO_LENHA,b:U=>{
+  if(semAcessoL())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
+  const L=contasL(U);const out=[];
+  L.forEach(x=>{
+   (x.pags||[]).forEach(g=>{const v=round2(+g.valor||0);if(!(v>0.004)||!noPeriodoV(g.data,U))return;out.push({data:g.data,forn:x.nome,tipo:'Dinheiro',det:String(g.forma||'').trim()||'Forma não informada',qtd:'',din:v,comb:0,valor:v})});
+   (x.creds||[]).forEach(cr=>{const v=round2(+cr.valor||0);if(!(v>0.004)||!noPeriodoV(cr.data,U))return;const prod=!!cr.prodPag;
+    out.push({data:cr.data,forn:x.nome,tipo:prod?'Produto':'Combustível',det:prod?(cr.prod||'produto'):((cr.man?'Lançado à mão'+(cr.origem?' ('+cr.origem+')':''):'Bomba da cerâmica')+(cr.prod?' · '+cr.prod:'')),qtd:cr.qtd?fQtd(cr.qtd)+' '+(cr.un||''):'',din:0,comb:v,valor:v})})});
+  out.sort((a,b)=>String(a.data).localeCompare(String(b.data))||String(a.forn).localeCompare(String(b.forn),'pt-BR'));
+  const g={};out.forEach(r=>{const o=g[r.forn]||(g[r.forn]={forn:r.forn,din:0,comb:0,valor:0,saldo:0});o.din=round2(o.din+r.din);o.comb=round2(o.comb+r.comb);o.valor=round2(o.valor+r.valor)});
+  L.forEach(x=>{if(g[x.nome])g[x.nome].saldo=x.saldo});
+  return{cols:[{k:'data',l:'Data',t:'data'},{k:'forn',l:'Fornecedor'},{k:'tipo',l:'Tipo'},{k:'det',l:'Forma ou origem'},{k:'qtd',l:'Quantidade'},{k:'valor',l:'Valor',t:'moeda'}],
+   rows:out.map(({din,comb,...r})=>r),total:true,
+   extras:[{titulo:'Total por fornecedor',total:true,cols:[{k:'forn',l:'Fornecedor'},{k:'din',l:'Pago em dinheiro',t:'moeda'},{k:'comb',l:'Combustível e produtos',t:'moeda'},{k:'valor',l:'Total pago',t:'moeda'},{k:'saldo',l:'Saldo devedor hoje',t:'moeda'}],rows:Object.values(g).sort((a,b)=>b.valor-a.valor),vazio:'Nenhum pagamento no período.'}],
+   nota:'Período: '+periodoTxtV(U)+'. Dinheiro = baixas no Financeiro; combustível = abastecimentos na bomba e lançados à mão para o fornecedor; produto = bota, EPI etc. O saldo devedor é a posição de hoje.'}}});}
 /* cada relatório só usa os filtros que mostra na tela; o setor é sempre o setor aberto */
 const CHAVES_FILTRO_V={cliente:['cliente'],fornecedor:['fornecedor'],produto:['produto'],local:['local'],usuario:['usuario'],forma:['forma'],stvenda:['stvenda'],stfin:['stfin'],periodo:['ini','fim']};
 RELS_V.forEach(r=>{const b=r.b;r.b=U=>{const e={...U};Object.entries(CHAVES_FILTRO_V).forEach(([f,ks])=>{if(!(r.f||[]).includes(f))ks.forEach(k=>{e[k]=''})});return b(e)}});
