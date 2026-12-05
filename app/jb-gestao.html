@@ -15249,7 +15249,7 @@ function filtrosRelV(R,U){
 /* V187: relatórios do Setor da Lenha por finalidade (só a ordem e os títulos da lista; cada relatório é o mesmo) */
 const REL_GRUPOS_LENHA=['Compras e recebimento','Fornecedores e pagamentos','Consumo nos fornos','Estoque e movimentação','Resumo e conferência'];
 const REL_GRUPO_LENHA={rc_compras:'Compras e recebimento',rc_compras_mes:'Compras e recebimento',rc_itens:'Compras e recebimento',rc_fornecedores:'Compras e recebimento',rc_notas:'Compras e recebimento',
- rc_lenha_saldo:'Fornecedores e pagamentos',rc_lenha_quit:'Fornecedores e pagamentos',rc_lenha_pag:'Fornecedores e pagamentos',rc_pagar:'Fornecedores e pagamentos',rc_vencidas:'Fornecedores e pagamentos',rc_pagas:'Fornecedores e pagamentos',
+ rc_lenha_saldo:'Fornecedores e pagamentos',rc_lenha_quit:'Fornecedores e pagamentos',rc_lenha_pag:'Fornecedores e pagamentos',rc_pagar:'Fornecedores e pagamentos',rc_pagar_forn:'Fornecedores e pagamentos',rc_vencidas:'Fornecedores e pagamentos',rc_pagas:'Fornecedores e pagamentos',
  rc_consumo:'Consumo nos fornos',rc_local:'Consumo nos fornos',rc_item:'Consumo nos fornos',rc_mes_local:'Consumo nos fornos',
  rx_estoque:'Estoque e movimentação',rx_mov:'Estoque e movimentação',rc_mes:'Resumo e conferência',rx_lanc:'Resumo e conferência'};
 function telaRelVendasV(el){
@@ -40054,13 +40054,37 @@ function acaoLinhaRel(el,r){if(!r)return;
  const abrir=()=>{if(typeof r._abrir==='function')r._abrir();else if(r._go)JBNAV.ir(r._go)};
  if(!r._doc){abrir();return}
  abrirMenuMais(el,[...(r._go||typeof r._abrir==='function'?[{l:'Abrir lançamento',sub:'a janela do registro, para consultar ou corrigir',fn:abrir},'-']:[]),...itensAcaoDoc(r._doc,r._docT||'Documento do lançamento')])}
+const naoSomaRel=c=>c.semTotal||/\bavos\b|\bdias\b|\bmeses\b|%|percent|\bm[ée]di[ao]s?\b|unit[áa]ri|valor (da |por )?di[áa]ria\b/i.test(String(c.l||''));
+/* Resumo do setor: primeiro item da lista de relatórios de cada setor (Vendas, Fiscal, Lenha, Combustível, Produção, Financeiro,
+   Almoxarifado, Paletes e Barro). Uma linha para cada relatório do setor, com quantas linhas ele tem e os totais dele no período
+   escolhido, calculados pelo próprio relatório (nada é recalculado por fora). Só o período vale: os outros filtros ficam em "todos".
+   Clicar na linha abre o relatório completo. O Setor Pessoal já tem o "Resumo mensal do DP". */
+const REL_RESUMO_ID='_resumo';
+function relResumoSetor(lista,U){
+ const f=['rapido','periodo','mes'].filter(k=>lista.some(r=>(r.f||[]).includes(k)));
+ return{id:REL_RESUMO_ID,n:'Resumo do setor (principais números)',f,b(){
+  const manter=['id','rapido','ini','fim','mes','mesrel','setor'];const e={...U};Object.keys(e).forEach(k=>{if(!manter.includes(k)&&typeof e[k]==='string')e[k]=''});
+  const rows=[];
+  lista.forEach(r=>{let x;try{x=r.b(e)}catch(err){console.error(err);return}if(!x||!Array.isArray(x.rows))return;
+   const cs=(x.cols||[]).filter(c=>['moeda','num','hm'].includes(c.t)&&!naoSomaRel(c));
+   const tot=x.total&&typeof x.total==='object'?x.total:x.total?Object.fromEntries(cs.map(c=>[c.k,soma(x.rows,l=>l[c.k])])):null;
+   let val='';
+   if(tot){const com=cs.filter(c=>c.k in tot&&isFinite(+tot[c.k])&&Math.abs(+tot[c.k])>0.004);const din=com.filter(c=>c.t==='moeda');
+    val=(din.length?din.slice(0,4):com.slice(0,3)).map(c=>c.l+': '+txtCelRel(c,tot)).join(' · ')}
+   rows.push({rel:r.n,n:x.rows.length,val:val||'—',_abrir:()=>{U.id=r.id;U._q='';renderTela()}})});
+  return{cols:[{k:'rel',l:'Relatório'},{k:'n',l:'Linhas'},{k:'val',l:'Principais totais'}],rows,total:false,
+   nota:'Uma linha para cada relatório deste setor, com os totais do período escolhido. Clique na linha para abrir o relatório completo. Relatórios de posição (estoque, contas em aberto) mostram a situação de hoje, sem depender do período.'}}};
+}
 function telaRelatorios(el,cfg){
  cfg=cfg||{};const L=cfg.rels||RELS,U=cfg.ui||UIR;
  const chaveL=(cfg.h1||'')+'|'+location.hash;if(REL_LISTA.chave!==chaveL){REL_LISTA.chave=chaveL;REL_LISTA.fechada=false}
  let vis=L.filter(r=>pode(r.m)&&(!r.s||r.s(U)));
  /* V187: lista agrupada por finalidade quando a tela pede (cfg.grupo devolve o nome do grupo; cfg.grupos é a ordem) */
- const grp=typeof cfg.grupo==='function'?r=>cfg.grupo(r)||'Outros':null;if(grp){const ord=cfg.grupos||[];const pos=r=>{const i=ord.indexOf(grp(r));return i<0?ord.length:i};vis=vis.map((r,i)=>({r,i})).sort((a,b)=>pos(a.r)-pos(b.r)||a.i-b.i).map(x=>x.r)}
- if(!vis.find(r=>r.id===U.id))U.id=vis[0]&&vis[0].id;const R=vis.find(r=>r.id===U.id);
+ const grp=typeof cfg.grupo==='function'?r=>r.id===REL_RESUMO_ID?'Visão geral':cfg.grupo(r)||'Outros':null;if(grp){const ord=cfg.grupos||[];const pos=r=>{const i=ord.indexOf(grp(r));return i<0?ord.length:i};vis=vis.map((r,i)=>({r,i})).sort((a,b)=>pos(a.r)-pos(b.r)||a.i-b.i).map(x=>x.r)}
+ const comResumo=!!cfg.rels&&vis.length>1;
+ if(!vis.find(r=>r.id===U.id)&&!(comResumo&&U.id===REL_RESUMO_ID))U.id=vis[0]&&vis[0].id;
+ if(comResumo)vis=[relResumoSetor(vis,U),...vis];
+ const R=vis.find(r=>r.id===U.id);
  let res={cols:[],rows:[]};try{res=R?R.b(U):res}catch(e){console.error(e)}
  /* V120: pesquisa nos resultados e filtros de situação e de responsável (só quando o relatório tem a coluna e ainda não filtra por ela).
     Com linhas tiradas pelo filtro, total já pronto (total:{...}) não vale mais: some, e o total comum é refeito pelas linhas que ficaram */
@@ -40068,7 +40092,7 @@ function telaRelatorios(el,cfg){
  const ext=R&&R.extra?(typeof R.extra.op==='function'?R.extra.op():R.extra.op):[];
  /* a linha de total só soma dinheiro, quantidades e horas: avos, dias, meses, percentuais, médias e valores unitários ficam em branco.
     total:{...} é a linha de total já pronta (ex.: taxa que não se soma) */
- const naoSoma=c=>c.semTotal||/\bavos\b|\bdias\b|\bmeses\b|%|percent|\bm[ée]di[ao]s?\b|unit[áa]ri|valor (da |por )?di[áa]ria\b/i.test(String(c.l||''));
+ const naoSoma=naoSomaRel;
  const totais=res.total&&typeof res.total==='object'?res.total:res.total?Object.fromEntries(res.cols.filter(c=>['moeda','num','hm'].includes(c.t)&&!naoSoma(c)).map(c=>[c.k,soma(res.rows,r=>r[c.k])])):null;
  el.innerHTML=`<div class="cab"><div><h1>${esc(cfg.h1||'Relatórios gerenciais')}</h1><p>${esc(cfg.p||'Escolha o relatório, ajuste os filtros e exporte em Excel, PDF ou CSV.')}</p></div></div>
  <div class="relgrid"><div class="painel rel-lista${REL_LISTA.fechada?' fechada':''}">${R?`<button type="button" class="rel-trocar" aria-expanded="${REL_LISTA.fechada?'false':'true'}"><span><small>Relatório aberto</small><b>${esc(R.n)}</b></span><span class="ac">${REL_LISTA.fechada?'Trocar':'Fechar'}</span></button>`:''}<div class="rel-itens">${vis.map((r,i)=>`${grp&&(i===0||grp(vis[i-1])!==grp(r))?`<div class="rel-grupo" style="margin:${i?12:2}px 10px 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--suave);font-weight:600">${esc(grp(r))}</div>`:''}<a href="javascript:void 0" data-rel="${r.id}" class="${r.id===U.id?'on':''}">${esc(r.n)}</a>`).join('')}</div></div>
