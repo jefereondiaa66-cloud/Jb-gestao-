@@ -419,6 +419,11 @@ try {
       if (String(corpo.senhaNova).length < 8) return json({ erro: 'senha_curta', mensagem: 'A senha precisa ter pelo menos 8 caracteres.' }, 400);
       S.senha = corpo.senhaNova; return json({ ok: true, usuario: 'teste.mota' });
     }
+    if (u.endsWith('/functions/v1/jb-teste/entrar')) {   /* link de teste: só o código combinado abre */
+      (S.teste = S.teste || []).push(corpo);
+      return corpo.codigo === 'C'.repeat(40) ? json({ access_token: jwt, refresh_token: 'rt-teste', expires_at: Math.floor(Date.now() / 1000) + 3600, usuario: 'teste.mota', nome: 'Motorista Teste A', trocarSenha: false, teste: true })
+        : json({ erro: 'link', mensagem: 'Este link de teste não vale mais. Entre com usuário e senha ou peça um link novo.' }, 403);
+    }
     if (u.endsWith('/functions/v1/jb-auth/logout')) return json({ ok: true });
     if (u.includes('/auth/v1/user')) return json({ id: '00000000-0000-4000-8000-00000000a001', aud: 'authenticated', role: 'authenticated', email: 'teste.mota@jbgestao.invalid' });
     if (u.includes('/rest/v1/rpc/jb_mot_eu')) return json(eu());
@@ -458,6 +463,16 @@ try {
   ok(S.redef.length === 2 && S.redef[1].codigo === 'A'.repeat(43) && S.redef[1].senhaNova === 'NovaSenha2026' && S.senha === 'NovaSenha2026', 'link bom: troca a senha e entra direto no aplicativo');
   ok(await c.evaluate(() => !location.hash), 'o código do link some do endereço da página');
   await c.click('[data-acao="sair"]'); await c.waitForSelector('#eU'); S.senha = 'SenhaTeste123';
+  /* link de teste: entra sem digitar senha, com a faixa MODO TESTE; link ruim volta para a entrada; sair apaga a marca */
+  S.teste = [];
+  await c.goto(base + '/dist/motorista.html#teste=' + 'D'.repeat(40)); await c.waitForSelector('.msg:not([hidden])');
+  ok(/não vale mais/.test(await c.textContent('.msg')) && await c.locator('#eU').count() === 1 && await c.locator('#faixa-teste:not([hidden])').count() === 0 && await c.evaluate(() => !location.hash), 'link de teste inválido: volta para a entrada com mensagem clara, sem faixa e sem o código no endereço');
+  await c.goto(base + '/dist/motorista.html#teste=' + 'C'.repeat(40)); await c.waitForSelector('.atalhos');
+  ok(S.teste.length === 2 && S.teste[1].codigo === 'C'.repeat(40) && await c.locator('#faixa-teste:not([hidden])').count() === 1 && /MODO TESTE/.test(await c.textContent('#faixa-teste')), 'link de teste bom: entra direto, sem senha, e mostra a faixa MODO TESTE');
+  ok(await c.evaluate(() => !location.hash && Object.keys(localStorage).filter((k) => /token|sess|teste/i.test(k)).length === 0), 'o código do link some do endereço e nada de teste vai para o localStorage');
+  await fotoC('mot-01d-modo-teste.png');
+  await c.click('[data-acao="sair"]'); await c.waitForSelector('#eU');
+  ok(await c.locator('#faixa-teste:not([hidden])').count() === 0 && await c.evaluate(() => !sessionStorage.getItem('jb_mot_teste')), 'sair apaga a marca e a faixa de teste');
   await c.fill('#eU', 'teste.mota'); await c.fill('#eS', 'errada'); await c.click('button[type=submit]');
   await c.waitForSelector('.msg:not([hidden])'); const msgErro = await c.textContent('.msg');
   ok(/incorretos/.test(msgErro), 'senha errada: mensagem clara e continua na entrada' + (/incorretos/.test(msgErro) ? '' : ' (recebeu: "' + msgErro + '")'));

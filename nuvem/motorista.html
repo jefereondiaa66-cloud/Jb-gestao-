@@ -193,10 +193,13 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
 .carregando{display:grid;place-items:center;min-height:60vh;color:var(--suave);gap:12px;text-align:center}
 .giro{width:38px;height:38px;border-radius:50%;border:4px solid var(--brasa-bg2);border-top-color:var(--brasa);animation:gira .9s linear infinite}
 @keyframes gira{to{transform:rotate(360deg)}}
+#faixa-teste{background:var(--at-bg,#FFF4DC);color:var(--at,#7A5200);border-bottom:1px solid #F1D9A6;text-align:center;font-size:13px;font-weight:700;line-height:1.3;padding:calc(6px + env(safe-area-inset-top,0px)) 12px 6px}
+#faixa-teste[hidden]{display:none}
 </style>
 </head>
 <body class="sem-nav">
 <div id="semrede" hidden>Sem internet. O que você preencher fica guardado neste celular.</div>
+<div id="faixa-teste" role="status" hidden>MODO TESTE · você entrou sem senha. O que você lançar aqui vai para o escritório de verdade.</div>
 <div id="app"><div class="carregando"><div class="giro" aria-hidden="true"></div><span>Abrindo…</span></div></div>
 <nav class="nav" aria-label="Menu">
  <button type="button" data-nav="inicio"><svg class="i" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>Início</button>
@@ -212,7 +215,8 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   var CFG = window.JB_NUVEM || {};
   var AUTH = CFG.url + '/functions/v1/jb-auth/';
   var RECUP = CFG.url + '/functions/v1/jb-recuperar/';   /* esqueci minha senha (e-mail) */
-  var K_SESS = 'jb_mot_sessao', K_PASS = 'jb_mot_passagem', K_RASC = 'jb_mot_rascunho:';
+  var TESTE = CFG.url + '/functions/v1/jb-teste/';   /* link de teste: entra sem digitar senha (o escritório liga e desliga) */
+  var K_SESS = 'jb_mot_sessao', K_PASS = 'jb_mot_passagem', K_RASC = 'jb_mot_rascunho:', K_TESTE = 'jb_mot_teste';
   var app = document.getElementById('app');
   var sb = null, sessao = null, EU = null, LISTA = null, UID = '', ultimaCarga = 0;
   var TELA = { nome: 'inicio' }, F = null, ENVIANDO = false, CONF = null, FILTRO = 'todos';
@@ -353,7 +357,9 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
 
   /* ---------------- sessão (só nesta aba) e servidor ---------------- */
   function guardarSessao() { try { if (sessao) sessionStorage.setItem(K_SESS, JSON.stringify({ access_token: sessao.access_token, refresh_token: sessao.refresh_token, usuario: sessao.usuario || '', nome: sessao.nome || '' })); } catch (e) {} }
-  function esquecerSessao() { try { sessionStorage.removeItem(K_SESS); sessionStorage.removeItem(K_PASS); } catch (e) {} }
+  function esquecerSessao() { try { sessionStorage.removeItem(K_SESS); sessionStorage.removeItem(K_PASS); sessionStorage.removeItem(K_TESTE); } catch (e) {} faixaTeste(false); }
+  /* faixa "MODO TESTE": aparece só enquanto a sessão desta aba veio do link de teste */
+  function faixaTeste(on) { var f = document.getElementById('faixa-teste'); if (!f) return; if (on === undefined) { try { on = sessionStorage.getItem(K_TESTE) === '1'; } catch (e) { on = false; } } f.hidden = !on; }
   function falhaRede() { return erro('rede', 'Sem conexão com o servidor. Confira a internet e tente de novo.'); }
   async function post(acao, corpo, token, base) {
     var h = { 'Content-Type': 'application/json' }; if (token) h.Authorization = 'Bearer ' + token;
@@ -389,6 +395,7 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     });
     SUB = ob && ob.data && ob.data.subscription || null;
     guardarSessao();
+    faixaTeste();
     await carregar(true);
   }
   /* o aviso "sessão terminou" da biblioteca só vale enquanto a sessão está aberta: ao sair por conta própria ele é desligado,
@@ -1046,9 +1053,28 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     });
   }
 
+  /* link de teste (#teste=código): o escritório liga por tempo limitado e a pessoa entra sem digitar senha */
+  async function entrarTeste(codigo) {
+    document.body.classList.add('sem-nav');
+    app.innerHTML = '<div class="carregando"><div class="giro" aria-hidden="true"></div><span>Abrindo o modo teste…</span></div>';
+    try {
+      var r = await post('entrar', { codigo: codigo }, null, TESTE);
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
+      try { sessionStorage.setItem(K_TESTE, '1'); } catch (e) {}
+      await abrirSessao(r);
+    } catch (e) {
+      try { history.replaceState(null, '', location.pathname); } catch (e2) {}
+      esquecerSessao(); sb = null; sessao = null;
+      telaEntrada(e.code === 'rede' || e.code === 'link' ? e.message : 'Não foi possível abrir o modo teste agora. Entre com usuário e senha.');
+    }
+  }
+
   /* ---------------- abertura ---------------- */
   async function iniciar() {
     if (!window.supabase || !window.supabase.createClient) { app.innerHTML = '<main><div class="aviso pe" style="margin-top:24px">' + ic('alerta') + '<div>Não foi possível abrir (falta a conexão com o servidor). Confira a internet e recarregue a página.</div></div><div class="btns"><button type="button" class="btn pri" onclick="location.reload()">Recarregar</button></div></main>'; return; }
+    var lt = /[#&]teste=([A-Za-z0-9_-]{20,100})/.exec(location.hash || '');
+    window.addEventListener('hashchange', function () { var l = /[#&]teste=([A-Za-z0-9_-]{20,100})/.exec(location.hash || ''); if (l) entrarTeste(l[1]); });   /* link colado na aba que já está aberta */
+    if (lt) { await entrarTeste(lt[1]); return; }
     var lk = /[#&]nova-senha=([A-Za-z0-9_-]{20,100})/.exec(location.hash || '');
     window.addEventListener('hashchange', function () { var l = /[#&]nova-senha=([A-Za-z0-9_-]{20,100})/.exec(location.hash || ''); if (l) telaNovaSenha(l[1]); });   /* link colado na aba que já está aberta */
     if (lk) { telaNovaSenha(lk[1]); return; }
