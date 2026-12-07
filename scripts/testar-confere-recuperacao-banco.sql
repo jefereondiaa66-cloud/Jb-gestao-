@@ -91,6 +91,9 @@ select pg_temp.tentar('ninguém apaga lançamento (Gustavo)', 2, '{"items":{"de_
 insert into r (teste, ok, detalhe) select 'ao final há 7 lançamentos aprovados (2 do Arthur, 2 do Gustavo, 2 de quem confere tudo, 1 do administrador)',
   (select count(*) from public.docs d, jsonb_each(d.dados->'items') e where d.colecao = 'despEnt' and d.id = '2026-12-s1' and e.value->>'st' = 'aprovado') = 7, '';
 
+insert into r (teste, ok, detalhe) select 'jb_mot_eu e jb_mot_lista não são stable (anotam o último uso da sessão; stable dava 405)',
+  (select bool_and(provolatile = 'v') from pg_proc where proname in ('jb_mot_eu','jb_mot_lista')), '';
+
 -- ================= recuperação de senha por e-mail =================
 insert into r (teste, ok, detalhe) select 'as funções de recuperação só rodam com a chave de serviço',
   not has_function_privilege('anon', 'public.jb_srv_rec_pedir(text,text,text,int)', 'execute')
