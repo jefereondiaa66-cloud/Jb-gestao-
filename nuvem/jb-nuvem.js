@@ -437,6 +437,8 @@
     eu: function () { return eu ? clone(eu) : null; },
     rpc: async function (fn, args) { await pronto; atividade(); var r = await sb.rpc(fn, args || {}); if (r.error) throw traduzErro(r.error); return r.data; },
     auth: async function (acao, corpo) { await pronto; atividade(); return post(acao, corpo, sessao.access_token); },
+    /* e-mail de recuperação de senha dos motoristas (função jb-recuperar; só o administrador) */
+    recuperar: async function (acao, corpo) { await pronto; atividade(); return post(acao, corpo, sessao.access_token, SB_URL + '/functions/v1/jb-recuperar/'); },
     fiscal: fiscal,
     /* V160: depois de um cadastro feito no servidor (cadastro rápido da Cozinha), traz os dados compartilhados na hora */
     atualizarCompartilhados: function () { return atualizarCompartilhados(); },
@@ -528,9 +530,9 @@
     if (tipo === 'password') i = '<div class="cs">' + i + '<button type="button" class="olho" aria-label="Mostrar a senha" aria-pressed="false" aria-controls="' + id + '">' + OLHO + '</button></div>';
     return '<label for="' + id + '">' + esc(rot) + '</label>' + i;
   }
-  async function post(acao, corpo, token) {
+  async function post(acao, corpo, token, base) {
     var h = { 'Content-Type': 'application/json' }; if (token) h.Authorization = 'Bearer ' + token;
-    var r; try { r = await fetch(AUTH + acao, { method: 'POST', headers: h, body: JSON.stringify(corpo || {}) }); }
+    var r; try { r = await fetch((base || AUTH) + acao, { method: 'POST', headers: h, body: JSON.stringify(corpo || {}) }); }
     catch (e) { throw erro('rede', 'Sem conexão com o servidor. Verifique a internet.'); }
     var j = {}; try { j = await r.json(); } catch (e) {}
     if (!r.ok) throw erro(j.erro || 'erro', j.mensagem || 'Não foi possível concluir.');

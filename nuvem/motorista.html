@@ -119,6 +119,11 @@ h2.sec{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:upperc
 .valor>span{position:absolute;left:16px;top:50%;transform:translateY(-50%);font-size:24px;font-weight:700;color:var(--fraco);pointer-events:none}
 .valor input{font-size:32px!important;font-weight:800;padding-left:58px!important;min-height:72px!important;letter-spacing:-.01em}
 .duas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chk{display:flex!important;align-items:center;gap:12px;font-weight:600!important;min-height:48px;cursor:pointer}
+.cmp .chk input{width:26px;min-height:26px;height:26px;flex:none}
+.esq{display:block;width:100%;margin-top:14px;padding:12px;background:none;border:0;color:var(--brasa);font-size:16px;font-weight:700;text-decoration:underline;cursor:pointer;min-height:48px}
+.carga-res{border:1px solid var(--linha);border-radius:12px;background:var(--branco);padding:10px 14px;margin:0 0 16px;font-size:15px}
+.carga-res b{font-variant-numeric:tabular-nums}
 .fichas{display:flex;flex-wrap:wrap;gap:8px}
 .ficha{min-height:48px;padding:10px 14px;border-radius:999px;border:1px solid var(--linha);background:var(--branco);font-size:15px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .ficha[aria-pressed="true"]{background:var(--brasa);border-color:var(--brasa);color:#fff}
@@ -206,6 +211,7 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   'use strict';
   var CFG = window.JB_NUVEM || {};
   var AUTH = CFG.url + '/functions/v1/jb-auth/';
+  var RECUP = CFG.url + '/functions/v1/jb-recuperar/';   /* esqueci minha senha (e-mail) */
   var K_SESS = 'jb_mot_sessao', K_PASS = 'jb_mot_passagem', K_RASC = 'jb_mot_rascunho:';
   var app = document.getElementById('app');
   var sb = null, sessao = null, EU = null, LISTA = null, UID = '', ultimaCarga = 0;
@@ -219,6 +225,19 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   function n0(v) { return v === '' || v == null || isNaN(+v) ? 0 : +v; }
   function moeda(v) { return n0(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
   function num(v, d) { return n0(v).toLocaleString('pt-BR', { minimumFractionDigits: d || 0, maximumFractionDigits: d == null ? 3 : d }); }
+  /* carga da viagem: tijolos (unidades) e paletes que vão e que voltam */
+  function milh(t) { var m = n0(t) / 1000; return num(m, m % 1 ? 1 : 0); }
+  function txtTijolos(t) { return num(t, 0) + ' tijolos (' + milh(t) + ' milheiro' + (n0(t) === 1000 ? '' : 's') + ')'; }
+  function lerInt(s) { s = String(s == null ? '' : s).replace(/[.\s]/g, ''); return /^\d{1,7}$/.test(s) ? +s : NaN; }
+  function resCarga(c) {
+    if (!c || c.semCarga) return null;
+    var lev = n0(c.paletes), vol = c.paletesVolta == null ? null : n0(c.paletesVolta);
+    return { lev: lev, vol: vol, dif: vol == null ? null : lev - vol };
+  }
+  function fraseCarga(c) {
+    var r = resCarga(c); if (!r || r.vol == null) return '';
+    return r.dif > 0 ? 'ficaram ' + num(r.dif, 0) + ' com o cliente' : (r.dif < 0 ? 'trouxe ' + num(-r.dif, 0) + ' a mais do que levou' : 'todos voltaram');
+  }
   function dataBR(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
   function diaMes(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? m[3] + '/' + m[2] : ''; }
   function somaDias(iso, d) { var x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); }
@@ -336,9 +355,9 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   function guardarSessao() { try { if (sessao) sessionStorage.setItem(K_SESS, JSON.stringify({ access_token: sessao.access_token, refresh_token: sessao.refresh_token, usuario: sessao.usuario || '', nome: sessao.nome || '' })); } catch (e) {} }
   function esquecerSessao() { try { sessionStorage.removeItem(K_SESS); sessionStorage.removeItem(K_PASS); } catch (e) {} }
   function falhaRede() { return erro('rede', 'Sem conexão com o servidor. Confira a internet e tente de novo.'); }
-  async function post(acao, corpo, token) {
+  async function post(acao, corpo, token, base) {
     var h = { 'Content-Type': 'application/json' }; if (token) h.Authorization = 'Bearer ' + token;
-    var r; try { r = await fetch(AUTH + acao, { method: 'POST', headers: h, body: JSON.stringify(corpo || {}) }); } catch (e) { throw falhaRede(); }
+    var r; try { r = await fetch((base || AUTH) + acao, { method: 'POST', headers: h, body: JSON.stringify(corpo || {}) }); } catch (e) { throw falhaRede(); }
     var j = {}; try { j = await r.json(); } catch (e) {}
     if (!r.ok) throw erro(j.erro || 'erro', j.mensagem || 'Não foi possível concluir.');
     return j;
@@ -363,24 +382,30 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     if (s.error || !s.data || !s.data.session) { esquecerSessao(); throw erro('sessao', 'Sua sessão terminou. Entre de novo.'); }
     sessao.access_token = s.data.session.access_token; sessao.refresh_token = s.data.session.refresh_token;
     UID = (s.data.user && s.data.user.id) || '';
-    sb.auth.onAuthStateChange(function (ev, nova) {
+    soltarSub();
+    var ob = sb.auth.onAuthStateChange(function (ev, nova) {
       if (nova && sessao) { sessao.access_token = nova.access_token; sessao.refresh_token = nova.refresh_token; guardarSessao(); }
       if (ev === 'SIGNED_OUT') acabou('Sua sessão terminou. Entre de novo para continuar.');
     });
+    SUB = ob && ob.data && ob.data.subscription || null;
     guardarSessao();
     await carregar(true);
   }
+  /* o aviso "sessão terminou" da biblioteca só vale enquanto a sessão está aberta: ao sair por conta própria ele é desligado,
+     senão redesenhava a tela de entrada uma segunda vez e apagava o que o motorista já tinha começado a digitar */
+  var SUB = null;
+  function soltarSub() { try { if (SUB) SUB.unsubscribe(); } catch (e) {} SUB = null; }
   var acabando = false;
   function acabou(msg) {
-    if (acabando) return; acabando = true;
-    esquecerSessao(); sb = null; sessao = null; EU = null; LISTA = null;
+    if (acabando || !sessao) return;   /* sem sessão aberta (já saiu ou já acabou): uma consulta atrasada não pode redesenhar a entrada */
+    acabando = true;
+    soltarSub(); esquecerSessao(); sb = null; sessao = null; EU = null; LISTA = null;
     setTimeout(function () { acabando = false; telaEntrada(msg); }, 0);
   }
   async function sair() {
     var t = sessao && sessao.access_token;
-    esquecerSessao();
+    soltarSub(); esquecerSessao(); sb = null; sessao = null; EU = null; LISTA = null;
     if (t) { try { await post('logout', {}, t); } catch (e) {} }
-    sb = null; sessao = null; EU = null; LISTA = null;
     telaEntrada('Você saiu. Até a próxima viagem!', true);
   }
   async function carregar(primeira) {
@@ -471,7 +496,7 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     if (r) h += '<div class="aviso at">' + ic('alerta') + '<div><b>Lançamento não enviado</b><br>' + esc(TIPO(r.tipoDesp).l) + (r.valor ? ' de ' + esc(moeda(r.valor)) : '') + ' ficou guardado neste celular.<div class="btns dois" style="margin-top:10px"><button type="button" class="btn peq pri" data-acao="continuar">Continuar</button><button type="button" class="btn peq" data-acao="descartar">Descartar</button></div></div></div>';
     h += '<div class="cartao"><div class="linha-ic"><span class="ic">' + ic('caminhao') + '</span><div class="tx"><span class="rot">Caminhão</span><b>' + esc(veicTxt) + '</b></div></div></div>';
     if (va) {
-      h += '<div class="cartao dest"><div class="linha-ic"><span class="ic">' + ic('viagem') + '</span><div class="tx"><span class="rot">Viagem em andamento</span><b>' + esc(rotViagem(va)) + '</b><small>Saiu em ' + esc(dataBR(va.data)) + (va.hora ? ' às ' + esc(va.hora) : '') + (va.kmIni != null ? ' · km ' + esc(num(va.kmIni, 0)) : '') + (VEIC(va.veiculoId) ? ' · ' + esc(VEIC(va.veiculoId).placa || '') : '') + '</small></div></div>' +
+      h += '<div class="cartao dest"><div class="linha-ic"><span class="ic">' + ic('viagem') + '</span><div class="tx"><span class="rot">Viagem em andamento</span><b>' + esc(rotViagem(va)) + '</b><small>Saiu em ' + esc(dataBR(va.data)) + (va.hora ? ' às ' + esc(va.hora) : '') + (va.kmIni != null ? ' · km ' + esc(num(va.kmIni, 0)) : '') + (VEIC(va.veiculoId) ? ' · ' + esc(VEIC(va.veiculoId).placa || '') : '') + '</small>' + (va.carga && !va.carga.semCarga ? '<small>Levando ' + esc(txtTijolos(va.carga.tijolos)) + ' · ' + esc(num(va.carga.paletes, 0)) + ' palete' + (n0(va.carga.paletes) === 1 ? '' : 's') + '</small>' : '') + '</div></div>' +
         '<div class="btns dois"><button type="button" class="btn peq" data-acao="abrir-viagem" data-id="' + esc(va.id) + '">Ver gastos</button><button type="button" class="btn peq sec" data-acao="encerrar" data-id="' + esc(va.id) + '">Encerrar viagem</button></div></div>';
     } else if (pl.length) {
       h += '<div class="cartao dest"><div class="linha-ic"><span class="ic">' + ic('viagem') + '</span><div class="tx"><span class="rot">Viagem marcada pelo escritório</span><b>' + esc(rotViagem(pl[0])) + '</b><small>' + esc(dataBR(pl[0].data)) + (pl[0].cliente ? ' · ' + esc(pl[0].cliente) : '') + '</small></div></div>' +
@@ -557,7 +582,9 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
       '<div><span>Caminhão</span><b>' + esc(nomeVeic(vc) || '—') + '</b></div>' +
       '<div><span>Saída</span><b>' + esc(dataBR(v.data)) + (v.hora ? ' ' + esc(v.hora) : '') + (v.kmIni != null ? ' · km ' + esc(num(v.kmIni, 0)) : '') + '</b></div>' +
       (v.kmFim != null ? '<div><span>Chegada</span><b>km ' + esc(num(v.kmFim, 0)) + (v.kmIni != null ? ' · rodou ' + esc(num(v.kmFim - v.kmIni, 0)) + ' km' : '') + '</b></div>' : '') +
-      (v.adiantamento ? '<div><span>Adiantamento recebido</span><b>' + esc(moeda(v.adiantamento)) + '</b></div>' : '') + '</div>';
+      (v.adiantamento ? '<div><span>Adiantamento recebido</span><b>' + esc(moeda(v.adiantamento)) + '</b></div>' : '') +
+      (v.carga ? (v.carga.semCarga ? '<div><span>Carga</span><b>Viagem sem carga</b></div>' :
+        '<div><span>Tijolos levados</span><b>' + esc(txtTijolos(v.carga.tijolos)) + '</b></div><div><span>Paletes</span><b>levou ' + esc(num(v.carga.paletes, 0)) + (v.carga.paletesVolta != null ? ' · voltaram ' + esc(num(v.carga.paletesVolta, 0)) + ' · ' + esc(fraseCarga(v.carga)) : ' · ainda não informou a volta') + '</b></div>') : '') + '</div>';
     h += '<h2 class="sec">Gastos lançados</h2>' + (D.length ? '<div class="lista">' + D.map(itemDesp).join('') + '</div>' : '<div class="vazio">Nenhum gasto lançado nesta viagem.</div>');
     h += '<div class="btns">';
     if (v.st === 'andamento') h += '<button type="button" class="btn pri" data-acao="nova" data-viagem="' + esc(v.id) + '">' + ic('mais') + 'Lançar despesa nesta viagem</button><button type="button" class="btn sec" data-acao="encerrar" data-id="' + esc(v.id) + '">Encerrar viagem</button>';
@@ -660,7 +687,7 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     var v = $('#fValor', app);
     if (v) {
       v.addEventListener('input', function () { var d = v.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 9); var c = d ? +d / 100 : 0; F.valor = c ? c : ''; v.value = d ? centavosTxt(c) : ''; limparErro('valor'); gravarRasc(); });
-      if (!matchMedia('(pointer:coarse)').matches || !F.valor) setTimeout(function () { try { v.focus(); } catch (e) {} }, 60);
+      if (!matchMedia('(pointer:coarse)').matches || !F.valor) setTimeout(function () { focarSePreciso(v); }, 60);
     }
     $$('[data-campo]', app).forEach(function (el) {
       var k = el.getAttribute('data-campo'); if (k === 'valor') return;
@@ -784,7 +811,7 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
       try { var r = await aoOk(v); if (r === false) { b.disabled = false; b.textContent = t0; } else fechar(); }
       catch (e) { b.disabled = false; b.textContent = t0; if (m) { m.hidden = false; m.textContent = e.code === 'rede' ? 'Sem conexão. Tente de novo quando o sinal voltar.' : e.message; } }
     });
-    var i = $('input,textarea,select', v); if (i && !matchMedia('(pointer:coarse)').matches) setTimeout(function () { i.focus(); }, 40);
+    var i = $('input,textarea,select', v); if (i && !matchMedia('(pointer:coarse)').matches) setTimeout(function () { focarSePreciso(i); }, 40);
     return v;
   }
   function abrirIniciar(idPlanejada) {
@@ -793,33 +820,72 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     if (!pl) h += '<div class="cmp"><label for="jDest">Destino</label><input id="jDest" maxlength="120" placeholder="Cidade ou cliente"></div><div class="cmp"><label for="jCli">Cliente ou entrega <small>(opcional)</small></label><input id="jCli" maxlength="120"></div>';
     if (vs.length > 1 && !(pl && pl.veiculoId)) h += '<div class="cmp"><label for="jVeic">Caminhão</label><select id="jVeic"><option value="">Escolha o caminhão…</option>' + vs.map(function (v) { return '<option value="' + esc(v.id) + '">' + esc(nomeVeic(v)) + '</option>'; }).join('') + '</select></div>';
     if (r.pedirKm !== false) h += '<div class="cmp"><label for="jKm">Km do painel na saída <small>(se souber)</small></label><input id="jKm" inputmode="numeric" autocomplete="off"></div>';
+    var temCarga = r.exigirCarga !== false, c0 = pl && pl.carga && !pl.carga.semCarga ? pl.carga : null;
+    if (temCarga) h += '<div class="cmp"><label class="chk" for="jSem"><input type="checkbox" id="jSem"' + (pl && pl.carga && pl.carga.semCarga ? ' checked' : '') + '>Viagem sem carga de tijolo</label></div>' +
+      '<div id="jCarga"><div class="duas"><div class="cmp"><label for="jQtd">Quantos tijolos?</label><input id="jQtd" inputmode="decimal" autocomplete="off" value="' + (c0 ? esc(c0.tijolos % 1000 === 0 ? String(c0.tijolos / 1000) : String(c0.tijolos)) : '') + '"></div>' +
+      '<div class="cmp"><label for="jUn">Em</label><select id="jUn"><option value="mil"' + (c0 && c0.tijolos % 1000 !== 0 ? '' : ' selected') + '>milheiros</option><option value="un"' + (c0 && c0.tijolos % 1000 !== 0 ? ' selected' : '') + '>tijolos</option></select></div></div>' +
+      '<div class="carga-res" id="jQtdAj" hidden></div>' +
+      '<div class="cmp"><label for="jPal">Quantos paletes está levando?</label><input id="jPal" inputmode="numeric" autocomplete="off" value="' + (c0 ? esc(String(c0.paletes)) : '') + '"><span class="aj">Carga solta, sem palete? Escreva 0.</span></div></div>';
     h += '<div class="aviso pe msg-j" role="alert" hidden></div><div class="btns"><button type="button" class="btn pri" data-ok>Começar viagem</button><button type="button" class="btn" data-fechar>Cancelar</button></div>';
-    janela(h, async function (v) {
+    var vj = janela(h, async function (v) {
       var dest = $('#jDest', v) ? $('#jDest', v).value.trim() : '', ve = $('#jVeic', v) ? $('#jVeic', v).value : '', km = $('#jKm', v) ? $('#jKm', v).value.trim() : '';
       if (!pl && dest.length < 2) throw erro('dados', 'Informe o destino da viagem.');
       if ($('#jVeic', v) && !ve) throw erro('dados', 'Escolha o caminhão.');
       var kn = km ? lerNum(km) : null; if (km && !(kn >= 0)) throw erro('dados', 'Confira o km.');
       var p = { acao: 'iniciar', id: pl ? pl.id : idNova, destino: dest, cliente: $('#jCli', v) ? $('#jCli', v).value.trim() : '', veiculoId: ve };
       if (kn != null) p.km = Math.round(kn);
+      if (temCarga) {
+        if ($('#jSem', v).checked) p.carga = { semCarga: true };
+        else {
+          var un = $('#jUn', v).value, qt = $('#jQtd', v).value.trim(), tij;
+          if (un === 'mil') { var mm = lerNum(qt); tij = mm > 0 ? Math.round(mm * 1000) : NaN; } else tij = lerInt(qt);
+          if (!(tij >= 1)) throw erro('dados', 'Informe quantos tijolos você está levando.');
+          var pa = lerInt($('#jPal', v).value);
+          if (!(pa >= 0)) throw erro('dados', 'Informe quantos paletes está levando (0 se for carga solta).');
+          p.carga = { semCarga: false, tijolos: tij, paletes: pa };
+        }
+      }
       await rpc('jb_mot_viagem', { p: p });
       await carregar(false);
       if (F && TELA.nome === 'despesa' && !F.viagemId) { F.viagemId = p.id; F.semViagem = false; if (F.erros) delete F.erros.viagem; gravarRasc(); }
       desenhar(); recado('Viagem começada. Boa viagem!');
     });
+    if (temCarga) {
+      var sem = $('#jSem', vj), cx = $('#jCarga', vj), aj = $('#jQtdAj', vj), qt = $('#jQtd', vj), un = $('#jUn', vj);
+      var viva = function () {
+        cx.hidden = sem.checked;
+        var u = un.value, q = qt.value.trim(), t = u === 'mil' ? (lerNum(q) > 0 ? Math.round(lerNum(q) * 1000) : NaN) : lerInt(q);
+        if (!(t >= 1)) { aj.hidden = true; return; }
+        aj.hidden = false;
+        aj.innerHTML = 'Você vai lançar <b>' + esc(txtTijolos(t)) + '</b>.' + (t < 100 ? '<br><b>Confira:</b> são só ' + esc(num(t, 0)) + ' tijolos. Se são milheiros, troque o campo “Em” para milheiros.' : '');
+      };
+      sem.addEventListener('change', viva); qt.addEventListener('input', viva); un.addEventListener('change', viva); viva();
+    }
   }
   function abrirEncerrar(id) {
     var v0 = VIAG(id); if (!v0) return; var r = regras(), c = contaViagem(id);
     var h = '<h2>Encerrar a viagem nº ' + esc(v0.numero || '—') + '</h2><p class="sub">' + esc(v0.destino || '') + ' · ' + c.n + ' gasto(s), ' + esc(moeda(c.t)) + '</p>';
     if (r.pedirKm !== false) h += '<div class="cmp"><label for="jKm">Km do painel na chegada <small>(se souber)</small></label><input id="jKm" inputmode="numeric" autocomplete="off">' + (v0.kmIni != null ? '<span class="aj">Na saída: km ' + esc(num(v0.kmIni, 0)) + '</span>' : '') + '</div>';
+    var cg = v0.carga && !v0.carga.semCarga && r.exigirCarga !== false ? v0.carga : null;
+    if (cg) h += '<div class="carga-res">Na saída você levou <b>' + esc(txtTijolos(cg.tijolos)) + '</b> e <b>' + esc(num(cg.paletes, 0)) + ' palete' + (n0(cg.paletes) === 1 ? '' : 's') + '</b>.</div>' +
+      '<div class="cmp"><label for="jVolta">Quantos paletes voltaram no caminhão?</label><input id="jVolta" inputmode="numeric" autocomplete="off"><span class="aj" id="jVoltaAj">Se nenhum voltou, escreva 0.</span></div>';
     h += '<div class="aviso pe msg-j" role="alert" hidden></div><div class="btns"><button type="button" class="btn pri" data-ok>Encerrar viagem</button><button type="button" class="btn" data-fechar>Cancelar</button></div>';
-    janela(h, async function (v) {
+    var ve = janela(h, async function (v) {
       var km = $('#jKm', v) ? $('#jKm', v).value.trim() : '', kn = km ? lerNum(km) : null;
       if (km && !(kn >= 0)) throw erro('dados', 'Confira o km.');
       if (kn != null && v0.kmIni != null && kn < v0.kmIni) throw erro('dados', 'O km da chegada é menor que o da saída (' + num(v0.kmIni, 0) + '). Confira o painel.');
       var p = { acao: 'encerrar', id: id }; if (kn != null) p.km = Math.round(kn);
+      if (cg) { var pv = lerInt($('#jVolta', v).value); if (!(pv >= 0)) throw erro('dados', 'Informe quantos paletes voltaram no caminhão (0 se nenhum).'); p.paletesVolta = pv; }
       await rpc('jb_mot_viagem', { p: p });
       await carregar(false); desenhar(); recado('Viagem encerrada.');
     });
+    if (cg) {
+      var vi = $('#jVolta', ve), va2 = $('#jVoltaAj', ve);
+      vi.addEventListener('input', function () {
+        var n = lerInt(vi.value);
+        va2.innerHTML = n >= 0 ? 'Levou ' + esc(num(cg.paletes, 0)) + ' · voltaram ' + esc(num(n, 0)) + ' → <b>' + esc(fraseCarga({ paletes: cg.paletes, paletesVolta: n })) + '</b>.' : 'Se nenhum voltou, escreva 0.';
+      });
+    }
   }
   function abrirPedido(id) {
     var d = DESP(id); if (!d) return;
@@ -898,9 +964,11 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
       '<div class="aviso ' + (ok ? 'ok' : 'pe') + ' msg" role="status" aria-live="polite" style="margin-top:14px"' + (aviso ? '' : ' hidden') + '>' + esc(aviso || '') + '</div>' +
       '<div class="rodape">' + ic('cadeado') + '<span>Acesso só para motoristas cadastrados pelo escritório</span></div></form></div></div>';
     $$('.olho', app).forEach(function (o) { o.addEventListener('click', function () { var i = o.parentNode.querySelector('input'), m = i.type === 'password'; i.type = m ? 'text' : 'password'; o.setAttribute('aria-pressed', String(m)); o.setAttribute('aria-label', m ? 'Esconder a senha' : 'Mostrar a senha'); }); });
-    var f = $('input', app); if (f) setTimeout(function () { try { f.focus(); } catch (e) {} }, 40);
+    var f = $('input', app); if (f) setTimeout(function () { focarSePreciso(f); }, 40);
     return $('form', app);
   }
+  /* leva o cursor ao primeiro campo só se a pessoa ainda não está digitando em outro: um atraso não pode roubar o que ela já começou */
+  function focarSePreciso(el) { try { var at = document.activeElement; if (at && at !== el && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) return; el.focus(); } catch (e) {} }
   function mostrarMsg(f, t, ok) { var m = $('.msg', f); m.hidden = !t; m.className = 'aviso ' + (ok ? 'ok' : 'pe') + ' msg'; m.textContent = t || ''; }
   function telaEntrada(aviso, ok) {
     var f = caixa('Despesas de <em>entrega</em>', 'Entre com o usuário e a senha que o escritório passou para você.', campoEnt('eU', 'Usuário', 'text', 'username') + campoEnt('eS', 'Senha', 'password', 'current-password'), 'Entrar', aviso, ok);
@@ -922,6 +990,48 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
         if (sessao) { var t = sessao.access_token; esquecerSessao(); sessao = null; sb = null; post('logout', {}, t).catch(function () {}); }
       }
     });
+    var rd = $('.rodape', f), eb = document.createElement('button'); eb.type = 'button'; eb.className = 'esq'; eb.textContent = 'Esqueci minha senha';
+    eb.addEventListener('click', function () { telaEsqueci($('#eU', f).value.trim().toLowerCase()); });
+    if (rd) rd.parentNode.insertBefore(eb, rd);
+  }
+  /* esqueci minha senha: o link chega no e-mail que o escritório cadastrou */
+  function telaEsqueci(usuario) {
+    var f = caixa('Esqueci minha <em>senha</em>', 'Escreva o seu usuário. Se ele tiver e-mail cadastrado, enviamos um link para criar a senha nova.', campoEnt('rU', 'Usuário', 'text', 'username'), 'Enviar o link');
+    if (usuario) $('#rU', f).value = usuario;
+    var volta = document.createElement('button'); volta.type = 'button'; volta.className = 'esq'; volta.textContent = 'Voltar para a entrada';
+    volta.addEventListener('click', function () { telaEntrada(''); });
+    f.appendChild(volta);
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var b = $('button[type=submit]', f), u = $('#rU', f).value.trim().toLowerCase();
+      if (!u) { mostrarMsg(f, 'Escreva o seu usuário.'); return; }
+      b.disabled = true; b.textContent = 'Enviando…'; mostrarMsg(f, '');
+      try {
+        await post('pedir', { usuario: u }, null, RECUP);
+        mostrarMsg(f, 'Pronto. Se este usuário tiver e-mail cadastrado, o link já foi enviado (olhe também o spam). Ele vale por 1 hora. Se não chegar, peça ao escritório.', true);
+        b.textContent = 'Enviar de novo'; setTimeout(function () { b.disabled = false; }, 20000);
+      } catch (e) { mostrarMsg(f, e.message); b.disabled = false; b.textContent = 'Enviar o link'; }
+    });
+  }
+  /* senha nova pelo link do e-mail (#nova-senha=código): entra direto depois de trocar */
+  function telaNovaSenha(codigo) {
+    var f = caixa('Crie sua <em>senha nova</em>', 'Escolha a senha nova (mínimo 8 caracteres). Depois você já entra.', campoEnt('nN', 'Senha nova', 'password', 'new-password') + campoEnt('nR', 'Repita a senha nova', 'password', 'new-password'), 'Salvar e entrar');
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var n = $('#nN', f).value, rr = $('#nR', f).value, b = $('button[type=submit]', f);
+      if (n !== rr) { mostrarMsg(f, 'As duas senhas não são iguais.'); return; }
+      b.disabled = true; b.textContent = 'Salvando…'; mostrarMsg(f, '');
+      try {
+        var r = await post('redefinir', { codigo: codigo, senhaNova: n }, null, RECUP);
+        try { history.replaceState(null, '', location.pathname); } catch (e) {}
+        b.textContent = 'Abrindo…';
+        var lg = await post('login', { usuario: r.usuario, senha: n });
+        await abrirSessao(lg);
+      } catch (e) {
+        var m = e.message; if (/link/i.test(e.code || '')) { mostrarMsg(f, m); b.textContent = 'Salvar e entrar'; var v = document.createElement('button'); v.type = 'button'; v.className = 'esq'; v.textContent = 'Pedir um link novo'; v.addEventListener('click', function () { try { history.replaceState(null, '', location.pathname); } catch (x) {} telaEsqueci(''); }); if (!$('.esq', f)) f.appendChild(v); return; }
+        mostrarMsg(f, m); b.disabled = false; b.textContent = 'Salvar e entrar';
+      }
+    });
   }
   function telaTrocar(r) {
     var f = caixa('Crie sua <em>senha</em>', 'Primeiro acesso de ' + (r.nome || 'motorista') + ': troque a senha provisória.', campoEnt('tA', 'Senha provisória', 'password', 'current-password') + campoEnt('tN', 'Nova senha (mínimo 8 caracteres)', 'password', 'new-password') + campoEnt('tR', 'Repita a nova senha', 'password', 'new-password'), 'Salvar nova senha');
@@ -938,6 +1048,9 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   /* ---------------- abertura ---------------- */
   async function iniciar() {
     if (!window.supabase || !window.supabase.createClient) { app.innerHTML = '<main><div class="aviso pe" style="margin-top:24px">' + ic('alerta') + '<div>Não foi possível abrir (falta a conexão com o servidor). Confira a internet e recarregue a página.</div></div><div class="btns"><button type="button" class="btn pri" onclick="location.reload()">Recarregar</button></div></main>'; return; }
+    var lk = /[#&]nova-senha=([A-Za-z0-9_-]{20,100})/.exec(location.hash || '');
+    window.addEventListener('hashchange', function () { var l = /[#&]nova-senha=([A-Za-z0-9_-]{20,100})/.exec(location.hash || ''); if (l) telaNovaSenha(l[1]); });   /* link colado na aba que já está aberta */
+    if (lk) { telaNovaSenha(lk[1]); return; }
     var guardada = null;
     try { guardada = JSON.parse(sessionStorage.getItem(K_PASS) || 'null'); sessionStorage.removeItem(K_PASS); } catch (e) {}
     if (!guardada) { try { guardada = JSON.parse(sessionStorage.getItem(K_SESS) || 'null'); } catch (e) {} }

@@ -263,11 +263,118 @@ try {
   const p16 = await page.evaluate(async () => {
     await T.ir('#/deLanc/de_testeDiesel00001', '.de-hist'); const det = document.querySelector('#svCorpo').innerText;
     await T.ir('#/deCfg', '.de-mapa'); const cfg = document.querySelector('#svCorpo').innerText;
-    return { det: /Despesa nº 1/.test(det) && /Corrigiu/.test(det) && /Antes: Valor R\$\s850,00/.test(det), cfg: /Motoristas/.test(cfg) && /Acesso dos motoristas/.test(cfg) && /motorista\.html/.test(cfg) && /Quem aprova/.test(cfg) && /Regras do lançamento/.test(cfg) };
+    return { det: /Despesa nº 1/.test(det) && /Corrigiu/.test(det) && /Antes: Valor R\$\s850,00/.test(det), cfg: /Motoristas/.test(cfg) && /Endereço do aplicativo do motorista/.test(cfg) && /motorista\.html/.test(document.querySelector('#svCorpo').textContent) && /Quem confere/.test(cfg) && /Regras do lançamento/.test(cfg) && /Classificação financeira/.test(cfg) };
   });
   ok(p16.det, 'detalhe do lançamento com o histórico e o valor de antes');
-  ok(p16.cfg, 'Configurações: motoristas, acesso pelo celular, caminhões, classificação, regras e quem aprova');
+  ok(p16.cfg, 'Configurações: motoristas, acesso pelo celular, caminhões, classificação, regras e quem confere');
   await foto('desp-04-config.png');
+
+  /* 17. quem confere: cada pessoa só confere o que é dela (combustível x o resto); o administrador confere tudo; todos veem tudo */
+  const p17 = await page.evaluate(async () => {
+    const r = {}; const eu0 = { i: APP.isOwner, u: APP.uid, p: APP.papel };
+    const como = (uid) => { APP.isOwner = !uid; APP.uid = uid || eu0.u; APP.papel = uid ? 'gerente' : eu0.p; };
+    const lancar = async (tipo, valor, extra) => { DESP_ENTREGA_V177.lancarEscritorio({}); await T.janela(); T.campo('leM', 'mt_testeB'); T.campo('leT', tipo); T.campo('leV', valor); T.campo('leJ', 'Teste de quem confere');
+      Object.entries(extra || {}).forEach(([k, v]) => T.campo(k, v)); await T.ok(); await T.sincronizado(); };
+    await lancar('combustivel', '33,00', { leLi: '10' }); await lancar('alimentacao', '22,00');
+    const id = (tipo, v) => (T.banco('despEnt').find((x) => x.tipo === 'desp' && x.tipoDesp === tipo && x.valor === v && x.origemLanc === 'escritorio') || {}).id;
+    const IDC = id('combustivel', 33), IDA = id('alimentacao', 22), IDH = id('hospedagem', 120);
+    r.ids = !!(IDC && IDA && IDH);
+    const botoes = async () => { await T.ir('#/despEnt', '.de-hero'); await T.ir('#/deLanc', '.de-tot'); return [...document.querySelectorAll('#svCorpo tr[data-de]')].filter((tr) => tr.querySelector('[data-ap]')).map((tr) => tr.dataset.de).sort(); };
+    const regra = async (valor) => { await T.ir('#/deCfg', '.de-mapa'); const s = document.querySelector('[data-esc="u_aprov"]'); r.opcoes = s ? [...s.options].map((o) => o.value).join('|') : ''; s.value = valor; document.querySelector('.de-saprov').click(); await T.sincronizado(); return (T.banco('despEntCad').find((x) => x.id === 'cfg').confere || {}).u_aprov || ''; };
+    r.admin = await botoes();
+    r.salvou = await regra('comb');
+    como('u_aprov'); r.comb = await botoes();
+    DESP_ENTREGA_V177.aprovar(IDH); await T.dorme(300); r.negaComb = /Você confere só combustível e Arla 32/.test(document.body.innerText) && T.D(IDH).st === 'aguardando';
+    como(null); r.salvou2 = await regra('geral');
+    como('u_aprov'); r.geral = await botoes();
+    DESP_ENTREGA_V177.aprovar(IDC); await T.dorme(300); r.negaGeral = /conferidos pelo responsável do combustível/.test(document.body.innerText) && T.D(IDC).st === 'aguardando';
+    const veTudo = await (async () => { await T.ir('#/deLanc', '.de-tot'); return document.querySelectorAll('#svCorpo tr[data-de]').length; })();
+    r.veTudo = veTudo;
+    como(null); r.salvou3 = await regra('tudo'); como('u_aprov'); r.tudo = await botoes();
+    como(null); await regra(''); r.limpo = !(T.banco('despEntCad').find((x) => x.id === 'cfg').confere || {}).u_aprov;
+    await T.ir('#/deCfg', '.de-mapa'); document.querySelector('.de-ssug').click(); await T.dorme(300); r.sug = /Não achei o Arthur nem o Gustavo/.test(document.body.innerText);
+    Object.assign(r, { IDC, IDA, IDH }); APP.isOwner = eu0.i; APP.uid = eu0.u; APP.papel = eu0.p; return r;
+  });
+  ok(p17.ids && p17.admin.length === 3, `administrador confere tudo: botão Aprovar em ${p17.admin.length} despesas (combustível, alimentação e hospedagem)`);
+  ok(p17.opcoes === '|comb|geral|tudo' && p17.salvou === 'comb', `Configurações › Quem confere: opções (${p17.opcoes}) e a escolha fica guardada ("${p17.salvou}")`);
+  ok(p17.comb.length === 1 && p17.comb[0] === p17.IDC && p17.negaComb, 'responsável do combustível: só o combustível tem Aprovar; hospedagem é recusada com mensagem clara');
+  ok(p17.salvou2 === 'geral' && p17.geral.length === 2 && !p17.geral.includes(p17.IDC) && p17.negaGeral, 'financeiro: Aprovar em tudo o que não é combustível; combustível é recusado com mensagem clara');
+  ok(p17.veTudo >= 8, `quem só confere uma parte continua vendo todas as despesas (${p17.veTudo} linhas)`);
+  ok(p17.salvou3 === 'tudo' && p17.tudo.length === 3, 'quem confere "tudo" aprova combustível e o resto');
+  ok(p17.limpo, 'voltar a "Só acompanha" tira a pessoa da lista de quem confere');
+  ok(p17.sug, 'sugestão (Arthur e Gustavo): sem eles na lista de usuários, avisa em vez de inventar');
+
+  /* 18. carga pelo escritório: tijolos e paletes na saída, paletes que voltaram ao concluir, conta automática dos que ficaram com o cliente */
+  const p18 = await page.evaluate(async () => {
+    const r = {}; const modal = () => document.querySelector('.veu .modal');
+    const TL = [], t0 = window.toast; window.toast = function (m) { TL.push(String(m)); return t0.apply(this, arguments); };
+    /* o programa ignora um segundo clique no mesmo botão em menos de 0,7 s (proteção contra gravar duas vezes) */
+    const tentar = async () => { await T.dorme(750); const n = TL.length; modal().querySelector('[data-ok]').click(); await T.dorme(400); return modal() ? TL.slice(n).join(' | ') : null; };
+    const confirmar = async () => { await T.dorme(750); await T.ok(); await T.sincronizado(); };
+    const VG = (dest) => T.banco('despEnt').find((x) => x.tipo === 'viagem' && x.destino === dest);
+    try {
+      DESP_ENTREGA_V177.editarViagem(null); await T.janela();
+      T.campo('vgM', 'mt_testeB'); T.campo('vgDe', 'Cliente Paletes'); T.campo('vgQ', '8,5'); T.campo('vgUn', 'mil'); T.campo('vgPa', '2,5');
+      r.recusaPal = /Confira os paletes levados/.test(await tentar() || '');
+      T.campo('vgPa', '20'); await confirmar();
+      const v = VG('Cliente Paletes'); r.criou = !!v && v.st === 'planejada' && !!v.carga && v.carga.tijolos === 8500 && v.carga.paletes === 20 && v.carga.semCarga === false && v.carga.paletesVolta == null;
+      DESP_ENTREGA_V177.mudarViagem(v.id, 'concluir'); await T.janela(); r.pede = !!modal().querySelector('#cvP') && /Levou 20 paletes/.test(modal().innerText);
+      r.exige = /quantos paletes voltaram/.test(await tentar() || '');
+      T.campo('cvP', '12'); await confirmar();
+      const v2 = VG('Cliente Paletes'); r.concluiu = v2.st === 'concluida' && v2.carga.paletesVolta === 12 && v2.carga.tijolos === 8500 && !!v2.carga.voltaEm;
+      await T.ir('#/deViag/' + v.id, '.de-tot'); r.tela = document.querySelector('#svCorpo').innerText;
+      await T.ir('#/despEnt', '.de-hero'); r.kpi = [...document.querySelectorAll('.de-hero .kpi')].map((k) => k.innerText.replace(/\s+/g, ' ')).find((x) => /paletes com clientes/i.test(x)) || '';
+      /* concluída sem os paletes que voltaram: vira pendência no botão PENDÊNCIAS */
+      DESP_ENTREGA_V177.editarViagem(v.id); await T.janela(); T.campo('vgPv', ''); await confirmar();
+      r.semVolta = window.LEMBRETES_V61().filter((x) => x.mod === 'despEnt').map((x) => x.titulo).join(' | ');
+      DESP_ENTREGA_V177.editarViagem(v.id); await T.janela(); T.campo('vgPv', '12'); await confirmar();
+      r.semVolta2 = window.LEMBRETES_V61().filter((x) => x.mod === 'despEnt').map((x) => x.titulo).join(' | ');
+      /* viagem sem carga: não pede paletes ao concluir */
+      DESP_ENTREGA_V177.editarViagem(null); await T.janela(); T.campo('vgM', 'mt_testeB'); T.campo('vgDe', 'Buscar peça');
+      const ck = modal().querySelector('#vgSem'); ck.checked = true; ck.dispatchEvent(new Event('change', { bubbles: true })); await confirmar();
+      const s = VG('Buscar peça'); r.sem = !!s && !!s.carga && s.carga.semCarga === true && s.carga.tijolos === 0 && s.carga.paletes === 0;
+      DESP_ENTREGA_V177.mudarViagem(s.id, 'concluir'); await T.janela(); r.semPede = !modal().querySelector('#cvP'); await confirmar();
+      r.semFim = VG('Buscar peça').st === 'concluida';
+    } finally { window.toast = t0; }
+    return r;
+  });
+  ok(p18.recusaPal, 'escritório: paletes com vírgula ("2,5") são recusados com mensagem clara');
+  ok(p18.criou, 'viagem nova pelo escritório: 8,5 milheiros viram 8.500 tijolos, com 20 paletes, ainda sem volta');
+  ok(p18.pede && p18.exige, 'concluir a viagem pede os paletes que voltaram (mostra quantos levou) e não aceita em branco');
+  ok(p18.concluiu, 'concluída com 12 paletes de volta: a carga de saída continua guardada e a hora da volta fica registrada');
+  ok(/8\.500 tijolos/.test(p18.tela) && /Paletes que voltaram\s*12/i.test(p18.tela) && /Ficaram com o cliente\s*8/i.test(p18.tela) && /ficaram 8 com o cliente/.test(p18.tela), 'tela da viagem: tijolos levados, 20 paletes, 12 voltaram e a conta dos 8 que ficaram com o cliente');
+  ok(/\b8\b/.test(p18.kpi), `painel: "Paletes com clientes" soma os que não voltaram (${p18.kpi})`);
+  ok(/sem os paletes que voltaram/.test(p18.semVolta) && !/sem os paletes que voltaram/.test(p18.semVolta2), 'apagar os paletes que voltaram funciona, e a viagem encerrada sem eles vira pendência; some quando informa');
+  ok(p18.sem && p18.semPede && p18.semFim, 'viagem sem carga: guarda zero tijolos e zero paletes e não pede paletes ao concluir');
+
+  /* 19. cadastro do motorista com e-mail (é por ele que a senha é recuperada) */
+  const p19 = await page.evaluate(async () => {
+    const r = {}; const modal = () => document.querySelector('.veu .modal');
+    const TL = [], t0 = window.toast; window.toast = function (m) { TL.push(String(m)); return t0.apply(this, arguments); };
+    const tentar = async () => { await T.dorme(750); const n = TL.length; modal().querySelector('[data-ok]').click(); await T.dorme(400); return modal() ? TL.slice(n).join(' | ') : null; };
+    try {
+      DESP_ENTREGA_V177.editarMotorista(null); await T.janela();
+      r.campo = !!modal().querySelector('#mtE') && /E-mail do motorista \*/.test(modal().innerText);
+      T.campo('mtN', 'Motorista Teste C');
+      r.semEmail = /Informe o e-mail do motorista/.test(await tentar() || '');
+      T.campo('mtE', 'motorista@');
+      r.emailRuim = /Confira o e-mail/.test(await tentar() || '');
+      T.campo('mtE', ' Motorista.C@Exemplo.com ');
+      r.salvou = (await tentar()) === null; await T.sincronizado();
+      const m = T.banco('despEntCad').find((x) => x.nome === 'Motorista Teste C'); r.email = m && m.email;
+      /* motorista antigo sem e-mail: dá para editar outra coisa sem travar */
+      DESP_ENTREGA_V177.editarMotorista('mt_testeA'); await T.janela(); r.antigoSemAst = !/E-mail do motorista \*/.test(modal().innerText);
+      T.campo('mtT', '(99) 90000-0000'); r.antigoSalvou = (await tentar()) === null; await T.sincronizado();
+      await T.ir('#/deCfg', '.de-mapa'); const tx = document.querySelector('#svCorpo').innerText;
+      r.lista = /E-mail: motorista\.c@exemplo\.com/.test(tx) && /Sem e-mail cadastrado/.test(tx);
+    } finally { window.toast = t0; }
+    return r;
+  });
+  ok(p19.campo && p19.semEmail, 'motorista novo: o e-mail é obrigatório (é por ele que a senha é recuperada)');
+  ok(p19.emailRuim, 'e-mail sem o domínio ("motorista@") é recusado com mensagem clara');
+  ok(p19.salvou && p19.email === 'motorista.c@exemplo.com', `e-mail guardado sem espaços e em minúsculas (${p19.email})`);
+  ok(p19.antigoSemAst && p19.antigoSalvou, 'motorista antigo sem e-mail: dá para editar outra coisa sem ser obrigado a pôr o e-mail');
+  ok(p19.lista, 'Configurações › Motoristas: mostra o e-mail de cada um e avisa quem está sem');
   await page.setViewportSize({ width: 390, height: 860 }); await page.evaluate(async () => { await T.ir('#/despEnt', '.de-hero'); }); await foto('desp-05-painel-celular.png');
   ok(erros.length === 0, 'sem erros de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));
   await ctx.close();
@@ -279,9 +386,9 @@ try {
   const SB = 'https://kdsaslmlvjllgzbzsnxt.supabase.co';
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const jwt = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: '00000000-0000-4000-8000-00000000a001', role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, session_id: '00000000-0000-4000-8000-00000000b001' }) + '.assinatura';
-  const S = { lancar: [], viagem: [], corrigir: [], uploads: [], quedaLancar: 1, desp: [], numero: 6, viagens: [{ id: 'vg_celViagem00000001', numero: 7, data: hoje, hora: '06:00', st: 'andamento', destino: 'Cidade Teste', veiculoId: 'l_cam1', kmIni: 1000 }] };
+  const S = { pedir: [], redef: [], senha: 'SenhaTeste123', lancar: [], viagem: [], corrigir: [], uploads: [], quedaLancar: 1, desp: [], numero: 6, viagens: [{ id: 'vg_celViagem00000001', numero: 7, data: hoje, hora: '06:00', st: 'andamento', destino: 'Cidade Teste', veiculoId: 'l_cam1', kmIni: 1000, carga: { semCarga: false, tijolos: 8500, paletes: 20 } }] };
   const eu = () => ({ motorista: { id: 'mt_testeA', nome: 'Motorista Teste A' }, veiculos: [{ id: 'l_cam1', nome: 'Caminhão Teste 01', placa: 'TST1A11', modelo: 'Modelo Teste', tipo: 'Caminhão' }], viagens: S.viagens.filter((v) => ['planejada', 'andamento'].includes(v.st)),
-    tema: { p: 'azulclaro', m: 'claro' }, regras: { exigirViagem: false, avulsaJustificativa: true, motoristaAbreViagem: true, ajustarData: true, fotoObrigatoria: false, pedirKm: true, diasAtras: 7 }, hoje, hora: '10:00' });
+    tema: { p: 'azulclaro', m: 'claro' }, regras: { exigirViagem: false, avulsaJustificativa: true, motoristaAbreViagem: true, ajustarData: true, fotoObrigatoria: false, pedirKm: true, exigirCarga: true, diasAtras: 7 }, hoje, hora: '10:00' });
   const resumo = (d) => ({ ...d, viagemNumero: d.viagemId ? 7 : undefined, viagemDestino: d.viagemId ? 'Cidade Teste' : undefined, veiculoNome: 'Caminhão Teste 01', veiculoPlaca: 'TST1A11', destino: ['combustivel', 'arla'].includes(d.tipoDesp) ? 'entregas' : 'gerais', categoria: ['combustivel', 'arla'].includes(d.tipoDesp) ? 'Combustível para entrega' : 'Alimentação' });
   await m.route('**/*', async (r) => {
     const u = r.request().url(), met = r.request().method();
@@ -290,7 +397,15 @@ try {
     if (!u.startsWith(SB)) return r.abort();
     let corpo = {}; try { corpo = JSON.parse(r.request().postData() || '{}'); } catch (e) { corpo = {}; }   /* o envio da foto não é JSON */
     const json = (o, st) => r.fulfill({ status: st || 200, contentType: 'application/json', body: JSON.stringify(o) });
-    if (u.endsWith('/functions/v1/jb-auth/login')) return corpo.usuario === 'teste.mota' && corpo.senha === 'SenhaTeste123' ? json({ access_token: jwt, refresh_token: 'rt-teste', expires_at: Math.floor(Date.now() / 1000) + 3600, usuario: 'teste.mota', nome: 'Motorista Teste A', trocarSenha: false }) : json({ erro: 'credenciais', mensagem: 'Usuário ou senha incorretos.' }, 401);
+    if (u.endsWith('/functions/v1/jb-auth/login')) return corpo.usuario === 'teste.mota' && corpo.senha === S.senha ? json({ access_token: jwt, refresh_token: 'rt-teste', expires_at: Math.floor(Date.now() / 1000) + 3600, usuario: 'teste.mota', nome: 'Motorista Teste A', trocarSenha: false }) : json({ erro: 'credenciais', mensagem: 'Usuário ou senha incorretos.' }, 401);
+    if (u.endsWith('/functions/v1/jb-recuperar/pedir')) { S.pedir.push(corpo); return json({ ok: true }); }
+    if (u.endsWith('/functions/v1/jb-recuperar/redefinir')) {
+      S.redef.push(corpo);
+      if (corpo.codigo === 'B'.repeat(43)) return json({ erro: 'link_expirado', mensagem: 'Este link venceu. Peça um novo em “Esqueci minha senha”.' }, 400);
+      if (corpo.codigo !== 'A'.repeat(43)) return json({ erro: 'link_invalido', mensagem: 'Este link não é válido.' }, 400);
+      if (String(corpo.senhaNova).length < 8) return json({ erro: 'senha_curta', mensagem: 'A senha precisa ter pelo menos 8 caracteres.' }, 400);
+      S.senha = corpo.senhaNova; return json({ ok: true, usuario: 'teste.mota' });
+    }
     if (u.endsWith('/functions/v1/jb-auth/logout')) return json({ ok: true });
     if (u.includes('/auth/v1/user')) return json({ id: '00000000-0000-4000-8000-00000000a001', aud: 'authenticated', role: 'authenticated', email: 'teste.mota@jbgestao.invalid' });
     if (u.includes('/rest/v1/rpc/jb_mot_eu')) return json(eu());
@@ -304,7 +419,7 @@ try {
     }
     if (u.includes('/rest/v1/rpc/jb_mot_corrigir')) { const p = corpo.p; S.corrigir.push(p); const d = S.desp.find((x) => x.id === p.id); Object.assign(d, p.campos, { st: 'aguardando' }); return json(resumo(d)); }
     if (u.includes('/rest/v1/rpc/jb_mot_pedir_correcao')) { const d = S.desp.find((x) => x.id === corpo.p.id); d.pedidoCorrecao = { texto: corpo.p.texto, st: 'aberto' }; return json(resumo(d)); }
-    if (u.includes('/rest/v1/rpc/jb_mot_viagem')) { const p = corpo.p; S.viagem.push(p); const v = S.viagens.find((x) => x.id === p.id); if (p.acao === 'encerrar' && v) { v.st = 'concluida'; v.kmFim = p.km; } else if (p.acao === 'iniciar' && !v) S.viagens.push({ id: p.id, numero: 8, data: hoje, st: 'andamento', destino: p.destino, veiculoId: 'l_cam1', kmIni: p.km }); return json(v || S.viagens[S.viagens.length - 1]); }
+    if (u.includes('/rest/v1/rpc/jb_mot_viagem')) { const p = corpo.p; S.viagem.push(p); const v = S.viagens.find((x) => x.id === p.id); if (p.acao === 'encerrar' && v) { v.st = 'concluida'; v.kmFim = p.km; if (v.carga && p.paletesVolta != null) v.carga = { ...v.carga, paletesVolta: p.paletesVolta }; } else if (p.acao === 'iniciar' && !v) S.viagens.push({ id: p.id, numero: 8, data: hoje, st: 'andamento', destino: p.destino, veiculoId: 'l_cam1', kmIni: p.km, carga: p.carga }); return json(v || S.viagens[S.viagens.length - 1]); }
     if (/\/storage\/v1\/object\/anexos\//.test(u) && met === 'POST') { S.uploads.push(u.split('/').pop()); return json({ Key: 'anexos/' + u.split('/').pop(), Id: 'x' }); }
     if (/\/storage\/v1\/object\/sign\/anexos\//.test(u)) return json({ signedURL: '/object/sign/anexos/' + u.split('/').pop() + '?token=t' });
     if (/\/storage\/v1\/object\/sign\//.test(u) && met === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
@@ -316,9 +431,28 @@ try {
   await c.goto(base + '/dist/motorista.html');
   await c.waitForSelector('#eU');
   await fotoC('mot-01-entrada.png');
+  /* esqueci minha senha: pede o link (a resposta é sempre a mesma) e volta para a entrada */
+  await c.fill('#eU', 'teste.mota'); await c.click('.esq'); await c.waitForSelector('#rU');
+  ok(await c.inputValue('#rU') === 'teste.mota', 'esqueci minha senha: o usuário já digitado vem preenchido');
+  await c.click('button[type=submit]'); await c.waitForSelector('.msg:not([hidden])');
+  ok(S.pedir.length === 1 && S.pedir[0].usuario === 'teste.mota' && /link já foi enviado/.test(await c.textContent('.msg')) && /spam/.test(await c.textContent('.msg')), 'esqueci minha senha: pede o link e avisa para olhar o e-mail e o spam');
+  await fotoC('mot-01b-esqueci.png');
+  await c.click('.esq'); await c.waitForSelector('#eU');
+  /* link do e-mail: senha nova e já entra */
+  await c.goto(base + '/dist/motorista.html#nova-senha=' + 'B'.repeat(43)); await c.waitForSelector('#nN');
+  await c.fill('#nN', 'NovaSenha2026'); await c.fill('#nR', 'NovaSenha2026'); await c.click('button[type=submit]'); await c.waitForSelector('.msg:not([hidden])');
+  ok(/venceu/.test(await c.textContent('.msg')) && await c.locator('.esq').count() === 1, 'link vencido: mensagem clara e botão para pedir outro');
+  await c.goto(base + '/dist/motorista.html#nova-senha=' + 'A'.repeat(43)); await c.waitForSelector('#nN');
+  await c.fill('#nN', 'NovaSenha2026'); await c.fill('#nR', 'outraCoisa123'); await c.click('button[type=submit]'); await c.waitForSelector('.msg:not([hidden])');
+  ok(/não são iguais/.test(await c.textContent('.msg')) && S.redef.length === 1, 'senha nova diferente da repetição: nem chega ao servidor');
+  await fotoC('mot-01c-nova-senha.png');
+  await c.fill('#nR', 'NovaSenha2026'); await c.click('button[type=submit]'); await c.waitForSelector('.atalhos');
+  ok(S.redef.length === 2 && S.redef[1].codigo === 'A'.repeat(43) && S.redef[1].senhaNova === 'NovaSenha2026' && S.senha === 'NovaSenha2026', 'link bom: troca a senha e entra direto no aplicativo');
+  ok(await c.evaluate(() => !location.hash), 'o código do link some do endereço da página');
+  await c.click('[data-acao="sair"]'); await c.waitForSelector('#eU'); S.senha = 'SenhaTeste123';
   await c.fill('#eU', 'teste.mota'); await c.fill('#eS', 'errada'); await c.click('button[type=submit]');
   await c.waitForSelector('.msg:not([hidden])'); const msgErro = await c.textContent('.msg');
-  ok(/incorretos/.test(msgErro), 'senha errada: mensagem clara e continua na entrada');
+  ok(/incorretos/.test(msgErro), 'senha errada: mensagem clara e continua na entrada' + (/incorretos/.test(msgErro) ? '' : ' (recebeu: "' + msgErro + '")'));
   await c.fill('#eS', 'SenhaTeste123'); await c.click('button[type=submit]');
   await c.waitForSelector('.atalhos');
   const ini = await c.evaluate(() => ({ t: document.body.innerText, nav: getComputedStyle(document.querySelector('.nav')).display, brasa: getComputedStyle(document.documentElement).getPropertyValue('--brasa').trim(), sess: !!sessionStorage.getItem('jb_mot_sessao'), local: Object.keys(localStorage).filter((k) => /token|sessao|senha/i.test(k)) }));
@@ -387,8 +521,28 @@ try {
   await c.click('main [data-nav="inicio"]'); await c.waitForSelector('[data-acao="encerrar"]'); await c.click('[data-acao="encerrar"]');
   await c.waitForSelector('.janela #jKm'); await c.fill('.janela #jKm', '900'); await c.click('.janela [data-ok]'); await c.waitForSelector('.janela .msg-j:not([hidden])');
   ok(/menor que o da saída/.test(await c.textContent('.janela .msg-j')), 'km da chegada menor que o da saída: recusa com mensagem clara');
-  await c.fill('.janela #jKm', '1420'); await c.click('.janela [data-ok]'); await c.waitForFunction(() => !document.querySelector('.veu'));
-  ok(S.viagem.some((p) => p.acao === 'encerrar' && p.km === 1420), 'viagem encerrada com o km do painel');
+  await c.fill('.janela #jKm', '1420'); await c.click('.janela [data-ok]'); await c.waitForSelector('.janela .msg-j:not([hidden])');
+  ok(/quantos paletes voltaram/.test(await c.textContent('.janela .msg-j')) && /levou 8\.500 tijolos|8\.500 tijolos \(8,5 milheiros\)/.test(await c.textContent('.janela')) && /20 paletes/.test(await c.textContent('.janela')), 'encerrar: mostra o que levou (tijolos e paletes) e exige os paletes que voltaram');
+  await c.fill('.janela #jVolta', '12'); await c.dispatchEvent('.janela #jVolta', 'input');
+  ok(/ficaram 8 com o cliente/.test(await c.textContent('#jVoltaAj')), 'a conferência aparece na hora: levou 20, voltaram 12, ficaram 8 com o cliente');
+  await fotoC('mot-08-encerrar-paletes.png');
+  await c.click('.janela [data-ok]'); await c.waitForFunction(() => !document.querySelector('.veu'));
+  ok(S.viagem.some((p) => p.acao === 'encerrar' && p.km === 1420 && p.paletesVolta === 12), 'viagem encerrada com o km do painel e os paletes que voltaram');
+  /* começar viagem nova: destino, tijolos e paletes são obrigatórios */
+  await c.click('[data-acao="iniciar"]'); await c.waitForSelector('.janela #jDest');
+  await c.fill('.janela #jDest', 'Cliente Teste'); await c.click('.janela [data-ok]'); await c.waitForSelector('.janela .msg-j:not([hidden])');
+  ok(/quantos tijolos/.test(await c.textContent('.janela .msg-j')), 'sair sem dizer quantos tijolos leva: recusa com mensagem clara');
+  await c.selectOption('.janela #jUn', 'un'); await c.fill('.janela #jQtd', '8'); await c.dispatchEvent('.janela #jQtd', 'input');
+  ok(/Confira/.test(await c.textContent('#jQtdAj')), 'poucos tijolos em "tijolos": avisa para conferir se eram milheiros');
+  await c.selectOption('.janela #jUn', 'mil'); await c.fill('.janela #jQtd', '8,5'); await c.dispatchEvent('.janela #jQtd', 'input');
+  ok(/8\.500 tijolos \(8,5 milheiros\)/.test(await c.textContent('#jQtdAj')), 'conta na hora: 8,5 milheiros = 8.500 tijolos');
+  await c.click('.janela [data-ok]'); await c.waitForSelector('.janela .msg-j:not([hidden])');
+  ok(/quantos paletes/.test(await c.textContent('.janela .msg-j')), 'sair sem dizer quantos paletes leva: recusa');
+  await c.fill('.janela #jPal', '20'); await fotoC('mot-09-comecar-viagem.png');
+  await c.click('.janela [data-ok]'); await c.waitForFunction(() => !document.querySelector('.veu'));
+  ok(S.viagem.some((p) => p.acao === 'iniciar' && p.destino === 'Cliente Teste' && p.carga && p.carga.tijolos === 8500 && p.carga.paletes === 20 && p.carga.semCarga === false), 'viagem começada com destino, 8.500 tijolos e 20 paletes');
+  ok(/Levando 8\.500 tijolos/.test(await c.textContent('main')), 'o início mostra o que está sendo levado');
+  await c.click('[data-acao="encerrar"]'); await c.waitForSelector('.janela'); await c.fill('.janela #jKm', ''); await c.click('.janela [data-fechar]');
   /* sair: a sessão some da aba */
   await c.click('[data-acao="sair"]'); await c.waitForSelector('#eU');
   ok(await c.evaluate(() => !sessionStorage.getItem('jb_mot_sessao')), 'sair: a sessão some deste celular');
