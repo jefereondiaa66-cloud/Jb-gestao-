@@ -19131,6 +19131,11 @@ window.PALETES_V52={calcPal,calcPalDe,estP,cliP,totPal,avisosPal,novosNegativos,
 .ctl-mini td.num{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ctl-tb td.ctl-f{color:var(--suave);font-size:12px;min-width:200px}
 .ctl-tb tr.ctl-sub td{background:var(--papel2);font-weight:600}
+.ctl-seta{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:6px;border-radius:6px;border:1px solid var(--linha);background:var(--branco);color:var(--tinta);font-size:11px;cursor:pointer;padding:0;line-height:1;font-family:inherit;transition:transform .12s}
+.ctl-seta[aria-expanded="true"]{transform:rotate(90deg)}
+tr.ctl-filho td{background:var(--papel2);font-size:12.5px;color:var(--suave)}
+tr.ctl-filho.n1 td:first-child{padding-left:34px}tr.ctl-filho.n2 td:first-child{padding-left:62px}
+tr.ctl-filho.n1 td{color:var(--tinta)}
 .ctl-tb tr.ctl-tt td{background:var(--papel2);font-weight:700;border-top:2px solid var(--tinta)}
 .ctl-tb tr.ctl-tot td{border-top:2px solid var(--linha)}
 .ctl-tb td .sub{display:block;font-size:11.5px;color:var(--fraco)}
@@ -19966,6 +19971,27 @@ async function excluirMes(m){
      Com um só produto (tijolo de 6 furos) todo o custo da fábrica é dele: não há rateio entre produtos.
    · 1ª × 2ª qualidade: saem do mesmo processo. A 2ª é pequena no faturamento (dono, 07/12/2026), então é
      tratada como subproduto: a receita líquida da 2ª vendida no mês abate o custo da 1ª (NBC TG 16, item 14). */
+/* ---------- setinha: abre, na própria tabela, do que um número é feito (07/12/2026) ----------
+   Cada linha que abre tem um id (ex.: cus:cifOutros, dre:cpv, dre:cpv:cifOutros). As linhas filhas guardam
+   em data-de o id de quem as abre. O que está aberto fica em UC.ab, para não fechar quando a tela redesenha. */
+UC.ab=UC.ab||new Set();
+const setaC=(id,rot)=>`<button type="button" class="ctl-seta" data-ab="${esc(id)}" aria-expanded="false" aria-label="Abrir: ${esc(rot)}" title="Ver do que é feito">▸</button>`;
+const filhoC=(id,niv,rot,val,ncol,extra)=>`<tr class="ctl-filho n${niv}" data-de="${esc(id)}" hidden>${tdC('Item',rot)}${tdC('Valor',val==null?'':esc(val),1)}${extra||''}${ncol>2+(extra?1:0)?`<td colspan="${ncol-2-(extra?1:0)}"></td>`:''}</tr>`;
+/* linhas com o detalhe de um campo do mês: o que foi lançado à mão e/ou o que cada setor registrou */
+function detFilhos(R,k,id,niv,ncol,sinal){
+ const D=(R.det&&R.det[k])||[];const sg=sinal||1;const out=[];const man=R.orig[k]==='manual';
+ if(man)out.push(filhoC(id,niv,'<b>Lançado à mão</b> (é o valor usado no mês)',fMoeda(sg*(+R.v[k]||0)),ncol));
+ if(D.length){if(man)out.push(filhoC(id,niv,'O que os setores registraram, só para comparar (não soma):',null,ncol));
+  D.slice(0,150).forEach(x=>out.push(filhoC(id,niv,esc(x.o)+' · '+esc(x.t),fMoeda(man?x.v:sg*x.v),ncol)));
+  if(D.length>150)out.push(filhoC(id,niv,'… e mais '+(D.length-150)+' lançamento(s). Veja todos em Lançamentos.',null,ncol))}
+ else if(!man)out.push(filhoC(id,niv,R.v[k]==null?'Nada lançado neste mês.':(R.doc&&R.doc.semSetores?'Sem detalhe: este mês veio do controle antigo, só com o total.':'Sem detalhe guardado para este número.'),null,ncol));
+ return out.join('');
+}
+function ligarSetas(c){
+ const vis=de=>{const p=String(de).split(':');for(let i=2;i<=p.length;i++)if(!UC.ab.has(p.slice(0,i).join(':')))return false;return true};
+ const pintar=()=>{c.querySelectorAll('tr[data-de]').forEach(tr=>{tr.hidden=!vis(tr.dataset.de)});c.querySelectorAll('[data-ab]').forEach(b=>b.setAttribute('aria-expanded',UC.ab.has(b.dataset.ab)?'true':'false'))};
+ c.querySelectorAll('[data-ab]').forEach(b=>b.onclick=e=>{e.preventDefault();const id=b.dataset.ab;if(UC.ab.has(id))UC.ab.delete(id);else UC.ab.add(id);pintar()});pintar();
+}
 const NAT_C={lenha:'direto',barro:'direto',mod:'direto',energia:'indireto',combustivel:'indireto',insumos:'indireto',arrend:'indireto',manut:'indireto',deprec:'indireto',cifOutros:'indireto'};
 const KS_CV=['lenha','barro','energia','combustivel','insumos'],KS_CF=['arrend','mod','manut','deprec','cifOutros'];
 const eh2a=i=>{const p=typeof PROD==='function'?PROD(i.produtoId):null;return /2\s*ª|segunda/i.test(String(i.nome||'')+' '+(p?String(p.nome||'')+' '+(typeof nomeTipoP==='function'?nomeTipoP(p):''):''))};
@@ -20027,7 +20053,7 @@ function avisosCustos(m,R){
 }
 function telaCustosC(c){
  const m=mesSel();const R=calcMes(m);const v=R.v;const cp=R.custoProd;
- const lin=(k,l)=>{const x=+v[k]||0;return `<tr>${tdC('Item',esc(l||ROT[k])+(NAT_C[k]?` <span class="ctl-or pq" title="${NAT_C[k]==='direto'?'Custo direto: identificado no produto (material ou mão de obra da produção)':'Custo indireto de fabricação'}">${NAT_C[k]}</span>`:'')+(R.orig[k]&&R.orig[k]!=='manual'?` <span class="ctl-or ${R.orig[k]} pq">${esc(ORIGENS_TXT[R.orig[k]])}</span>`:''))}${tdC('Valor',esc(fMoeda(x)),1)}${tdC('% do custo',esc(cp?fPct(x/cp):'—'),1)}${tdC('Por milheiro bom',esc(fR(dv(x,R.bons))),1)}</tr>`};
+ const lin=(k,l)=>{const x=+v[k]||0;return `<tr>${tdC('Item',setaC('cus:'+k,l||ROT[k])+esc(l||ROT[k])+(NAT_C[k]?` <span class="ctl-or pq" title="${NAT_C[k]==='direto'?'Custo direto: identificado no produto (material ou mão de obra da produção)':'Custo indireto de fabricação'}">${NAT_C[k]}</span>`:'')+(R.orig[k]&&R.orig[k]!=='manual'?` <span class="ctl-or ${R.orig[k]} pq">${esc(ORIGENS_TXT[R.orig[k]])}</span>`:''))}${tdC('Valor',esc(fMoeda(x)),1)}${tdC('% do custo',esc(cp?fPct(x/cp):'—'),1)}${tdC('Por milheiro bom',esc(fR(dv(x,R.bons))),1)}</tr>`+detFilhos(R,k,'cus:'+k,1,4)};
  const sub=(l,x)=>`<tr class="ctl-sub">${tdC('Item','<b>'+esc(l)+'</b>')}${tdC('Valor','<b>'+esc(fMoeda(x))+'</b>',1)}${tdC('% do custo','<b>'+esc(cp?fPct(x/cp):'—')+'</b>',1)}${tdC('Por milheiro bom','<b>'+esc(fR(dv(x,R.bons)))+'</b>',1)}</tr>`;
  const CV=['lenha','barro','energia','combustivel','insumos'],CF=['arrend','mod','manut','deprec','cifOutros'];
  c.innerHTML=cabC('moeda','Custos','Composição do custo de produção do mês (custeio por absorção: todos os custos da fábrica vão para o tijolo) e os indicadores da operação.')+avisoEsq(m)+avisosCustos(m,R)+
@@ -20049,6 +20075,7 @@ function telaCustosC(c){
  if(its.length)grafC('cgComp',{type:'bar',data:{labels:its.map(x=>x[0]),datasets:[{label:'Valor',data:its.map(x=>r2(x[1])),backgroundColor:its.map((x,i)=>i===0?corC[1]:corC[0])}]},
   options:{indexAxis:'y',plugins:{tooltip:{callbacks:{label:x=>fMoeda(x.raw)+' · '+fPct(cp?x.raw/cp:null)}}},scales:{x:{ticks:{callback:v=>fMoeda(v)}},y:{grid:{display:false}}}}});
  else vaziaCv('cgComp','Nenhum custo lançado em '+fMes(m)+'.');
+ ligarSetas(c);
 }
 
 /* ================= Perdas ================= */
@@ -20142,14 +20169,23 @@ function telaPEC(c){
 /* ================= DRE ================= */
 function linhasDRE(R){const v=R.v;const n=x=>x==null?null:-x;
  return[['Receita bruta de vendas',v.receita,'t'],['(−) Devoluções e descontos',n(+v.devolucoes||0)],['(−) DAS',n(+v.das||0)],['(−) Outros tributos',n(+v.outrosTrib||0)],['= Receita líquida',R.RL,'t'],
-  ['(−) CPV',n(R.CPV)],['= Lucro bruto',R.LB,'t'],['(−) Despesas variáveis (comissões e fretes)',n(R.DV)],['(−) Despesas fixas (administrativas, folha, comerciais, depreciação adm.)',n(R.DFsf)],
-  ['(−) Frota (depreciação, peças, motoristas, IPVA e seguro)',n(R.frotaFixa)],['= Resultado operacional',R.RO,'t'],['(−) Despesas financeiras',n(R.fin)],['= Lucro líquido',R.LL,'tt'],['EBITDA',R.EBITDA,'i']]}
+  ['(−) CPV',n(R.CPV),'','cpv'],['= Lucro bruto',R.LB,'t'],['(−) Despesas variáveis (comissões e fretes)',n(R.DV),'','dv'],['(−) Despesas fixas (administrativas, folha, comerciais, depreciação adm.)',n(R.DFsf),'','df'],
+  ['(−) Frota (depreciação, peças, motoristas, IPVA e seguro)',n(R.frotaFixa),'','frota'],['= Resultado operacional',R.RO,'t'],['(−) Despesas financeiras',n(R.fin),'','fin'],['= Lucro líquido',R.LL,'tt'],['EBITDA',R.EBITDA,'i']]}
 function linhasGer(R){const v=R.v;const n=x=>x==null?null:-x;const cvV=R.cvpm==null||v.vendidos==null?null:R.cvpm*v.vendidos;
  return[['Receita líquida',R.RL,'t'],['(−) Custo variável dos vendidos (custo variável por milheiro × vendidos)',n(cvV)],['(−) Despesas variáveis',n(R.DV)],['= Margem de contribuição',R.MC,'t'],['(−) Custos fixos de produção',n(R.CFprod)],['(−) Despesas fixas',n(R.DF)],['(−) Despesas financeiras',n(R.fin)],['= Resultado gerencial',R.resGer,'tt']]}
+/* do que é feita cada linha da DRE que abre: [rótulo, valor com o sinal da DRE, campo do mês (se tiver detalhe)] */
+const GRUPO_DRE={dv:['comissoes','fretes'],df:['adm','folhaAdm','comerciais','deprecAdm'],frota:['frotaDeprec','frotaPecas','frotaOutros'],fin:['financeiras']};
+function filhosDRE(R,g){const v=R.v;
+ if(g==='cpv'){return[['(−) Estoque inicial de tijolos (R$)',-(+v.estIniValor||0)],...[...KS_CV,...KS_CF].map(k=>['(−) '+ROT[k],-(+v[k]||0),k]),['(+) Estoque final de tijolos (R$), que fica para o mês seguinte',R.estFimValor]]}
+ return(GRUPO_DRE[g]||[]).map(k=>['(−) '+ROT[k],-(+v[k]||0),k]);
+}
 function telaDREC(c){
  const m=mesSel();const R=calcMes(m);const L=listaMeses();const cmp=UC.cmp==='-'?'':(UC.cmp&&L.includes(UC.cmp)&&UC.cmp!==m?UC.cmp:(L[L.indexOf(m)-1]||''));const Q=cmp?calcMes(cmp):null;
  const tab=(fn,tit)=>{const a=fn(R),b=Q?fn(Q):null;return tabC(['Linha',[fMes(m),1],['% receita líq.',1],...(Q?[[fMes(cmp),1],['Variação',1]]:[])],a.map((x,i)=>{const y=b?b[i][1]:null;const cls=x[2]==='tt'?'ctl-tt':x[2]==='t'?'ctl-sub':'';
-  return `<tr class="${cls}">${tdC('Linha',x[2]?'<b>'+esc(x[0])+'</b>':esc(x[0]))}${tdC(fMes(m),esc(fR(x[1])),1)}${tdC('% receita líq.',esc(x[1]==null||!R.RL?'—':fPct(x[1]/R.RL)),1)}${Q?tdC(fMes(cmp),esc(fR(y)),1)+tdC('Variação',esc(x[1]==null||y==null?'—':fMoeda(x[1]-y)+(y?' ('+fPct((x[1]-y)/Math.abs(y))+')':'')),1):''}</tr>`}),tit)};
+  const g=x[3];const fs=g?filhosDRE(R,g):[];const fq=g&&Q?filhosDRE(Q,g):[];const ncol=Q?5:3;const idg='dre:'+g;
+  const filhos=fs.map((f,j)=>{const idk=idg+':'+(f[2]||'x'+j);const yq=fq[j]?fq[j][1]:null;
+   return `<tr class="ctl-filho n1" data-de="${idg}" hidden>${tdC('Linha',(f[2]?setaC(idk,f[0]):'')+esc(f[0]))}${tdC(fMes(m),esc(fR(f[1])),1)}${tdC('% receita líq.',esc(f[1]==null||!R.RL?'—':fPct(f[1]/R.RL)),1)}${Q?tdC(fMes(cmp),esc(fq.length?fR(yq):'—'),1)+'<td></td>':''}</tr>`+(f[2]?detFilhos(R,f[2],idk,2,ncol,-1):'')}).join('');
+  return `<tr class="${cls}">${tdC('Linha',(fs.length?setaC(idg,x[0]):'')+(x[2]?'<b>'+esc(x[0])+'</b>':esc(x[0])))}${tdC(fMes(m),esc(fR(x[1])),1)}${tdC('% receita líq.',esc(x[1]==null||!R.RL?'—':fPct(x[1]/R.RL)),1)}${Q?tdC(fMes(cmp),esc(fR(y)),1)+tdC('Variação',esc(x[1]==null||y==null?'—':fMoeda(x[1]-y)+(y?' ('+fPct((x[1]-y)/Math.abs(y))+')':'')),1):''}</tr>`+filhos}),tit)};
  const obs=(R.doc&&R.doc.obs)||'';
  c.innerHTML=cabC('doc','DRE','Demonstração do resultado por absorção (societária e gerencial) e a visão do custeio variável. Regime de competência: receitas e custos entram no mês em que ocorrem.',
   `<label class="ctl-cmp-sel">Comparar com <select id="cdCmp">${['',...L.filter(x=>x!==m)].reverse().map(x=>`<option value="${x}" ${x===cmp?'selected':''}>${x?esc(mesLongo(x)):'nenhum mês'}</option>`).join('')}</select></label>`)+avisoEsq(m)+
@@ -20166,6 +20202,7 @@ function telaDREC(c){
   </div>
   <h3 class="grupo-t">Margens</h3>${tabC(['Indicador',[mesLongo(m),1],'Fórmula'],['mb','mo','ml','me','lucroMil'].map(id=>linhaInd(R,id)))}`;
  const s=$('#cdCmp',c);if(s)s.onchange=e=>{UC.cmp=e.target.value||'-';renderTela()};
+ ligarSetas(c);
 }
 
 /* ================= Índices financeiros ================= */
