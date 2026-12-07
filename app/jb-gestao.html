@@ -22315,10 +22315,87 @@ function telaLancSaida(c){
   `<div class="als-ops">
    ${opc('#/almSaida/nova','saida','Saída para um setor','Peças, material, limpeza, cozinha e escritório para Produção, Manutenção, Fornos, Cozinha e os demais setores, ou para uma máquina.','Gera a requisição numerada para assinar.','')}
    ${opc('#/almEpis/novo','escudo','Saída de EPI','Luva, bota, óculos, protetor e os demais EPIs entregues a um funcionário, com o número do CA.',ePI?ePI+(ePI===1?' EPI com saldo':' EPIs com saldo'):'Nenhum EPI com saldo: lance a entrada antes.','als-epi')}
+   ${pode('almItens','e')&&pode('almAjustes','e')?`<button type="button" class="als-op als-semcad" data-semcad><span class="als-ic">${ic('caixa')}</span><span class="als-tx"><b>Saída sem cadastro</b><span>Produto que saiu e ainda não tem cadastro. Preencha como num lançamento normal: o programa cadastra o produto e lança a saída.</span><small>Cadastro, entrada e requisição de uma vez.</small></span><span class="als-ir">${ic('direita')}</span></button>`:''}
   </div>
   <div class="bloco als-hoje"><h3>Saídas de hoje · ${esc(fMoeda(soma(L,x=>x.v)))}<a href="#/almSaidas">Ver requisições</a></h3>${lstV(L.map(x=>({...x,v:fMoeda(x.v)})),'Nenhuma saída lançada hoje.')}</div>`;
+ const bsc=c.querySelector('[data-semcad]');if(bsc)bsc.onclick=()=>modalSaidaSemCad();
 }
 
+/* ---------- V193 (06/12/2026, pedido do Jeferson): saída sem cadastro ----------
+   Produto que saiu do almoxarifado e ainda não tinha cadastro. A pessoa preenche o produto como num lançamento normal
+   (nome, categoria, unidade, marca, especificação, quantidade e valor) e para onde foi. O programa, sozinho:
+   1) cria o cadastro do produto (código automático pela categoria); 2) lança a entrada da quantidade (ajuste, com o
+   valor informado como custo); 3) gera a requisição numerada da saída, que baixa a mesma quantidade. O saldo do
+   produto fica zero e tudo aparece nas listas e no histórico como qualquer saída. */
+const CATS_SEMCAD=CAT_NOMES.filter(c=>c!=='EPI'&&c!=='Combustíveis e lubrificantes');
+function modalSaidaSemCad(){
+ if(!pode('almSaida','e')||!pode('almItens','e')||!pode('almAjustes','e')){toast('Seu perfil não lança saída sem cadastro.','erro');return}
+ const opt=(L,sel)=>L.map(x=>{const[v,l]=Array.isArray(x)?x:[x,x];return `<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`}).join('');
+ const corpo=`<p class="ajuda" style="margin:0 0 10px">Para o produto que saiu e ainda não tem cadastro. O programa cadastra o produto, lança a entrada e gera a requisição da saída de uma vez. O saldo dele fica zero.</p>
+  <fieldset class="sec"><legend>Produto</legend><div class="campos">
+   <div class="cmp w2"><label for="scNome">Nome do produto<i> *</i></label><input id="scNome" autocomplete="off" placeholder="Ex.: Rolamento 6205 2RS"><span class="ajuda">Comece pelo nome e depois a medida ou o tipo.</span></div>
+   <div class="cmp"><label for="scCat">Categoria<i> *</i></label><select id="scCat">${opt(CATS_SEMCAD,'Peças e manutenção')}</select></div>
+   <div class="cmp"><label for="scUn">Unidade<i> *</i></label><select id="scUn">${opt(UNIDS,'unidade')}</select></div>
+   <div class="cmp"><label for="scMarca">Marca</label><input id="scMarca" autocomplete="off"></div>
+   <div class="cmp"><label for="scGrupo">Grupo de materiais</label><select id="scGrupo"><option value="">— nenhum —</option></select></div>
+   <div class="cmp w2"><label for="scEsp">Especificação</label><input id="scEsp" autocomplete="off" placeholder="Medidas, material, voltagem, aplicação"></div>
+   <div class="cmp"><label for="scQt">Quantidade que saiu<i> *</i></label><input id="scQt" type="number" step="any" min="0" inputmode="decimal"></div>
+   <div class="cmp"><label for="scPr">Valor de cada um (R$)</label><input id="scPr" data-masc="moeda" inputmode="decimal" placeholder="0,00"><span class="ajuda">Quanto custou uma unidade. Em branco: sai sem valor.</span></div>
+  </div><div id="scDup"></div></fieldset>
+  <fieldset class="sec"><legend>Para onde foi</legend><div class="campos">
+   <div class="cmp"><label for="scData">Data<i> *</i></label><input id="scData" type="date" max="${hoje()}" value="${hoje()}"></div>
+   <div class="cmp"><label for="scSetor">Setor</label><input id="scSetor" list="dlSetSc" autocomplete="off"><datalist id="dlSetSc">${setoresAlm().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+   <div class="cmp"><label for="scSol">Entregue para (quem recebeu)</label><input id="scSol" list="dlFunSc" autocomplete="off"><datalist id="dlFunSc">${optsFuncAlm().map(([,n])=>`<option value="${esc(String(n).split(' · ')[0].replace(/ \(desligado\)$/,''))}">`).join('')}</datalist></div>
+   <div class="cmp"><label for="scFin">Finalidade</label><input id="scFin" autocomplete="off" placeholder="Ex.: troca do rolamento da maromba"></div>
+   <div class="cmp"><label for="scAut">Autorizado por</label><input id="scAut" autocomplete="off"></div>
+   <div class="cmp"><label for="scEnt">Entregue por</label><input id="scEnt" autocomplete="off" value="${esc(respP(ABA_ALM)||'')}"></div>
+   <div class="cmp w2"><label for="scObs">Observações</label><textarea id="scObs" rows="2"></textarea></div>
+  </div></fieldset>`;
+ modalPr('Saída sem cadastro',corpo,'Cadastrar e dar saída',async v=>{
+  const g=id=>{const x=v.querySelector('#'+id);return x?String(x.value||'').trim():''};
+  const nome=g('scNome'),cat=g('scCat'),uni=g('scUn'),marca=g('scMarca'),grupoId=g('scGrupo'),esp=g('scEsp');
+  const qtd=r3(+String(g('scQt')).replace(',','.'));const preco=g('scPr')?Math.round(lerMoeda(g('scPr'))*10000)/10000:0;
+  const data=g('scData'),setor=g('scSetor'),sol=g('scSol');
+  const erro=(m,id)=>{toast(m,'erro');const x=id&&v.querySelector('#'+id);if(x)x.focus();return false};
+  if(!nome)return erro('Escreva o nome do produto.','scNome');
+  if(!CATS_SEMCAD.includes(cat))return erro('Escolha a categoria.','scCat');
+  if(!(qtd>0))return erro('Informe a quantidade que saiu.','scQt');
+  if(!(preco>=0))return erro('Confira o valor de cada um.','scPr');
+  if(!data)return erro('Informe a data.','scData');if(data>hoje())return erro('A data não pode ser futura.','scData');
+  if(!setor&&!sol)return erro('Informe para quem foi entregue (a pessoa) ou, se não souber a pessoa, o setor.','scSol');
+  const it={...MODS.almItens.padrao(),id:novoId(),data,nome,categoria:cat,unidade:uni,marca,especificacao:esp,grupoId,ativo:true,custoRef:preco>0?preco:'',
+   local:cat==='Cozinha'?'Cozinha':'',obs:'Cadastrado na saída sem cadastro em '+fData(data)+'.',origemCad:'saida-sem-cadastro'};
+  const ev=MODS.almItens.validar?MODS.almItens.validar(it):{};delete ev._aviso;const k1=Object.keys(ev)[0];
+  if(k1)return erro(ev[k1]+(k1==='nome'?' Se for ele, use Saída para um setor.':''),'scNome');
+  const vt=r2(qtd*preco);
+  if(!await confirmar('Cadastrar e dar saída?','Cadastra '+nome+(marca?' ('+marca+')':'')+' em '+cat+', lança a entrada de '+fQtd(qtd)+' '+un(uni)+' e a saída para '+[setor,sol].filter(Boolean).join(' · ')+(vt>0?' no valor de '+fMoeda(vt):' sem valor')+'.',{ok:'Cadastrar e dar saída'}))return false;
+  let item,numero;const agora=agoraIso();
+  try{numero=await reservarSeqV('numeracao/almSaidas',Math.max(0,...DATA.almSaidas.map(s=>+s.numero||0)))}
+  catch(e){return erro('Não deu para reservar o número da requisição agora. Tente de novo. Nada foi gravado.')}
+  try{item=await gravarRegistro('almItens',it,null,true)}catch(err){return erro('Não foi possível cadastrar o produto: '+msgFalhaSalvar(err)+' Nada foi gravado.')}
+  for(let n=0;n<80&&!ITEM(item.id);n++)await new Promise(r=>setTimeout(r,150));
+  const lote=novoId();
+  const aj=novoAjPr({itemId:item.id,tipo:'entrada',qtd,data,motivo:'Saída sem cadastro: entrada do produto cadastrado na hora da saída',lote,obs:'Requisição '+fReq(numero),preco});
+  try{const er=Object.values(conferirRegistro('almAjustes',aj).erros);if(er.length)throw new Error(er[0]);await gravarAjPr(aj)}
+  catch(err){toast('O produto foi cadastrado ('+(item.codigo||nome)+'), mas a entrada não foi lançada: '+(err&&err.message||msgFalhaSalvar(err))+' Lance a saída pela Saída para um setor.','erro');return}
+  const rec={id:novoId(),criadoEm:agora,criadoPor:eu(),numero,data,setor:setor||setorDaPessoa(sol),maquinaId:'',finalidade:g('scFin'),solicitante:sol,autorizado:g('scAut'),entregador:g('scEnt'),
+   obs:[g('scObs'),'Saída sem cadastro: o produto foi cadastrado nesta saída.'].filter(Boolean).join(' '),semCadastro:true,loteSemCad:lote,
+   itens:[{itemId:item.id,qtd,custoUnit:preco,custoTotal:vt}],alteradoEm:agora,alteradoPor:eu()};
+  try{await gravar('almSaidas',rec,null);await registrarLog('almSaidas',rec.id,'criou (saída sem cadastro)',null,rec,rotulosDe(MODS.almSaidas))}
+  catch(err){toast('O produto foi cadastrado e a entrada lançada, mas a requisição não foi gravada: '+msgFalhaSalvar(err)+' Lance a saída de '+(item.codigo||nome)+' pela Saída para um setor.','erro');return}
+  toast(fReq(numero)+' registrada. '+(item.codigo||nome)+' cadastrado e a saída lançada.','ok');setTimeout(()=>JBNAV.ir('#/almSaida/'+rec.id),60)},
+  {depois:v=>{
+   const $v=s=>v.querySelector(s);
+   const grupos=()=>{const c=$v('#scCat').value;const s=$v('#scGrupo');const at=s.value;
+    s.innerHTML='<option value="">— nenhum —</option>'+DATA.almGrupos.filter(x=>ativo(x)&&x.categoria===c).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR')).map(x=>`<option value="${esc(x.id)}" ${x.id===at?'selected':''}>${esc(x.nome)}</option>`).join('')};
+   const dup=()=>{const q=$v('#scNome').value.trim();const box=$v('#scDup');if(q.length<3){box.innerHTML='';return}
+    const Q=JB_BUSCA.pergunta(q);const L=DATA.almItens.filter(x=>ativo(x)&&!cmbInfo(x)&&JB_BUSCA.bateT(Q,tokItem(x))).slice(0,5);
+    box.innerHTML=L.length?`<div class="aviso at" style="margin-top:10px;display:block"><b>Parecido com produto já cadastrado.</b> Se for ele, use a <a href="#/almSaida/nova">Saída para um setor</a>.${L.map(x=>`<div style="margin-top:4px">${esc(rotItemM(x))} · tem ${esc(qtdUn(estI(x.id).saldo,x))}</div>`).join('')}</div>`:''};
+   $v('#scCat').onchange=grupos;let t=null;$v('#scNome').oninput=()=>{clearTimeout(t);t=setTimeout(dup,200)};
+   v.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(a){const m=v.closest('.veu')||v;if(m&&m.remove)m.remove()}});
+   grupos();setTimeout(()=>{const n=$v('#scNome');if(n)n.focus()},40)}});
+}
+window.ALM_V193={modalSaidaSemCad};
 /* ================= almoxarifado: início ================= */
 function inicioAlm(c){
  const h=hoje(),m=JB_MES.de('almox');const its=DATA.almItens;const at=its.filter(ativo);
@@ -43269,6 +43346,9 @@ window.RESP_REL_V80={ehRelatorio,doDP,opcoes,aplicar,precisa,preparar};
 .alh-lst .ex-vazio{padding:28px 18px;text-align:center;color:var(--suave);font-size:13px}
 .alh-modal .acoes{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:12px 18px 16px;border-top:1px solid var(--linha2);margin:0}
 .als-ops{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:4px 0 18px}
+.als-ops{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+button.als-op{font:inherit;text-align:left;cursor:pointer;width:100%}
+.als-semcad .als-ic{background:rgba(37,99,235,.1);color:#2563EB}
 .als-op{display:flex;align-items:center;gap:14px;padding:20px 18px;border:1px solid var(--linha);border-radius:14px;background:var(--branco);color:var(--tinta);text-decoration:none;transition:border-color .15s,box-shadow .15s,transform .15s}
 .als-op:hover,.als-op:focus-visible{border-color:var(--brasa);box-shadow:0 6px 20px rgba(0,0,0,.08);outline:none;transform:translateY(-1px)}
 .als-ic{flex:none;width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:var(--brasa-bg);color:var(--brasa)}
