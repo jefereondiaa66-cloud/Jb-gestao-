@@ -26155,8 +26155,13 @@ function setoresMes(m){
   add('insumos',r2((+x.total||0)/vp),'Setor de Paletes',(x.kind==='conserto'?'Conserto':'Compra')+' de '+fNum(x.qtd||0)+' palete(s) de '+fData(x.data)+' · parcela '+(k+1)+'/'+vp+' de '+fMoeda(+x.total||0),'Paletes (compra e conserto)')})}catch(e){console.warn('ctl paletes',e)}
  /* Setor Pessoal: folha fechada do mês. Base com carteira × 1,29 (13º, férias + 1/3 e FGTS); sem carteira pelo bruto.
     Produção → Mão de obra da produção (custo); administrativo (escritório, vendas, gerência geral) → Folha administrativa (despesa). */
- let diarFolha=0;   /* V200: diárias que já estão na folha do mês (fechada ou estimada) */
- try{const cf=typeof custoFolhaMes==='function'?custoFolhaMes(m,{previa:true}):null;if(cf&&cf.pessoas){try{const fx=typeof folhaFechada==='function'?folhaFechada(m):null;const its=fx?(fx.itens||[]):(typeof itensFolha==='function'?itensFolha(m,{}):[]);diarFolha=soma(its.filter(i=>!(typeof setorAdm==='function'&&setorAdm(i.setor))),i=>+i.diarias||0)}catch(e){}const o=cf.fechada?'Setor Pessoal':'Setor Pessoal (folha estimada, ainda não fechada)';const p=cf.prod,a=cf.adm;
+ /* V202 (07/12/2026): quem está na folha do mês (fechada ou estimada). O pagamento de mão de obra feito no Financeiro só deixa
+    de somar quando é para uma dessas pessoas (o ganho dela já entra pela folha). Diarista pago pelo Financeiro que NÃO está
+    cadastrado no Setor Pessoal continua no custo: a folha não tem como contá-lo. Corrige a V200, que tirava todos. */
+ const naFolha={ids:new Set(),nomes:[]};const nmF=x=>(typeof semAcento==='function'?semAcento(x):String(x||'').toLowerCase()).replace(/\s+/g,' ').trim();
+ const estaNaFolha=t=>{if(!naFolha.nomes.length&&!naFolha.ids.size)return false;if(t.beneficiario&&naFolha.ids.has(t.beneficiario))return true;const n=nmF(t.beneficiarioNome);if(!n)return false;
+  return naFolha.nomes.some(f=>f===n||(n.split(' ').length>=2&&(f.startsWith(n+' ')||n.startsWith(f+' '))))};
+ try{const cf=typeof custoFolhaMes==='function'?custoFolhaMes(m,{previa:true}):null;if(cf&&cf.pessoas){try{const fx=typeof folhaFechada==='function'?folhaFechada(m):null;const its=fx?(fx.itens||[]):(typeof itensFolha==='function'?itensFolha(m,{}):[]);its.forEach(i=>{if(!((typeof baseFatorItem==='function'?baseFatorItem(i):(+i.bruto||0))>0))return;if(i.funcionarioId)naFolha.ids.add(i.funcionarioId);const n=nmF(i.nome);if(n)naFolha.nomes.push(n)})}catch(e){}const o=cf.fechada?'Setor Pessoal':'Setor Pessoal (folha estimada, ainda não fechada)';const p=cf.prod,a=cf.adm;
   if(p.comFator)add('mod',p.comFator,o,'Folha de '+fMes(m)+' com carteira: base '+fMoeda(p.base)+' × 1,29',G_FCC);if(p.semCarteira)add('mod',p.semCarteira,o,'Folha de '+fMes(m)+' sem carteira: valor bruto',G_FSC);
   if(a.comFator)add('folhaAdm',a.comFator,o,'Folha administrativa com carteira: base '+fMoeda(a.base)+' × 1,29',G_FCC);if(a.semCarteira)add('folhaAdm',a.semCarteira,o,'Folha administrativa sem carteira: valor bruto',G_FSC)}}catch(e){console.warn('ctl folha',e)}
  /* Setor Pessoal: rescisões do mês. Só o custo novo (o que o fator 1,29 não guardou); sem carteira, o acerto inteiro */
@@ -26170,8 +26175,8 @@ function setoresMes(m){
  try{(DATA.fTitulos||[]).filter(t=>!t.cancelado&&geral(t)&&compFin(t)===m).forEach(t=>{const o='Setor Financeiro';const txt=(t.numero?'Nº '+t.numero+' · ':'')+(t.descricao||t.categoria||'compromisso')+(t.beneficiarioNome?' · '+t.beneficiarioNome:'');
   if(t.meiId||t.categoria==='DAS dos MEIs'){fora.push({o,t:txt,v:+t.valor||0,porque:'DAS de MEI: decida se é mão de obra ou outro custo e lance à mão'});return}
   const c=CAT_FIN[t.categoria];
-  /* V200 (dono, 07/12/2026): as diárias pagas pelo Financeiro também entram na folha do Setor Pessoal; com diária na folha do mês, o pagamento não soma de novo */
-  if(c==='mod'&&t.categoria==='Mão de obra da produção'&&diarFolha>0){fora.push({o,t:txt+' ('+t.categoria+')',v:+t.valor||0,porque:'as diárias já entram pela folha do mês no Setor Pessoal (não soma duas vezes)'});return}
+  /* V200/V202 (dono, 07/12/2026): diária paga pelo Financeiro a quem já está na folha do mês não soma de novo; a de quem não está na folha fica no custo */
+  if(c==='mod'&&t.categoria==='Mão de obra da produção'&&estaNaFolha(t)){fora.push({o,t:txt+' ('+t.categoria+')',v:+t.valor||0,porque:'esta pessoa já está na folha do mês no Setor Pessoal (não soma duas vezes)'});return}
   if(c)add(c,+t.valor||0,o,txt+' ('+t.categoria+')',t.categoria);else fora.push({o,t:txt+(t.categoria?' ('+t.categoria+')':''),v:+t.valor||0,porque:CAT_FORA[t.categoria]||'categoria sem campo na Controladoria'})})}catch(e){console.warn('ctl financeiro',e)}
  /* V101: multa e juros pagos no mês (no Financeiro ou nas compras dos setores) = despesa financeira, pela data do pagamento */
  try{const encs=(lista,rot)=>lista.forEach(x=>(x.pagamentos||[]).forEach(p=>{if(p.estornado||!emMes(p.data,m))return;const e=r2((+p.multa||0)+(+p.juros||0));if(e>0)add('financeiras',e,'Setor Financeiro','Multa e juros pagos em '+fData(p.data)+' · '+rot(x)+' (multa '+fMoeda(+p.multa||0)+', juros '+fMoeda(+p.juros||0)+')','Multa e juros')}));
