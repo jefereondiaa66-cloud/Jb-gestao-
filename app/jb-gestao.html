@@ -17736,7 +17736,7 @@ ROTAS_SETOR.push(...ROTAS_P.filter(r=>!ROTAS_SETOR.includes(r)));
 
 /* ---------- configuração do setor (fica em Dados da empresa, só o administrador grava) ---------- */
 const PCFG_PAD={tijolosPorGrade:'',turnos:['1º turno','2º turno','3º turno'],inicioExpediente:'',fimExpediente:'',
- refeicaoIni:'11:00',refeicaoFim:'13:00',diasSecagem:'',mostrarFabrica:false,metaMarombaMes:'',metaDesenfMes:'',lenhaFornadaMin:'',lenhaFornadaMax:'',lenhaPorMilheiro:1.03, /* V56: parada automática de refeição das 11h às 13h (o administrador muda em Configurações) */
+ refeicaoIni:'11:00',refeicaoFim:'13:00',diasSecagem:'',mostrarFabrica:false,metaMarombaMes:'',metaDesenfMes:'',lenhaFornadaMin:'',lenhaFornadaMax:'',lenhaPorMilheiro:1.03,perdaLimite:5, /* V184: limite de perda por carga do forno (%), usado no relatório Perda por forno. V56: parada automática de refeição das 11h às 13h (o administrador muda em Configurações) */
  motivosParada:['Falta de barro','Quebra ou manutenção da maromba','Falta de energia','Troca de boquilha','Limpeza','Falta de pessoal','Chuva','Intervalo de refeição','Outro'],
  motivosPerdaSec:['Quebra','Trinca','Chuva','Deformação','Outro'],
  lenhaRef:{lenha:60,carregado:58,bons:55}};
@@ -18669,6 +18669,9 @@ function telaCfgProd(c){
   <fieldset class="sec"><legend>Lenha da queima</legend><div class="campos">
    ${f('cp_lpm','Lenha por milheiro enfornado (m³)',vazio(C.lenhaPorMilheiro)?1.03:C.lenhaPorMilheiro,'number','Cada enforna confirmada baixa do estoque de lenha esta quantidade para cada milheiro que entrou no forno naquele lançamento. Forno enchido em dois dias baixa em duas partes.')}
   </div></fieldset>
+  <fieldset class="sec"><legend>Perda no forno</legend><div class="campos">
+   ${f('cp_pl','Perda normal por carga (%)',vazio(C.perdaLimite)?5:C.perdaLimite,'number','Usado no relatório “Perda por forno”: carga encerrada com perda acima disso aparece como fora do padrão. Começa em 5% até a empresa definir o seu padrão.')}
+  </div></fieldset>
   <fieldset class="sec"><legend>Referência de lenha por fornada</legend><div class="campos">
    ${f('cp_ll','Lenha (unidades)',C.lenhaRef.lenha,'number')}
    ${f('cp_lc','Milheiros carregados',C.lenhaRef.carregado,'number')}
@@ -18681,7 +18684,7 @@ function telaCfgProd(c){
   const v=id=>String($('#'+id,c).value||'').trim();const nr=id=>v(id)===''?'':+String(v(id)).replace(',','.');const ls=id=>v(id).split('\n').map(x=>x.trim()).filter(Boolean);
   const n={tijolosPorGrade:nr('cp_tpg'),turnos:ls('cp_tur'),inicioExpediente:v('cp_ini'),fimExpediente:v('cp_fim'),refeicaoIni:v('cp_ri'),refeicaoFim:v('cp_rf'),
    diasSecagem:nr('cp_ds'),motivosParada:ls('cp_mot'),motivosPerdaSec:ls('cp_ps'),lenhaRef:{lenha:nr('cp_ll'),carregado:nr('cp_lc'),bons:nr('cp_lb')},
-   mostrarFabrica:!!($('#cp_fab',c)||{}).checked,metaMarombaMes:nr('cp_metam'),metaDesenfMes:nr('cp_meta'),lenhaFornadaMin:pc().lenhaFornadaMin,lenhaFornadaMax:pc().lenhaFornadaMax,lenhaPorMilheiro:nr('cp_lpm')};
+   mostrarFabrica:!!($('#cp_fab',c)||{}).checked,metaMarombaMes:nr('cp_metam'),metaDesenfMes:nr('cp_meta'),lenhaFornadaMin:pc().lenhaFornadaMin,lenhaFornadaMax:pc().lenhaFornadaMax,lenhaPorMilheiro:nr('cp_lpm'),perdaLimite:nr('cp_pl')};
   const err=[];
   if(n.tijolosPorGrade!==''&&!(n.tijolosPorGrade>0))err.push('Tijolos por grade precisa ser maior que zero.');
   if(!n.turnos.length)err.push('Informe ao menos um turno.');
@@ -18690,12 +18693,13 @@ function telaCfgProd(c){
   if(n.diasSecagem!==''&&!(n.diasSecagem>=0))err.push('Tempo mínimo de secagem inválido.');
   if((n.metaDesenfMes!==''&&!(n.metaDesenfMes>0))||(n.metaMarombaMes!==''&&!(n.metaMarombaMes>0)))err.push('As metas do mês precisam ser maiores que zero.');
   if(n.lenhaPorMilheiro!==''&&!(n.lenhaPorMilheiro>0))err.push('A lenha por milheiro enfornado precisa ser maior que zero.');
+  if(n.perdaLimite!==''&&!(n.perdaLimite>0&&n.perdaLimite<100))err.push('A perda normal por carga precisa estar entre 0 e 100%.');
   if((n.refeicaoIni&&!n.refeicaoFim)||(!n.refeicaoIni&&n.refeicaoFim))err.push('Informe início e fim do intervalo de refeição, ou deixe os dois em branco.');
   if([n.lenhaRef.lenha,n.lenhaRef.carregado,n.lenhaRef.bons].some(x=>x===''||!(x>0)))err.push('Os três números da referência de lenha precisam ser maiores que zero.');
   if(err.length){toast(err.join(' '),'erro');return}
   bt.disabled=true;bt.textContent='Salvando…';
   try{const ant=clone(CFG.producao||{});await salvarCfg({...clone(CFG),producao:n});
-   await registrarLog('pcfg','producao','alterou',ant,n,{tijolosPorGrade:'Tijolos por grade',turnos:'Turnos',inicioExpediente:'Início do expediente',fimExpediente:'Fim do expediente',refeicaoIni:'Refeição: início',refeicaoFim:'Refeição: fim',diasSecagem:'Tempo mínimo de secagem',motivosParada:'Motivos de parada',motivosPerdaSec:'Motivos de perda na secagem',lenhaRef:'Referência de lenha',mostrarFabrica:'Mostrar “Agora na fábrica” no Início',metaMarombaMes:'Meta da maromba no mês',metaDesenfMes:'Meta de desenforna no mês',lenhaFornadaMin:'Lenha por fornada: mínimo',lenhaFornadaMax:'Lenha por fornada: máximo',lenhaPorMilheiro:'Lenha por milheiro enfornado'});
+   await registrarLog('pcfg','producao','alterou',ant,n,{tijolosPorGrade:'Tijolos por grade',turnos:'Turnos',inicioExpediente:'Início do expediente',fimExpediente:'Fim do expediente',refeicaoIni:'Refeição: início',refeicaoFim:'Refeição: fim',diasSecagem:'Tempo mínimo de secagem',motivosParada:'Motivos de parada',motivosPerdaSec:'Motivos de perda na secagem',lenhaRef:'Referência de lenha',mostrarFabrica:'Mostrar “Agora na fábrica” no Início',metaMarombaMes:'Meta da maromba no mês',metaDesenfMes:'Meta de desenforna no mês',lenhaFornadaMin:'Lenha por fornada: mínimo',lenhaFornadaMax:'Lenha por fornada: máximo',lenhaPorMilheiro:'Lenha por milheiro enfornado',perdaLimite:'Perda normal por carga (%)'});
    toast('Configurações do setor salvas.','ok')}
   catch(e){toast('Não foi possível salvar: '+(typeof motivoErro==='function'?motivoErro(e):'erro')+'.','erro')}
   finally{bt.disabled=false;bt.textContent='Salvar configurações'}};
@@ -19013,6 +19017,99 @@ const RELS_P=[
    nota:'Período: '+perTxt(U)+'. Tijolos, só lançamentos confirmados (os ainda pendentes não entram; a contagem deles está no quadro de perdas e pendências). Produzido = desenforna confirmada (1 milheiro = 1.000 tijolos); meses importados do sistema de Índices entram pelo total do mês. Aproveitamento = (1ª + 2ª) ÷ desenfornado. Lenha: a lançada nos fornos pelo Setor da Lenha, sem converter a unidade. As mesmas contas do “Comparativo: mês × mês anterior”.'}}};
  const iC=RELS_P.findIndex(r=>r.id==='rp_comp');RELS_P.splice(iC+1,0,resMes);
  const iD=RELS_P.findIndex(r=>r.id==='rp_dia');RELS_P.splice(iD+1,0,marMes);
+}
+/* ---------- V184 (06/12/2026, pedido do Jeferson): relatório "Perda por forno" ----------
+   A entrada (maromba) e a saída (desenforna) lado a lado e a perda de cada forno: o que entrou no forno (enforna) menos o que
+   saiu (desenforna). Usa as mesmas cargas da tela Fornos (cargas()), então bate com os outros números da Produção. Só leitura.
+   · Perda da carga = enfornado − desenfornado bom (1ª + 2ª), na carga encerrada. Carga de mês anterior que ainda tem tijolo no
+     forno também fecha na conta (regra do Jeferson de 06/12/2026: o que não foi desenfornado até o começo do mês seguinte é perda).
+   · Carga sem nenhuma desenforna lançada vai para "Sem desenforna lançada": pode ser perda ou desenforna que faltou lançar.
+   · Forno contínuo não fecha carga: a saída é descontada da entrada na ordem em que entrou (primeiro a entrar, primeiro a sair);
+     o que saiu até o dia da 1ª enforna lançada era carga anterior e fica de fora.
+   · Padrão: "Perda normal por carga (%)" nas Configurações do setor (5% até a empresa definir outro). */
+{
+ const limP=()=>{const v=+String(pc().perdaLimite).replace(',','.');return v>0&&v<100?v:5};
+ const pcT=(a,b)=>b>0?fNum(a/b*100,1)+'%':'—';
+ const ordU=(a,b)=>(ehContinuo(a.fornoId)-ehContinuo(b.fornoId))||nomeForno(a.fornoId).localeCompare(nomeForno(b.fornoId),'pt-BR',{numeric:true})||String(a.ini).localeCompare(String(b.ini));
+ function unidadesPerda(U){
+  const lim=limP(),mesAg=hoje().slice(0,7),us=[];
+  cargas().lista.filter(c=>noPer(c.ini,U)).forEach(c=>{
+   const passou=String(c.ini).slice(0,7)<mesAg,enc=c.fechada||passou,sem=!c.des.length,bons=c.ret-c.perdCl;
+   const perda=enc?Math.max(0,c.enf-bons):c.perdCl,p=c.enf?perda/c.enf*100:0;
+   let st,sit,pend=0;
+   if(!enc){st='andamento';sit=sem?'Ainda no forno, sem desenforna':'Em desenforna: restam '+fT(c.saldo)+' no forno'}
+   else if(sem){st='sem';pend=c.enf;sit='Sem desenforna lançada'}
+   else if(c.conferir){st='sem';pend=c.dif;sit='Encerrada com '+fT(c.dif)+' sem desenforna lançada (conferir)'}
+   else if(p>lim){st='acima';sit='Acima de '+String(lim).replace('.',',')+'%'}
+   else{st='ok';sit='Dentro do padrão'+(!c.fechada&&c.saldo>0?' · '+fT(c.saldo)+' ainda no forno':'')}
+   us.push({fornoId:c.fornoId,cont:false,ini:c.ini,num:c.numero,enf:c.enf,des:bons,perda,pend,st,sit,ult:c.ultDes?c.ultDes.data:''});
+  });
+  const soltas=[];
+  FORNOS().filter(l=>ehContinuo(l.id)).forEach(l=>{
+   const es=DATA.pfornadas.filter(f=>fConf(f)&&f.fornoId===l.id).sort((a,b)=>(String(a.data)+String(a.hora)).localeCompare(String(b.data)+String(b.hora)));
+   if(!es.length)return;
+   const d1=String(es[0].data),ds=DATA.pdesenf.filter(d=>conf(d)&&!d.totalDoMes&&d.fornoId===l.id);
+   ds.filter(d=>String(d.data)<=d1&&noPer(d.data,U)).forEach(d=>soltas.push(d));
+   const S=soma(ds.filter(d=>String(d.data)>d1),d=>qDes(d)-perdasD(d));
+   let ja=0;const m={};
+   es.forEach(f=>{const q=n0(f.quantidade),sai=Math.max(0,Math.min(q,S-ja));ja+=q;if(!noPer(f.data,U))return;
+    const k=String(f.data).slice(0,7),x=m[k]||(m[k]={ini:f.data,enf:0,des:0});x.enf+=q;x.des+=sai});
+   Object.keys(m).sort().forEach(k=>{const x=m[k],resta=x.enf-x.des,passou=k<mesAg,p=x.enf?(passou?resta:0)/x.enf*100:0;
+    let st,sit,pend=0;
+    if(resta>0&&!passou){st='andamento';sit='Ainda no forno: '+fT(resta)}
+    else if(resta>0){st='sem';pend=resta;sit=fT(resta)+' sem desenforna lançada'}
+    else if(p>lim){st='acima';sit='Acima de '+String(lim).replace('.',',')+'%'}
+    else{st='ok';sit='Dentro do padrão'}
+    us.push({fornoId:l.id,cont:true,ini:x.ini,num:'',enf:x.enf,des:x.des,perda:passou?resta:0,pend,st,sit,ult:''})});
+  });
+  return{us:us.sort(ordU),soltas};
+ }
+ const rel={id:'rp_perda_forno',n:'Perda por forno: maromba × enforna × desenforna',m:'prel',f:['rapido','periodo'],b:U=>{
+  const lim=limP(),{us,soltas}=unidadesPerda(U),limT=String(lim).replace('.',',');
+  /* 1) balanço de cada mês: o que saiu da maromba, o que foi para o forno, o que ainda está secando, o que saiu do forno e a perda somada */
+  const ms=mesesDoPeriodoV(U,[...DATA.pmaromba.map(r=>r.data),...us.map(u=>u.ini)]);
+  const bal=ms.map(m=>{const xs=us.filter(u=>String(u.ini).slice(0,7)===m),I=indicMes(m,U);
+   const e=soma(xs,u=>u.enf),d=soma(xs,u=>u.des),pF=soma(xs,u=>u.perda),pM=n0(I.perMar),sec=n0(I.liq)-e,pT=pM+sec+pF;
+   return{mes:rotMesV(m,U),mar:I.liq,sec,enf:e,perF:pF,pctF:pcT(pF,e),pend:soma(xs,u=>u.pend),des:d,perM:pM,perT:pT,pctT:pcT(pT,I.liq+pM)}});
+  const S=k=>soma(bal,r=>n0(r[k]));
+  const balT=bal.length?{mes:'Total',mar:S('mar'),sec:S('sec'),enf:S('enf'),perF:S('perF'),pctF:pcT(S('perF'),S('enf')),pend:S('pend'),des:S('des'),perM:S('perM'),perT:S('perT'),pctT:pcT(S('perT'),S('mar')+S('perM'))}:false;
+  /* de onde vem a perda do forno: o que é perda confirmada (carga com desenforna lançada) e o que só falta lançar, carga por carga */
+  const orig=[];
+  {const A=us.filter(u=>u.st!=='andamento'),B=us.filter(u=>u.st==='andamento');
+   const aEnf=soma(A,u=>u.enf-u.pend),aDes=soma(A,u=>u.des),aPer=soma(A,u=>u.perda-u.pend);
+   if(A.some(u=>u.enf-u.pend>0)||aPer)orig.push({origem:'Perda confirmada: cargas com desenforna lançada ('+A.filter(u=>u.enf-u.pend>0).length+')',enf:aEnf,des:aDes,perda:aPer,sit:aEnf?'Confirmada · '+pcT(aPer,aEnf)+' do enfornado':'Confirmada'});
+   if(B.length)orig.push({origem:'Cargas ainda em desenforna ('+B.length+'): só a perda já classificada',enf:soma(B,u=>u.enf),des:soma(B,u=>u.des),perda:soma(B,u=>u.perda),sit:'Em andamento'});
+   us.filter(u=>u.pend>0).sort((a,b)=>String(a.ini).localeCompare(String(b.ini))||ordU(a,b)).forEach(u=>orig.push({origem:nomeForno(u.fornoId)+(u.cont?' · '+rotMesV(String(u.ini).slice(0,7),U):' · enforna '+fData(u.ini).slice(0,5)+(u.num?' · carga '+u.num:'')),enf:u.pend,des:0,perda:u.pend,sit:u.cont?'Sem desenforna lançada: pode ser perda, tijolo ainda dentro do forno ou falta de lançamento':'Sem desenforna lançada: pode ser perda ou só falta lançar'}))}
+  const origT={titulo:'De onde vem a perda do forno: o que está confirmado e o que só falta lançar',cols:[{k:'origem',l:'Origem'},{k:'enf',l:'Enfornado',t:'num'},{k:'des',l:'Desenfornado',t:'num'},{k:'perda',l:'Perda',t:'num'},{k:'sit',l:'Situação'}],
+   rows:orig,total:true,vazio:'Nenhuma perda no forno no período.'};
+  /* estimativa: as cargas sem desenforna lançada saíram com a perda normal das cargas que têm desenforna (no período) */
+  const okU=us.filter(u=>!u.cont&&u.pend===0&&u.st!=='andamento'),baseE=soma(okU,u=>u.enf),taxa=baseE>0?soma(okU,u=>u.perda)/baseE:null;
+  const estR=taxa==null?[]:bal.map(r=>{const eP=Math.round(r.pend*taxa),pF2=r.perF-r.pend+eP,pT2=r.perM+r.sec+pF2;return{mes:r.mes,pend:r.pend,eP,pF2,pctF2:pcT(pF2,r.enf),pT2,pctT2:pcT(pT2,r.mar+r.perM)}});
+  const estT={titulo:'Estimativa: se as cargas sem desenforna lançada saíram com a perda normal'+(taxa==null?'':' ('+fNum(taxa*100,1)+'%, a média das cargas com desenforna)'),
+   cols:[{k:'mes',l:'Mês'},{k:'pend',l:'Enfornado sem desenforna lançada',t:'num'},{k:'eP',l:'Perda estimada nele',t:'num'},{k:'pF2',l:'Perda no forno estimada',t:'num'},{k:'pctF2',l:'% do enfornado'},{k:'pT2',l:'Perda total estimada',t:'num'},{k:'pctT2',l:'% da maromba'}],
+   rows:estR,total:true,vazio:'Sem carga encerrada com desenforna no período para calcular a perda normal.'};
+  /* 2) cada forno */
+  const por={};us.forEach(u=>{const x=por[u.fornoId]||(por[u.fornoId]={fornoId:u.fornoId,n:0,enf:0,des:0,perda:0,pend:0,ac:0,sem:0,and:0,fora:0});
+   x.n+=u.cont?0:1;x.enf+=u.enf;x.des+=u.des;x.perda+=u.perda;x.pend+=u.pend;if(u.st==='acima'){x.ac++;x.fora++}if(u.st==='sem'){x.sem++;x.fora++}if(u.st==='andamento')x.and++});
+  const lin=Object.values(por).sort((a,b)=>ordU(a,b)).map(x=>{const t=[];
+   if(ehContinuo(x.fornoId)){if(x.sem)t.push(fT(x.pend)+' sem desenforna lançada');if(x.ac)t.push('perda acima de '+limT+'%')}
+   else{if(x.sem)t.push(x.sem===1?'carga sem desenforna lançada':x.sem+' cargas sem desenforna lançada');if(x.ac)t.push(x.ac===1?'1 carga acima de '+limT+'%':x.ac+' cargas acima de '+limT+'%')}
+   const sit=t.length?t.join(' e ').replace(/^./,c=>c.toUpperCase()):x.and?'Em andamento':'Dentro do padrão';
+   return{forno:nomeForno(x.fornoId),n:ehContinuo(x.fornoId)?'':x.n,enf:x.enf,des:x.des,perda:x.perda,pct:pcT(x.perda,x.enf),pend:x.pend,fora:x.fora,sit}});
+  const fornoT={titulo:'Perda de cada forno',cols:[{k:'forno',l:'Forno'},{k:'n',l:'Cargas',t:'num'},{k:'enf',l:'Enfornado',t:'num'},{k:'des',l:'Desenfornado',t:'num'},{k:'perda',l:'Perda',t:'num'},{k:'pct',l:'Perda %'},{k:'pend',l:'Sem desenforna lançada',t:'num'},{k:'fora',l:'Cargas fora do padrão',t:'num'},{k:'sit',l:'Situação'}],
+   rows:lin,total:true,vazio:'Nenhuma enforna no período.'};
+  /* 3) cada carga */
+  const cargasT={titulo:'Cargas, uma a uma',cols:[{k:'forno',l:'Forno'},{k:'ini',l:'Enforna',t:'data'},{k:'num',l:'Nº'},{k:'enf',l:'Enfornado',t:'num'},{k:'ult',l:'Última desenforna',t:'data'},{k:'des',l:'Desenfornado',t:'num'},{k:'perda',l:'Perda',t:'num'},{k:'pct',l:'Perda %'},{k:'sit',l:'Situação'}],
+   rows:us.slice().sort((a,b)=>String(a.ini).localeCompare(String(b.ini))||ordU(a,b)).map(u=>({forno:nomeForno(u.fornoId)+(u.cont?' (por mês)':''),ini:u.ini,num:u.num,enf:u.enf,ult:u.ult,des:u.des,perda:u.perda,pct:u.st==='andamento'?'—':pcT(u.perda,u.enf),sit:u.sit})),
+   total:true,vazio:'Nenhuma enforna no período.'};
+  const soltT={titulo:'Desenforna sem enforna lançada (a perda dessas cargas não dá para calcular)',cols:[{k:'forno',l:'Forno'},{k:'data',l:'Desenforna',t:'data'},{k:'q',l:'Desenfornado',t:'num'},{k:'obs',l:'Observação'}],
+   rows:[...cargas().soltas.filter(d=>noPer(d.data,U)),...soltas].sort((a,b)=>String(a.data).localeCompare(String(b.data))).map(d=>({forno:nomeForno(d.fornoId),data:d.data,q:qDes(d)-perdasD(d),obs:ehContinuo(d.fornoId)?'Contínuo: saiu até o dia da 1ª enforna lançada (carga anterior)':'A enforna deste forno não foi lançada'})),
+   total:false,vazio:'Nenhuma desenforna sem enforna lançada no período.'};
+  soltT.nota='Como ler este relatório. '+(soltT.rows.length?'Atenção: '+fT(soma(soltT.rows,r=>r.q))+' tijolos foram desenfornados de cargas sem enforna lançada (tabela acima): a perda dessas cargas não dá para calcular e o mês em que foram enfornadas fica incompleto. ':'')+'Saiu da maromba: produção líquida confirmada do mês. Perda no secador (estimada): a equipe não lança a perda do secador, então ela é o que sobra entre o que saiu da maromba e o que foi enfornado (inclui o que foi lançado como perda na secagem); negativo quer dizer que o forno recebeu mais do que a maromba fez no mês (tijolo do mês anterior), e se o forno do mês não foi todo lançado a diferença aparece aqui. Enfornado e Desenfornado: das cargas enfornadas no mês (a desenforna conta mesmo que tenha saído no mês seguinte). Perda no forno: enfornado menos desenfornado bom (1ª + 2ª), carga por carga; carga de mês anterior que ainda tem tijolo no forno entra como perda, e “sem desenforna lançada” pode ser perda ou desenforna que faltou lançar: confira. Perda total do mês: perda na maromba + perda no secador + perda no forno (o que saiu da maromba menos o que saiu da desenforna); a % é sobre a produção bruta. Fora do padrão: carga com perda acima de '+limT+'% (Configurações do setor). Forno contínuo: a saída é descontada da entrada na ordem em que entrou.';
+  return{cols:[{k:'mes',l:'Mês'},{k:'mar',l:'Saiu da maromba',t:'num'},{k:'sec',l:'Perda no secador (estimada)',t:'num'},{k:'enf',l:'Enfornado',t:'num'},{k:'perF',l:'Perda no forno',t:'num'},{k:'pctF',l:'% do enfornado'},{k:'pend',l:'Dela: sem desenforna lançada',t:'num'},{k:'des',l:'Desenfornado',t:'num'},{k:'perM',l:'Perda na maromba',t:'num'},{k:'perT',l:'Perda total do mês',t:'num'},{k:'pctT',l:'% da maromba'}],
+   rows:bal,total:balT,extras:[origT,estT,fornoT,cargasT,soltT],
+   nota:'Período: '+perTxt(U)+'. Tijolos. Só lançamentos confirmados. A explicação de cada coluna está no fim do relatório.'}}};
+ const i=RELS_P.findIndex(r=>r.id==='rp_fornadas');RELS_P.splice(i+1,0,rel);
 }
 /* ---------- Produção por mês (31/10/2026) ----------
    Escolhe o mês e mostra o que foi produzido: desenforna confirmada (milheiros e tijolos), perdas,
