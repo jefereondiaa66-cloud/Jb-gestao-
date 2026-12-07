@@ -57433,33 +57433,53 @@ const loginDe=m=>m&&m.userId&&Array.isArray(LOGINS)?LOGINS.find(x=>x.userId===m.
 async function salvarCfg(mud,acao){if(!ehAdmin()){toast('Só o administrador muda as configurações.','erro');return false}
  const at=maisNovo((DATA[COLC]||[]).find(x=>x&&x.id==='cfg')||null,COLC+'/cfg');const n={...(at?clone(at):{id:'cfg',tipo:'cfg',criadoEm:agora(),criadoPor:eu()}),...mud,alteradoEm:agora(),alteradoPor:eu()};
  await gravarCad(n,at);try{await registrarLog(COLC,'cfg',acao||'alterou',at||{},n,{regras:'Regras',mapa:'Classificação financeira',aprovadores:'Quem aprova (lista antiga)',confere:'Quem confere',catAdiant:'Categoria do adiantamento'})}catch(e){}toast('Configuração salva.','ok');return true}
+/* motorista NOVO: uma tela só (nome, caminhão, usuário e senha) e pronto; o login nasce junto com o cadastro.
+   Primeiro cria o login no servidor e só depois grava o motorista: se o login falhar, nada fica pela metade. */
+function novoMotorista(depois){
+ if(!podeE()&&!ehAdmin()){toast('Seu perfil não cadastra motoristas.','erro');return}
+ const a=API(),comLogin=!!(a&&typeof a.auth==='function'&&ehAdmin()),fr=frota();
+ const corpo=`${campoH('nmN','Nome do motorista<i> *</i>','<input id="nmN" maxlength="120" autocomplete="off">')}
+  ${campoH('nmV','Caminhão',`<select id="nmV"><option value="">${fr.length?'— escolher depois —':'Nenhum caminhão cadastrado'}</option>${optHx(fr.map(l=>[l.id,[l.identificacao,l.nome].filter(Boolean).join(' · ')]),fr.length===1?fr[0].id:'')}</select>`)}
+  ${comLogin?`<div class="duas">${campoH('nmU','Usuário para entrar<i> *</i>','<input id="nmU" maxlength="40" autocapitalize="none" autocomplete="off" spellcheck="false">','Preenche sozinho com o nome. Pode mudar.')}
+  ${campoH('nmS','Senha<i> *</i>','<input id="nmS" maxlength="40" autocomplete="new-password" autocapitalize="none" spellcheck="false">','Pelo menos 8 letras ou números.')}</div>`
+  :`<p class="ajuda" style="margin:4px 0 0">Aqui no Claude só fica o cadastro. O usuário e a senha do motorista são criados no site (jb-gestao-ceramica.netlify.app), entrando como administrador.</p>`}`;
+ modalX('Novo motorista',corpo,comLogin?'Criar motorista':'Salvar',async mv=>{
+  const nome=valMx(mv,'nmN').trim().replace(/\s+/g,' ');if(nome.length<3){toast('Escreva o nome do motorista.','erro');return false}
+  if(MOTS().some(x=>N(x.nome)===N(nome))){toast('Já existe um motorista com este nome.','erro');return false}
+  const vei=valMx(mv,'nmV');let lg=null,u='',s='';
+  if(comLogin){u=valMx(mv,'nmU').trim().toLowerCase();s=valMx(mv,'nmS');
+   if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(u)){toast('Usuário: de 3 a 40 letras minúsculas ou números (sem espaço nem acento).','erro');return false}
+   if(s.length<8){toast('A senha precisa ter pelo menos 8 letras ou números.','erro');return false}
+   if(s.toLowerCase().includes(u)){toast('A senha não pode ter o nome de usuário dentro.','erro');return false}
+   try{lg=await a.auth('criar-usuario',{usuario:u,nome,senhaInicial:s,admin:false})}
+   catch(e){toast(/existe/i.test(e.message||'')?'Já existe alguém com o usuário "'+u+'". Troque o usuário (por exemplo, '+u+'2).':(e.message||'Não foi possível criar o acesso.'),'erro');return false}}
+  const n={id:novoCod('mt_'),tipo:'motorista',nome,situacao:'Ativo',veiculos:vei?[vei]:[],criadoEm:agora(),criadoPor:eu(),alteradoEm:agora(),alteradoPor:eu(),
+   ...(lg?{userId:lg.id,acesso:{usuario:lg.usuario||u,criadoEm:agora(),criadoPor:eu()}}:{})};
+  try{await gravarCad(n,null)}
+  catch(e){toast(lg?'O acesso foi criado, mas o motorista não foi salvo ('+msgE(e)+'). Tente de novo: use "Ligar login existente" no motorista.':'Não foi possível salvar: '+msgE(e),'erro');return false}
+  try{await registrarLog(COLC,n.id,'criou',{},n,{nome:'Nome',veiculos:'Caminhão'})}catch(e){}
+  if(lg){try{await carregarLogins()}catch(e){}
+   const txt='JB ERP · Despesas de entrega\nAbra no celular: '+linkMot()+'\nUsuário: '+(lg.usuario||u)+'\nSenha: '+s;
+   setTimeout(()=>modalX('Pronto: '+nome+' já pode entrar',`<div class="de-dados" style="margin:0 0 10px"><div class="w2"><span>Endereço no celular</span><b>${esc(linkMot())}</b></div><div><span>Usuário</span><b>${esc(lg.usuario||u)}</b></div><div><span>Senha</span><b>${esc(s)}</b></div></div>
+    <p class="ajuda" style="margin:0 0 10px">Na primeira vez que entrar, o celular pede para ele escolher uma senha só dele.</p>
+    <div class="de-acoes" style="padding:0"><a class="btn pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">Enviar pelo WhatsApp</a></div>`,'',null),60)}
+  else toast('Motorista cadastrado.','ok');
+  if(depois)depois()},{depois:mv=>{const nn=$('#nmN',mv),uu=$('#nmU',mv);if(!nn||!uu)return;let mexeu=false;uu.oninput=()=>{mexeu=true};nn.oninput=()=>{if(!mexeu)uu.value=nn.value.trim()?sugUsuario(nn.value):''}}});
+}
 function editarMotorista(id,depois){
- const m=id?MOT(id):null;if(!podeE()&&!ehAdmin()){toast('Seu perfil não cadastra motoristas.','erro');return}
- const resp=(DATA.responsaveis||[]).filter(r=>r.situacao!=='Inativo');
- const corpo=`${!m&&resp.length?campoH('mtR','Puxar de "Motoristas e responsáveis"',`<select id="mtR"><option value="">— digitar —</option>${optHx(resp.map(r=>[r.id,r.nome+(r.cargo?' · '+r.cargo:'')]),'')}</select>`,'Aproveita o nome e o telefone do cadastro que já existe (nada duplicado).'):''}
-  <div class="duas">${campoH('mtN','Nome completo<i> *</i>',`<input id="mtN" maxlength="120" value="${esc((m&&m.nome)||'')}">`)}${campoH('mtA','Como chamar no celular',`<input id="mtA" maxlength="40" value="${esc((m&&m.apelido)||'')}">`,'Ex.: Zé. Em branco: o primeiro nome.')}
-  ${campoH('mtE','E-mail do motorista'+(m?'':'<i> *</i>'),`<input id="mtE" type="email" maxlength="160" autocapitalize="none" spellcheck="false" value="${esc((m&&m.email)||'')}">`,'Se ele esquecer a senha, o link para criar outra chega neste e-mail. Tem que ser um e-mail que ele abre.')}
-  ${campoH('mtC','Identificador interno',`<input id="mtC" maxlength="30" value="${esc((m&&m.codigo)||'')}">`,'Matrícula, código ou apelido do escritório.')}${campoH('mtT','Telefone',`<input id="mtT" type="tel" maxlength="30" value="${esc((m&&m.telefone)||'')}">`)}
-  ${campoH('mtS','Situação',`<select id="mtS">${optHx(['Ativo','Inativo'],(m&&m.situacao)||'Ativo')}</select>`,'Inativo: o login para de abrir a página do motorista.')}</div>
-  <div class="cmp"><label>Caminhões e veículos liberados para ele</label><div class="de-veics">${frota().map(l=>`<label><input type="checkbox" value="${esc(l.id)}"${m&&(m.veiculos||[]).includes(l.id)?' checked':''}>${esc([l.identificacao,l.nome].filter(Boolean).join(' · '))}${l.tipo?' <small>('+esc(l.tipo)+')</small>':''}</label>`).join('')||'<span class="ajuda">Nenhum veículo em Veículos e máquinas.</span>'}</div><span class="ajuda">Com um só, o celular escolhe sozinho. O motorista só lança nos veículos marcados (o servidor confere).</span></div>
-  ${campoH('mtO','Observação',`<input id="mtO" maxlength="300" value="${esc((m&&m.obs)||'')}">`)}`;
- modalX(m?'Motorista · '+(m.nome||''):'Novo motorista',corpo,'Salvar',async mv=>{
-  const nome=valMx(mv,'mtN').trim();if(nome.length<3){toast('Informe o nome completo.','erro');return false}
-  const dup=MOTS().find(x=>x.id!==(m&&m.id)&&N(x.nome)===N(nome));if(dup){toast('Já existe um motorista com este nome.','erro');return false}
-  const mail=valMx(mv,'mtE').trim().toLowerCase();
-  if(!mail&&!m){toast('Informe o e-mail do motorista: é por ele que a senha é recuperada.','erro');return false}
-  if(mail&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)){toast('Confira o e-mail: ele não parece correto.','erro');return false}
-  const veics=[...mv.querySelectorAll('.de-veics input:checked')].map(i=>i.value);
-  const dados={nome,email:mail||null,apelido:valMx(mv,'mtA').trim()||null,codigo:valMx(mv,'mtC').trim()||null,telefone:valMx(mv,'mtT').trim()||null,situacao:valMx(mv,'mtS')||'Ativo',veiculos:veics,obs:valMx(mv,'mtO').trim()||null};
-  const r=$('#mtR',mv);if(r&&r.value)dados.respId=r.value;
-  const at=m?MOT(m.id):null;const n={...(at?clone(at):{id:novoCod('mt_'),tipo:'motorista',criadoEm:agora(),criadoPor:eu()}),...dados,alteradoEm:agora(),alteradoPor:eu()};
+ if(!id)return novoMotorista(depois);
+ const m=MOT(id);if(!m)return;if(!podeE()&&!ehAdmin()){toast('Seu perfil não cadastra motoristas.','erro');return}
+ const corpo=`<div class="duas">${campoH('mtN','Nome<i> *</i>',`<input id="mtN" maxlength="120" value="${esc(m.nome||'')}">`)}${campoH('mtA','Como chamar no celular',`<input id="mtA" maxlength="40" value="${esc(m.apelido||'')}">`,'Em branco: o primeiro nome.')}
+  ${campoH('mtT','Telefone',`<input id="mtT" type="tel" maxlength="30" value="${esc(m.telefone||'')}">`)}${campoH('mtS','Situação',`<select id="mtS">${optHx(['Ativo','Inativo'],m.situacao||'Ativo')}</select>`,'Inativo: ele para de conseguir entrar.')}</div>
+  <div class="cmp"><label>Caminhões que ele usa</label><div class="de-veics">${frota().map(l=>`<label><input type="checkbox" value="${esc(l.id)}"${(m.veiculos||[]).includes(l.id)?' checked':''}>${esc([l.identificacao,l.nome].filter(Boolean).join(' · '))}</label>`).join('')||'<span class="ajuda">Nenhum caminhão cadastrado.</span>'}</div></div>`;
+ modalX('Motorista · '+(m.nome||''),corpo,'Salvar',async mv=>{
+  const nome=valMx(mv,'mtN').trim().replace(/\s+/g,' ');if(nome.length<3){toast('Escreva o nome do motorista.','erro');return false}
+  if(MOTS().some(x=>x.id!==m.id&&N(x.nome)===N(nome))){toast('Já existe um motorista com este nome.','erro');return false}
+  const dados={nome,apelido:valMx(mv,'mtA').trim()||null,telefone:valMx(mv,'mtT').trim()||null,situacao:valMx(mv,'mtS')||'Ativo',veiculos:[...mv.querySelectorAll('.de-veics input:checked')].map(i=>i.value)};
+  const at=MOT(m.id);const n={...clone(at),...dados,alteradoEm:agora(),alteradoPor:eu()};
   await gravarCad(n,at);
-  /* motorista que já tem login: o e-mail de recuperação acompanha (só o administrador, pelo servidor) */
-  if(n.userId&&mail&&mail!==((at&&at.email)||'')&&API()&&typeof API().recuperar==='function'&&ehAdmin()){
-   try{const r=await API().recuperar('email-definir',{userId:n.userId,email:mail});await carregarLogins();if(r&&r.configurado===false)toast('E-mail guardado. O envio de e-mails ainda não está ligado no servidor.')}
-   catch(e){toast('Motorista salvo, mas o e-mail de recuperação não foi guardado: '+(e.message||'tente de novo')+'.','erro')}}
-  try{await registrarLog(COLC,n.id,at?'alterou':'criou',at||{},n,{nome:'Nome',email:'E-mail',apelido:'Como chamar',codigo:'Identificador',telefone:'Telefone',situacao:'Situação',veiculos:'Veículos liberados'})}catch(e){}
-  toast(at?'Motorista salvo.':'Motorista cadastrado. Agora crie o login dele.','ok');if(depois)depois()},{depois:mv=>{const r=$('#mtR',mv);if(r)r.onchange=()=>{const x=resp.find(y=>y.id===r.value);if(x){$('#mtN',mv).value=x.nome||'';if(x.telefone)$('#mtT',mv).value=x.telefone}}}});
+  try{await registrarLog(COLC,n.id,'alterou',at,n,{nome:'Nome',apelido:'Como chamar',telefone:'Telefone',situacao:'Situação',veiculos:'Caminhões'})}catch(e){}
+  toast('Motorista salvo.','ok');if(depois)depois()});
 }
 const sugUsuario=nome=>{const p=semAcento(String(nome||'')).toLowerCase().replace(/[^a-z\s]/g,'').trim().split(/\s+/).filter(Boolean);return (p.length>1?p[0]+'.'+p[p.length-1]:p[0]||'motorista').slice(0,30)};
 const senhaProv=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789',b=new Uint8Array(10);crypto.getRandomValues(b);return [...b].map(x=>a[x%a.length]).join('')};
@@ -57471,18 +57491,14 @@ function criarLogin(id,depois){
  const s0=senhaProv();
  modalX('Criar o login de '+(m.nome||''),`<p class="ajuda" style="margin:0 0 10px">O motorista entra pelo celular com este usuário e esta senha provisória. No primeiro acesso ele cria a senha dele. O login não recebe nenhuma permissão do sistema: só abre a página do motorista.</p>
   <div class="duas">${campoH('lgU','Usuário<i> *</i>',`<input id="lgU" maxlength="40" autocapitalize="none" spellcheck="false" value="${esc(sugUsuario(m.nome))}">`,'Letras minúsculas, números, ponto ou traço.')}${campoH('lgS','Senha provisória<i> *</i>',`<input id="lgS" maxlength="40" value="${esc(s0)}">`,'Anote e entregue ao motorista.')}</div>
-  ${campoH('lgE','E-mail do motorista<i> *</i>',`<input id="lgE" type="email" maxlength="160" autocapitalize="none" spellcheck="false" value="${esc(m.email||'')}">`,'Para ele recuperar a senha sozinho.')}`,'Criar login',async mv=>{
-  const u=valMx(mv,'lgU').trim().toLowerCase(),s=valMx(mv,'lgS'),mail=valMx(mv,'lgE').trim().toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)){toast('Informe o e-mail do motorista (ele recupera a senha por ele).','erro');return false}
+`,'Criar login',async mv=>{
+  const u=valMx(mv,'lgU').trim().toLowerCase(),s=valMx(mv,'lgS');
   if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(u)){toast('Usuário: 3 a 40 caracteres, só letras minúsculas, números, ponto, traço ou sublinhado.','erro');return false}
   let r;try{r=await a.auth('criar-usuario',{usuario:u,nome:m.nome,senhaInicial:s,admin:false})}catch(e){toast(e.message||'Não foi possível criar o login.','erro');return false}
-  try{const at=MOT(id);await gravarCad({...clone(at),email:mail,userId:r.id,acesso:{usuario:r.usuario||u,criadoEm:agora(),criadoPor:eu()},alteradoEm:agora(),alteradoPor:eu()},at)}
+  try{const at=MOT(id);await gravarCad({...clone(at),userId:r.id,acesso:{usuario:r.usuario||u,criadoEm:agora(),criadoPor:eu()},alteradoEm:agora(),alteradoPor:eu()},at)}
   catch(e){toast('O login foi criado, mas não ficou ligado ao motorista: '+msgE(e)+'. Use "Ligar login existente".','erro');return}
-  let aviMail='';
-  try{const rr=await a.recuperar('email-definir',{userId:r.id,email:mail});aviMail=rr&&rr.configurado===false?'E-mail guardado, mas o envio de e-mails ainda não está ligado no servidor: por enquanto, se ele esquecer a senha, use "Nova senha".':'Se ele esquecer a senha, o link chega em '+mail+'.'}
-  catch(e){aviMail='O e-mail NÃO foi guardado ('+(e.message||'falha')+'). Toque em Editar no motorista e informe de novo.'}
   await carregarLogins();
-  modalX('Login criado',`<p style="margin:0 0 10px">Entregue ao motorista:</p><div class="de-dados" style="margin:0 0 10px"><div><span>Endereço</span><b>${esc(linkMot())}</b></div><div><span>Usuário</span><b>${esc(r.usuario||u)}</b></div><div class="w2"><span>Senha provisória</span><b>${esc(s)}</b></div></div><p class="ajuda" style="margin:0 0 8px">No primeiro acesso ele troca a senha. Esta senha não fica guardada no sistema.</p><p class="ajuda" style="margin:0">${esc(aviMail)}</p>`,'',null);
+  modalX('Login criado',`<p style="margin:0 0 10px">Entregue ao motorista:</p><div class="de-dados" style="margin:0 0 10px"><div><span>Endereço</span><b>${esc(linkMot())}</b></div><div><span>Usuário</span><b>${esc(r.usuario||u)}</b></div><div class="w2"><span>Senha provisória</span><b>${esc(s)}</b></div></div><p class="ajuda" style="margin:0">No primeiro acesso ele troca a senha. Esta senha não fica guardada no sistema.</p>`,'',null);
   if(depois)depois()});
 }
 function ligarLogin(id,depois){
@@ -57514,15 +57530,14 @@ function telaCfg(c){
  const pc=pendCats();
  const users=Array.isArray(USUS)?USUS.filter(u=>u.ativo&&!MOTS().some(m=>m.userId===u.id)).map(u=>({uid:u.uid,nome:u.nome,sub:u.usuario+(u.admin?' · administrador':'')})):(typeof ACESSOS!=='undefined'?ACESSOS:[]).filter(a=>a.ativo!==false).map(a=>({uid:a.id,nome:a.nome||nomeUsuario(a.id),sub:PAPEIS&&PAPEIS[a.papel]?PAPEIS[a.papel]:''}));
  const pessoas=[...users,...[...new Set([...Object.keys(cfg.confere),...cfg.aprovadores])].filter(id=>!users.some(u=>u.uid===id)).map(id=>({uid:id,nome:nomeUsuario(id)||id,sub:'(fora da lista atual)'}))];
- c.innerHTML=subAbas('deCfg')+cabecalho('Configurações','Cadastro dos motoristas (com e-mail), quem confere cada tipo de despesa, classificação financeira e regras do celular.',adm?'':'<span class="tag at">Só o administrador muda</span>')+
+ c.innerHTML=subAbas('deCfg')+cabecalho('Configurações','Cadastro dos motoristas, quem confere cada tipo de despesa, classificação financeira e regras do celular.',adm?'':'<span class="tag at">Só o administrador muda</span>')+
  `<div class="de-cfg">
  ${adm&&pc.length?`<div class="de-nota at"><b>${pl(pc.length,'tipo')} sem categoria no Financeiro</b>${esc(pc.map(x=>x.t.l+' ('+x.motivo+')').join('; '))}.<small>Abra "Classificação financeira" aqui embaixo e escolha a categoria de cada um.</small></div>`:''}
  <div class="bloco"><h3>Motoristas<span class="n">${M.length}</span>${podeE()||adm?'<a href="javascript:void 0" class="de-nmot">Novo motorista</a>':''}</h3>
-  <p class="ajuda">Cada motorista tem um login próprio (só abre a página do motorista, no celular), o e-mail dele para recuperar a senha e os caminhões que pode usar. ${na?'':'O login é criado na nuvem, entrando como administrador.'}</p>
-  ${bannerEmail()}
+  <p class="ajuda">Cada motorista tem um login próprio (só abre a página do motorista, no celular), e os caminhões que pode usar. Se esquecer a senha, toque em "Nova senha". ${na?'':'O login é criado na nuvem, entrando como administrador.'}</p>
   ${M.length?`<ul class="de-lista-cfg">${M.map(m=>{const lg=loginDe(m);const v=(m.veiculos||[]).map(placaDe).filter(Boolean);
    return `<li><span class="tx"><b>${esc(m.nome||'—')}${m.codigo?' · '+esc(m.codigo):''}</b><small>${esc(v.length?v.join(', '):'nenhum caminhão liberado')}${m.telefone?' · '+esc(m.telefone):''}</small>
-    <small>${m.userId?'Login: <b>'+esc((m.acesso&&m.acesso.usuario)||(lg&&lg.usuario)||'ligado')+'</b>'+(lg?(lg.ativo===false?' · conta desativada':lg.bloqueado?' · conta bloqueada':'')+(lg.trocarSenha?' · ainda não trocou a senha provisória':'')+(lg.ultimoAcesso?' · último acesso '+esc(fDataHora(lg.ultimoAcesso)):' · nunca entrou')+(lg.permissoes>0?' · <span style="color:var(--pe)">tem permissões no sistema (tire no painel Usuários e segurança)</span>':''):''):'Sem login'}</small><small>${emailTxt(m)}</small></span>
+    <small>${m.userId?'Login: <b>'+esc((m.acesso&&m.acesso.usuario)||(lg&&lg.usuario)||'ligado')+'</b>'+(lg?(lg.ativo===false?' · conta desativada':lg.bloqueado?' · conta bloqueada':'')+(lg.trocarSenha?' · ainda não trocou a senha provisória':'')+(lg.ultimoAcesso?' · último acesso '+esc(fDataHora(lg.ultimoAcesso)):' · nunca entrou')+(lg.permissoes>0?' · <span style="color:var(--pe)">tem permissões no sistema (tire no painel Usuários e segurança)</span>':''):''):'Sem login'}</small></span>
     ${tag(m.situacao||'Ativo',m.situacao==='Inativo'?'pe':'ok')}
     <span class="de-acs">${podeE()||adm?`<a href="javascript:void 0" class="btn" data-emt="${esc(m.id)}">Editar</a>`:''}${adm&&!m.userId&&na?`<a href="javascript:void 0" class="btn pri" data-lgc="${esc(m.id)}">Criar login</a><a href="javascript:void 0" class="btn" data-lgl="${esc(m.id)}">Ligar login existente</a>`:''}${adm&&m.userId&&na?`<a href="javascript:void 0" class="btn" data-lgr="${esc(m.id)}">Nova senha</a>`:''}${adm&&m.userId?`<a href="javascript:void 0" class="btn" data-lgt="${esc(m.id)}">Tirar login</a>`:''}</span></li>`}).join('')}</ul>`:'<div class="ex-vazio">Nenhum motorista cadastrado. Toque em "Novo motorista".</div>'}</div>
  ${rec('acesso','Endereço do aplicativo do motorista',`<p class="ajuda">Mande este endereço para o motorista abrir no celular (Chrome no Android). Na primeira vez, toque em "Adicionar à tela inicial" para virar um aplicativo. Ele só vê os próprios lançamentos, caminhões e viagens.</p>

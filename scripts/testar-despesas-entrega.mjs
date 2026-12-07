@@ -347,34 +347,45 @@ try {
   ok(/sem os paletes que voltaram/.test(p18.semVolta) && !/sem os paletes que voltaram/.test(p18.semVolta2), 'apagar os paletes que voltaram funciona, e a viagem encerrada sem eles vira pendência; some quando informa');
   ok(p18.sem && p18.semPede && p18.semFim, 'viagem sem carga: guarda zero tijolos e zero paletes e não pede paletes ao concluir');
 
-  /* 19. cadastro do motorista com e-mail (é por ele que a senha é recuperada) */
+  /* 19. motorista novo numa tela só: nome, caminhão, usuário e senha, e pronto */
   const p19 = await page.evaluate(async () => {
     const r = {}; const modal = () => document.querySelector('.veu .modal');
     const TL = [], t0 = window.toast; window.toast = function (m) { TL.push(String(m)); return t0.apply(this, arguments); };
-    const tentar = async () => { await T.dorme(750); const n = TL.length; modal().querySelector('[data-ok]').click(); await T.dorme(400); return modal() ? TL.slice(n).join(' | ') : null; };
+    const tentar = async () => { await T.dorme(750); const n = TL.length; modal().querySelector('[data-ok]').click(); await T.dorme(500); return modal() && !/Pronto:/.test(modal().innerText) ? TL.slice(n).join(' | ') || 'aberta' : null; };
+    const fechar = () => { document.querySelectorAll('.veu').forEach((v) => v.remove()); };
+    const api0 = window.JB_NUVEM_API; const pedidos = [];
     try {
+      /* no Claude (sem o servidor de login): só nome e caminhão */
       DESP_ENTREGA_V177.editarMotorista(null); await T.janela();
-      r.campo = !!modal().querySelector('#mtE') && /E-mail do motorista \*/.test(modal().innerText);
-      T.campo('mtN', 'Motorista Teste C');
-      r.semEmail = /Informe o e-mail do motorista/.test(await tentar() || '');
-      T.campo('mtE', 'motorista@');
-      r.emailRuim = /Confira o e-mail/.test(await tentar() || '');
-      T.campo('mtE', ' Motorista.C@Exemplo.com ');
-      r.salvou = (await tentar()) === null; await T.sincronizado();
-      const m = T.banco('despEntCad').find((x) => x.nome === 'Motorista Teste C'); r.email = m && m.email;
-      /* motorista antigo sem e-mail: dá para editar outra coisa sem travar */
-      DESP_ENTREGA_V177.editarMotorista('mt_testeA'); await T.janela(); r.antigoSemAst = !/E-mail do motorista \*/.test(modal().innerText);
-      T.campo('mtT', '(99) 90000-0000'); r.antigoSalvou = (await tentar()) === null; await T.sincronizado();
-      await T.ir('#/deCfg', '.de-mapa'); const tx = document.querySelector('#svCorpo').innerText;
-      r.lista = /E-mail: motorista\.c@exemplo\.com/.test(tx) && /Sem e-mail cadastrado/.test(tx);
-    } finally { window.toast = t0; }
+      r.claudeSimples = !!modal().querySelector('#nmN') && !!modal().querySelector('#nmV') && !modal().querySelector('#nmS') && !modal().querySelector('[type=email]');
+      T.campo('nmN', 'Motorista Teste C'); T.campo('nmV', modal().querySelector('#nmV').options[1].value);
+      r.claudeSalvou = (await tentar()) === null; await T.sincronizado();
+      const c = T.banco('despEntCad').find((x) => x.nome === 'Motorista Teste C'); r.claudeVeic = !!c && c.veiculos.length === 1 && !c.userId;
+      /* no site, como administrador: o acesso nasce junto */
+      window.JB_NUVEM_API = { auth: async (acao, b) => { pedidos.push({ acao, ...b }); if (b.usuario === 'ja.existe') { const e = new Error('Já existe um usuário com esse nome.'); e.code = 'usuario_existe'; throw e; } return { id: '00000000-0000-4000-8000-00000000d0' + String(pedidos.length).padStart(2, '0'), usuario: b.usuario, trocarSenha: true }; }, rpc: async () => [], recuperar: async () => ({}) };
+      DESP_ENTREGA_V177.editarMotorista(null); await T.janela();
+      const nn = modal().querySelector('#nmN'); nn.value = 'José da Silva Neto'; nn.dispatchEvent(new Event('input', { bubbles: true }));
+      r.sug = modal().querySelector('#nmU').value;
+      T.campo('nmS', 'curta'); r.curta = /pelo menos 8/.test(await tentar() || '') && pedidos.length === 0;
+      T.campo('nmU', 'ja.existe'); T.campo('nmS', 'caminhao2026');
+      r.repetido = /Troque o usuário/.test(await tentar() || '') && !T.banco('despEntCad').some((x) => x.nome === 'José da Silva Neto');
+      T.campo('nmU', 'jose.neto'); T.campo('nmV', modal().querySelector('#nmV').options[1].value);
+      await tentar(); await T.sincronizado(); await T.dorme(300);
+      const m = T.banco('despEntCad').find((x) => x.nome === 'José da Silva Neto');
+      r.criou = !!m && !!m.userId && m.acesso && m.acesso.usuario === 'jose.neto' && m.veiculos.length === 1 && pedidos.some((x) => x.usuario === 'jose.neto' && x.senhaInicial === 'caminhao2026' && x.admin === false);
+      const pr = modal(); r.pronto = !!pr && /Pronto: José da Silva Neto/.test(pr.innerText) && /jose\.neto/.test(pr.innerText) && /caminhao2026/.test(pr.innerText) && !!pr.querySelector('a[href^="https://wa.me/"]');
+      fechar();
+      await T.ir('#/deCfg', '.de-mapa'); r.semEmail = !/e-mail/i.test(document.querySelector('#svCorpo .bloco').innerText);
+    } finally { window.toast = t0; window.JB_NUVEM_API = api0; fechar(); }
     return r;
   });
-  ok(p19.campo && p19.semEmail, 'motorista novo: o e-mail é obrigatório (é por ele que a senha é recuperada)');
-  ok(p19.emailRuim, 'e-mail sem o domínio ("motorista@") é recusado com mensagem clara');
-  ok(p19.salvou && p19.email === 'motorista.c@exemplo.com', `e-mail guardado sem espaços e em minúsculas (${p19.email})`);
-  ok(p19.antigoSemAst && p19.antigoSalvou, 'motorista antigo sem e-mail: dá para editar outra coisa sem ser obrigado a pôr o e-mail');
-  ok(p19.lista, 'Configurações › Motoristas: mostra o e-mail de cada um e avisa quem está sem');
+  ok(p19.claudeSimples && p19.claudeSalvou && p19.claudeVeic, 'no Claude: motorista novo só com nome e caminhão, sem e-mail');
+  ok(p19.sug === 'jose.neto', `usuário preenchido sozinho pelo nome (${p19.sug})`);
+  ok(p19.curta, 'senha curta é recusada antes de ir ao servidor');
+  ok(p19.repetido, 'usuário que já existe: mensagem clara e nada fica salvo pela metade');
+  ok(p19.criou, 'no site: nome, caminhão, usuário e senha criam o motorista e o acesso de uma vez');
+  ok(p19.pronto, 'tela "Pronto" com endereço, usuário, senha e botão do WhatsApp');
+  ok(p19.semEmail, 'lista de motoristas sem nada de e-mail');
   await page.setViewportSize({ width: 390, height: 860 }); await page.evaluate(async () => { await T.ir('#/despEnt', '.de-hero'); }); await foto('desp-05-painel-celular.png');
   ok(erros.length === 0, 'sem erros de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));
   await ctx.close();
@@ -431,13 +442,8 @@ try {
   await c.goto(base + '/dist/motorista.html');
   await c.waitForSelector('#eU');
   await fotoC('mot-01-entrada.png');
-  /* esqueci minha senha: pede o link (a resposta é sempre a mesma) e volta para a entrada */
-  await c.fill('#eU', 'teste.mota'); await c.click('.esq'); await c.waitForSelector('#rU');
-  ok(await c.inputValue('#rU') === 'teste.mota', 'esqueci minha senha: o usuário já digitado vem preenchido');
-  await c.click('button[type=submit]'); await c.waitForSelector('.msg:not([hidden])');
-  ok(S.pedir.length === 1 && S.pedir[0].usuario === 'teste.mota' && /link já foi enviado/.test(await c.textContent('.msg')) && /spam/.test(await c.textContent('.msg')), 'esqueci minha senha: pede o link e avisa para olhar o e-mail e o spam');
-  await fotoC('mot-01b-esqueci.png');
-  await c.click('.esq'); await c.waitForSelector('#eU');
+  /* esqueceu a senha: o escritório cria uma nova */
+  ok(/Peça ao escritório uma senha nova/.test(await c.textContent('body')) && await c.locator('.esq').count() === 0, 'entrada: esqueceu a senha, pede ao escritório (sem e-mail)');
   /* link do e-mail: senha nova e já entra */
   await c.goto(base + '/dist/motorista.html#nova-senha=' + 'B'.repeat(43)); await c.waitForSelector('#nN');
   await c.fill('#nN', 'NovaSenha2026'); await c.fill('#nR', 'NovaSenha2026'); await c.click('button[type=submit]'); await c.waitForSelector('.msg:not([hidden])');
