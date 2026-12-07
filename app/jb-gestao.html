@@ -57444,6 +57444,8 @@ async function salvarCfg(mud,acao){if(!ehAdmin()){toast('Só o administrador mud
  await gravarCad(n,at);try{await registrarLog(COLC,'cfg',acao||'alterou',at||{},n,{regras:'Regras',mapa:'Classificação financeira',aprovadores:'Quem aprova (lista antiga)',confere:'Quem confere',catAdiant:'Categoria do adiantamento'})}catch(e){}toast('Configuração salva.','ok');return true}
 /* motorista NOVO: uma tela só (nome, caminhão, usuário e senha) e pronto; o login nasce junto com o cadastro.
    Primeiro cria o login no servidor e só depois grava o motorista: se o login falhar, nada fica pela metade. */
+async function senhaDefinitiva(uid){const a=API();if(!a||typeof a.rpc!=='function'||!uid)return false;
+ for(let i=0;i<6;i++){try{await a.rpc('jb_desp_senha_definitiva',{p_user:uid});return true}catch(e){if(!/não é de motorista/i.test(e&&e.message||''))return false;await new Promise(r=>setTimeout(r,700))}}return false}
 function novoMotorista(depois){
  if(!podeE()&&!ehAdmin()){toast('Seu perfil não cadastra motoristas.','erro');return}
  const a=API(),comLogin=!!(a&&typeof a.auth==='function'&&ehAdmin()),fr=frota();
@@ -57467,10 +57469,11 @@ function novoMotorista(depois){
   try{await gravarCad(n,null)}
   catch(e){toast(lg?'O acesso foi criado, mas o motorista não foi salvo ('+msgE(e)+'). Tente de novo: use "Ligar login existente" no motorista.':'Não foi possível salvar: '+msgE(e),'erro');return false}
   try{await registrarLog(COLC,n.id,'criou',{},n,{nome:'Nome',veiculos:'Caminhão'})}catch(e){}
+  const defin=lg?await senhaDefinitiva(lg.id):false;
   if(lg){try{await carregarLogins()}catch(e){}
    const txt='JB ERP · Despesas de entrega\nAbra no celular: '+linkMot()+'\nUsuário: '+(lg.usuario||u)+'\nSenha: '+s;
    setTimeout(()=>modalX('Pronto: '+nome+' já pode entrar',`<div class="de-dados" style="margin:0 0 10px"><div class="w2"><span>Endereço no celular</span><b>${esc(linkMot())}</b></div><div><span>Usuário</span><b>${esc(lg.usuario||u)}</b></div><div><span>Senha</span><b>${esc(s)}</b></div></div>
-    <p class="ajuda" style="margin:0 0 10px">Na primeira vez que entrar, o celular pede para ele escolher uma senha só dele.</p>
+    <p class="ajuda" style="margin:0 0 10px">${defin?'É só ele abrir o endereço no celular e entrar com este usuário e esta senha.':'Na primeira vez que entrar, o celular pede para ele trocar a senha: em "senha atual" ele escreve esta.'}</p>
     <div class="de-acoes" style="padding:0"><a class="btn pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">Enviar pelo WhatsApp</a></div>`,'',null),60)}
   else toast('Motorista cadastrado.','ok');
   if(depois)depois()},{depois:mv=>{const nn=$('#nmN',mv),uu=$('#nmU',mv);if(!nn||!uu)return;let mexeu=false;uu.oninput=()=>{mexeu=true};nn.oninput=()=>{if(!mexeu)uu.value=nn.value.trim()?sugUsuario(nn.value):''}}});
@@ -57498,16 +57501,18 @@ function criarLogin(id,depois){
  if(!ehAdmin()){toast('Só o administrador cria o login do motorista.','erro');return}
  if(m.userId){toast('Este motorista já tem login.','erro');return}
  const s0=senhaProv();
- modalX('Criar o login de '+(m.nome||''),`<p class="ajuda" style="margin:0 0 10px">O motorista entra pelo celular com este usuário e esta senha provisória. No primeiro acesso ele cria a senha dele. O login não recebe nenhuma permissão do sistema: só abre a página do motorista.</p>
-  <div class="duas">${campoH('lgU','Usuário<i> *</i>',`<input id="lgU" maxlength="40" autocapitalize="none" spellcheck="false" value="${esc(sugUsuario(m.nome))}">`,'Letras minúsculas, números, ponto ou traço.')}${campoH('lgS','Senha provisória<i> *</i>',`<input id="lgS" maxlength="40" value="${esc(s0)}">`,'Anote e entregue ao motorista.')}</div>
+ modalX('Criar o login de '+(m.nome||''),`<p class="ajuda" style="margin:0 0 10px">O motorista entra pelo celular com este usuário e esta senha. O login só abre a página do motorista.</p>
+  <div class="duas">${campoH('lgU','Usuário<i> *</i>',`<input id="lgU" maxlength="40" autocapitalize="none" spellcheck="false" value="${esc(sugUsuario(m.nome))}">`,'Letras minúsculas, números, ponto ou traço.')}${campoH('lgS','Senha<i> *</i>',`<input id="lgS" maxlength="40" autocapitalize="none" autocomplete="new-password" spellcheck="false" value="">`,'Pelo menos 8 letras ou números.')}</div>
 `,'Criar login',async mv=>{
   const u=valMx(mv,'lgU').trim().toLowerCase(),s=valMx(mv,'lgS');
   if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(u)){toast('Usuário: 3 a 40 caracteres, só letras minúsculas, números, ponto, traço ou sublinhado.','erro');return false}
+  if(s.length<8){toast('A senha precisa ter pelo menos 8 letras ou números.','erro');return false}
   let r;try{r=await a.auth('criar-usuario',{usuario:u,nome:m.nome,senhaInicial:s,admin:false})}catch(e){toast(e.message||'Não foi possível criar o login.','erro');return false}
   try{const at=MOT(id);await gravarCad({...clone(at),userId:r.id,acesso:{usuario:r.usuario||u,criadoEm:agora(),criadoPor:eu()},alteradoEm:agora(),alteradoPor:eu()},at)}
   catch(e){toast('O login foi criado, mas não ficou ligado ao motorista: '+msgE(e)+'. Use "Ligar login existente".','erro');return}
+  const defin=await senhaDefinitiva(r.id);
   await carregarLogins();
-  modalX('Login criado',`<p style="margin:0 0 10px">Entregue ao motorista:</p><div class="de-dados" style="margin:0 0 10px"><div><span>Endereço</span><b>${esc(linkMot())}</b></div><div><span>Usuário</span><b>${esc(r.usuario||u)}</b></div><div class="w2"><span>Senha provisória</span><b>${esc(s)}</b></div></div><p class="ajuda" style="margin:0">No primeiro acesso ele troca a senha. Esta senha não fica guardada no sistema.</p>`,'',null);
+  modalX('Login criado',`<p style="margin:0 0 10px">Entregue ao motorista:</p><div class="de-dados" style="margin:0 0 10px"><div><span>Endereço</span><b>${esc(linkMot())}</b></div><div><span>Usuário</span><b>${esc(r.usuario||u)}</b></div><div class="w2"><span>Senha</span><b>${esc(s)}</b></div></div><p class="ajuda" style="margin:0">${defin?'Ele já entra com esta senha.':'No primeiro acesso o celular pede para ele trocar a senha.'} Esta senha não fica guardada no sistema: anote.</p>`,'',null);
   if(depois)depois()});
 }
 function ligarLogin(id,depois){
@@ -57522,9 +57527,17 @@ function ligarLogin(id,depois){
 async function tirarLogin(id,depois){const m=MOT(id);if(!m||!m.userId)return;if(!ehAdmin()){toast('Só o administrador tira o login.','erro');return}
  if(!await confirmar('Tirar o login de '+(m.nome||'')+'?','O login deixa de abrir a página do motorista (os lançamentos dele ficam). Para bloquear a conta de vez, use o painel Usuários e segurança.',{ok:'Tirar o login',perigo:true}))return;
  const at=MOT(id);await gravarCad({...clone(at),userId:null,acesso:{...(at.acesso||{}),tiradoEm:agora(),tiradoPor:eu()},alteradoEm:agora(),alteradoPor:eu()},at);await carregarLogins();toast('Login tirado do motorista.','ok');if(depois)depois()}
-function redefinirSenha(id){const m=MOT(id);const a=API();if(!m||!m.userId||!a||!ehAdmin())return;const s0=senhaProv();
- modalX('Nova senha provisória · '+(m.nome||''),`${campoH('rsS','Senha provisória',`<input id="rsS" maxlength="40" value="${esc(s0)}">`,'O motorista troca no próximo acesso.')}`,'Redefinir',async mv=>{const s=valMx(mv,'rsS');
-  try{await a.auth('redefinir-senha',{userId:m.userId,senhaNova:s})}catch(e){toast(e.message||'Não foi possível redefinir.','erro');return false}toast('Senha redefinida: entregue ao motorista. Ele troca no próximo acesso.','ok')})}
+function redefinirSenha(id){const m=MOT(id);const a=API();if(!m||!m.userId||!a||!ehAdmin())return;
+ const usu=(m.acesso&&m.acesso.usuario)||((loginDe(m)||{}).usuario)||'';
+ modalX('Nova senha · '+(m.nome||''),`${usu?`<p class="ajuda" style="margin:0 0 10px">Usuário: <b>${esc(usu)}</b></p>`:''}${campoH('rsS','Senha nova<i> *</i>','<input id="rsS" maxlength="40" autocapitalize="none" autocomplete="new-password" spellcheck="false">','Pelo menos 8 letras ou números. Ele entra direto com ela.')}`,'Salvar senha',async mv=>{const s=valMx(mv,'rsS');
+  if(s.length<8){toast('A senha precisa ter pelo menos 8 letras ou números.','erro');return false}
+  if(usu&&s.toLowerCase().includes(usu.toLowerCase())){toast('A senha não pode ter o nome de usuário dentro.','erro');return false}
+  try{await a.auth('redefinir-senha',{userId:m.userId,senhaNova:s})}catch(e){toast(e.message||'Não foi possível trocar a senha.','erro');return false}
+  const defin=await senhaDefinitiva(m.userId);try{await carregarLogins()}catch(e){}
+  const txt='JB ERP · Despesas de entrega\nAbra no celular: '+linkMot()+(usu?'\nUsuário: '+usu:'')+'\nSenha: '+s;
+  setTimeout(()=>modalX('Senha nova de '+(m.nome||''),`<div class="de-dados" style="margin:0 0 10px">${usu?`<div><span>Usuário</span><b>${esc(usu)}</b></div>`:''}<div><span>Senha</span><b>${esc(s)}</b></div></div>
+   <p class="ajuda" style="margin:0 0 10px">${defin?'Ele já entra com esta senha.':'No próximo acesso o celular pede para ele trocar a senha.'}</p>
+   <div class="de-acoes" style="padding:0"><a class="btn pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">Enviar pelo WhatsApp</a></div>`,'',null),60)})}
 const linkMot=()=>{try{const u=new URL('motorista.html',location.href.split('#')[0]);return /^https?:/.test(u.protocol)&&!/claude|usercontent/.test(u.host)?u.href:'https://jb-gestao-ceramica.netlify.app/motorista.html'}catch(e){return 'https://jb-gestao-ceramica.netlify.app/motorista.html'}};
 const rec=(k,tit,inner,ab)=>{const op=UI._ab&&k in UI._ab?UI._ab[k]:!!ab;return `<details class="ctl-rec" data-rec="${k}"${op?' open':''}><summary><span>${tit}</span></summary><div class="ctl-rec-c">${inner}</div></details>`};
 const emailTxt=m=>{const st=STATUS_EMAIL,mk=st&&st.mascaras?st.mascaras[m.userId]:null;

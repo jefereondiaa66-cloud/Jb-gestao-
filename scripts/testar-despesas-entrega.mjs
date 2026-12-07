@@ -362,7 +362,7 @@ try {
       r.claudeSalvou = (await tentar()) === null; await T.sincronizado();
       const c = T.banco('despEntCad').find((x) => x.nome === 'Motorista Teste C'); r.claudeVeic = !!c && c.veiculos.length === 1 && !c.userId;
       /* no site, como administrador: o acesso nasce junto */
-      window.JB_NUVEM_API = { auth: async (acao, b) => { pedidos.push({ acao, ...b }); if (b.usuario === 'ja.existe') { const e = new Error('Já existe um usuário com esse nome.'); e.code = 'usuario_existe'; throw e; } return { id: '00000000-0000-4000-8000-00000000d0' + String(pedidos.length).padStart(2, '0'), usuario: b.usuario, trocarSenha: true }; }, rpc: async () => [], recuperar: async () => ({}) };
+      window.JB_NUVEM_API = { auth: async (acao, b) => { pedidos.push({ acao, ...b }); if (b.usuario === 'ja.existe') { const e = new Error('Já existe um usuário com esse nome.'); e.code = 'usuario_existe'; throw e; } return { id: '00000000-0000-4000-8000-00000000d0' + String(pedidos.length).padStart(2, '0'), usuario: b.usuario, trocarSenha: true }; }, rpc: async (fn, args) => { if (fn === 'jb_desp_senha_definitiva') pedidos.push({ acao: fn, ...args }); return fn === 'jb_desp_senha_definitiva' ? { ok: true } : []; }, recuperar: async () => ({}) };
       DESP_ENTREGA_V177.editarMotorista(null); await T.janela();
       const nn = modal().querySelector('#nmN'); nn.value = 'José da Silva Neto'; nn.dispatchEvent(new Event('input', { bubbles: true }));
       r.sug = modal().querySelector('#nmU').value;
@@ -374,6 +374,7 @@ try {
       const m = T.banco('despEntCad').find((x) => x.nome === 'José da Silva Neto');
       r.criou = !!m && !!m.userId && m.acesso && m.acesso.usuario === 'jose.neto' && m.veiculos.length === 1 && pedidos.some((x) => x.usuario === 'jose.neto' && x.senhaInicial === 'caminhao2026' && x.admin === false);
       const pr = modal(); r.pronto = !!pr && /Pronto: José da Silva Neto/.test(pr.innerText) && /jose\.neto/.test(pr.innerText) && /caminhao2026/.test(pr.innerText) && !!pr.querySelector('a[href^="https://wa.me/"]');
+      r.definitiva = pedidos.some((x) => x.acao === 'jb_desp_senha_definitiva' && x.p_user === m.userId) && /entrar com este usuário e esta senha/.test(pr ? pr.innerText : '');
       fechar();
       await T.ir('#/deCfg', '.de-mapa'); r.semEmail = !/e-mail/i.test(document.querySelector('#svCorpo .bloco').innerText);
     } finally { window.toast = t0; window.JB_NUVEM_API = api0; fechar(); }
@@ -385,6 +386,7 @@ try {
   ok(p19.repetido, 'usuário que já existe: mensagem clara e nada fica salvo pela metade');
   ok(p19.criou, 'no site: nome, caminhão, usuário e senha criam o motorista e o acesso de uma vez');
   ok(p19.pronto, 'tela "Pronto" com endereço, usuário, senha e botão do WhatsApp');
+  ok(p19.definitiva, 'a senha criada no escritório já vale: o motorista entra direto, sem senha provisória');
   ok(p19.semEmail, 'lista de motoristas sem nada de e-mail');
   await page.setViewportSize({ width: 390, height: 860 }); await page.evaluate(async () => { await T.ir('#/despEnt', '.de-hero'); }); await foto('desp-05-painel-celular.png');
   ok(erros.length === 0, 'sem erros de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));
