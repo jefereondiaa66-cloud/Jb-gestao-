@@ -14755,10 +14755,112 @@ function movimentosV(setor){
   motivo:[c.combLenha?'Fornecedor de lenha: '+(c.combLenha.fornecedorNome||''):c.abastecidoEm==='Veículo de terceiro'?'Terceiro: '+(c.terceiroNome||''):nomeLocal(LOCAL(c.localId)),c.operador,c.medidor!=null?'km/h '+fNum(c.medidor):''].filter(Boolean).join(' · '),por:c.criadoPor,ref:'#/consumos/'+c.id,em:c.criadoEm||''})});
  return out.sort((a,b)=>(b.data+' '+b.hora+' '+b.em).localeCompare(a.data+' '+a.hora+' '+a.em));
 }
+/* ================= V194 (06/12/2026, pedido do Jeferson): Estoque do Setor de Combustível mais organizado =================
+   A tela tinha oito botões no topo e três listas longas uma embaixo da outra (entradas com observação inteira, saldo com três
+   botões empilhados em cada item e as movimentações). Agora: quatro números no topo, três abas (Saldo, Entradas e
+   Movimentações), cartões limpos e as ações de cada item num botão principal (USAR) e no menu "Mais".
+   Nada mudou nos dados nem nas funções: os mesmos lançamentos (abastecimento, compra, entrada de produtos, entrada sem compra,
+   ajuste, perda, transferência), a mesma requisição, a mesma devolução ao almoxarifado, os mesmos filtros e a mesma exportação. */
+function telaEstoqueCmbV(c,s){
+ const J=window.JB_ESTOQUE;const ed=pode('estoqueMov','e');const m=mesAtual();
+ const ps=DATA.produtos.filter(p=>p.setor===s).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));const pc=ps.filter(controla);
+ const aba=['saldo','ent','mov'].includes(UIEV.aba)?UIEV.aba:'saldo';const q=String(UIEV.q||'');const Q=semAcento(q.toLowerCase()).trim();
+ const bate=t=>!Q||semAcento(String(t||'').toLowerCase()).includes(Q);
+ const ents=(()=>{try{return J.entradasTodas()}catch(e){return []}})();const pend=ents.filter(x=>{try{return J.pendenteE(x)}catch(e){return false}});
+ const fF=x=>!(x.foto&&x.foto.id),fV=x=>!(+x.valorUnit>0);const txtP=x=>[fF(x)?'foto':'',fV(x)?'valor':''].filter(Boolean).join(' e ');
+ let mv=movimentosV(s);const totMes=mv.filter(x=>String(x.data||'').startsWith(m)).length;const nMov=mv.length;
+ if(UIEV.produto)mv=mv.filter(x=>x.produtoId===UIEV.produto);if(UIEV.tipo)mv=mv.filter(x=>x.tipo===UIEV.tipo);
+ if(UIEV.de)mv=mv.filter(x=>x.data>=UIEV.de);if(UIEV.ate)mv=mv.filter(x=>x.data<=UIEV.ate);
+ const valor=round2(soma(pc,valorEstoqueP));const semEst=pc.filter(p=>situacaoEstoque(p)==='Sem estoque').length,abx=pc.filter(p=>situacaoEstoque(p)==='Abaixo do mínimo').length;
+ const fotoDe=pid=>{const x=ents.find(e=>e.produtoId===pid&&e.foto&&e.foto.id);return x?x.foto.id:''};
+ const img=id=>id?`<img src="/_blob/${esc(id)}" alt="" loading="lazy" onerror="this.remove()">`:'';
+ const unL=u=>u==='L'?'litro':u==='kg'?'kg':(u||'unidade');
+ /* topo */
+ const prin=[];if(pode('consumos','e'))prin.push(`<button type="button" class="btn pri" data-mov="consumo">${ic('mais')}Novo abastecimento</button>`);
+ if(pode('compra','e'))prin.push(`<button type="button" class="btn" data-mov="compra">${ic('carrinho')}Nova compra</button>`);
+ if(ed)prin.push(`<button type="button" class="btn" data-je="ent">${ic('entrada')}Entrada de produtos</button>`);
+ prin.push(`<button type="button" class="btn" id="ceMais" aria-haspopup="menu">${ic('editar')}Mais lançamentos ▾</button>`);
+ const kpi=(cls,v,l,sub,acao)=>`<button type="button" class="ce-k ${cls}" ${acao||''}><b>${esc(v)}</b><span>${esc(l)}</span>${sub?`<small>${esc(sub)}</small>`:''}</button>`;
+ const abaB=(k,l,n,al)=>`<button type="button" role="tab" class="ce-aba${aba===k?' on':''}" data-ceaba="${k}" aria-selected="${aba===k}">${esc(l)}<em>${esc(String(n))}</em>${al?`<i class="ce-al">${esc(al)}</i>`:''}</button>`;
+ let corpo='';
+ if(aba==='saldo'){
+  const L=ps.filter(p=>bate(p.nome+' '+nomeTipoP(p)));
+  corpo=L.length?`<div class="ce-grade">${L.map(p=>{const ctl=controla(p);const sd=saldoP(p.id);const cm=custoMedio(p.id);const st=situacaoEstoque(p);const un=p.unidade||'';
+   const e=J.embPadrao?J.embPadrao(p.id):null;const pd=J.pendDoProd(p.id);const vl=ctl&&cm?valorEstoqueP(p):0;const fo=fotoDe(p.id);
+   const embT=e&&e.c>0&&sd>0?fQtd(Math.round(sd/e.c*1000)/1000)+' × '+e.tipo+' de '+fQtd(e.c)+' '+un:'';
+   const preco=cm>0?(J.txtPrecoProd?J.txtPrecoProd(p.id):fMoeda(cm)+' o '+unL(un)):'';
+   const stc=st==='Sem estoque'?'pe':st==='Abaixo do mínimo'?'at':'ok';
+   return `<article class="ce-card" data-cepf="${esc(p.id)}" tabindex="0">
+    <div class="ce-top"><span class="ce-foto">${img(fo)||ic('bomba')}</span><div class="ce-nm"><b>${esc(p.nome)}</b><small>${esc(nomeTipoP(p)||'')}${p.situacao==='Inativo'?' · inativo':''}</small></div><span class="ce-st ${stc}">${esc(ctl?st:'Sem controle')}</span></div>
+    <div class="ce-num"><div><b>${ctl?esc(fQtd(sd)):'—'}</b><span>${esc(un)}</span>${embT?`<small>${esc(embT)}</small>`:''}</div><div class="ce-val">${vl?`<b>${esc(fMoeda(vl))}</b>`:'<b class="ce-sv">sem valor</b>'}${preco?`<small>${esc(preco)}</small>`:''}</div></div>
+    ${pd.length?`<button type="button" class="ce-pend" data-je="comp" data-mid="${esc(pd[0].id)}">${ic('aviso')}Falta ${esc(txtP(pd[0]))}${pd.length>1?' ('+pd.length+' entradas)':''} · <u>Completar</u></button>`:''}
+    <div class="ce-acoes">${ctl&&pode('consumos','e')?`<button type="button" class="btn pri min" data-je="usar" data-pid="${esc(p.id)}">USAR</button>`:''}${ctl&&ed?`<button type="button" class="btn min" data-je="req" data-pid="${esc(p.id)}">Requisição</button>`:''}<button type="button" class="btn min ce-m" data-cemais="${esc(p.id)}" aria-label="Mais ações de ${esc(p.nome)}">⋯</button></div></article>`}).join('')}</div>`
+   :`<div class="ce-vazio">${q?'Nenhum item com “'+esc(q)+'”.':'Nenhum item neste setor.'}</div>`;
+ }else if(aba==='ent'){
+  const L=ents.filter(x=>bate((PROD(x.produtoId)||{}).nome+' '+(x.obs||'')));const so=UIEV.soPend;const L2=so?L.filter(x=>pend.includes(x)):L;const n=UIEV.nEnt||40;
+  corpo=`<div class="ce-sub"><label class="ce-chk"><input type="checkbox" id="ceSoP" ${so?'checked':''}> Só as pendentes de foto ou valor (${pend.length})</label><span>${esc(String(L2.length))} entrada(s) · ${esc(fMoeda(round2(soma(L2,x=>(+x.valorUnit||0)*(+x.quantidade||0)))))}</span></div>`+
+   (L2.length?`<div class="ce-lista">${L2.slice(0,n).map(x=>{const pr=PROD(x.produtoId)||{};const un=x.unidade||pr.unidade||'';const e=J.lerEmb?J.lerEmb(x.embalagem):null;const vu=+x.valorUnit>0?+x.valorUnit:0;const qt=+x.quantidade||0;const pe=pend.includes(x);
+    const obs=(e?x.obs:[x.embalagem,x.obs].filter(Boolean).join(' · '))||'';
+    return `<div class="ce-ent${pe?' pe':''}"><span class="ce-foto">${x.foto&&x.foto.id?`<a href="/_blob/${esc(x.foto.id)}" target="_blank" rel="noopener" title="Ver foto">${img(x.foto.id)}</a>`:ic('caixa')}</span>
+     <div class="ce-ei"><b>${esc(pr.nome||'')}</b><small>${esc(fData(x.data))} · ${esc(fQtd(qt)+' '+un)}${e?' · '+esc(fQtd(e.n)+' × '+e.tipo+' de '+fQtd(e.c)+' '+un):''}</small>${obs?`<details class="ce-obs"><summary>${esc(obs.length>90?obs.slice(0,90)+'…':obs)}</summary>${obs.length>90?`<p>${esc(obs)}</p>`:''}</details>`:''}</div>
+     <div class="ce-ev">${vu?`<b>${esc(fMoeda(Math.round(vu*qt*100)/100))}</b><small>${esc(fMoeda(vu)+' o '+unL(un))}</small>`:'<b class="ce-sv">sem valor</b>'}</div>
+     <div class="ce-ea">${pe?`<span class="ce-st pe">Falta ${esc(txtP(x))}</span>`:'<span class="ce-st ok">Completa</span>'}${pode(x.aj?'almAjustes':'estoqueMov','e')?`<button type="button" class="btn min${pe?' pri':''}" data-je="comp" data-mid="${esc(x.id)}">${pe?'Completar':'Editar'}</button>`:''}</div></div>`}).join('')}</div>
+     ${L2.length>n?`<div class="ce-maisl"><button type="button" class="btn" id="ceMaisE">Mostrar mais (${L2.length-n})</button></div>`:''}`:`<div class="ce-vazio">Nenhuma entrada${so?' pendente':''}.</div>`);
+ }else{
+  const tiposF=['Compra','Consumo','Entrada','Ajuste','Perda','Transferência','Estorno'];const n=UIEV.nMov||80;
+  const L=mv.filter(x=>bate((PROD(x.produtoId)||{}).nome+' '+x.motivo));
+  corpo=`<div class="ce-filtros"><select id="meP" aria-label="Item"><option value="">Todos os itens</option>${ps.map(p=>`<option value="${esc(p.id)}" ${UIEV.produto===p.id?'selected':''}>${esc(nomeProduto(p))}</option>`).join('')}</select>
+    <select id="meT" aria-label="Tipo"><option value="">Todos os tipos</option>${tiposF.map(t=>`<option ${UIEV.tipo===t?'selected':''}>${t}</option>`).join('')}</select>
+    <label class="ce-dt">De<input type="date" id="meDe" value="${esc(UIEV.de)}"></label><label class="ce-dt">Até<input type="date" id="meAte" value="${esc(UIEV.ate)}"></label>
+    ${UIEV.produto||UIEV.tipo||UIEV.de||UIEV.ate?`<button type="button" class="btn min" id="ceLimpa">${ic('fechar')}Limpar</button>`:''}<span style="flex:1"></span><button type="button" class="btn min" id="meExp">${ic('baixar')}Exportar ▾</button></div>`+
+   (L.length?`<div class="ce-lista ce-mv">${L.slice(0,n).map(x=>{const p=PROD(x.produtoId)||{};const sg=x.qtd>0?'mais':x.qtd<0?'menos':'zero';
+    return `<a class="ce-mvl" href="${esc(x.ref)}"><span class="ce-sg ${sg}">${x.qtd>0?'+':x.qtd<0?'−':'·'}</span><div class="ce-ei"><b>${esc(p.nome||'')}</b><small>${esc(x.motivo||'—')}</small></div>
+     <div class="ce-mt">${tagV(x.tipo)}<small>${esc(fData(x.data))}${x.hora?' '+esc(x.hora):''} · ${esc(nomeUsuario(x.por))}</small></div>
+     <div class="ce-mq ${sg}"><b>${esc((x.qtd>0?'+':x.qtd<0?'−':'')+fQtd(Math.abs(x.qtd))+' '+(p.unidade||''))}</b>${x.anterior!=null&&x.atual!=null?`<small>${esc(fQtd(x.anterior))} → ${esc(fQtd(x.atual))}</small>`:''}</div></a>`}).join('')}</div>
+     <div class="ce-maisl"><span>${esc(String(L.length))} movimentação(ões)</span>${L.length>n?`<button type="button" class="btn" id="ceMaisM">Mostrar mais (${L.length-n})</button>`:''}</div>`:'<div class="ce-vazio">Nenhuma movimentação com esses filtros.</div>');
+ }
+ c.innerHTML=`<div class="sec-cab ce-cab"><div class="sec-id"><span class="sec-ic">${ic('caixa')}</span><div><h1>Estoque</h1><p>Saldo de cada item, entradas de produtos e todas as movimentações do Combustível.</p></div></div>
+   <div class="acoes"><a class="btn" href="#/estoqueCentral" data-eic="1" style="display:none"></a>${prin.join('')}</div></div>
+  <div data-eient="1"></div>
+  <div class="ce-kpis">${kpi('',fMoeda(valor),'Valor em estoque','pelo custo médio')}${kpi('',String(pc.length),'Itens com controle',pc.filter(p=>saldoP(p.id)>0).length+' com saldo')}
+   ${kpi(semEst||abx?'at':'',String(semEst+abx),'Sem estoque ou abaixo do mínimo',semEst+' sem estoque · '+abx+' abaixo')}${kpi(pend.length?'pe':'',String(pend.length),'Entradas pendentes',pend.length?'falta foto ou valor: toque para ver':'tudo completo',pend.length?'data-cepend':'')}</div>
+  <div class="ce-barra"><div class="ce-abas" role="tablist">${abaB('saldo','Saldo por item',ps.length)}${abaB('ent','Entradas de produtos',ents.length,pend.length?pend.length+' pendente(s)':'')}${abaB('mov','Movimentações',nMov,totMes?totMes+' no mês':'')}</div>
+   <label class="ce-busca">${ic('lupa')}<input type="search" id="ceQ" placeholder="Procurar item" value="${esc(q)}" autocomplete="off"></label></div>
+  <div class="ce-corpo">${corpo}</div>`;
+ const novoMov=(tipo,pid)=>{if(tipo==='consumo'){PREFILL=pid?{mod:'consumos',dados:{produtoId:pid}}:null;JBNAV.ir('#/consumos/novo');return}if(tipo==='compra'){JBNAV.ir('#/compra/nova');return}
+  PREFILL={mod:'estoqueMov',dados:{tipo,...(pid?{produtoId:pid}:{})}};JBNAV.ir('#/estoqueMov/novo')};
+ $$('[data-mov]',c).forEach(bt=>bt.onclick=()=>novoMov(bt.dataset.mov));
+ const bm=$('#ceMais',c);if(bm)bm.onclick=()=>abrirMenuMais(bm,[...(ed?tiposMovSetor(s).map(t=>({l:t==='Entrada'?'Entrada sem compra':t,sub:t==='Entrada'?'Produto que chegou sem nota de compra':t==='Ajuste'?'Acertar o saldo pela contagem':t==='Perda'?'Vazamento, vencido, estragado':t==='Transferência'?'De um item para outro':'',fn:()=>novoMov(t)})):[]),
+  ...(pode('estoqueCentral')?[{l:'Estoque integrado',sub:'Almoxarifado e Combustível juntos',fn:()=>JBNAV.ir('#/estoqueCentral')}]:[])]);
+ $$('[data-ceaba]',c).forEach(b=>b.onclick=()=>{UIEV.aba=b.dataset.ceaba;renderTela()});
+ const kp=$('[data-cepend]',c);if(kp)kp.onclick=()=>{UIEV.aba='ent';UIEV.soPend=true;renderTela()};
+ const iq=$('#ceQ',c);if(iq){let t=null;iq.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{UIEV.q=iq.value;const pos=iq.selectionStart;renderTela();const n2=$('#ceQ');if(n2){n2.focus();try{n2.setSelectionRange(pos,pos)}catch(e){}}},250)}}
+ const sp=$('#ceSoP',c);if(sp)sp.onchange=()=>{UIEV.soPend=sp.checked;renderTela()};
+ const me=$('#ceMaisE',c);if(me)me.onclick=()=>{UIEV.nEnt=(UIEV.nEnt||40)+60;renderTela()};
+ const mm=$('#ceMaisM',c);if(mm)mm.onclick=()=>{UIEV.nMov=(UIEV.nMov||80)+120;renderTela()};
+ const lp=$('#ceLimpa',c);if(lp)lp.onclick=()=>{Object.assign(UIEV,{produto:'',tipo:'',de:'',ate:''});renderTela()};
+ [['#meP','produto'],['#meT','tipo'],['#meDe','de'],['#meAte','ate']].forEach(([s2,k])=>{const x=$(s2,c);if(x)x.onchange=e=>{UIEV[k]=e.target.value;renderTela()}});
+ const ex=$('#meExp',c);if(ex)ex.onclick=()=>{const cols=[{k:'data',l:'Data',t:'data'},{k:'hora',l:'Hora'},{k:'tipo',l:'Tipo'},{k:'produto',l:'Item'},{k:'qtd',l:'Quantidade',t:'num'},{k:'unidade',l:'Unidade'},{k:'anterior',l:'Antes',t:'num'},{k:'atual',l:'Depois',t:'num'},{k:'motivo',l:'Motivo / origem'},{k:'usuario',l:'Usuário'}];
+  const rows=mv.map(x=>{const p=PROD(x.produtoId)||{};return{data:x.data,hora:x.hora,tipo:x.tipo,produto:p.nome||'',qtd:x.qtd,unidade:p.unidade||'',anterior:x.anterior,atual:x.atual,motivo:x.motivo,usuario:nomeUsuario(x.por)}});
+  const fx=f=>exportar(f,'Estoque_'+curtoSetorV(s)+'_'+hoje(),cols,rows,'Movimentações de estoque · '+nomeSetorV(s));
+  abrirMenuMais(ex,[{l:'Visualizar',sub:rows.length+' movimentação(ões), com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha para conferir',fn:()=>fx('xlsx')}])};
+ /* menu ⋯ de cada item: devolver ao almoxarifado, ver as movimentações, lançar ajuste, perda */
+ $$('[data-cemais]',c).forEach(b=>b.onclick=e=>{e.stopPropagation();const pid=b.dataset.cemais;const p=PROD(pid);if(!p)return;const it=[];
+  if(ed&&J.abrirEntradaProduto)it.push({l:'Entradas deste item',sub:'Ver, completar foto ou valor',fn:()=>J.abrirEntradaProduto(pid)});
+  it.push({l:'Movimentações deste item',fn:()=>{UIEV.aba='mov';UIEV.produto=pid;renderTela()}});
+  if(ed&&J._teste&&J._teste.itemDoProd(pid))it.push({l:'Devolver ao Almoxarifado',fn:()=>J.abrirDevolver(pid)});
+  if(ed)['Ajuste','Perda'].forEach(t=>it.push({l:t,fn:()=>novoMov(t,pid)}));
+  abrirMenuMais(b,it)});
+ $$('[data-cepf]',c).forEach(a=>{const go=e=>{if(e&&e.target&&e.target.closest&&e.target.closest('button,a'))return;if(ed&&J.abrirEntradaProduto)J.abrirEntradaProduto(a.dataset.cepf);else{UIEV.aba='mov';UIEV.produto=a.dataset.cepf;renderTela()}};
+  a.onclick=go;a.onkeydown=e=>{if(e.key==='Enter')go(e)}});
+ if(J.ligarBotoes)J.ligarBotoes(c);
+ resolverNomes(mv.slice(0,300).map(x=>x.por));
+}
 function telaEstoqueV(el){
  shellV(el,'estoque',(c,s)=>{
   if(!APP.carregado){carregandoV(c);return}
-  if(UIEV.setor!==s){Object.assign(UIEV,{setor:s,produto:'',tipo:'',de:'',ate:''})}
+  if(UIEV.setor!==s){Object.assign(UIEV,{setor:s,produto:'',tipo:'',de:'',ate:'',aba:'',q:'',soPend:false,nEnt:0,nMov:0})}
+  if(s==='combustivel'&&modoV(s)==='consumo'&&window.JB_ESTOQUE){telaEstoqueCmbV(c,s);return}
   const consumo=modoV(s)==='consumo';const ps=DATA.produtos.filter(p=>p.setor===s).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));const pc=ps.filter(controla);
   const ed=pode('estoqueMov','e');const m=mesAtual();
   let mv=movimentosV(s);const totMes=mv.filter(x=>String(x.data||'').startsWith(m)).length;
@@ -43362,6 +43464,66 @@ button.als-op{font:inherit;text-align:left;cursor:pointer;width:100%}
 .als-ir svg{width:18px;height:18px}
 .als-op:hover .als-ir{color:var(--brasa)}
 .als-hoje h3{display:flex;align-items:center;justify-content:space-between;gap:10px}
+/* V194: Estoque do Combustível organizado */
+.ce-cab .acoes{gap:8px}
+.ce-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:4px 0 18px}
+.ce-k{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;padding:14px 16px;border:1px solid var(--linha);border-radius:14px;background:var(--branco);cursor:default}
+.ce-k[data-cepend]{cursor:pointer}.ce-k[data-cepend]:hover{border-color:var(--pe,#b42318)}
+.ce-k b{font-size:22px;font-weight:750;color:var(--tinta);line-height:1.15}.ce-k span{font-size:12.5px;font-weight:650;color:var(--suave)}.ce-k small{font-size:11.5px;color:var(--fraco)}
+.ce-k.at b{color:#b54708}.ce-k.pe b{color:var(--pe,#b42318)}
+.ce-barra{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--linha);margin-bottom:14px}
+.ce-abas{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+.ce-aba{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:10px 14px;font-weight:650;font-size:14px;color:var(--suave);border-bottom:3px solid transparent;margin-bottom:-1px}
+.ce-aba em{font-style:normal;font-size:12px;font-weight:700;background:var(--linha2,#eef2f6);color:var(--suave);border-radius:999px;padding:1px 8px}
+.ce-aba .ce-al{font-style:normal;font-size:11px;font-weight:700;color:var(--pe,#b42318)}
+.ce-aba.on{color:var(--tinta);border-bottom-color:var(--brasa)}.ce-aba.on em{background:var(--brasa);color:#fff}
+.ce-aba:focus-visible{outline:2px solid var(--brasa);outline-offset:2px}
+.ce-busca{display:flex;align-items:center;gap:6px;border:1px solid var(--linha);border-radius:10px;padding:0 10px;background:var(--branco);margin-bottom:8px}
+.ce-busca svg{width:16px;height:16px;color:var(--fraco)}.ce-busca input{border:0;outline:0;background:transparent;height:36px;min-width:190px;font:inherit}
+.ce-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.ce-card{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--linha);border-radius:14px;background:var(--branco);cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.ce-card:hover,.ce-card:focus-visible{border-color:var(--brasa);box-shadow:0 6px 18px rgba(0,0,0,.06);outline:none}
+.ce-top{display:flex;align-items:flex-start;gap:10px}
+.ce-foto{flex:none;width:44px;height:44px;border-radius:10px;background:var(--brasa-bg,#eef4fb);color:var(--brasa);display:grid;place-items:center;overflow:hidden}
+.ce-foto img{width:100%;height:100%;object-fit:cover;display:block}.ce-foto svg{width:22px;height:22px}.ce-foto a{display:block;width:100%;height:100%}
+.ce-nm{flex:1;min-width:0}.ce-nm b{display:block;font-size:15px;line-height:1.25}.ce-nm small{color:var(--fraco);font-size:12px}
+.ce-st{flex:none;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.ce-st.ok{background:#e7f6ee;color:#16804d}.ce-st.at{background:#fff4e5;color:#b54708}.ce-st.pe{background:#fde8e8;color:#b42318}
+.ce-num{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.ce-num b{font-size:26px;font-weight:780;line-height:1}.ce-num span{font-size:14px;font-weight:650;color:var(--suave);margin-left:4px}
+.ce-num small{display:block;font-size:12px;color:var(--fraco);margin-top:4px}
+.ce-val{text-align:right}.ce-val b{font-size:16px;font-weight:720}.ce-sv{font-size:13px!important;font-weight:650!important;color:#b54708}
+.ce-pend{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:650;color:#b42318;background:#fde8e8;border-radius:9px;padding:7px 10px}
+.ce-pend svg{width:15px;height:15px}
+.ce-acoes{display:flex;gap:6px;margin-top:auto}
+.ce-acoes .btn:not(.pri),.ce-ea .btn:not(.pri),.ce-filtros .btn,.ce-maisl .btn{background:var(--branco);color:var(--tinta);border:1px solid var(--linha);box-shadow:none}
+.ce-acoes .btn:not(.pri):hover,.ce-ea .btn:not(.pri):hover,.ce-filtros .btn:hover,.ce-maisl .btn:hover{border-color:var(--brasa);color:var(--brasa)}.ce-acoes .btn{flex:1;justify-content:center}.ce-acoes .ce-m{flex:none;width:40px;padding:0;font-size:18px}
+.ce-sub{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:13px;color:var(--suave)}
+.ce-chk{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--tinta);cursor:pointer}
+.ce-lista{display:flex;flex-direction:column;border:1px solid var(--linha);border-radius:14px;background:var(--branco);overflow:hidden}
+.ce-ent,.ce-mvl{display:grid;grid-template-columns:44px minmax(0,1fr) 150px 170px;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid var(--linha2,#eef2f6)}
+.ce-ent:first-child,.ce-mvl:first-child{border-top:0}.ce-ent.pe{background:#fffafa}
+.ce-ei{min-width:0}.ce-ei b{display:block;font-size:14px}.ce-ei small{display:block;font-size:12.5px;color:var(--suave);margin-top:1px}
+.ce-obs{margin-top:4px;font-size:12px;color:var(--fraco)}.ce-obs summary{cursor:pointer;list-style:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ce-obs summary::-webkit-details-marker{display:none}
+.ce-obs[open] summary{display:none}.ce-obs p{margin:0;white-space:normal;line-height:1.45}
+.ce-ev{text-align:right}.ce-ev b{display:block;font-size:14.5px}.ce-ev small{font-size:12px;color:var(--fraco)}
+.ce-ea{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.ce-mvl{grid-template-columns:30px minmax(0,1fr) 210px 120px;color:inherit;text-decoration:none}.ce-mvl:hover{background:var(--fundo,#f6f8fa)}
+.ce-sg{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:16px}
+.ce-sg.mais{background:#e7f6ee;color:#16804d}.ce-sg.menos{background:#fff1e6;color:#c4320a}.ce-sg.zero{background:var(--linha2,#eef2f6);color:var(--fraco)}
+.ce-mt{display:flex;flex-direction:column;align-items:flex-start;gap:3px}.ce-mt small{font-size:12px;color:var(--fraco)}
+.ce-mq{text-align:right}.ce-mq b{display:block;font-size:15px}.ce-mq.mais b{color:#16804d}.ce-mq.menos b{color:#c4320a}.ce-mq small{font-size:11.5px;color:var(--fraco)}
+.ce-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.ce-filtros select,.ce-dt input{height:36px;border:1px solid var(--linha);border-radius:10px;background:var(--branco);padding:0 10px;font:inherit}
+.ce-dt{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--suave);font-weight:600}
+.ce-maisl{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--suave)}
+.ce-vazio{padding:40px 16px;text-align:center;color:var(--suave);border:1px dashed var(--linha);border-radius:14px}
+@media (max-width:900px){.ce-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ce-ent{grid-template-columns:44px minmax(0,1fr) auto}.ce-ent .ce-ea{grid-column:2/-1;justify-content:flex-start}
+ .ce-mvl{grid-template-columns:30px minmax(0,1fr) auto}.ce-mvl .ce-mt{grid-column:2/-1;flex-direction:row;align-items:center;gap:8px;order:4}}
+.ce-abas{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ce-abas::-webkit-scrollbar{display:none}.ce-aba{white-space:nowrap}
+.ce-mq.mais b{color:#16804d!important}.ce-mq.menos b{color:#c4320a!important}.ce-sv{color:#b54708!important}
+@media (max-width:560px){.ce-busca{width:100%}.ce-aba{padding:10px 10px;font-size:13.5px}.ce-cab .acoes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:100%;box-sizing:border-box}.ce-cab .acoes .btn{justify-content:center;min-width:0;font-size:13px;padding:0 8px;white-space:nowrap;overflow:hidden}.ce-busca input{min-width:0;flex:1}.ce-k b{font-size:19px}.ce-grade{grid-template-columns:1fr}.ce-cab .acoes .btn{flex:1 1 auto}}
+
 @media (max-width:720px){.als-ops{grid-template-columns:1fr;gap:10px}.als-op{padding:16px 14px}.als-ic{width:46px;height:46px}.als-tx b{font-size:16px}}
 </style>
 <style id="pendencias-v81-css">
