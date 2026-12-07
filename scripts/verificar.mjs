@@ -1772,6 +1772,21 @@ teste('relatorios-mensais', 'V183: relatório com o total de cada mês em todos 
   if (ci) assert.ok(ci.includes('node scripts/testar-relatorios-mensais.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('perda-forno', 'V184: relatório Perda por forno na Produção (balanço do mês da maromba ao forno, cada forno e cada carga) com o limite de perda nas Configurações do setor: só leitura, usa as cargas da tela Fornos', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('/* ---------- V184 (06/12/2026, pedido do Jeferson): relatório "Perda por forno" ----------'); assert.ok(i >= 0, 'bloco V184');
+  const fimB = "RELS_P.splice(i+1,0,rel);\n}"; const j = app.indexOf(fimB, i); assert.ok(j > i, 'fim do bloco V184');
+  const bloco = app.slice(i, j + fimB.length);
+  assert.ok(bloco.includes("id:'rp_perda_forno'") && bloco.includes("RELS_P.findIndex(r=>r.id==='rp_fornadas')"), 'entra na lista da Produção logo depois de Fornos e fornadas');
+  assert.ok(bloco.includes('cargas().lista') && bloco.includes('indicMes(m,U)') && bloco.includes('ehContinuo('), 'usa as cargas da tela Fornos, as contas do mês da Produção e o forno contínuo');
+  for (const proibido of ['gravar(', 'apagar(', 'gravarRegistro(', 'bucketPut(', 'registrarLog(', 'localStorage', 'fetch(', 'location.hash', 'salvarCfg(']) assert.ok(!bloco.includes(proibido), 'o relatório só lê: não pode usar ' + proibido);
+  assert.ok(bloco.includes("const v=+String(pc().perdaLimite).replace(',','.');return v>0&&v<100?v:5") , 'limite vem das Configurações do setor, 5% enquanto não definido');
+  assert.ok(bloco.includes("soltT.nota='Como ler este relatório. '"), 'a explicação das colunas vai no último bloco, que sai também no PDF');
+  assert.ok(app.includes("perdaLimite:5, /* V184") && app.includes("f('cp_pl','Perda normal por carga (%)'") && app.includes("perdaLimite:nr('cp_pl')") && app.includes("n.perdaLimite!==''&&!(n.perdaLimite>0&&n.perdaLimite<100)") && app.includes("perdaLimite:'Perda normal por carga (%)'"), 'Configurações do setor: campo, validação (entre 0 e 100) e rótulo do registro de alterações');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) assert.ok(ci.includes('node scripts/testar-perda-forno.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('lenha', 'V186: Controle de pagamentos e formas de quitação da lenha: dinheiro separado de combustível, EPIs, botas e descontos; uma obrigação com várias modalidades; pendências e diferenças sinalizadas; só leitura', () => {
   const app = ler('app/jb-gestao.html');
   const ini = '/* V186 (04/12/2026, pedido do Jeferson): Controle de pagamentos e formas de quitação da lenha';
