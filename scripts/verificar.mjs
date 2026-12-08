@@ -1261,7 +1261,14 @@ teste('vidro', 'Visual "Vidro claro" em teste (V154): só aparência, só com a 
   const j = /\/\* V154 · "Vidro claro" em teste[\s\S]*?(?=const _ligarAparenciaJB=ligarAparencia;)/.exec(app); assert.ok(j, 'bloco da chave');
   const b = j[0];
   // quem pode: o dono da aparência (config/aparencia → dono) e, no Claude, o dono do artifact; na nuvem ser administrador não basta
-  assert.ok(b.includes("const vidroPode=()=>{try{ if(APP.modo==='local')return true; if(APP.uid&&APARENCIA&&APARENCIA.dono&&APARENCIA.dono===APP.uid)return true; return !vidroNuvem()&&!!APP.isOwner; }catch(e){return false}};"), 'regra de quem pode');
+  assert.ok(b.includes("const vidroPode=()=>{try{ if(APP.modo==='local')return true; if(APP.uid&&APARENCIA&&APARENCIA.dono&&APARENCIA.dono===APP.uid)return true; if(vidroTestador())return true; return !vidroNuvem()&&!!APP.isOwner; }catch(e){return false}};")
+    && b.includes("const vidroTestador=()=>{try{return !!(APP.uid&&APARENCIA&&APARENCIA.dono&&APARENCIA.dono!==APP.uid&&Array.isArray(APARENCIA.vidroTestadores)&&APARENCIA.vidroTestadores.includes(APP.uid))}catch(e){return false}};")
+    , 'regra de quem pode');
+  {/* V203: a lista de testadores fica fora do bloco V154 (que continua sem gravar nada); só o dono grava, e só a lista */
+   const k = app.indexOf('/* ---------- V203 (07/12/2026): quem também testa o visual novo'); assert.ok(k > app.indexOf('const _ligarAparenciaJB=ligarAparencia;'), 'bloco V203 depois da chave');
+   const v = app.slice(k, app.indexOf("catch(e){APARENCIA={...(APARENCIA||{}),vidroTestadores:ant};", k));
+   assert.ok(v.includes("function testadoresHtml(){ if(!vidroSouDono())return '';") && v.includes("async function definirTestadoresVidro(ids){ if(!vidroSouDono())return;") && v.includes("const novo={...(APARENCIA||{}),vidroTestadores:lista};") && (v.match(/\.set\(/g) || []).length === 1, 'V203: só o dono vê e grava; grava só a lista vidroTestadores, mantendo o resto da aparência');
+   assert.ok(!/['"]u_[A-Za-z0-9]{6,}['"]/.test(v), 'V203: sem identificador de pessoa no código'); }
   assert.ok(b.includes('const vidroNuvem=()=>!!(window.JB_NUVEM||window.JB_NUVEM_API);'), 'reconhece a nuvem');
   assert.ok(b.includes("if(typeof forcar==='boolean')on=forcar&&vidroPode(); else if(sabe)on=vidroLigado(); else on=!!eu&&localStorage.getItem('jb_vidro')===eu;"), 'antes de o banco responder, só a mesma pessoa que ligou neste aparelho');
   assert.ok(b.includes('async function definirVidro(on){ if(!vidroPode())return;') && b.includes('if(!vidroPode())return base;'), 'quem não pode não liga nem vê a chave');
