@@ -1834,11 +1834,28 @@ teste('producao-navegacao', 'V201: Produção com resumo do lançamento antes do
   assert.ok(bloco.includes("JBNAV.ir(r.ref||('#/'+r.mod+'/'+r.id))") && bloco.includes("document.querySelector('#camada [data-acao=\"excluir\"]')"), 'Editar abre o formulário de sempre e Excluir usa o botão do próprio formulário (mesma confirmação)');
   assert.ok(bloco.includes("const podeExcluir=mod=>{const M=MODS[mod];return !!M&&pode(mod,'e')&&!(M.semExcluir&&!M.excluirLanc)};"), 'Excluir segue a mesma regra do formulário');
   assert.ok(bloco.includes("const INTERATIVO='button,a,input,select,textarea,label,summary,.jbl-m,[data-mva]"), 'botões, campos e o menu de três pontos continuam como estão');
-  assert.ok(app.includes("ROTAS_PROD.push('pcons');") && app.includes("'plenha','prel','pcfg','movProducao','pcons'];") && bloco.includes("pcons:{v:(PERM.prel&&PERM.prel.v)||[],e:[]}"), 'Consultas: permissão de quem vê os relatórios, concessão do setor e visual novo');
+  assert.ok(app.includes("ROTAS_PROD.push('pcons','pmaq','pboq','pmanut');") && app.includes("'plenha','prel','pcfg','movProducao','pcons','pmaq','pboq','pmanut'];") && bloco.includes("pcons:{v:(PERM.prel&&PERM.prel.v)||[],e:[]}"), 'Consultas: permissão de quem vê os relatórios, concessão do setor e visual novo');
   assert.ok(app.includes('html body.pm-ctx #camada .veu{background:rgba(18,20,24,.52)!important;backdrop-filter:none!important'), 'fundo do formulário sem desfoque, só na Produção');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   if (ci) assert.ok(ci.includes('node scripts/testar-producao-navegacao.mjs'), 'teste no navegador roda na conferência automática');
 });
+teste('producao-maquinas', 'V202: Produção com máquinas, boquilhas e manutenção da fábrica (dentro da coleção da Produção), máquina e boquilha opcionais na maromba e na parada, nomes do cadastro nos responsáveis, linha do tempo da carga e relatórios novos, sem mexer no que existia', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<script id="prod-maq-v202">'); assert.ok(i >= 0, 'bloco V202');
+  const j = app.indexOf('</script>', i); assert.ok(j > i, 'fim do bloco V202');
+  const bloco = app.slice(i, j);
+  assert.ok(bloco.includes("const COL='prodFab';") && bloco.includes("const TIPO={pmaq:'maquina',pboq:'boquilha',pmanut:'manutencao'};") && !/Object\.assign\(DATA,\{/.test(bloco), 'os registros novos moram na coleção da Produção (mesma permissão no banco), sem coleção nova');
+  for (const proibido of ['localStorage', 'fetch(', 'location.hash=', 'location.hash =', 'history.back(', 'DATA.fin', "gravar('fin'", 'registrarLog(']) assert.ok(!bloco.includes(proibido), 'não pode usar ' + proibido);
+  assert.ok(bloco.includes("Object.assign(PERM,{pmaq:{v:PV,e:PE},pboq:{v:PV,e:PE},pmanut:{v:PV,e:PE}});"), 'permissões iguais às da maromba');
+  assert.ok(/MODS\.pmaq=\{[\s\S]*semExcluir:true\};/.test(bloco) && /MODS\.pboq=\{[\s\S]*semExcluir:true\};/.test(bloco), 'cadastro de máquina e boquilha não se apaga (Inativa / Fora de uso)');
+  assert.ok(bloco.includes("inserirDepois(MODS.pmaromba,'operador',{k:'maquinaId'") && bloco.includes("inserirDepois(MODS.pparadas,'motivo',{k:'maquinaId'") && bloco.includes("function inserirDepois(M,k,campo){if(!M||M.fields.some(f=>f.k===campo.k))return;"), 'campos novos só acrescentados, opcionais');
+  assert.ok(bloco.includes("if(f&&f.t==='txt'){f.t='lista';f.op=()=>nomesPessoas();"), 'operador e responsável continuam texto, com a lista de nomes');
+  assert.ok(app.includes("const T=window.PROD_MAQ_V202?seguro(()=>PROD_MAQ_V202.linhaTempo(c),[]):[]") && app.includes("['maromba','Máquinas e paradas']"), 'linha do tempo da carga e Consultas por máquina');
+  for (const id of ['rp_maq', 'rp_boq', 'rp_manut', 'rp_fornos_cmp', 'rp_resp']) assert.ok(bloco.includes("id:'" + id + "'"), 'relatório ' + id);
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) assert.ok(ci.includes('node scripts/testar-producao-navegacao.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 
 teste('lenha', 'V186: Controle de pagamentos e formas de quitação da lenha: dinheiro separado de combustível, EPIs, botas e descontos; uma obrigação com várias modalidades; pendências e diferenças sinalizadas; só leitura', () => {
   const app = ler('app/jb-gestao.html');

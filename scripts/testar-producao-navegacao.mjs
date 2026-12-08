@@ -12,6 +12,8 @@
 //   - Consultas: Produção, Fornos, Etapas, Pessoas e Maromba abrem; os números dos fornos batem com as cargas;
 //   - fundo atrás do formulário do lançamento sem desfoque;
 //   - nada gravado no banco; sem erro de JavaScript.
+//   - V202 (só no banco simulado): máquina, boquilha e manutenção gravadas na coleção da Produção, por máquina e por boquilha,
+//     preventiva vencida, resumo com máquina e boquilha, linha do tempo da carga, Consultas por máquina e os relatórios novos.
 // Uso: node scripts/construir.mjs && node scripts/testar-producao-navegacao.mjs
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -153,10 +155,49 @@ try {
     await page.keyboard.press('Escape'); await esperar(page, 200);
 
     ok((await bancoSemUso(page)) === banco0, 'nada foi gravado no banco');
+
+    /* V202: máquinas, boquilhas, manutenção, nomes do cadastro, linha do tempo e relatórios (só no banco simulado) */
+    if (nome === 'computador') {
+      await ir(page, '#/pmaq');
+      ok(await page.evaluate(() => !!document.querySelector('#svCorpo .sec-cab') && /Máquinas/.test((document.querySelector('#svCorpo>.pm-cam') || {}).textContent || '')), 'tela Máquinas abre, com o caminho no alto');
+      const v2 = await page.evaluate(async () => {
+        const h = hoje(), d40 = new Date(Date.parse(h + 'T12:00:00Z') - 40 * 864e5).toISOString().slice(0, 10);
+        await gravar('pmaq', { id: 'mq-t1', nome: 'Maromba Teste', tipoMaq: 'Maromba', situacao: 'Ativa', capHora: 9000, prevDias: 30, data: d40 });
+        await gravar('pboq', { id: 'bq-t1', nome: 'Boquilha 8F', maquinaId: 'mq-t1', situacao: 'Em uso', vidaUtil: 1000000, data: d40 });
+        await gravar('pmaromba', { id: 'mr-t1', tipo: 'maromba', data: h, turno: '1º turno', horaInicio: '07:00', horaFim: '11:00', grades: 30, porGrade: 1000, incompleta: 0, perdas: 0, bruta: 30000, liquida: 30000, situacao: 'Confirmado', maquinaId: 'mq-t1', boquilhaId: 'bq-t1', operador: 'Operador Teste' });
+        await gravar('pmanut', { id: 'mn-t1', data: h, maquinaId: 'mq-t1', tipoMan: 'Corretiva', situacaoMan: 'Feita', servico: 'Troca do fio de corte', custo: 150.5, executor: 'Mecânico Teste' });
+        const MQ = PROD_MAQ_V202;
+        const doBanco = [...window.__srv.estado.docs.entries()].filter(([k]) => k.startsWith('prodFab/')).flatMap(([, v]) => Object.values((v.dados && v.dados.items) || {})).filter((x) => /^(mq|bq|mn)-t1$/.test(x.id)).map((x) => x.id + ':' + x.tipo).sort().join(',');
+        const L = MQ.porMaquina(h, h).find((o) => o.id === 'mq-t1') || {};
+        const pv = MQ.prevDe(MQ.MAQ('mq-t1'));
+        const rel = (id) => PRODUCAO_SETOR.RELS_P.find((r) => r.id === id).b({ ini: h, fim: h });
+        const rm = rel('rp_manut'), rq = rel('rp_maq'), rb = rel('rp_boq');
+        const lista = !!MODS.pmaromba.fields.find((f) => f.k === 'operador' && f.t === 'lista') && MODS.pmaromba.fields.some((f) => f.k === 'maquinaId') && MODS.pparadas.fields.some((f) => f.k === 'maquinaId');
+        return { doBanco, liq: L.liq, man: L.man, prev: pv && pv.st, manRows: rm.rows.length, maqRow: (rq.rows.find((r) => r.nome === 'Maromba Teste') || {}).liq, boq: (rb.rows.find((r) => r.nome === 'Boquilha 8F') || {}).liq, lista,
+          nomes: MQ.nomesPessoas().includes('Operador Teste'), rels: ['rp_maq', 'rp_boq', 'rp_manut', 'rp_fornos_cmp', 'rp_resp'].every((id) => PRODUCAO_SETOR.RELS_P.some((r) => r.id === id)) };
+      });
+      ok(v2.doBanco === 'bq-t1:boquilha,mn-t1:manutencao,mq-t1:maquina', `máquina, boquilha e manutenção gravadas na coleção da Produção (${v2.doBanco})`);
+      ok(v2.liq === 30000 && v2.man === 150.5 && v2.maqRow === 30000 && v2.boq === 30000, `por máquina e por boquilha: 30.000 tijolos e R$ 150,50 de manutenção (${JSON.stringify([v2.liq, v2.man, v2.maqRow, v2.boq])})`);
+      ok(v2.prev === 've' && v2.manRows === 1, `preventiva a cada 30 dias, cadastrada há 40 sem preventiva: vencida (${v2.prev}); manutenção no relatório`);
+      ok(v2.lista && v2.nomes && v2.rels, 'máquina e boquilha nos formulários, nomes do cadastro na lista e os cinco relatórios novos');
+      await ir(page, '#/pmaromba');
+      ok(await tocarLinha(page, 'mr-t1'), 'a maromba do teste está na lista');
+      await esperar(page, 400);
+      ok(await page.evaluate(() => /Maromba Teste/.test((document.querySelector('.pmr') || {}).textContent || '') && /Boquilha 8F/.test(document.querySelector('.pmr').textContent)), 'resumo da maromba mostra a máquina e a boquilha');
+      await page.keyboard.press('Escape'); await esperar(page, 200);
+      await ir(page, '#/pdesenf'); await tocarLinha(page, 'tz-d1'); await esperar(page, 300); await page.click('[data-pmr-carga]'); await esperar(page, 300);
+      ok(await page.evaluate(() => { const t = (document.querySelector('.pmr') || {}).textContent || ''; return /Linha do tempo da carga/.test(t) && /Entrou no tijolo pronto/.test(t) && /Carga fechada/.test(t); }), 'carga do forno com a linha do tempo (enforna, desenforna, tijolo pronto, fechamento)');
+      await page.keyboard.press('Escape'); await esperar(page, 200);
+      await ir(page, '#/pcons'); await page.evaluate(() => { PROD_NAV_V201.UC.rap = 'mes'; document.querySelector('[data-pmc-aba="maromba"]').click(); }); await esperar(page, 400);
+      ok(await page.evaluate(() => /Por máquina/.test(document.querySelector('[data-pmc-res]').textContent) && /Maromba Teste/.test(document.querySelector('[data-pmc-res]').textContent)), 'Consultas › Máquinas e paradas mostra a máquina');
+      await ir(page, '#/pmanut/novo');
+      ok(await page.evaluate(() => !!document.querySelector('#camada .gaveta [data-k="maquinaId"]') && !!document.querySelector('#camada .gaveta [data-k="servico"]')), 'formulário de manutenção abre com máquina e serviço');
+      await page.evaluate(() => JBNAV.voltar()); await esperar(page, 500);
+    }
     ok(erros.length === 0, 'sem erro de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));
     await ctx.close();
   }
 } catch (e) { ok(false, 'teste interrompido: ' + (e && e.message)); }
 await browser.close(); http.close();
-console.log(falhas ? `\n${falhas} problema(s).` : '\nResumo do lançamento, caminho e Consultas da Produção: tudo certo.');
+console.log(falhas ? `\n${falhas} problema(s).` : '\nResumo do lançamento, caminho, Consultas, máquinas e manutenção da Produção: tudo certo.');
 process.exit(falhas ? 1 : 0);
