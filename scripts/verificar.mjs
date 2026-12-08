@@ -1346,15 +1346,23 @@ teste('vidro', 'Janela de lançamento e listas de lançamentos no jeito novo em 
   assert.ok(app.includes("const ligadoVidro=()=>document.documentElement.matches('.vis-vc');") && app.includes("if(!v||!ligadoVidro())return;") && app.includes(" if(ligadoVidro())vestirLinhas();"), 'o trilho da janela e o filete das linhas valem em todos os setores, só com o visual novo');
 });
 
-teste('vidro', '"Lançamentos do setor" na Lenha, no Combustível e no Almoxarifado (V210): só no visual novo, só leitura', () => {
+teste('vidro', '"Lançamentos do setor" na Lenha, no Combustível e no Almoxarifado (V211): só no visual novo, só leitura', () => {
   const app = ler('app/jb-gestao.html');
-  const m = /<style id="v210-lanc-setores">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'aparência da V210');
+  const m = /<style id="v211-lanc-setores">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'aparência da V211');
   const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
   const regras = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length > 20, 'regras lidas');
   for (const r of regras) for (const sel of r[1].split(',').map((x) => x.trim()).filter(Boolean)) assert.ok(/^html\.vis-vc\s+\.vc-/.test(sel), 'regra fora do quadro novo: ' + sel);
   assert.ok(!/visibility\s*:|pointer-events|url\(|@import/.test(css), 'nada travado nem buscado de fora');
-  const j = /<script id="v210-lanc-setores">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco da V210'); const b = j[1];
+  const j = /<script id="v211-lanc-setores">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco da V211'); const b = j[1];
   assert.ok(b.includes("const SET=['lenha','combustivel','almox'];") && b.includes("if(!document.documentElement.matches('.vis-vc'))return;"), 'só esses setores, só no visual novo');
+  assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|fetch)\s*\(/.test(b) && !/\.set\(|localStorage|jbcore/.test(b), 'não grava nada');
+  assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
+});
+
+teste('vidro', '"Lançamentos do setor" no Setor Pessoal e em Vendas (V212): só no visual novo, só leitura, só o que a pessoa pode abrir', () => {
+  const app = ler('app/jb-gestao.html');
+  const j = /<script id="v212-lanc-geral">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco da V212'); const b = j[1];
+  assert.ok(b.includes("if(!document.documentElement.matches('.vis-vc'))return;") && b.includes("if(!M||!Array.isArray(DATA[m])||!seguro(()=>pode(m),false))return;"), 'só no visual novo e só módulos que a pessoa pode abrir');
   assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|fetch)\s*\(/.test(b) && !/\.set\(|localStorage|jbcore/.test(b), 'não grava nada');
   assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
 });
