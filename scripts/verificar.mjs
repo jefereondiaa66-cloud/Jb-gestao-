@@ -2148,6 +2148,49 @@ teste('comprovante-primeiro', 'V214: tocar num lançamento abre primeiro o compr
   }
 });
 
+/* ---------- V218: a janela do lançamento e o comprovante mais bonitos (08/12/2026) ---------- */
+teste('vidro', 'V218: janela do lançamento mais bonita e profissional só no visual novo (Vidro claro), com tudo o que ela já tinha; comprovante um pouco mais bonito, mesmos textos e botões; aba Dados não apaga mais o formulário', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.equal(app.split('<style id="v218-lancamento-janela">').length - 1, 1, 'estilo da janela V218 uma vez só');
+  assert.equal(app.split('<style id="v218-comprovante-css">').length - 1, 1, 'estilo do comprovante V218 uma vez só');
+  const bloco = (id) => { const i = app.indexOf('<style id="' + id + '">'); const j = app.indexOf('</style>', i); assert.ok(i >= 0 && j > i, 'bloco ' + id); return app.slice(app.indexOf('>', i) + 1, j); };
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const regrasDe = (css) => { const limpo = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1'); return [...limpo.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; };
+  /* janela: tudo começa com html.vis-vc (o visual de sempre não muda); a única exceção é esconder o ícone novo fora do visual novo */
+  const css = bloco('v218-lancamento-janela'); const regras = regrasDe(css); assert.ok(regras.length > 100, 'regras lidas: ' + regras.length);
+  const fora = [];
+  for (const r of regras) for (const sel of partes(r[1])) if (!/^html\.vis-vc(\s|$|\.)/.test(sel)) fora.push(sel);
+  assert.deepEqual([...new Set(fora)], ['.v218-ic'], 'só o ícone novo tem regra fora do visual novo (para ficar escondido): ' + fora.join(' | '));
+  assert.ok(regras.some((r) => partes(r[1]).includes('.v218-ic') && /^\s*display\s*:\s*none\s*$/.test(r[2])), 'o ícone novo começa escondido');
+  /* nada some, nada fica sem clique, nada vem de fora */
+  assert.ok(!/visibility\s*:|pointer-events|opacity\s*:|url\(|@import/.test(css), 'nada travado, invisível nem buscado de fora');
+  const somem = regras.filter((r) => /display\s*:\s*none/.test(r[2])).flatMap((r) => partes(r[1]));
+  assert.deepEqual([...new Set(somem)], ['.v218-ic'], 'nenhuma regra da V218 esconde controle: ' + somem.join(' | '));
+  assert.ok(!/\[hidden\]/.test(css.replace(/\.cmp:not\(\[hidden\]\)/g, '').replace(/\.jan-sujo:not\(\[hidden\]\)/g, '')), 'a V218 não mexe no atributo hidden (só lê, em .cmp e .jan-sujo, para saber se o selo está aparecendo)');
+  /* o programa: só o janLigar mudou (subtítulo em partes com o MESMO texto, modo, ícone) e a aba Dados */
+  assert.ok(app.includes("v.setAttribute('data-jmodo',jm);") && app.includes('class="v218-ic" aria-hidden="true"'), 'janLigar: modo da janela e ícone decorativo');
+  assert.ok(app.includes('<span class="jan-sub-m">${esc(M.titulo||\'\')}</span>') && app.includes("'novo lançamento':o.ro?'somente consulta':'editando registro'"), 'janLigar: o subtítulo diz o mesmo de sempre');
+  assert.ok(app.includes("if(t.dataset.aba==='0')return;   /* V218:"), 'aba Dados só volta a mostrar o formulário');
+  assert.ok(!/MutationObserver/.test(css) && !/<script id="v218/.test(app), 'sem observador novo: a V218 não tem script próprio');
+  /* comprovante: só aparência (cores, bordas, espaços); nada escondido; sem vermelho fixo no foco */
+  const ccss = bloco('v218-comprovante-css'); const cr = regrasDe(ccss); assert.ok(cr.length > 40, 'regras do comprovante: ' + cr.length);
+  for (const r of cr) for (const sel of partes(r[1])) assert.ok(/^\.cpv-veu(\s|$|\.|:)/.test(sel), 'regra do comprovante fora do .cpv-veu: ' + sel);
+  assert.ok(!/display\s*:\s*none|visibility\s*:|pointer-events|opacity\s*:|url\(|@import|content\s*:\s*"[^"]/.test(ccss.replace(/content:"";|content:counter\(cpvs\);/g, '')), 'o comprovante não esconde nada, não busca nada de fora e não troca texto');
+  assert.ok(!/200\s*,\s*16\s*,\s*26/.test(ccss) && ccss.includes('--cpv-anel:var(--anel,'), 'o anel de foco do comprovante vem do tema, não de um vermelho fixo');
+  assert.ok(ccss.includes('#183756') && ccss.includes('.cpv-veu .cpv-st{'), 'comprovante no padrão da Ficha (azul-marinho) e selo neutro no lugar do azul solto');
+  assert.ok(!ccss.includes('text-transform'), 'o comprovante não muda caixa de texto (o texto copiado é o mesmo)');
+  /* o comprovante da V214 segue como era: textos e botões */
+  const v214 = app.slice(app.indexOf('<script id="comprovante-primeiro-v214">'), app.indexOf('</script>', app.indexOf('<script id="comprovante-primeiro-v214">')));
+  for (const d of ['data-cpv-ver', 'data-cpv-ed', 'data-cpv-imp', 'data-cpv-pdf', 'data-cpv-share', 'data-cpv-doc', 'data-cpv-del']) assert.ok(v214.includes(d), 'comprovante: ' + d);
+  /* (o pacote da nuvem não leva docs/, scripts/testar-* nem .github/: só se confere quando é o repositório completo) */
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) {
+    assert.ok(existsSync(join(RAIZ, 'docs/lancamento-janela-v218.md')), 'documentação da V218');
+    assert.ok(existsSync(join(RAIZ, 'scripts/testar-lancamento-janela-v218.mjs')), 'teste no navegador da V218');
+    assert.ok(ci.includes('node scripts/testar-lancamento-janela-v218.mjs'), 'teste no navegador roda na conferência automática');
+  }
+});
+
 teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra → chegada): módulo próprio e separado, botões iguais nos dois setores, compra só entra no estoque pela chegada, conta a pagar sem duplicar', () => {
   const app = ler('app/jb-gestao.html');
   const i = app.indexOf('/* ---------- V215 · Compra de diesel do barro'); assert.ok(i >= 0, 'bloco V211');
