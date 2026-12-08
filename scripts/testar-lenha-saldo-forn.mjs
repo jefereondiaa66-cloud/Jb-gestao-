@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Teste do relatório "Contas a pagar da lenha: saldo e pagamentos por fornecedor" (V203), no navegador,
+// Teste do relatório "Contas a pagar da lenha: saldo e pagamentos por fornecedor" (V203; extrato por fornecedor ao tocar na linha: V205), no navegador,
 // com o programa REAL (saida/claude.html) e o banco central simulado (scripts/lib/servidor-falso.mjs).
 // Os dados são de teste e só existem no banco simulado, em memória. Confere que o relatório lê os
 // mesmos lançamentos de sempre (compras, pagamentos, combustível da bomba, produto do almoxarifado),
@@ -169,6 +169,32 @@ try {
   ok(cel.largura <= cel.janela + 4, `no celular a página não estoura a largura (${cel.largura} <= ${cel.janela})`);
   ok(/falta pagar/i.test(cel.texto) && /Fornecedor Exemplo B/.test(cel.texto), 'no celular aparece o fornecedor com o que falta pagar');
   if (FOTOS) await page.screenshot({ path: join(FOTOS, 'saldo-fornecedores-celular.png'), fullPage: true });
+
+  /* 4c. tocar num fornecedor (no celular) abre o extrato dele: ver, PDF, imprimir e compartilhar */
+  await page.evaluate(() => { location.hash = '#/lenhaSaldoForn'; });
+  await page.waitForFunction(() => /#\/relvendas/.test(location.hash) && document.querySelector('.relgrid table.tbl tr[data-ri]'), null, { timeout: 15000 });
+  await page.waitForTimeout(400);
+  const dica = await page.evaluate(() => [...document.querySelectorAll('.relgrid p.ajuda')].map((x) => x.textContent).join(' | '));
+  ok(/Toque num fornecedor para ver o extrato dele/.test(dica), 'a tela avisa que dá para tocar no fornecedor');
+  const linhas = await page.evaluate(() => [...document.querySelectorAll('.relgrid table.tbl')[0].querySelectorAll('tbody tr')].map((tr) => ({ clic: tr.classList.contains('clic'), t: tr.innerText.replace(/\s+/g, ' ').slice(0, 40) })));
+  ok(linhas.length === 3 && linhas.every((l) => l.clic), `todos os fornecedores são tocáveis (${linhas.map((l) => l.clic).join(',')})`);
+  await page.evaluate(() => { const tr = [...document.querySelectorAll('.relgrid table.tbl')[0].querySelectorAll('tbody tr')].find((x) => /Fornecedor Exemplo A/.test(x.innerText)); tr.scrollIntoView({ block: 'center' }); tr.click(); });
+  await page.waitForSelector('.dc-pop button', { timeout: 5000 });
+  const menu = await page.evaluate(() => { const p = document.querySelector('.dc-pop'); const r = p.getBoundingClientRect(); return { itens: [...p.querySelectorAll('button')].map((b) => b.firstChild.textContent.trim()), dentro: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }; });
+  ok(['Visualizar documento', 'Gerar PDF', 'Imprimir', 'Compartilhar'].every((t) => menu.itens.includes(t)), `o toque abre o menu: ${menu.itens.join(' · ')}`);
+  ok(menu.dentro, 'o menu cabe inteiro na tela do celular');
+  if (FOTOS) await page.screenshot({ path: join(FOTOS, 'saldo-fornecedores-toque-menu.png') });
+  await page.evaluate(() => { const b = [...document.querySelectorAll('.dc-pop button')].find((x) => /Visualizar documento/.test(x.textContent)); b.click(); });
+  await page.waitForTimeout(900);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('.veu button, .modal button')].find((x) => /Gerar relatório/.test(x.textContent)); if (b) b.click(); });
+  await page.waitForTimeout(1500);
+  const ext = await page.evaluate(() => { const el = document.querySelector('.docv, .doc-folha, #docVer, .veu') || document.body; return el.innerText; });
+  ok(/EXTRATO DO FORNECEDOR DE LENHA/i.test(ext) && /Fornecedor Exemplo A/.test(ext), 'o extrato abre com o nome do fornecedor');
+  ok(/R\$\s?200,00/.test(ext) && /R\$\s?5\.000,00/.test(ext) && /R\$\s?2\.000,00/.test(ext), 'extrato de A com falta pagar 200, entregas 5.000 e Pix 2.000');
+  ok(/ENTREGAS E QUANTO FOI PAGO, DE QUE FORMA/i.test(ext) && /Combust[íi]vel[^\n]*\n?[^\n]*R\$\s?800,00/.test(ext) && /EPIs e botas[^\n]*\n?[^\n]*R\$\s?500,00/.test(ext), 'o extrato mostra de que forma foi pago (Pix, dinheiro, cheque, combustível, EPIs e botas, ajustes)');
+  ok(/TODOS OS PAGAMENTOS E FORNECIMENTOS/i.test(ext) && /Bomba da cerâmica/.test(ext) && /Bota de teste/.test(ext), 'o extrato traz cada pagamento (combustível, bota…)');
+  ok(!/Fornecedor Exemplo B|Fornecedor Exemplo C/.test(ext), 'o extrato é só do fornecedor tocado');
+  if (FOTOS) await page.screenshot({ path: join(FOTOS, 'saldo-fornecedores-extrato.png'), fullPage: true });
 
   /* 5. só leitura */
   const versaoDepois = await page.evaluate(() => JSON.stringify([...window.__srv.estado.docs.values()].map((d) => [d.colecao, d.id, d.versao])));

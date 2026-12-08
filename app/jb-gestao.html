@@ -4775,6 +4775,7 @@ function exportar(formato,nome,cols,rows,titulo,opc){
    D.blocos.push({tipo:'tabela',head:x.cols.map(c=>c.l),body:x.rows.length?x.rows.map(linha):[[x.vazio||'Nenhum registro.',...x.cols.slice(1).map(()=>'')]],foot:T&&x.rows.length?linha({...Object.fromEntries(x.cols.map((c,j)=>[c.k,j===0?'Total':''])),...T}):null,dir:x.cols.map((c,j)=>['moeda','num','hm'].includes(c.t)?j:-1).filter(j=>j>=0),fonte:typeof fonteTab==='function'?fonteTab(x.cols.length):undefined});
    if(x.nota)D.blocos.push({tipo:'p',texto:x.nota})});
   if((opc.extras||[]).some(x=>x.cols&&x.cols.length>6))D.paisagem=true;
+  if(opc.devolver)return D;
   if(formato==='ver'){verDoc(D);return true}
   /* V120: imprimir abre o documento e já chama a impressão; compartilhar manda o PDF (pede o responsável do relatório antes, como o PDF) */
   if(formato==='imprimir'){verDoc(D,{imprimir:true});return true}
@@ -15000,6 +15001,26 @@ function blocoPagarFornV(N){
  return `<div class="bloco cpf175"><h3>Contas a pagar${nVenc?`<span class="n" title="${esc(plFinV(nVenc,'fornecedor','fornecedores')+' com conta vencida')}">${nVenc}</span>`:''}<a href="#/pagar">Ver contas</a></h3>${frase?`<p class="ajuda" style="margin:0 0 8px;padding:0 18px">${frase}</p>`:''}${lstV(itens,'Nenhuma conta em aberto.')}${relSaldoLenhaV()}</div>`;
 }
 /* V203: atalho para o relatório de contas a pagar da lenha (saldo e pagamentos de cada fornecedor); sem acesso ao relatório, não aparece */
+/* V205: extrato de um fornecedor de lenha (toque na linha do relatório): o mesmo relatório filtrado nele, no modelo dos documentos.
+   Só lê; usa a mesma conta do Financeiro e do Controle de pagamentos. Devolve o documento para visualizar, gerar PDF, imprimir ou compartilhar. */
+function docExtratoLenhaFornV(U,fid){
+ const P=RELS_V.find(r=>r.id==='rc_lenha_saldo');if(!P||!fid)return null;
+ let res=null;try{res=P.b({...U,fornecedor:fid})}catch(e){console.error(e)}
+ if(!res||!res.rows||!res.rows.length||!res.cols||res.cols.length<3)return null;
+ const r0=res.rows[0],nome=String(r0.forn||'Fornecedor');
+ /* documento enxuto, que cabe na tela do celular: resumo em 4 colunas, a forma de pagamento em quadro de duas colunas e,
+    nas listas, sem repetir o nome do fornecedor em cada linha */
+ const cols=[{k:'forn',l:'Fornecedor'},{k:'quit',l:'Total pago',t:'moeda'},{k:'saldo',l:'Falta pagar',t:'moeda'}];
+ const forma=[['pix','Pix'],['din','Dinheiro'],['cf','Cheque e outras formas'],['comb','Combustível (descontado)'],['epi','EPIs e botas (descontados)'],['out','Ajustes (baixa por ajuste de saldo e descontos)']];
+ const quadro={tipo:'quadro',titulo:'Entregas e quanto foi pago, de que forma',itens:[['Entregas de lenha (valor bruto)',fMoeda(r0.bruto)],...forma.map(([k,l])=>[l,(+r0[k]||0)>0.004?fMoeda(r0[k]):'—'])]};
+ const enxuga=(x,i)=>{let cs=(x.cols||[]).filter(c=>c.k!=='forn'),rs=x.rows||[];
+  /* o detalhe e a quantidade passam para junto da forma (ou modalidade), para o valor aparecer inteiro no celular */
+  if(cs.some(c=>c.k==='tipo')&&cs.some(c=>c.k==='det')){rs=rs.map(r=>({...r,tipo:[r.tipo,r.det,r.qtd].filter(v=>v!=null&&v!=='').join(' · ')}));cs=cs.filter(c=>c.k!=='det'&&c.k!=='qtd').map(c=>c.k==='tipo'?{...c,l:/^Forma/.test(c.l)?'Forma e detalhe':'Tipo e detalhe'}:c)}
+  return{...x,cols:cs,rows:rs,nota:i===0&&!x.nota&&res.nota?res.nota:x.nota}};
+ const lista=(res.extras||[]).map(enxuga);
+ return exportar('ver','Extrato_'+nome+'_'+hoje(),cols,[{forn:nome,saldo:r0.saldo,bruto:r0.bruto,quit:r0.quit}],'Extrato do fornecedor de lenha · '+nome+' · posição de '+fData(hoje()),
+  {filtros:'Fornecedor: '+nome+' · posição de hoje, desde o início',extras:[quadro,...lista],devolver:true});
+}
 function relSaldoLenhaV(){
  return typeof pode==='function'&&typeof ic==='function'&&pode('relvendas')?`<div style="padding:6px 18px 14px"><a class="btn" style="white-space:normal;max-width:100%;text-align:left;line-height:1.3" href="#/lenhaSaldoForn">${ic('grafico')}Relatório: saldo e pagamentos de cada fornecedor</a></div>`:'';
 }
@@ -15245,13 +15266,13 @@ RELS_V.forEach(r=>{if(r.modo!=='todos')r.s=U=>modoV(U.setor)===r.modo});
     bem discriminados, e não consigo ver fácil"): um fornecedor por linha, desde o início, cada forma de pagamento em uma coluna (Pix, dinheiro,
     cheque e outras, combustível, EPIs, botas, ajustes e descontos) e o que falta pagar. Usa a conta do Controle de pagamentos (V186), que fecha
     com a conta do fornecedor no Financeiro. Só leitura. */
- {id:'rc_lenha_saldo',modo:'consumo',n:'Contas a pagar da lenha: saldo e pagamentos por fornecedor',m:'relvendas',f:['fornecedor'],s:SO_LENHA,b:U=>{
+ {id:'rc_lenha_saldo',modo:'consumo',n:'Contas a pagar da lenha: saldo e pagamentos por fornecedor',m:'relvendas',f:['fornecedor'],s:SO_LENHA,dicaLinha:'Toque num fornecedor para ver o extrato dele e baixar em PDF, imprimir ou compartilhar.',b:U=>{
   if(semAcessoL())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
   const Q=window.LENHA_QUIT_V186;
   if(!Q||typeof Q.controle!=='function')return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'O controle de pagamentos da lenha não carregou. Atualize a página.'}]};
   const R=Q.controle({...U,ini:'',fim:''});
   const ex=t=>((R.extras||[]).find(e=>String(e.titulo||'').indexOf(t)===0))||{rows:[],itens:[]};
-  const rows=(ex('Resumo por favorecido').rows||[]).map(r=>({forn:r.forn,bruto:r.bruto,pix:r.pix,din:r.din,cf:round2((+r.chq||0)+(+r.fin||0)),comb:r.comb,epi:round2((+r.epi||0)+(+r.bota||0)),out:r.out,quit:r.quit,saldo:r.saldo}))
+  const rows=(ex('Resumo por favorecido').rows||[]).map(r=>({forn:r.forn,_doc:r._fid?()=>docExtratoLenhaFornV(U,r._fid):null,_docT:'Extrato de '+r.forn,bruto:r.bruto,pix:r.pix,din:r.din,cf:round2((+r.chq||0)+(+r.fin||0)),comb:r.comb,epi:round2((+r.epi||0)+(+r.bota||0)),out:r.out,quit:r.quit,saldo:r.saldo}))
    .sort((a,b)=>b.saldo-a.saldo||String(a.forn).localeCompare(String(b.forn),'pt-BR'));
   let razao=null;try{const P=RELS_V.find(r=>r.id==='rc_lenha_pag');razao=P?P.b({...U,ini:'',fim:''}):null}catch(e){console.warn('pagamentos um a um',e)}
   const dif=((ex('Resumo geral por modalidade').itens||[]).find(i=>String(i[0]).indexOf('Diferenças a conferir')===0)||[])[1];
@@ -15351,7 +15372,7 @@ RELS_V.forEach(r=>{if(r.modo!=='todos')r.s=U=>modoV(U.setor)===r.modo});
   rows.sort((a,b)=>String(a.data).localeCompare(String(b.data))||String(a.forn).localeCompare(String(b.forn),'pt-BR')||String(a.obr).localeCompare(String(b.obr),'pt-BR'));
   const T=k=>round2(soma(rows,r=>r[k]));const tot=Object.fromEntries(['bruto',...MOD_Q.map(([k])=>k),'quit','liq','nfin','saldo','dif'].map(k=>[k,T(k)]));
   /* por favorecido */
-  const G={};rows.forEach(r=>{const g=G[r._fid]||(G[r._fid]={forn:r.forn,n:0,bruto:0,...Object.fromEntries(MOD_Q.map(([k])=>[k,0])),quit:0,liq:0,saldo:0});g.n++;['bruto',...MOD_Q.map(([k])=>k),'quit','liq','saldo'].forEach(k=>{g[k]=round2(g[k]+r[k])})});
+  const G={};rows.forEach(r=>{const g=G[r._fid]||(G[r._fid]={_fid:r._fid,forn:r.forn,n:0,bruto:0,...Object.fromEntries(MOD_Q.map(([k])=>[k,0])),quit:0,liq:0,saldo:0});g.n++;['bruto',...MOD_Q.map(([k])=>k),'quit','liq','saldo'].forEach(k=>{g[k]=round2(g[k]+r[k])})});
   /* o que foi cada desconto, fornecimento ou outra forma: combustível (litros), EPIs e botas (material) e outros, com a descrição */
   const ORD_Q=MOD_Q.map(([k])=>k);const itens=rows.flatMap(r=>r._det.map(z=>({data:r.data,forn:r.forn,obr:r.obr,mod:ROT_Q[z.k],desc:z.d,valor:z.v,_o:ORD_Q.indexOf(z.k)})))
    .sort((a,b)=>a._o-b._o||String(a.data).localeCompare(String(b.data))||String(a.forn).localeCompare(String(b.forn),'pt-BR'));
@@ -40876,7 +40897,7 @@ function telaRelatorios(el,cfg){
   ${R.f.includes('extra')?`<select data-r="extra" aria-label="${esc(R.extra.l)}"><option value="">${esc(R.extra.l)}: todos</option>${ext.map(o=>`<option ${U.extra===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`:''}
   ${typeof filtrosRelV==='function'?filtrosRelV(R,U):''}${fx.html}
   <span style="flex:1"></span><button class="btn min" data-x="ver">${ic('doc')}Visualizar</button><button class="btn min" data-x="pdf">${ic('baixar')}Exportar PDF</button><button class="btn min" data-x="imprimir">${ic('imprimir')}Imprimir</button><button class="btn min" data-x="compartilhar">${ic('enviar')}Compartilhar</button><button class="btn min" data-x="xlsx">${ic('baixar')}Exportar Excel</button><button class="btn min" data-x="csv">CSV</button></div>
-  <div class="tabwrap">${res.rows.length?`<table class="tbl cartao"${res.semTotal?' data-sem-total':''}><thead><tr>${res.cols.map(c=>`<th class="${['moeda','num','hm'].includes(c.t)?'num':''}">${esc(c.l)}</th>`).join('')}</tr></thead><tbody>${res.rows.map((r,i)=>`<tr${linhaAbreRel(r)?` class="clic" data-ri="${i}" tabindex="0" title="Abrir o lançamento ou o documento dele"`:''}>${res.cols.map(c=>`<td data-l="${esc(c.l)}" class="${['moeda','num','hm'].includes(c.t)?'num':''}">${celula(c,r)}</td>`).join('')}</tr>`).join('')}</tbody>${totais?`<tfoot><tr>${res.cols.map((c,i)=>`<td class="${c.k in totais?'num':''}"${c.k in totais?` data-rl="${esc(c.l)}"`:''}>${c.k in totais?celula(c,totais):i===0?'Total':''}</td>`).join('')}</tr></tfoot>`:''}</table>`:'<div class="vazio"><b>Sem dados para estes filtros</b>Ajuste o período ou os filtros.</div>'}</div>
+  ${R.dicaLinha&&res.rows.some(linhaAbreRel)?`<p class="ajuda" style="margin:2px 2px 10px">${esc(R.dicaLinha)}</p>`:''}<div class="tabwrap">${res.rows.length?`<table class="tbl cartao"${res.semTotal?' data-sem-total':''}><thead><tr>${res.cols.map(c=>`<th class="${['moeda','num','hm'].includes(c.t)?'num':''}">${esc(c.l)}</th>`).join('')}</tr></thead><tbody>${res.rows.map((r,i)=>`<tr${linhaAbreRel(r)?` class="clic" data-ri="${i}" tabindex="0" title="Abrir o lançamento ou o documento dele"`:''}>${res.cols.map(c=>`<td data-l="${esc(c.l)}" class="${['moeda','num','hm'].includes(c.t)?'num':''}">${celula(c,r)}</td>`).join('')}</tr>`).join('')}</tbody>${totais?`<tfoot><tr>${res.cols.map((c,i)=>`<td class="${c.k in totais?'num':''}"${c.k in totais?` data-rl="${esc(c.l)}"`:''}>${c.k in totais?celula(c,totais):i===0?'Total':''}</td>`).join('')}</tr></tfoot>`:''}</table>`:'<div class="vazio"><b>Sem dados para estes filtros</b>Ajuste o período ou os filtros.</div>'}</div>
   ${res.nota?`<p class="ajuda" style="margin:10px 2px 0">${esc(res.nota)}</p>`:''}
   <div class="pag"><span>${res.rows.length} linha(s)${fx.ativo?' de '+fx.base:''}</span></div>${(res.extras||[]).map(x=>htmlExtraRel(x)).join('')}`:'<div class="vazio">Nenhum relatório disponível para o seu perfil.</div>'}</div></div>`;
  $$('[data-rel]',el).forEach(a=>a.onclick=e=>{e.preventDefault();U.id=a.dataset.rel;U.extra='';U._q='';U._sit='';U._resp='';REL_LISTA.fechada=true;
