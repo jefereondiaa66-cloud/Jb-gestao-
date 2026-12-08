@@ -500,7 +500,8 @@ try {
   /* 14. rastreabilidade na janela do pagamento */
   const n14 = await page.evaluate(async () => {
     const r = {}; const R = 't:' + T.tit('Pagamento ao Zeca').id; CPG_FIN.UI.f.sit = 'todas'; await T.central('contas', /Pagamento ao Zeca/);
-    document.querySelector('#svCorpo tr[data-cpgref="' + R + '"]').click(); await T.esperar(() => document.querySelector('#camada .gaveta')); await T.dorme(400);
+    document.querySelector('#svCorpo tr[data-cpgref="' + R + '"]').click(); await T.dorme(400); { const cp = document.querySelector('.cpv-veu [data-cpv-ver]'); if (cp) cp.click(); }   /* V214: o comprovante do compromisso vem primeiro; "Ver lançamento" abre a janela de sempre */
+    await T.esperar(() => document.querySelector('#camada .gaveta')); await T.dorme(400);
     const g = document.querySelector('#camada .gaveta'); r.txt = g.textContent.replace(/\s+/g, ' '); r.hist = [...g.querySelectorAll('.hist .it')].map((x) => x.textContent.replace(/\s+/g, ' ').slice(0, 70)); r.trilha = g.querySelectorAll('.fi-vinc li').length; r.botao = !!g.querySelector('[data-cpgx="classificar"]');
     T.limpar(); return r;
   });

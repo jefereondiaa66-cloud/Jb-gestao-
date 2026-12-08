@@ -138,8 +138,11 @@ try {
   ok(!(await vis(page, '.dc-pop')), 'tocar de novo nos três pontos fecha o menu');
   await page.click('#corpoLista tbody tr[data-lc] .jbl-m');
   await page.click('.dc-pop button:has-text("Visualizar")');
+  await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 10000 });
+  ok(await page.evaluate(() => !!document.querySelector('.cpv-veu [data-cpv-doc]') && !!document.querySelector('.cpv-veu [data-cpv-imp]')), 'Visualizar abre o comprovante do lançamento (V214), com Imprimir, PDF e Cupom / A4');
+  await page.click('.cpv-veu [data-cpv-doc]');
   await esperaDocumento(page);
-  ok(await page.evaluate(() => location.hash === '#/documento' && !!document.getElementById('fvdDoc')), 'Visualizar abre o documento do lançamento');
+  ok(await page.evaluate(() => location.hash === '#/documento' && !!document.getElementById('fvdDoc')), 'Cupom / A4 do comprovante abre o documento completo do lançamento');
 
   // Despesas com pessoal: Competência
   await ir(page, '#/despesas');
@@ -183,8 +186,11 @@ try {
   const it2 = await itensMenu(page);
   ok(['Visualizar', 'Imprimir', 'Compartilhar'].every((x) => it2.includes(x)), `Contas a pagar: menu com ${it2.join(', ')}`);
   await page.click('.dc-pop button:has-text("Visualizar")');
+  await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 10000 });
+  ok(await page.evaluate(() => /COMPROMISSO/i.test(document.querySelector('.cpv-veu').innerText) && !!document.querySelector('.cpv-veu [data-cpv-doc]')), 'Contas a pagar: Visualizar abre o comprovante do compromisso (V214)');
+  await page.click('.cpv-veu [data-cpv-doc]');
   await esperaDocumento(page);
-  ok(await page.evaluate(() => location.hash === '#/documento' && !!document.getElementById('fvdDoc')), 'Contas a pagar: Visualizar abre o documento do compromisso');
+  ok(await page.evaluate(() => location.hash === '#/documento' && !!document.getElementById('fvdDoc')), 'Contas a pagar: Cupom / A4 abre o documento do compromisso');
 
   // trocar de tela fecha menu e calendário
   await ir(page, '#/vendas');

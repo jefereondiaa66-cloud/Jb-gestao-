@@ -235,6 +235,14 @@ try {
     ok(!!(await noBanco(page, 'vendas', vid)) && (await page.evaluate(() => DATA.vendas.length)) === antes + 1, 'venda gravada no banco central (uma vez só)');
     ok(await page.evaluate(() => !!document.querySelector('.vs-imp') && location.hash.startsWith('#/venda/')), 'depois de finalizar: tela da venda e janela de impressão');
     await page.click('.vs-imp [data-fechar]');
+    ok(await page.evaluate(() => !document.querySelector('.cpv-veu')), 'depois de finalizar a venda nova, o comprovante não aparece por cima da impressão (V214)');
+    /* V214: tocar numa venda que já existe abre primeiro o comprovante; Ver lançamento mostra a página da venda */
+    await page.evaluate(() => JBNAV.ir('#/vendas')); await page.waitForTimeout(500);
+    await page.evaluate((id) => JBNAV.ir('#/venda/' + id), vid); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 10000 });
+    const cv = await page.evaluate(() => ({ t: document.querySelector('.cpv-veu').innerText, bt: [...document.querySelectorAll('.cpv-veu button')].map((b) => b.textContent.trim()) }));
+    ok(/Consumidor final/.test(cv.t) && cv.bt.includes('Ver lançamento') && cv.bt.includes('Imprimir') && cv.bt.includes('PDF'), 'venda existente: abre primeiro o comprovante, com Ver lançamento, Imprimir e PDF (V214)');
+    await page.click('.cpv-veu [data-cpv-ver]'); await page.waitForTimeout(500);
+    ok(await page.evaluate((id) => !document.querySelector('.cpv-veu') && location.hash === '#/venda/' + id, vid), 'Ver lançamento fecha o comprovante e mostra a página da venda');
 
     /* ---------- 5. simulação: não grava nada ---------- */
     const nDocs = await page.evaluate(() => [...window.__srv.estado.docs.values()].map((d) => d.colecao + '/' + d.id + ':' + d.versao).join('|'));

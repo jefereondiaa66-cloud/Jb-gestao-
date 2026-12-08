@@ -91,7 +91,8 @@ async function abrir(docs, mobile) {
         await T.esperar(() => !document.querySelector('#camada [data-acao="salvar"]'));
       },
       abrirNovo: async (mod, dados) => { PREFILL = { mod, dados }; JBNAV.ir('#/' + mod + '/novo'); await T.esperar(() => document.querySelector('#camada [data-acao="salvar"]')); },
-      abrirRegistro: async (mod, id, acao) => { JBNAV.ir('#/' + mod + '/' + id); await T.esperar(() => document.querySelector('#camada ' + (acao ? '[data-acao="' + acao + '"]' : '[data-acao]'))); await T.dorme(200); },
+      abrirRegistro: async (mod, id, acao) => { JBNAV.ir('#/' + mod + '/' + id); await T.dorme(300); const cp = document.querySelector('.cpv-veu [data-cpv-ed]') || document.querySelector('.cpv-veu [data-cpv-ver]'); if (cp) cp.click();   /* V214: o comprovante vem primeiro; aqui o que se confere é o formulário */
+        await T.esperar(() => document.querySelector('#camada ' + (acao ? '[data-acao="' + acao + '"]' : '[data-acao]'))); await T.dorme(200); },
       sincronizado: async () => { await T.esperar(() => !APP.central || APP.central.estado().pendentes === 0, 10000); await T.dorme(250); },
       foraDoControle: () => JSON.stringify([...window.__srv.estado.docs.values()].filter((d) => !['prodGrade', 'prodGradeTrab', 'sensivel', 'log', 'ws', 'diagnostico'].includes(d.colecao)).map((d) => [d.colecao, d.id, d.dados]).sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1]))),
       trab: (nome) => DATA.pgTrab.find((t) => t.nome === nome),

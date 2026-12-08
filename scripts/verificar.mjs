@@ -2093,6 +2093,39 @@ teste('diesel-barro', 'V210: Reabastecimento do diesel S10 do barro no Combustí
   if (ci) assert.ok(ci.includes('node scripts/testar-diesel-barro.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+/* ---------- V214: comprovante primeiro, lançamento depois (08/12/2026) ---------- */
+teste('comprovante-primeiro', 'V214: tocar num lançamento abre primeiro o comprovante (Ver lançamento / Editar embaixo), em todos os setores; só leitura; navegação só pelo JBNAV', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.equal(app.split('<script id="comprovante-primeiro-v214">').length - 1, 1, 'bloco V214 uma vez só');
+  assert.equal(app.split('<style id="comprovante-primeiro-v214-css">').length - 1, 1, 'estilo V214 uma vez só');
+  const i = app.indexOf('<script id="comprovante-primeiro-v214">'); const j = app.indexOf('</script>', i); assert.ok(j > i, 'fim do bloco V214');
+  const bloco = app.slice(i, j);
+  /* o componente e o que ele oferece */
+  assert.ok(bloco.includes('window.JB_COMP1=Object.freeze('), 'componente global congelado');
+  for (const f of ['primeiro', 'primeiroOp', 'abrirMov', 'abrirObrigPrimeiro', 'abrir', 'fechar', 'rota', 'consumirVer']) assert.ok(new RegExp('\\b' + f + '\\b').test(bloco.slice(bloco.indexOf('window.JB_COMP1='))), 'JB_COMP1.' + f);
+  for (const t of ['Ver lançamento', 'Editar', 'Imprimir', 'PDF', 'Compartilhar', 'Excluir']) assert.ok(bloco.includes(t), 'botão ' + t);
+  /* só leitura: o bloco não grava nada por conta própria e usa o modelo de documento de sempre */
+  assert.ok(bloco.includes('J.fazerDoc(mod,id)'), 'usa o modelo de documento do V120 (JB_DOCL.fazerDoc)');
+  for (const gravar of ['upsert(', 'salvarRegistro(', 'DATA.' + 'push(']) assert.ok(!bloco.includes(gravar), 'o comprovante não grava: ' + gravar);
+  /* navegação só pelo JBNAV: ler location.hash pode, atribuir não */
+  assert.equal((bloco.match(/location\.hash\s*=(?!=)/g) || []).length, 0, 'bloco V214 não atribui location.hash (use JBNAV.ir)');
+  for (const proibido of ['location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V214 não pode usar ' + proibido);
+  /* ligações no programa: funil da rota, formulário só para ver, Movimentações, Produção, páginas de venda/compra e Financeiro */
+  assert.ok(app.includes('JB_COMP1.primeiro(r.mod,r.id)') && app.includes('JB_COMP1.rota()'), 'funil em navegar()');
+  assert.ok(app.includes('JB_COMP1.consumirVer(mod,id)') && app.includes('data-acao="editarV214"'), 'abrirRegistro: Ver lançamento só leitura + Editar');
+  assert.ok(app.includes('JB_COMP1.primeiroOp(O,v)'), 'páginas de venda e compra');
+  assert.ok(app.includes('JB_COMP1.abrirMov(r)'), 'Movimentações (V151)');
+  assert.ok(app.includes('resumoNovo(r)') && app.includes('blocoCarga(c)'), 'Produção (V201) usa o comprovante');
+  assert.ok(bloco.includes('abrirObrigPrimeiro'), 'compromissos do Financeiro');
+  /* chave de desligar */
+  assert.ok(bloco.includes('JB_SEM_COMP1') && bloco.includes('jb_sem_comp1'), 'chave de desligar');
+  /* documentação e teste no navegador */
+  assert.ok(existsSync(join(RAIZ, 'docs/comprovante-primeiro-v214.md')), 'documentação da V214');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-comprovante-primeiro.mjs')), 'teste no navegador da V214');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) assert.ok(ci.includes('node scripts/testar-comprovante-primeiro.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

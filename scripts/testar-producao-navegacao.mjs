@@ -2,7 +2,7 @@
 // Teste da V201 · Produção: resumo do lançamento, caminho e Consultas, no programa REAL (saida/claude.html) num Chromium,
 // com o banco central simulado e dados SIMULADOS (semente fixa) mais duas cargas inventadas em dois fornos só do teste.
 // Nada sai para a internet. Confere, no computador e no celular:
-//   - tocar num lançamento abre o resumo por cima da lista (a rota não muda) com os dados do lançamento;
+//   - tocar num lançamento abre o comprovante (V214, o mesmo de todos os setores) por cima da lista (a rota não muda) com os dados do lançamento;
 //   - o menu de três pontos continua abrindo o menu de sempre, sem abrir o resumo;
 //   - a carga do forno: entrou, saiu, bons, perda e ciclo batem com as cargas da tela Fornos; voltar dentro do painel;
 //   - Editar abre o formulário de sempre (#/pdesenf/<id>) com os campos preenchidos;
@@ -84,25 +84,25 @@ try {
     await ir(page, '#/pdesenf');
     ok(await tocarLinha(page, 'tz-d1'), 'a desenforna do teste está na lista');
     await esperar(page, 400);
-    const r1 = await page.evaluate(() => ({ h: location.hash, tit: (document.querySelector('.pmr h2') || {}).textContent || '', gav: !!document.querySelector('#camada .veu'),
-      txt: (document.querySelector('.pmr') || {}).textContent || '', ed: !!document.querySelector('[data-pmr-ed]'), ver: !!document.querySelector('[data-pmr-ver]') }));
-    ok(r1.tit.includes('Forno Z1') && r1.h === '#/pdesenf' && !r1.gav, `tocar no lançamento abre o resumo por cima da lista, sem abrir o formulário (${r1.tit} · ${r1.h})`);
-    ok(/32\.000 tijolos/.test(r1.txt) && /Equipe B/.test(r1.txt) && /Carga do forno/.test(r1.txt) && r1.ed && r1.ver, 'resumo: quantidade, responsável, carga do forno, Editar e Visualizar completo');
-    const rect = await page.evaluate(() => { const b = document.querySelector('.pmr').getBoundingClientRect(); return { w: b.width, bottom: Math.round(b.bottom), right: Math.round(b.right), vw: innerWidth, vh: innerHeight }; });
-    if (nome === 'celular') ok(rect.bottom === rect.vh && rect.w === rect.vw, 'no celular o resumo sobe de baixo, na largura da tela');
-    else ok(rect.right === rect.vw && rect.w <= 460, 'no computador o resumo abre na lateral direita');
+    const r1 = await page.evaluate(() => { const v = document.querySelector('.cpv-veu'); return { h: location.hash, txt: v ? v.innerText.replace(/[\u00a0\u202f]/g, ' ') : '', gav: !!document.querySelector('#camada .veu'),
+      ed: !!document.querySelector('[data-cpv-ed]'), ver: !!document.querySelector('[data-cpv-ver]'), doc: !!document.querySelector('[data-cpv-doc]'), carga: !!document.querySelector('[data-cpv-x0]') }; });
+    ok(/Forno Z1/.test(r1.txt) && r1.h === '#/pdesenf' && !r1.gav, `tocar no lançamento abre o comprovante por cima da lista, sem abrir o formulário (${r1.h})`);
+    ok(/32\.000/.test(r1.txt) && /Equipe B/.test(r1.txt) && /Carga do forno/.test(r1.txt) && r1.ed && r1.ver && r1.doc && r1.carga, 'comprovante: quantidade, responsável, carga do forno, Ver lançamento, Editar, Cupom / A4 e Ver a carga completa');
+    const rect = await page.evaluate(() => { const b = document.querySelector('.cpv').getBoundingClientRect(); return { w: Math.round(b.width), bottom: Math.round(b.bottom), vw: innerWidth, vh: innerHeight, centro: Math.abs((b.left + b.right) / 2 - innerWidth / 2) < 2 }; });
+    if (nome === 'celular') ok(rect.bottom === rect.vh && rect.w === rect.vw, 'no celular o comprovante sobe de baixo, na largura da tela');
+    else ok(rect.centro && rect.w <= 600, 'no computador o comprovante abre no centro da tela');
 
     /* carga do forno, com voltar dentro do painel */
-    await page.click('[data-pmr-carga]'); await esperar(page, 300);
+    await page.click('[data-cpv-x0]'); await esperar(page, 300);
     const c1 = await page.evaluate(() => (document.querySelector('.pmr') || {}).textContent || '');
     ok(/Forno Z1 · carga nº 1/.test(c1) && /57\.000 tijolos/.test(c1) && /54\.500 tijolos/.test(c1) && /3\.500 tijolos \(6,1%\)/.test(c1) && /5 dias/.test(c1), 'carga: entrou 57.000, saiu 54.500, perda 3.500 (6,1%), ciclo de 5 dias');
     const cg = await page.evaluate(() => { const c = PROD_V114.cargas().deD['tz-d1']; return { enf: c.enf, ret: c.ret, perda: c.perda }; });
     ok(cg.enf === 57000 && cg.ret === 54500 && cg.perda === 3500, 'os números são os mesmos das cargas da tela Fornos');
-    await page.click('[data-pmr-volta]'); await esperar(page, 300);
-    ok(await page.evaluate(() => (document.querySelector('.pmr h2') || {}).textContent.includes('Forno Z1') && !!document.querySelector('[data-pmr-ed]')), 'Voltar dentro do painel volta para o resumo do lançamento');
+    await page.click('[data-pmr-volta]'); await esperar(page, 400);
+    ok(await page.evaluate(() => !document.querySelector('.pmr-veu') && /Forno Z1/.test((document.querySelector('.cpv-veu') || {}).innerText || '') && !!document.querySelector('[data-cpv-ed]')), 'Voltar na tela da carga volta para o comprovante do lançamento');
 
     /* Excluir: a mesma exclusão do formulário (V51), com a pergunta de confirmação; aqui o teste desiste */
-    await page.click('[data-pmr-del]'); await esperar(page, 1200);
+    await page.click('[data-cpv-del]'); await esperar(page, 1200);
     const ex = await page.evaluate(() => { const vs = [...document.querySelectorAll('.veu')].filter((v) => /Tem certeza|excluir/i.test(v.textContent) && !v.querySelector('.gaveta'));
       const c = vs.length ? [...vs[vs.length - 1].querySelectorAll('button')].find((b) => /cancelar|não|voltar/i.test(b.textContent)) : null; if (c) c.click(); return { pergunta: vs.length > 0, cancelou: !!c, h: location.hash }; });
     ok(ex.pergunta && ex.cancelou && ex.h === '#/pdesenf/tz-d1', `Excluir abre o lançamento e faz a pergunta de confirmação de sempre (${JSON.stringify(ex)})`);
@@ -110,8 +110,8 @@ try {
     await tocarLinha(page, 'tz-d1'); await esperar(page, 400);
 
     /* Editar: o formulário de sempre */
-    await page.click('[data-pmr-ed]'); await esperar(page, 900);
-    const e1 = await page.evaluate(() => ({ h: location.hash, gav: !!document.querySelector('#camada .gaveta'), pm: !!document.querySelector('.pmr-veu'), tot: (document.querySelector('#camada [name="total"],#camada [data-k="total"] input,#camada input[data-k="total"]') || {}).value,
+    await page.click('[data-cpv-ed]'); await esperar(page, 900);
+    const e1 = await page.evaluate(() => ({ h: location.hash, gav: !!document.querySelector('#camada .gaveta'), pm: !!document.querySelector('.cpv-veu'), tot: (document.querySelector('#camada [name="total"],#camada [data-k="total"] input,#camada input[data-k="total"]') || {}).value,
       bf: (() => { const v = document.querySelector('#camada .veu'); return v ? getComputedStyle(v).backdropFilter : ''; })() }));
     ok(e1.h === '#/pdesenf/tz-d1' && e1.gav && !e1.pm, `Editar abre o formulário original (${e1.h})`);
     ok(e1.bf === 'none', `fundo atrás do formulário sem desfoque (${e1.bf})`);
@@ -120,7 +120,7 @@ try {
 
     /* menu de três pontos: continua o de sempre */
     if (nome === 'computador') {
-      const m = await page.evaluate(() => { const tr = [...document.querySelectorAll('#conteudo tr[data-id]')].find((t) => t.dataset.id === 'tz-d1'); const b = tr && tr.querySelector('.jbl-m'); if (!b) return 'sem menu'; b.click(); return !!document.querySelector('.pmr-veu') ? 'abriu o resumo' : 'ok'; });
+      const m = await page.evaluate(() => { const tr = [...document.querySelectorAll('#conteudo tr[data-id]')].find((t) => t.dataset.id === 'tz-d1'); const b = tr && tr.querySelector('.jbl-m'); if (!b) return 'sem menu'; b.click(); return !!document.querySelector('.cpv-veu') ? 'abriu o resumo' : 'ok'; });
       ok(m === 'ok' || m === 'sem menu', `menu de três pontos não abre o resumo (${m})`);
       await page.keyboard.press('Escape'); await esperar(page, 200);
     }
@@ -131,10 +131,10 @@ try {
 
     /* Movimentações: o mesmo resumo */
     await ir(page, '#/movProducao');
-    const mv = await page.evaluate(() => { const td = document.querySelector('#conteudo tr.mv-ln td'); if (!td) return 'sem linha'; td.click(); return (document.querySelector('.pmr h2') || {}).textContent || 'não abriu'; });
+    const mv = await page.evaluate(() => { const td = document.querySelector('#conteudo tr.mv-ln td'); if (!td) return 'sem linha'; td.click(); return document.querySelector('.cpv-veu') ? 'abriu' : 'não abriu'; });
     ok(mv !== 'sem linha' && mv !== 'não abriu', `Movimentações: tocar numa linha abre o resumo (${mv})`);
     await page.keyboard.press('Escape'); await esperar(page, 200);
-    ok(await page.evaluate(() => !document.querySelector('.pmr-veu')), 'Esc fecha o resumo');
+    ok(await page.evaluate(() => !document.querySelector('.cpv-veu')), 'Esc fecha o comprovante');
 
     /* Consultas */
     await ir(page, '#/pcons');
@@ -183,9 +183,9 @@ try {
       await ir(page, '#/pmaromba');
       ok(await tocarLinha(page, 'mr-t1'), 'a maromba do teste está na lista');
       await esperar(page, 400);
-      ok(await page.evaluate(() => /Maromba Teste/.test((document.querySelector('.pmr') || {}).textContent || '') && /Boquilha 8F/.test(document.querySelector('.pmr').textContent)), 'resumo da maromba mostra a máquina e a boquilha');
+      ok(await page.evaluate(() => { const t = (document.querySelector('.cpv-veu') || {}).innerText || ''; return /Maromba Teste/.test(t) && /Boquilha 8F/.test(t); }), 'comprovante da maromba mostra a máquina e a boquilha');
       await page.keyboard.press('Escape'); await esperar(page, 200);
-      await ir(page, '#/pdesenf'); await tocarLinha(page, 'tz-d1'); await esperar(page, 300); await page.click('[data-pmr-carga]'); await esperar(page, 300);
+      await ir(page, '#/pdesenf'); await tocarLinha(page, 'tz-d1'); await esperar(page, 300); await page.click('[data-cpv-x0]'); await esperar(page, 300);
       ok(await page.evaluate(() => { const t = (document.querySelector('.pmr') || {}).textContent || ''; return /Linha do tempo da carga/.test(t) && /Entrou no tijolo pronto/.test(t) && /Carga fechada/.test(t); }), 'carga do forno com a linha do tempo (enforna, desenforna, tijolo pronto, fechamento)');
       await page.keyboard.press('Escape'); await esperar(page, 200);
       await ir(page, '#/pcons'); await page.evaluate(() => { PROD_NAV_V201.UC.rap = 'mes'; document.querySelector('[data-pmc-aba="maromba"]').click(); }); await esperar(page, 400);
@@ -194,8 +194,8 @@ try {
       await ir(page, '#/pmanut');
       ok(await tocarLinha(page, 'mn-t1'), 'a manutenção do teste está na lista');
       await esperar(page, 400);
-      const rm = await page.evaluate(() => ({ h: location.hash, t: (document.querySelector('.pmr') || {}).textContent || '', mov: !!window.JB_MOV.montar('producao').find((r) => r.uid === 'mn:mn-t1' && r.g === 'man') }));
-      ok(rm.h === '#/pmanut' && /Troca do fio de corte/.test(rm.t) && /Maromba Teste/.test(rm.t) && /Mecânico Teste/.test(rm.t) && rm.mov, 'manutenção: resumo antes do formulário e linha nas Movimentações (grupo Manutenção)');
+      const rm = await page.evaluate(() => ({ h: location.hash, t: (document.querySelector('.cpv-veu') || {}).innerText || '', mov: !!window.JB_MOV.montar('producao').find((r) => r.uid === 'mn:mn-t1' && r.g === 'man') }));
+      ok(rm.h === '#/pmanut' && /Troca do fio de corte/.test(rm.t) && /Maromba Teste/.test(rm.t) && /Mecânico Teste/.test(rm.t) && rm.mov, 'manutenção: comprovante antes do formulário e linha nas Movimentações (grupo Manutenção)');
       await page.keyboard.press('Escape'); await esperar(page, 200);
       await ir(page, '#/pmanut/novo');
       ok(await page.evaluate(() => !!document.querySelector('#camada .gaveta [data-k="maquinaId"]') && !!document.querySelector('#camada .gaveta [data-k="servico"]')), 'formulário de manutenção abre com máquina e serviço');

@@ -190,8 +190,13 @@ try {
       'três pontinhos: Visualizar, Imprimir, PDF, Compartilhar e Ir para o lançamento (' + itens.join(', ') + ')');
     await page.keyboard.press('Escape'); await page.mouse.click(5, 5); await page.waitForTimeout(150);
   } else ok(false, 'a linha ganha o menu de três pontos');
-  /* tocar na linha: comprovante da movimentação */
+  /* tocar na linha: o comprovante novo (V214) abre primeiro; "Cupom / A4" leva ao documento completo */
   await page.locator('[data-mvres] tr[data-mv]', { hasText: '−120 L' }).first().click();
+  await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
+  const pv = await page.evaluate(() => ({ tx: document.querySelector('.cpv-veu').innerText, bt: [...document.querySelectorAll('.cpv-veu button')].map((b) => b.textContent.trim()) }));
+  ok(/Saldo antes/.test(pv.tx) && /Saldo depois/.test(pv.tx) && /Caminhão Teste/.test(pv.tx) && pv.bt.includes('Ver lançamento') && pv.bt.includes('Imprimir') && pv.bt.includes('PDF') && pv.bt.includes('Compartilhar'), 'tocar na linha abre primeiro o comprovante (V214): saldo antes e depois, veículo, Ver lançamento, Imprimir, PDF e Compartilhar');
+  await foto('01b-comprovante-novo');
+  await page.click('.cpv-veu [data-cpv-doc]');
   await page.waitForFunction(() => location.hash === '#/documento' && typeof DOC_VER !== 'undefined' && DOC_VER, null, { timeout: 8000 });
   await page.waitForTimeout(500);
   const dv = await page.evaluate(() => { const D = DOC_VER.D; const txt = document.getElementById('conteudo').innerText;
