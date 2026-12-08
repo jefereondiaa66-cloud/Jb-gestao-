@@ -2197,10 +2197,12 @@ teste('requisicao-combustivel', 'V217: requisição do Almoxarifado para o Combu
   /* sem navegação direta no bloco novo e a janela de Transferir avisa */
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V217 não pode usar ' + proibido);
   assert.ok(app.includes('faça uma requisição para o Combustível: ela vale como uso'), 'Transferir avisa que uso é requisição');
-  /* teste no navegador existe e roda na conferência automática */
-  const ci = ler('.github/workflows/verificar.yml');
-  assert.ok(ler('scripts/testar-requisicao-combustivel.mjs').includes('V217'), 'teste no navegador da V217');
-  assert.ok(ci.includes('node scripts/testar-requisicao-combustivel.mjs'), 'teste no navegador roda na conferência automática');
+  /* teste no navegador existe e roda na conferência automática (só no repositório completo: o pacote da nuvem não leva .github nem scripts/testar-*) */
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) {
+    const ci = ler('.github/workflows/verificar.yml');
+    assert.ok(ler('scripts/testar-requisicao-combustivel.mjs').includes('V217'), 'teste no navegador da V217');
+    assert.ok(ci.includes('node scripts/testar-requisicao-combustivel.mjs'), 'teste no navegador roda na conferência automática');
+  }
 });
 
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
