@@ -1820,6 +1820,23 @@ teste('perda-forno', 'V184: relatório Perda por forno na Produção (balanço d
   if (ci) assert.ok(ci.includes('node scripts/testar-perda-forno.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('producao-navegacao', 'V201: Produção com resumo do lançamento antes do formulário, caminho no alto, painel da carga do forno e Consultas (produção, fornos, etapas, pessoas, maromba): só navegação e leitura', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<script id="prod-nav-v201">'); assert.ok(i >= 0, 'bloco V201');
+  const j = app.indexOf('</script>', i); assert.ok(j > i, 'fim do bloco V201');
+  const bloco = app.slice(i, j);
+  for (const proibido of ['gravar(', 'apagar(', 'gravarRegistro(', 'bucketPut(', 'registrarLog(', 'salvarCfg(', 'localStorage', 'fetch(', 'location.hash=', 'location.hash =', 'location.replace(', 'history.back('])
+    assert.ok(!bloco.includes(proibido), 'o bloco só navega e lê: não pode usar ' + proibido);
+  assert.ok(bloco.includes("MOV().montar('producao')") && bloco.includes('CG().cargas()') && bloco.includes("P().indicMes('',{ini:a,fim:b})"), 'os números vêm das Movimentações, das cargas da tela Fornos e das contas do mês da Produção');
+  assert.ok(bloco.includes("JBNAV.ir(r.ref||('#/'+r.mod+'/'+r.id))") && bloco.includes("document.querySelector('#camada [data-acao=\"excluir\"]')"), 'Editar abre o formulário de sempre e Excluir usa o botão do próprio formulário (mesma confirmação)');
+  assert.ok(bloco.includes("const podeExcluir=mod=>{const M=MODS[mod];return !!M&&pode(mod,'e')&&!(M.semExcluir&&!M.excluirLanc)};"), 'Excluir segue a mesma regra do formulário');
+  assert.ok(bloco.includes("const INTERATIVO='button,a,input,select,textarea,label,summary,.jbl-m,[data-mva]"), 'botões, campos e o menu de três pontos continuam como estão');
+  assert.ok(app.includes("ROTAS_PROD.push('pcons');") && app.includes("'plenha','prel','pcfg','movProducao','pcons'];") && bloco.includes("pcons:{v:(PERM.prel&&PERM.prel.v)||[],e:[]}"), 'Consultas: permissão de quem vê os relatórios, concessão do setor e visual novo');
+  assert.ok(app.includes('html body.pm-ctx #camada .veu{background:rgba(18,20,24,.52)!important;backdrop-filter:none!important'), 'fundo do formulário sem desfoque, só na Produção');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) assert.ok(ci.includes('node scripts/testar-producao-navegacao.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('lenha', 'V186: Controle de pagamentos e formas de quitação da lenha: dinheiro separado de combustível, EPIs, botas e descontos; uma obrigação com várias modalidades; pendências e diferenças sinalizadas; só leitura', () => {
   const app = ler('app/jb-gestao.html');
   const ini = '/* V186 (04/12/2026, pedido do Jeferson): Controle de pagamentos e formas de quitação da lenha';

@@ -28023,6 +28023,7 @@ window.CONTROLADORIA={linhasDRE,linhasDREDet,gruposDetC,CAMPOS,GRUPOS,PADRAO,IND
  /* ---------- setores e rotas (lidos das regras que já existem; nada é recriado) ---------- */
  const ROTAS_PROD=['setor-producao','plancar','pmes','pmaromba','pparadas','psecagem','psecmov','pfornadas','pdesenf','ppronto','pprontomov','plenha','prel','pcfg','pgConf',
   'pgrade','pgDia','pgEmp','pgLanc','pgTrab','pgPag','pgExtrato','pgRel'];   /* V156: Controle por grade é da Produção (V158: pgEmp, empreita do forno) */
+ ROTAS_PROD.push('pcons');   /* V201: Consultas da Produção valem na concessão e suspensão do setor */
  const ROTAS_FIN=['setor-financeiro','fdia','fcal','fpagar','fTitulos','fextrato','fContas','fconc','fDocs','frel','faud','fcfg','fExtrato','fImport','fBoletos','fPagAv','fResumo','fProd','fMeta','fGrade'];   /* V156: Pagamento por grade */
  const COMPART=['setores','documento','breve','grupo','ficha','instalar'];
  const DP_LANCA=['funcionarios','diario','horasExtras','ferias','folha','quinzena','lancar','vales','adicionais','despesas','documentos','contratos','producao','alimentacao','diarias',
@@ -51443,8 +51444,8 @@ html.vis-vc body.vc-prod.vc-r-pcfg fieldset.sec>legend+*{clear:both}
    a tela é desenhada de novo como sempre. */
 (()=>{
 if(typeof TELAS_V==='undefined'||typeof aplicarVidro!=='function'||typeof JBNAV==='undefined'||typeof lerRota!=='function')return;
-const ROTAS=['setor-producao','plancar','pmes','pmaromba','pparadas','psecagem','psecmov','pfornadas','pdesenf','ppronto','pprontomov','plenha','prel','pcfg','movProducao'];
-const NOMES={plancar:'Lançar',pmes:'Relatórios',pmaromba:'Maromba',pparadas:'Maromba',psecagem:'Secador',psecmov:'Secador',pfornadas:'Fornos',pdesenf:'Fornos',plenha:'Fornos',ppronto:'Tijolo pronto',pprontomov:'Tijolo pronto',prel:'Relatórios',pcfg:'Configurações',movProducao:'Movimentações'};
+const ROTAS=['setor-producao','plancar','pmes','pmaromba','pparadas','psecagem','psecmov','pfornadas','pdesenf','ppronto','pprontomov','plenha','prel','pcfg','movProducao','pcons'];
+const NOMES={plancar:'Lançar',pmes:'Relatórios',pmaromba:'Maromba',pparadas:'Maromba',psecagem:'Secador',psecmov:'Secador',pfornadas:'Fornos',pdesenf:'Fornos',plenha:'Fornos',ppronto:'Tijolo pronto',pprontomov:'Tijolo pronto',prel:'Relatórios',pcfg:'Configurações',movProducao:'Movimentações',pcons:'Consultas'};
 const LISTA={pmaromba:'Lançamentos da maromba',pparadas:'Paradas registradas',psecmov:'Entradas, saídas e perdas do secador',pfornadas:'Enfornas',pdesenf:'Desenfornas',pprontomov:'Movimentações do tijolo pronto'};
 const ligado=()=>document.documentElement.matches('.vis-vc');   /* a classe só entra pela V154 (aplicarVidro) */
 const P=()=>window.PRODUCAO_SETOR||{};
@@ -58383,6 +58384,494 @@ html #conteudo #ctlLay .sr{position:absolute!important;width:1px!important;heigh
 .relgrid .rel-extra h3{font-size:15px;margin:18px 2px 10px}
 }
 </style>
+
+<style id="prod-nav-v201">
+/* ===== V201 · Produção: resumo do lançamento, caminho e Consultas (07/12/2026) · aparência ===== */
+/* fundo atrás do formulário do lançamento, só na Produção: escuro e liso, sem o borrado */
+html body.pm-ctx #camada .veu{background:rgba(18,20,24,.52)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+/* caminho: onde a pessoa está */
+.pm-cam{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0 0 12px;font-size:12.5px;line-height:1.3;color:var(--pn-s,#565A63)}
+.pm-cam a{color:var(--pn-s,#565A63);text-decoration:none;border-radius:6px;padding:2px 4px;margin:0 -4px}
+.pm-cam a:hover,.pm-cam a:focus-visible{color:var(--pn-t,#17181B);background:var(--pn-l2,#ECEEF0)}
+.pm-cam b{color:var(--pn-t,#17181B);font-weight:600}
+.pm-cam i{font-style:normal;opacity:.55}
+#svCorpo:has(>.pm-cam) .vc-trilha{display:none!important}
+/* resumo do lançamento (sobretela) */
+.pmr-veu{position:fixed;inset:0;z-index:70;background:rgba(18,20,24,.45);display:flex;justify-content:flex-end;animation:pmrF .16s ease-out}
+.pmr{width:min(460px,100%);height:100%;background:#fff;color:var(--pn-t,#17181B);display:flex;flex-direction:column;box-shadow:-18px 0 48px -24px rgba(0,0,0,.45);animation:pmrD .2s ease-out}
+@keyframes pmrF{from{opacity:0}to{opacity:1}}
+@keyframes pmrD{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}
+@keyframes pmrS{from{transform:translateY(28px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.pmr-veu,.pmr{animation:none}}
+.pmr-cab{display:flex;align-items:flex-start;gap:10px;padding:18px 18px 14px;border-bottom:1px solid var(--pn-l,#E4E6E9)}
+.pmr-cab>div{flex:1;min-width:0}
+.pmr-cab small{display:block;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--c2-verm,#C8101A)}
+.pmr-cab h2{margin:3px 0 0;font-size:18px;line-height:1.25;font-weight:700}
+.pmr-cab .pmr-cod{display:block;margin-top:3px;font-size:12.5px;color:var(--pn-s,#565A63)}
+.pmr-x,.pmr-vt{flex:none;width:36px;height:36px;border-radius:10px;border:1px solid var(--pn-l,#E4E6E9);background:#fff;display:grid;place-items:center;cursor:pointer;color:var(--pn-t,#17181B);font:inherit;font-size:20px;line-height:1;padding:0}
+.pmr-x:hover,.pmr-vt:hover{background:var(--pn-l2,#F1F2F4)}
+.pmr-corpo{flex:1;overflow:auto;padding:16px 18px 20px;-webkit-overflow-scrolling:touch}
+.pmr-dest{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-radius:14px;background:var(--pn-l2,#F4F5F6);margin-bottom:14px}
+.pmr-dest b{font-size:20px;font-weight:700;line-height:1.2}
+.pmr-dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 16px;margin:0 0 14px}
+.pmr-dl>div{min-width:0}
+.pmr-dl dt{font-size:11.5px;color:var(--pn-s,#565A63);margin:0 0 2px}
+.pmr-dl dd{margin:0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.pmr-dl .larg{grid-column:1/-1}
+.pmr-sec{margin:16px 0 8px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--pn-s,#565A63)}
+.pmr-box{border:1px solid var(--pn-l,#E4E6E9);border-radius:14px;padding:12px 14px}
+.pmr-box .pmr-dl{margin:0}
+.pmr-box .btn{margin-top:12px;width:100%;justify-content:center}
+.pmr-obs{white-space:pre-wrap;font-size:14px;line-height:1.45;margin:0}
+.pmr-reg{font-size:12.5px;color:var(--pn-s,#565A63);line-height:1.5;margin:14px 0 0}
+.pmr-lista{list-style:none;margin:0;padding:0;border:1px solid var(--pn-l,#E4E6E9);border-radius:14px;overflow:hidden}
+.pmr-lista li+li{border-top:1px solid var(--pn-l,#E4E6E9)}
+.pmr-lista button{display:flex;width:100%;align-items:center;gap:10px;padding:11px 14px;background:#fff;border:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.pmr-lista button:hover,.pmr-lista button:focus-visible{background:var(--pn-l2,#F4F5F6)}
+.pmr-lista span{flex:1;min-width:0}
+.pmr-lista span b{display:block;font-size:14px;font-weight:600}
+.pmr-lista span small{display:block;font-size:12px;color:var(--pn-s,#565A63);margin-top:1px}
+.pmr-lista em{font-style:normal;font-weight:600;font-size:13.5px;white-space:nowrap}
+.pmr-vazio{font-size:13.5px;color:var(--pn-s,#565A63);padding:8px 0}
+.pmr-pe{display:flex;align-items:center;gap:8px;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--pn-l,#E4E6E9);background:#fff}
+.pmr-pe .esp{flex:1}
+.pmr-pe .btn{white-space:nowrap}
+.pmr-pe .pmr-del{border:0;background:none;color:var(--c2-verm,#C8101A);font:inherit;font-weight:600;font-size:13.5px;cursor:pointer;padding:8px 6px}
+.pmr-aviso{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#FFF6E5;color:#6B4A00;font-size:13px;line-height:1.4}
+@media (max-width:640px){
+ .pmr-veu{align-items:flex-end}
+ .pmr{width:100%;height:auto;max-height:90vh;border-radius:20px 20px 0 0;animation:pmrS .2s ease-out;box-shadow:0 -18px 48px -24px rgba(0,0,0,.45)}
+ .pmr-pe{flex-wrap:wrap}
+ .pmr-pe .btn{flex:1 1 0;justify-content:center}
+ .pmr-pe .esp{display:none}
+ .pmr-pe .pmr-del{order:3;flex:1 0 100%;text-align:center}
+}
+/* Consultas */
+.pmc-abas{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.pmc-abas button,.pmc-per button{height:34px;padding:0 14px;border-radius:99px;border:1px solid var(--pn-l,#DDE0E3);background:#fff;color:var(--pn-t,#17181B);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.pmc-abas button.on{background:var(--c2-preto,#16171A);border-color:var(--c2-preto,#16171A);color:#fff}
+.pmc-fil{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--pn-l,#E4E6E9);border-radius:14px;background:#fff}
+.pmc-per{display:flex;flex-wrap:wrap;gap:6px}
+.pmc-per button{height:30px;padding:0 12px;font-size:12.5px;font-weight:500}
+.pmc-per button.on{border-color:var(--c2-verm,#C8101A);color:var(--c2-verm,#C8101A);box-shadow:0 0 0 3px rgba(200,16,26,.08)}
+.pmc-fil label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--pn-s,#565A63)}
+.pmc-fil input,.pmc-fil select{height:32px;border:1px solid var(--pn-l,#DDE0E3);border-radius:8px;padding:0 8px;font:inherit;font-size:13px;background:#fff;color:var(--pn-t,#17181B)}
+.pmc-fil .pmc-txt{font-size:12.5px;color:var(--pn-s,#565A63);margin-left:auto}
+.pmc-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:0 0 14px}
+.pmc-k{background:#fff;border:1px solid var(--pn-l,#E4E6E9);border-radius:14px;padding:12px 14px;min-width:0}
+.pmc-k span{display:block;font-size:12px;color:var(--pn-s,#565A63)}
+.pmc-k b{display:block;font-size:20px;font-weight:700;margin-top:4px;line-height:1.2}
+.pmc-k small{display:block;font-size:12px;margin-top:4px;color:var(--pn-s,#565A63)}
+.pmc-k small.up{color:#13783E}.pmc-k small.dn{color:var(--c2-verm,#C8101A)}
+.pmc-bl{background:#fff;border:1px solid var(--pn-l,#E4E6E9);border-radius:16px;padding:14px 16px;margin:0 0 14px}
+.pmc-bl h2{font-size:15px;margin:0 0 2px}
+.pmc-bl>p{font-size:12.5px;color:var(--pn-s,#565A63);margin:0 0 10px}
+.pmc-tw{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px}
+table.pmc-t{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}
+table.pmc-t th{text-align:left;font-size:11.5px;font-weight:600;color:var(--pn-s,#565A63);padding:7px 8px;border-bottom:1px solid var(--pn-l,#E4E6E9);white-space:nowrap}
+table.pmc-t td{padding:8px;border-bottom:1px solid var(--pn-l2,#F0F1F3);vertical-align:middle}
+table.pmc-t .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.pmc-t tbody tr[data-pmc]{cursor:pointer}
+table.pmc-t tbody tr[data-pmc]:hover td{background:var(--pn-l2,#F6F7F8)}
+table.pmc-t tfoot td{font-weight:700;border-top:1px solid var(--pn-l,#E4E6E9);border-bottom:0}
+.pmc-bar{display:block;height:6px;border-radius:3px;background:var(--pn-l2,#EEF0F2);margin-top:4px;min-width:60px}
+.pmc-bar i{display:block;height:100%;border-radius:3px;background:var(--c2-verm,#C8101A)}
+.pmc-bar.cz i{background:#8A8F98}
+.pmc-nota{font-size:12.5px;color:var(--pn-s,#565A63);margin:8px 0 0;line-height:1.45}
+.pmc-vz{font-size:13.5px;color:var(--pn-s,#565A63);padding:10px 0}
+.pmc-fun{display:grid;gap:8px}
+.pmc-fun>div{display:grid;grid-template-columns:180px minmax(0,1fr) 120px;align-items:center;gap:10px;font-size:13px}
+.pmc-fun>div>b{font-weight:600}
+.pmc-fun>div>em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.pmc-fun .pmc-bar{height:14px;border-radius:7px;margin:0}
+.pmc-fun .pmc-bar i{border-radius:7px}
+.pmc-fun>p{margin:0 0 0 190px;font-size:12px;color:var(--pn-s,#565A63)}
+@media (max-width:640px){.pmc-fun>div{grid-template-columns:110px minmax(0,1fr) 92px}.pmc-fun>p{margin-left:0}.pmc-fil .pmc-txt{margin-left:0;flex-basis:100%}}
+@media print{.pmr-veu{display:none!important}}
+</style>
+<script id="prod-nav-v201">
+"use strict";
+/* ================= V201 · Produção: resumo do lançamento, caminho e Consultas (07/12/2026) =================
+   Pedido do Jeferson (prompt "Auditoria, comparação e evolução do setor industrial", com autonomia, sem perder nenhuma
+   funcionalidade): navegação dentro do Setor de Produção.
+   · Resumo do lançamento: tocar num lançamento (Maromba, Paradas, Secador, Enforna, Desenforna, Tijolo pronto,
+     Movimentações e os últimos lançamentos da tela Lançar) abre por cima da lista um resumo, em vez de cair direto no
+     formulário. Ações: Editar (o formulário de sempre, com tudo preenchido; "Abrir" para quem só vê), Visualizar
+     completo (o comprovante da movimentação, o mesmo das Movimentações) e Excluir, com as mesmas regras de antes:
+     onde o lançamento não pode ser apagado, o resumo explica como corrigir. Enforna e desenforna mostram a carga do
+     forno e abrem o painel da carga (entrou, saiu, restam, perda, cada parte), com voltar dentro do próprio painel.
+     O menu de três pontos e o formulário continuam iguais; fechar o resumo volta para a lista no mesmo lugar.
+   · Caminho no alto de toda tela do setor: Setores › Setor de Produção › aba › tela.
+   · Consultas (#/pcons): Produção (dia, semana, mês, ano, comparação com o período anterior, metas), Fornos (cargas,
+     enfornado, desenfornado, perda, aproveitamento, ciclo, ocupação), Etapas e perdas (fluxo do período, saldos de
+     agora e a etapa que menos andou), Pessoas (Controle por grade e os nomes digitados nos lançamentos) e Maromba e
+     paradas. Tocar numa linha abre os lançamentos que formaram o número.
+   · Fundo atrás do formulário do lançamento, na Produção: escuro e liso (sem o borrado).
+   Regras: só leitura e navegação. Nada é gravado, apagado ou recalculado: os números vêm das mesmas funções do setor
+   (indicMes, cargas, numerosProd, Movimentações, Controle por grade). Onde não há lançamento, aparece "sem dado". */
+(()=>{
+const P=()=>window.PRODUCAO_SETOR||null;
+const MOV=()=>window.JB_MOV||null;
+const CG=()=>window.PROD_V114||null;
+const seguro=(f,pad)=>{try{const v=f();return v==null?pad:v}catch(e){console.warn('V201',e);return pad}};
+const n0=x=>x===''||x==null||isNaN(+x)?0:+x;
+const fT=v=>fNum(Math.round(n0(v)));
+const fMilT=v=>fNum(n0(v)/1000,1)+' mil';
+const pct=(a,b)=>b>0?fNum(a/b*100,1)+'%':'—';
+const LISTAS=['pmaromba','pparadas','psecmov','pfornadas','pdesenf','pprontomov'];
+const ROTAS_PROD=['setor-producao','plancar','pmes','pmaromba','pparadas','psecagem','psecmov','pfornadas','pdesenf','ppronto','pprontomov','plenha','prel','pcfg','movProducao','pcons',
+ 'pgrade','pgDia','pgEmp','pgLanc','pgTrab','pgPag','pgExtrato','pgRel','pgConf'];
+const ABA={plancar:['Lançar'],movProducao:['Movimentações'],pcons:['Consultas'],
+ pmaromba:['Maromba','Lançamentos','#/pmaromba'],pparadas:['Maromba','Paradas','#/pmaromba'],
+ psecagem:['Secador','Saldo e lotes','#/psecagem'],psecmov:['Secador','Entradas, saídas e perdas','#/psecagem'],
+ pfornadas:['Fornos','Enforna','#/pfornadas'],pdesenf:['Fornos','Desenforna','#/pfornadas'],plenha:['Fornos','Lenha por fornada','#/pfornadas'],
+ ppronto:['Tijolo pronto','Estoque','#/ppronto'],pprontomov:['Tijolo pronto','Movimentações','#/ppronto'],
+ prel:['Relatórios','Relatório do período','#/prel'],pmes:['Relatórios','Produção por mês','#/prel'],pcfg:['Configurações'],
+ pgrade:['Controle por grade','Painel','#/pgrade'],pgDia:['Controle por grade','Lançar o dia','#/pgrade'],pgEmp:['Controle por grade','Empreita do forno','#/pgrade'],
+ pgLanc:['Controle por grade','Lançamentos','#/pgrade'],pgTrab:['Controle por grade','Trabalhadores','#/pgrade'],pgPag:['Controle por grade','Pagamentos','#/pgrade'],
+ pgExtrato:['Controle por grade','Extrato','#/pgrade'],pgRel:['Controle por grade','Relatórios','#/pgrade'],pgConf:['Controle por grade','Conferir e enviar','#/pgrade']};
+const noProd=()=>ROTAS_PROD.includes(lerRota().mod);
+
+/* ---------- permissões e rota da tela Consultas (mesma permissão de ver os relatórios do setor) ---------- */
+Object.assign(PERM,{pcons:{v:(PERM.prel&&PERM.prel.v)||[],e:[]}});
+if(typeof ROTAS_SETOR!=='undefined'&&!ROTAS_SETOR.includes('pcons'))ROTAS_SETOR.push('pcons');
+window.PROD_ABAS_EXTRA=window.PROD_ABAS_EXTRA||[];
+if(!window.PROD_ABAS_EXTRA.some(a=>a.m==='pcons'))window.PROD_ABAS_EXTRA.push({r:'#/pcons',m:'pcons',ic:'lupa',l:'Consultas',at:['pcons'],antes:'#/prel'});
+
+/* ================= 1. resumo do lançamento ================= */
+const linhaDe=(mod,id)=>seguro(()=>MOV().montar('producao').find(r=>r.mod===mod&&r.id===id),null);
+const linhaUid=uid=>seguro(()=>MOV().montar('producao').find(r=>r.uid===uid),null);
+const nomeForno=id=>{const l=(DATA.locais||[]).find(x=>x.id===id);return l?nomeLocal(l):'Forno'};
+const quando=iso=>{if(!iso)return '';const d=new Date(iso);if(isNaN(d))return '';return d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+const pessoa=uid=>seguro(()=>typeof nomeUsuario==='function'?nomeUsuario(uid):'','');
+const cargaDe=r=>{const X=seguro(()=>CG().cargas(),null);if(!X||!r)return null;return r.mod==='pfornadas'?X.deF[r.id]||null:r.mod==='pdesenf'?X.deD[r.id]||null:null};
+const diasEntre=(a,b)=>{if(!a||!b)return null;const x=Date.parse(a+'T12:00:00Z'),y=Date.parse(b+'T12:00:00Z');return isNaN(x)||isNaN(y)?null:Math.round((y-x)/864e5)};
+const podeExcluir=mod=>{const M=MODS[mod];return !!M&&pode(mod,'e')&&!(M.semExcluir&&!M.excluirLanc)};   /* a mesma regra do botão Excluir do formulário */
+const motivoSemExcluir=mod=>MODS[mod]&&MODS[mod].imutavel
+ ?'Movimentações do secador e do tijolo pronto não são apagadas, para o saldo continuar batendo. Para corrigir, lance um Ajuste com justificativa.'
+ :'Este lançamento não é apagado, para não perder o histórico. Para corrigir, toque em Editar: a alteração fica registrada no histórico.';
+
+let PILHA=[],FOCO_ANT=null;
+function abrirResumo(r){if(!r)return false;PILHA=[{t:'lanc',r}];desenhar();return true}
+function abrirVista(v){PILHA=[v];desenhar()}
+function empilhar(v){PILHA.push(v);desenhar()}
+function fechar(){const v=document.querySelector('.pmr-veu');if(v)v.remove();PILHA=[];document.removeEventListener('keydown',teclaEsc,true);
+ if(FOCO_ANT&&document.contains(FOCO_ANT))try{FOCO_ANT.focus({preventScroll:true})}catch(e){}FOCO_ANT=null}
+function teclaEsc(e){if(e.key==='Escape'&&document.querySelector('.pmr-veu')&&!document.querySelector('#camada .veu,.modal')){e.stopPropagation();e.preventDefault();if(PILHA.length>1){PILHA.pop();desenhar()}else fechar()}}
+const dl=(itens)=>`<dl class="pmr-dl">${itens.filter(x=>x&&x[1]!==''&&x[1]!=null).map(([k,v,larg])=>`<div${larg?' class="larg"':''}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+function vistaLanc(r){
+ const rec=r.rec||{};const A=ABA[r.mod]||['Produção'];
+ const extra=(r.extra||[]).filter(x=>x&&x[1]!==''&&x[1]!=null&&String(x[1]).trim()!=='');
+ const c=cargaDe(r);
+ let carga='';
+ if(c){const ci=c.fechada?diasEntre(c.ini,c.fechadaEm):diasEntre(c.ini,hoje());
+  carga=`<h3 class="pmr-sec">Carga do forno</h3><div class="pmr-box">${dl([['Situação',c.fase],['Entrou no forno',fT(c.enf)+' tijolos'],['Saiu (desenforna)',fT(c.ret)+' tijolos'],
+   [c.fechada?'Perda no forno':'Restam no forno',c.fechada?(c.semDes||c.conferir?'a conferir':fT(c.perda)+' tijolos'):fT(c.saldo)+' tijolos'],
+   ['Começou em',fData(c.ini)],[c.fechada?'Ciclo':'No forno há',ci==null?'':ci+(ci===1?' dia':' dias')]])}
+   <button type="button" class="btn" data-pmr-carga>${ic('chama')}Ver a carga completa</button></div>`}
+ const tit=r.item||r.tipo||'Lançamento';const cab={tipo:r.tipo||A[0],tit,cod:r.cod&&!tit.toLowerCase().includes(String(r.cod).toLowerCase())?r.cod:''};
+ const corpo=`<div class="pmr-dest"><b>${esc(r.qtdTxt||'—')}</b>${r.sit?tag(r.sit):''}</div>
+  ${dl([['Data',fData(r.data)+(r.hora?' às '+r.hora:'')],[r.parteRot||'Responsável',r.parte||'não informado'],['Lançado por',r.quem||''],['Setor','Produção · '+A[0]+(A[1]?' · '+A[1]:'')]])}
+  ${extra.length?`<h3 class="pmr-sec">Informações principais</h3>${dl(extra.map(x=>[x[0],String(x[1])]))}`:''}
+  ${carga}
+  ${rec.obs?`<h3 class="pmr-sec">Observações</h3><p class="pmr-obs">${esc(rec.obs)}</p>`:''}
+  <p class="pmr-reg">${rec.criadoEm?'Registrado em '+esc(quando(rec.criadoEm))+(r.quem?' por '+esc(r.quem):''):''}${rec.alteradoEm&&rec.alteradoEm!==rec.criadoEm?'<br>Última alteração em '+esc(quando(rec.alteradoEm))+(rec.alteradoPor&&pessoa(rec.alteradoPor)?' por '+esc(pessoa(rec.alteradoPor)):''):''}</p>
+  <div data-pmr-aviso></div>`;
+ const ed=pode(r.mod,'e');
+ const pe=`<button type="button" class="pmr-del" data-pmr-del>Excluir</button><span class="esp"></span>
+  <button type="button" class="btn" data-pmr-ver>${ic('olho')}Visualizar completo</button>
+  <button type="button" class="btn pri" data-pmr-ed>${ic(ed?'editar':'direita')}${ed?'Editar':'Abrir'}</button>`;
+ return {cab,corpo,pe,ligar(sh){
+  const ver=sh.querySelector('[data-pmr-ver]');ver.onclick=()=>{const doc=()=>MOV().docMov(r);if(typeof acaoDocumento==='function')acaoDocumento(doc,'ver');else verDoc(doc())};
+  sh.querySelector('[data-pmr-ed]').onclick=()=>{fechar();JBNAV.ir(r.ref||('#/'+r.mod+'/'+r.id))};
+  const del=sh.querySelector('[data-pmr-del]');
+  if(!pode(r.mod,'e'))del.remove();
+  else del.onclick=()=>{
+   if(!podeExcluir(r.mod)){const a=sh.querySelector('[data-pmr-aviso]');a.innerHTML=`<p class="pmr-aviso">${esc(motivoSemExcluir(r.mod))}</p>`;a.scrollIntoView({block:'nearest'});return}
+   /* a exclusão de sempre: abre o lançamento e usa o botão Excluir dele, com a confirmação e as regras do formulário */
+   fechar();JBNAV.ir(r.ref||('#/'+r.mod+'/'+r.id));let n=0;
+   const tentar=()=>{const b=document.querySelector('#camada [data-acao="excluir"]');if(b){b.click();return}if(++n<30)setTimeout(tentar,120);else toast('Abra o lançamento para ver por que ele não pode ser excluído.')};setTimeout(tentar,150)};
+  const bc=sh.querySelector('[data-pmr-carga]');if(bc&&c)bc.onclick=()=>empilhar({t:'carga',c});
+ }};
+}
+function linhaCurta(r){return `<button type="button" data-pmr-uid="${esc(r.uid)}"><span><b>${esc(r.tipo)}</b><small>${esc(fData(r.data)+(r.hora?' · '+r.hora:'')+(r.item?' · '+r.item:''))}</small></span><em>${esc(r.qtdTxt||'')}</em></button>`}
+function vistaCarga(c){
+ const rows=seguro(()=>MOV().montar('producao'),[]);
+ const de=(mod,id)=>rows.find(x=>x.mod===mod&&x.id===id);
+ const partes=c.partes.map(f=>de('pfornadas',f.id)).filter(Boolean),des=c.des.map(d=>de('pdesenf',d.id)).filter(Boolean);
+ const ci=c.fechada?diasEntre(c.ini,c.fechadaEm):diasEntre(c.ini,hoje());
+ const cap=seguro(()=>CG().capForno(c.fornoId),0);
+ const corpo=`<div class="pmr-dest"><b>${esc(fT(c.enf))} tijolos</b>${tag(c.fase)}</div>
+  ${dl([['Entrou no forno',fT(c.enf)+' tijolos'],['Saiu (desenforna)',fT(c.ret)+' tijolos'],['Tijolos bons (1ª + 2ª)',fT(c.bons)],['Quebrados, trincados e outras',fT(c.perdCl)],
+   [c.fechada?'Perda no forno':'Restam no forno',c.fechada?(c.semDes||c.conferir?'a conferir (falta desenforna lançada)':fT(c.perda)+' tijolos ('+pct(c.perda,c.enf)+')'):fT(c.saldo)+' tijolos'],
+   ['Aproveitamento',c.fechada&&!c.semDes&&!c.conferir?pct(c.bons,c.enf):'—'],['Começou em',fData(c.ini)],[c.fechada?'Fechou em':'No forno há',c.fechada?fData(c.fechadaEm):(ci==null?'':ci+(ci===1?' dia':' dias'))],
+   ['Ciclo (da 1ª enforna ao fechamento)',c.fechada&&ci!=null?ci+(ci===1?' dia':' dias'):''],['Ocupação do forno',cap>0?pct(c.enf,cap)+' de '+fMilT(cap):'']])}
+  <h3 class="pmr-sec">Enfornas desta carga (${partes.length})</h3>${partes.length?`<ul class="pmr-lista">${partes.map(r=>`<li>${linhaCurta(r)}</li>`).join('')}</ul>`:'<p class="pmr-vazio">Nenhuma enforna visível para o seu perfil.</p>'}
+  <h3 class="pmr-sec">Desenfornas desta carga (${des.length})</h3>${des.length?`<ul class="pmr-lista">${des.map(r=>`<li>${linhaCurta(r)}</li>`).join('')}</ul>`:'<p class="pmr-vazio">Nenhuma desenforna lançada ainda.</p>'}
+  ${c.fechada&&c.auto&&!c.semDes?'<p class="pmr-reg">Carga fechada sozinha quando o forno recebeu enforna nova.</p>':''}`;
+ return {cab:{tipo:'Carga do forno',tit:nomeForno(c.fornoId)+' · carga nº '+(c.numero||'—'),cod:'da enforna de '+fData(c.ini)},corpo,pe:'',ligar(sh){ligarUids(sh,rows)}};
+}
+function vistaLista(v){
+ const corpo=v.rows.length?`<ul class="pmr-lista">${v.rows.slice(0,300).map(r=>`<li>${linhaCurta(r)}</li>`).join('')}</ul>${v.rows.length>300?`<p class="pmr-reg">Mostrando 300 de ${v.rows.length}. Use as Movimentações para ver todos.</p>`:''}`:'<p class="pmr-vazio">Nenhum lançamento neste recorte.</p>';
+ return {cab:{tipo:v.tipo||'Lançamentos',tit:v.tit,cod:v.rows.length+(v.rows.length===1?' lançamento':' lançamentos')},corpo,pe:'',ligar(sh){ligarUids(sh,v.rows)}};
+}
+function vistaCargas(v){
+ const corpo=v.cs.length?`<ul class="pmr-lista">${v.cs.map((c,i)=>`<li><button type="button" data-pmr-cg="${i}"><span><b>Carga nº ${esc(String(c.numero||'—'))} · ${esc(c.fase)}</b><small>${esc('de '+fData(c.ini)+(c.fechada?' a '+fData(c.fechadaEm):''))}</small></span><em>${esc(fMilT(c.enf))}</em></button></li>`).join('')}</ul>`:'<p class="pmr-vazio">Nenhuma carga começou neste período.</p>';
+ return {cab:{tipo:'Fornos',tit:v.tit,cod:v.cs.length+(v.cs.length===1?' carga':' cargas')+' no período'},corpo,pe:'',ligar(sh){sh.querySelectorAll('[data-pmr-cg]').forEach(b=>b.onclick=()=>empilhar({t:'carga',c:v.cs[+b.dataset.pmrCg]}))}};
+}
+function ligarUids(sh,rows){sh.querySelectorAll('[data-pmr-uid]').forEach(b=>b.onclick=()=>{const r=rows.find(x=>x.uid===b.dataset.pmrUid);if(r)empilhar({t:'lanc',r})})}
+function desenhar(){
+ const v=PILHA[PILHA.length-1];if(!v){fechar();return}
+ const V=v.t==='lanc'?vistaLanc(v.r):v.t==='carga'?vistaCarga(v.c):v.t==='cargas'?vistaCargas(v):vistaLista(v);
+ let veu=document.querySelector('.pmr-veu');
+ if(!veu){FOCO_ANT=document.activeElement;veu=document.createElement('div');veu.className='pmr-veu';document.body.appendChild(veu);
+  veu.addEventListener('mousedown',e=>{if(e.target===veu)fechar()});document.addEventListener('keydown',teclaEsc,true)}
+ veu.innerHTML=`<aside class="pmr" role="dialog" aria-modal="true" aria-labelledby="pmrTit">
+  <header class="pmr-cab">${PILHA.length>1?`<button type="button" class="pmr-vt" data-pmr-volta aria-label="Voltar">${ic('esquerda')}</button>`:''}
+   <div><small>${esc(V.cab.tipo)}</small><h2 id="pmrTit">${esc(V.cab.tit)}</h2>${V.cab.cod?`<span class="pmr-cod">${esc(V.cab.cod)}</span>`:''}</div>
+   <button type="button" class="pmr-x" data-pmr-x aria-label="Fechar">×</button></header>
+  <div class="pmr-corpo">${V.corpo}</div>${V.pe?`<footer class="pmr-pe">${V.pe}</footer>`:''}</aside>`;
+ const sh=veu.querySelector('.pmr');
+ sh.querySelector('[data-pmr-x]').onclick=fechar;
+ const vt=sh.querySelector('[data-pmr-volta]');if(vt)vt.onclick=()=>{PILHA.pop();desenhar()};
+ try{V.ligar(sh)}catch(e){console.warn('V201 resumo',e)}
+ const f=sh.querySelector('[data-pmr-ed]')||sh.querySelector('[data-pmr-x]');try{f.focus({preventScroll:true})}catch(e){}
+}
+/* tocar num lançamento: o resumo vem antes do formulário (botões, links, campos e o menu de três pontos ficam como estão) */
+const INTERATIVO='button,a,input,select,textarea,label,summary,.jbl-m,[data-mva],[role="menu"],[role="menuitem"]';
+function alvo(e){
+ if(!noProd()||lerRota().id||document.querySelector('#camada .veu,.modal'))return null;
+ const t=e.target;if(!(t instanceof Element)||!t.closest('#conteudo'))return null;
+ const mod=lerRota().mod;
+ const vc=mod==='plancar'&&t.closest('[data-vcu]');if(vc)return linhaUid(vc.dataset.vcu);
+ if(t.closest(INTERATIVO))return null;
+ if(mod==='movProducao'){const tr=t.closest('tr.mv-ln[data-mv]');return tr?linhaUid(tr.dataset.mv):null}
+ if(LISTAS.includes(mod)){const tr=t.closest('tr[data-id]');return tr?linhaDe(mod,tr.dataset.id):null}
+ return null;
+}
+document.addEventListener('click',e=>{const r=alvo(e);if(r&&abrirResumo(r)){e.preventDefault();e.stopPropagation()}},true);
+document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const r=alvo(e);if(r&&abrirResumo(r)){e.preventDefault();e.stopPropagation()}},true);
+window.addEventListener('hashchange',()=>{if(document.querySelector('.pmr-veu'))fechar()});
+
+/* ================= 2. caminho no alto e o fundo do formulário ================= */
+function caminho(){
+ const c=document.getElementById('svCorpo');
+ document.body.classList.toggle('pm-ctx',noProd());
+ if(!c||!noProd())return;
+ const r=lerRota();const A=ABA[r.mod];
+ const partes=[['Setores','#/setores'],['Setor de Produção',r.mod==='setor-producao'?'':'#/setor-producao']];
+ if(A){partes.push([A[0],A[1]&&A[2]&&A[2]!=='#/'+r.mod?A[2]:'']);if(A[1])partes.push([A[1],''])}
+ if(r.id==='novo')partes.push(['Novo lançamento','']);
+ const html=partes.map(([t,h],i)=>(i?'<i aria-hidden="true">›</i>':'')+(h?`<a href="${esc(h)}" data-pmcam="${esc(h)}">${esc(t)}</a>`:`<b>${esc(t)}</b>`)).join('');
+ let n=c.querySelector(':scope>.pm-cam');
+ if(n&&n.dataset.k===html)return;
+ if(!n){n=document.createElement('nav');n.className='pm-cam';n.setAttribute('aria-label','Você está em');c.prepend(n);
+  n.addEventListener('click',e=>{const a=e.target.closest('[data-pmcam]');if(!a)return;e.preventDefault();JBNAV.ir(a.dataset.pmcam)})}
+ n.dataset.k=html;n.innerHTML=html;
+}
+function atalhoInicio(){
+ if(lerRota().mod!=='setor-producao'||!pode('pcons'))return;
+ const ac=document.querySelector('#svCorpo .sec-cab .acoes');if(!ac||ac.querySelector('[data-pmcons]'))return;
+ const b=document.createElement('button');b.type='button';b.className='btn';b.dataset.pmcons='1';b.innerHTML=ic('lupa')+'Consultas';b.onclick=()=>JBNAV.ir('#/pcons');ac.prepend(b);
+}
+let tm=null;const agendar=()=>{clearTimeout(tm);tm=setTimeout(()=>{try{caminho();atalhoInicio()}catch(e){console.warn('V201 caminho',e)}},30)};
+function ligarObs(){const c=document.getElementById('conteudo');if(!c)return setTimeout(ligarObs,200);new MutationObserver(agendar).observe(c,{childList:true,subtree:true});agendar()}
+ligarObs();window.addEventListener('hashchange',agendar);
+
+/* ================= 3. Consultas ================= */
+const UC={aba:'prod',rap:'mes',ini:'',fim:'',grp:'',forno:''};
+const isoD=t=>new Date(t).toISOString().slice(0,10);
+const somaDias=(d,n)=>isoD(Date.parse(d+'T12:00:00Z')+n*864e5);
+const segunda=d=>{const w=new Date(d+'T12:00:00Z').getUTCDay();return somaDias(d,-((w+6)%7))};
+function periodo(){
+ const h=hoje();const m=h.slice(0,7);
+ if(UC.rap==='sem')return [segunda(h),h];
+ if(UC.rap==='mes')return [m+'-01',h];
+ if(UC.rap==='mant'){const d=new Date(m+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()-1);const ma=isoD(d).slice(0,7);return [ma+'-01',somaDias(m+'-01',-1)]}
+ if(UC.rap==='ano')return [h.slice(0,4)+'-01-01',h];
+ if(UC.rap==='12m'){const d=new Date(m+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()-11);return [isoD(d),h]}
+ return [UC.ini||m+'-01',UC.fim||h];
+}
+const nDias=(a,b)=>diasEntre(a,b)+1;
+const anterior=([a,b])=>{const n=nDias(a,b);return [somaDias(a,-n),somaDias(a,-1)]};
+const uteis=(a,b)=>{let n=0;const fim=b>hoje()?hoje():b;for(let d=a;d<=fim;d=somaDias(d,1)){if(new Date(d+'T12:00:00Z').getUTCDay()!==0)n++}return n};
+const IM=(a,b)=>seguro(()=>P().indicMes('',{ini:a,fim:b}),null);
+const MESES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+function grupos(a,b,g){
+ const out=[];
+ if(g==='dia'){for(let d=a;d<=b;d=somaDias(d,1))out.push([d,d,fData(d).slice(0,5)+' '+['dom','seg','ter','qua','qui','sex','sáb'][new Date(d+'T12:00:00Z').getUTCDay()]]);return out}
+ if(g==='sem'){for(let d=segunda(a);d<=b;d=somaDias(d,7)){const x=d<a?a:d,y=somaDias(d,6)>b?b:somaDias(d,6);out.push([x,y,fData(x).slice(0,5)+' a '+fData(y).slice(0,5)])}return out}
+ if(g==='mes'){let d=a.slice(0,7)+'-01';while(d<=b){const nx=new Date(d+'T12:00:00Z');nx.setUTCMonth(nx.getUTCMonth()+1);const fimM=somaDias(isoD(nx),-1);
+  out.push([d<a?a:d,fimM>b?b:fimM,MESES[+d.slice(5,7)-1]+'/'+d.slice(0,4)]);d=isoD(nx)}return out}
+ for(let y=+a.slice(0,4);y<=+b.slice(0,4);y++){const x=y+'-01-01',z=y+'-12-31';out.push([x<a?a:x,z>b?b:z,String(y)])}return out;
+}
+const grpAuto=(a,b)=>{const n=nDias(a,b);return n<=31?'dia':n<=124?'sem':n<=800?'mes':'ano'};
+const delta=(a,b,inv)=>{if(!(b>0)||a==null)return '<small>sem período anterior para comparar</small>';const d=(a-b)/b*100;const bom=inv?d<=0:d>=0;
+ return `<small class="${Math.abs(d)<0.05?'':bom?'up':'dn'}">${d>0?'+':''}${fNum(d,1)}% sobre o período anterior</small>`};
+const kpi=(rot,val,sub)=>`<div class="pmc-k"><span>${esc(rot)}</span><b>${val}</b>${sub||''}</div>`;
+const bar=(v,mx,cz)=>`<span class="pmc-bar${cz?' cz':''}"><i style="width:${mx>0?Math.max(0,Math.min(100,Math.round(v/mx*100))):0}%"></i></span>`;
+const movsEntre=(a,b,f)=>seguro(()=>MOV().montar('producao').filter(r=>String(r.data)>=a&&String(r.data)<=b&&(!f||f(r))),[]);
+
+function abaProd(a,b){
+ const I=IM(a,b),J=IM(...anterior([a,b]));
+ if(!I)return '<p class="pmc-vz">Os números da Produção não carregaram.</p>';
+ const bons=I.p1+I.p2,bonsA=J?J.p1+J.p2:0;
+ const g=UC.grp||grpAuto(a,b);const G=grupos(a,b,g).map(([x,y,l])=>({x,y,l,m:IM(x,y)})).filter(o=>o.m);
+ const mx=Math.max(1,...G.map(o=>Math.max(o.m.liq,o.m.des)));
+ const C=P().pc();const metas=[];
+ if(n0(C.metaMarombaMes)>0||n0(C.metaDesenfMes)>0)grupos(a,b,'mes').forEach(([x,y,l])=>{const M=IM(x,y);if(!M)return;const inteiro=x.slice(8)==='01'&&(y===somaDias(isoD(new Date(Date.UTC(+x.slice(0,4),+x.slice(5,7),1))),-1)||y===hoje());
+  metas.push({l,M,inteiro})});
+ return `<div class="pmc-kpis">
+  ${kpi('Maromba (produção líquida)',fT(I.liq),delta(I.liq,J&&J.liq))}
+  ${kpi('Enfornado',fT(I.enf),delta(I.enf,J&&J.enf))}
+  ${kpi('Desenfornado',fT(I.des),delta(I.des,J&&J.des))}
+  ${kpi('Tijolos bons (1ª + 2ª)',fT(bons),delta(bons,bonsA))}
+  ${kpi('Aproveitamento da desenforna',I.aprov==null?'—':fNum(I.aprov,1)+'%',J&&J.aprov!=null&&I.aprov!=null?`<small class="${I.aprov>=J.aprov?'up':'dn'}">${I.aprov>=J.aprov?'+':''}${fNum(I.aprov-J.aprov,1)} ponto(s) sobre o período anterior</small>`:'')}
+  ${kpi('Perdas registradas',fT(I.perTot),delta(I.perTot,J&&J.perTot,true))}</div>
+ <section class="pmc-bl"><h2>Produção por ${({dia:'dia',sem:'semana',mes:'mês',ano:'ano'})[g]}</h2><p>Lançamentos confirmados. Toque numa linha para ver os lançamentos daquele período.</p>
+  <div class="pmc-tw"><table class="pmc-t"><thead><tr><th>Período</th><th class="n">Maromba líquida</th><th class="n">Enfornado</th><th class="n">Desenfornado</th><th class="n">Bons (1ª + 2ª)</th><th class="n">Aproveit.</th><th class="n">Perdas</th><th class="n">Paradas</th></tr></thead>
+  <tbody>${G.map((o,i)=>`<tr data-pmc="g${i}"><td>${esc(o.l)}</td><td class="n">${fT(o.m.liq)}${bar(o.m.liq,mx,true)}</td><td class="n">${fT(o.m.enf)}</td><td class="n">${fT(o.m.des)}${bar(o.m.des,mx)}</td><td class="n">${fT(o.m.p1+o.m.p2)}</td><td class="n">${o.m.aprov==null?'—':fNum(o.m.aprov,1)+'%'}</td><td class="n">${fT(o.m.perTot)}</td><td class="n">${o.m.parado?fHm(o.m.parado):'—'}</td></tr>`).join('')}</tbody>
+  <tfoot><tr><td>Total</td><td class="n">${fT(I.liq)}</td><td class="n">${fT(I.enf)}</td><td class="n">${fT(I.des)}</td><td class="n">${fT(bons)}</td><td class="n">${I.aprov==null?'—':fNum(I.aprov,1)+'%'}</td><td class="n">${fT(I.perTot)}</td><td class="n">${I.parado?fHm(I.parado):'—'}</td></tr></tfoot></table></div>
+  <p class="pmc-nota">Comparação com o período anterior do mesmo tamanho (${esc(fData(anterior([a,b])[0]))} a ${esc(fData(anterior([a,b])[1]))}). ${I.pend?`${I.pend} lançamento(s) pendente(s) de confirmação ficam fora das contas.`:''}</p></section>
+ ${metas.length?`<section class="pmc-bl"><h2>Meta × realizado</h2><p>Metas do mês cadastradas nas Configurações do setor.</p><div class="pmc-tw"><table class="pmc-t"><thead><tr><th>Mês</th><th class="n">Maromba</th><th class="n">Meta</th><th class="n">%</th><th class="n">Desenforna</th><th class="n">Meta</th><th class="n">%</th></tr></thead>
+  <tbody>${metas.map(o=>`<tr><td>${esc(o.l)}${o.inteiro?'':' <small>(parte do mês)</small>'}</td><td class="n">${fT(o.M.liq)}</td><td class="n">${n0(C.metaMarombaMes)?fT(C.metaMarombaMes):'—'}</td><td class="n">${pct(o.M.liq,n0(C.metaMarombaMes))}</td><td class="n">${fT(o.M.des)}</td><td class="n">${n0(C.metaDesenfMes)?fT(C.metaDesenfMes):'—'}</td><td class="n">${pct(o.M.des,n0(C.metaDesenfMes))}</td></tr>`).join('')}</tbody></table></div></section>`:''}`;
+}
+function ligarProd(c,a,b){const g=UC.grp||grpAuto(a,b);const G=grupos(a,b,g);
+ c.querySelectorAll('[data-pmc^="g"]').forEach(tr=>tr.onclick=()=>{const o=G[+tr.dataset.pmc.slice(1)];if(o)abrirVista({t:'lista',tipo:'Produção',tit:o[0]===o[1]?fData(o[0]):fData(o[0])+' a '+fData(o[1]),rows:movsEntre(o[0],o[1])})})}
+
+function fornosLista(){return (DATA.locais||[]).filter(l=>l.setor==='lenha'&&l.tipo==='Forno').sort((x,y)=>String(x.nome).localeCompare(String(y.nome),'pt-BR',{numeric:true}))}
+const ehCont=l=>!!(l&&(l.continuo||/cont[ií]nuo|linear/i.test(String(l.nome||''))));
+function dadosFornos(a,b){
+ const X=seguro(()=>CG().cargas(),{lista:[],aberta:{}});
+ const conf=P().conf;
+ return fornosLista().filter(l=>!UC.forno||l.id===UC.forno).map(l=>{
+  const capReg=n0(l.capacidade)>0;const cap=seguro(()=>CG().capForno(l.id),0);
+  if(ehCont(l)){const enf=soma(DATA.pfornadas.filter(f=>f.fornoId===l.id&&f.confirmacao==='Confirmada'&&f.data>=a&&f.data<=b),f=>n0(f.quantidade));
+   const ds=DATA.pdesenf.filter(d=>d.fornoId===l.id&&conf(d)&&d.data>=a&&d.data<=b);
+   return {l,cont:true,cap,capReg,cs:[],enf,des:soma(ds,d=>n0(d.total)),bons:soma(ds,d=>n0(d.primeira)+n0(d.segunda))}}
+  const cs=X.lista.filter(c=>c.fornoId===l.id&&c.ini>=a&&c.ini<=b);
+  const fech=cs.filter(c=>c.fechada&&!c.semDes&&!c.conferir);
+  const ciclos=fech.map(c=>diasEntre(c.ini,c.fechadaEm)).filter(x=>x!=null);
+  return {l,cont:false,cap,capReg,cs,enf:soma(cs,c=>c.enf),des:soma(cs,c=>c.ret),bons:soma(cs,c=>c.bons),perda:soma(fech,c=>c.perda),enfF:soma(fech,c=>c.enf),bonsF:soma(fech,c=>c.bons),
+   ciclo:ciclos.length?ciclos.reduce((s,x)=>s+x,0)/ciclos.length:null,ocup:cap>0&&cs.length?cs.reduce((s,c)=>s+c.enf/cap,0)/cs.length*100:null,
+   conferir:cs.filter(c=>c.semDes||c.conferir).length,aberta:X.aberta[l.id]||null}});
+}
+function abaFornos(a,b){
+ const F=dadosFornos(a,b);if(!fornosLista().length)return '<p class="pmc-vz">Nenhum forno cadastrado (Setor da Lenha › Fornos e locais, tipo Forno).</p>';
+ const mx=Math.max(1,...F.map(o=>o.enf));const T={cs:soma(F,o=>o.cs.length),enf:soma(F,o=>o.enf),des:soma(F,o=>o.des),bons:soma(F,o=>o.bons),perda:soma(F,o=>o.perda||0),enfF:soma(F,o=>o.enfF||0),bonsF:soma(F,o=>o.bonsF||0)};
+ const semCap=F.filter(o=>!o.capReg&&!o.cont).length,conf=soma(F,o=>o.conferir||0);
+ return `<div class="pmc-kpis">${kpi('Cargas que começaram',fNum(T.cs))}${kpi('Enfornado nessas cargas',fT(T.enf))}${kpi('Tijolos bons',fT(T.bons))}${kpi('Perda no forno (cargas fechadas)',fT(T.perda),`<small>${pct(T.perda,T.enfF)} do que entrou</small>`)}${kpi('Aproveitamento (cargas fechadas)',pct(T.bonsF,T.enfF))}</div>
+ <section class="pmc-bl"><h2>Comparação entre fornos</h2><p>Cargas que começaram no período. Toque num forno para ver as cargas dele.</p>
+ <div class="pmc-tw"><table class="pmc-t"><thead><tr><th>Forno</th><th class="n">Capacidade</th><th class="n">Cargas</th><th class="n">Enfornado</th><th class="n">Bons</th><th class="n">Perda</th><th class="n">Aproveit.</th><th class="n">Ciclo médio</th><th class="n">Ocupação</th><th>Agora</th></tr></thead>
+ <tbody>${F.map((o,i)=>o.cont?`<tr data-pmc="f${i}"><td><b>${esc(nomeLocal(o.l))}</b></td><td class="n">${o.capReg?esc(fMilT(o.cap)):'—'}</td><td class="n">—</td><td class="n">${fT(o.enf)}${bar(o.enf,mx)}</td><td class="n">${fT(o.bons)}</td><td class="n">—</td><td class="n">${pct(o.bons,o.enf)}</td><td class="n">—</td><td class="n">—</td><td>contínuo</td></tr>`
+  :`<tr data-pmc="f${i}"><td><b>${esc(nomeLocal(o.l))}</b>${o.l.situacao==='Inativo'?' <small>(inativo)</small>':''}</td><td class="n">${esc(fMilT(o.cap))}${o.capReg?'':' <small>(padrão)</small>'}</td><td class="n">${o.cs.length}</td><td class="n">${fT(o.enf)}${bar(o.enf,mx)}</td><td class="n">${fT(o.bons)}</td><td class="n">${o.enfF?fT(o.perda)+' <small>('+pct(o.perda,o.enfF)+')</small>':'—'}</td><td class="n">${pct(o.bonsF,o.enfF)}</td><td class="n">${o.ciclo==null?'—':fNum(o.ciclo,1)+' dias'}</td><td class="n">${o.ocup==null?'—':fNum(o.ocup,0)+'%'}</td><td>${o.aberta?esc(o.aberta.fase)+' · '+esc(fMilT(o.aberta.saldo||o.aberta.enf)):'vazio'}</td></tr>`).join('')}</tbody>
+ <tfoot><tr><td>Total</td><td></td><td class="n">${T.cs}</td><td class="n">${fT(T.enf)}</td><td class="n">${fT(T.bons)}</td><td class="n">${fT(T.perda)}</td><td class="n">${pct(T.bonsF,T.enfF)}</td><td></td><td></td><td></td></tr></tfoot></table></div>
+ <p class="pmc-nota">Perda, aproveitamento e ciclo contam só cargas fechadas com desenforna lançada. Ciclo = dias da primeira enforna ao fechamento da carga. Ocupação = média do que entrou ÷ capacidade do forno.${conf?` ${conf} carga(s) fecharam sem desenforna lançada e ficaram fora (a conferir).`:''}${semCap?` ${semCap} forno(s) sem capacidade cadastrada usam 65 mil como padrão.`:''}</p></section>`;
+}
+function ligarFornos(c,a,b){const F=dadosFornos(a,b);c.querySelectorAll('[data-pmc^="f"]').forEach(tr=>tr.onclick=()=>{const o=F[+tr.dataset.pmc.slice(1)];if(!o)return;
+ if(o.cont)abrirVista({t:'lista',tipo:'Forno contínuo',tit:nomeLocal(o.l),rows:movsEntre(a,b,r=>(r.mod==='pfornadas'||r.mod==='pdesenf')&&r.rec&&r.rec.fornoId===o.l.id)});
+ else abrirVista({t:'cargas',tit:nomeLocal(o.l),cs:o.cs.slice().sort((x,y)=>String(y.ini).localeCompare(String(x.ini)))})})}
+
+function abaEtapas(a,b){
+ const I=IM(a,b);if(!I)return '<p class="pmc-vz">Os números da Produção não carregaram.</p>';
+ const saiuSec=soma((DATA.psecmov||[]).filter(m=>m.mov==='Saída do secador'&&m.data>=a&&m.data<=b),m=>n0(m.grades)*n0(m.porGrade));
+ const perEnf=saiuSec>0?Math.max(0,saiuSec-I.enf):null;
+ const X=seguro(()=>CG().cargas(),{lista:[]});const fech=X.lista.filter(c=>c.fechada&&!c.semDes&&!c.conferir&&c.fechadaEm>=a&&c.fechadaEm<=b);
+ const perForno=soma(fech,c=>c.perda);
+ const perPos=soma((DATA.pprontomov||[]).filter(m=>m.mov==='Perda posterior'&&m.data>=a&&m.data<=b),m=>n0(m.quantidade));
+ const bons=I.p1+I.p2;
+ const fl=[['Maromba (líquida)',I.liq],['Saiu do secador',saiuSec||null],['Entrou nos fornos',I.enf],['Saiu dos fornos',I.des],['Tijolos bons (1ª + 2ª)',bons]];
+ const mx=Math.max(1,...fl.map(x=>x[1]||0));
+ const pe=[['Maromba',I.perMar,'lançada no turno'],['Secador',I.perSec,'quebra, trinca, chuva'],['Enforna',perEnf,saiuSec?'saiu do secador − entrou no forno':'sem saída do secador lançada'],
+  ['Forno',perForno,'cargas fechadas no período'],['Classificação',I.perDes,'quebrados, trincados, outras'],['Pátio',perPos,'perda posterior']];
+ const N=seguro(()=>P().numerosProd(),null);const ab=X.lista.filter(c=>!c.fechada);
+ const du=uteis(a,b);const med=v=>du>0?v/du:0;
+ const et=[['Maromba',med(I.liq)],['Enforna',med(I.enf)],['Desenforna',med(I.des)]];
+ const comDado=et.filter(x=>x[1]>0);const menor=comDado.length>1?comDado.slice(1).sort((x,y)=>x[1]-y[1])[0]:null;
+ return `<section class="pmc-bl"><h2>Fluxo do período</h2><p>Quanto passou por cada etapa, em tijolos confirmados.</p>
+  <div class="pmc-fun">${fl.map(([l,v])=>`<div><b>${esc(l)}</b>${bar(v||0,mx)}<em>${v==null?'sem dado':fT(v)}</em></div>`).join('')}</div></section>
+ <section class="pmc-bl"><h2>Perdas por etapa</h2><p>Só o que foi lançado; etapa sem lançamento aparece como "sem dado".</p>
+  <div class="pmc-tw"><table class="pmc-t"><thead><tr><th>Etapa</th><th class="n">Tijolos</th><th class="n">% da maromba</th><th>De onde vem</th></tr></thead>
+  <tbody>${pe.map(([l,v,o])=>`<tr><td>${esc(l)}</td><td class="n">${v==null?'sem dado':fT(v)}</td><td class="n">${v==null?'—':pct(v,I.liq)}</td><td>${esc(o)}</td></tr>`).join('')}</tbody>
+  <tfoot><tr><td>Total lançado</td><td class="n">${fT(soma(pe,x=>x[1]||0))}</td><td class="n">${pct(soma(pe,x=>x[1]||0),I.liq)}</td><td></td></tr></tfoot></table></div></section>
+ <section class="pmc-bl"><h2>Onde a produção anda mais devagar</h2><p>Média por dia útil (segunda a sábado, ${du} dia(s) no período).</p>
+  <div class="pmc-fun">${et.map(([l,v])=>`<div><b>${esc(l)}</b>${bar(v,Math.max(1,...et.map(x=>x[1])),l!=='Maromba')}<em>${v>0?fT(v)+'/dia':'sem dado'}</em></div>`).join('')}</div>
+  <p class="pmc-nota">${menor?`No período, a etapa que menos andou depois da maromba foi a <b>${esc(menor[0])}</b>: ${fT(menor[1])} tijolos por dia útil, contra ${fT(et[0][1])} da maromba.`:'Ainda não há lançamentos suficientes para comparar as etapas.'}</p></section>
+ <section class="pmc-bl"><h2>Agora na fábrica</h2><p>Saldos de hoje, dos mesmos números do Início.</p>
+  <div class="pmc-kpis">${kpi('Em secagem',N&&N.s&&N.s.temIni?fT(N.s.saldo):'sem contagem inicial')}${kpi('Nos fornos (cargas abertas)',fT(soma(ab,c=>c.saldo)))}${kpi('Fornos com carga',fNum(ab.length))}${kpi('Tijolo pronto · 1ª e 2ª',N&&N.pr&&N.pr.temIni?fT(N.pr.saldo1+N.pr.saldo2):'sem contagem inicial')}</div></section>`;
+}
+
+function abaPessoas(a,b){
+ const G=window.JB_GRADE;let grade='';
+ if(G&&pode('pgrade')){
+  const TR=DATA.prodGradeTrab||[];const L=(DATA.pgLanc||[]).filter(l=>!l.cancelamento&&l.data>=a&&l.data<=b);const Pg=(DATA.pgPag||[]).filter(p=>!p.estorno&&p.data>=a&&p.data<=b);
+  const por={};L.forEach(l=>{const o=por[l.trabId]=por[l.trabId]||{gr:0,v:0,emp:new Set(),pg:0,set:new Set()};o.gr+=n0(l.grades);o.v+=seguro(()=>G.tot(l),0);if(l.emp&&l.emp.id)o.emp.add(l.emp.id);if(l.setor)o.set.add(l.setor)});
+  Pg.forEach(p=>{const o=por[p.trabId]=por[p.trabId]||{gr:0,v:0,emp:new Set(),pg:0,set:new Set()};o.pg+=n0(p.valor)});
+  const lin=Object.keys(por).map(id=>{const t=TR.find(x=>x.id===id)||{};return {id,nome:t.nome||'(trabalhador removido)',eq:[...por[id].set].join(', ')||t.setor||'',...por[id],saldo:seguro(()=>G.contaDe(id).saldo,0)}}).sort((x,y)=>y.gr-x.gr);
+  const eqs={};L.forEach(l=>{const k=l.setor||'Sem setor';const o=eqs[k]=eqs[k]||{gr:0,v:0,p:new Set()};o.gr+=n0(l.grades);o.v+=seguro(()=>G.tot(l),0);o.p.add(l.trabId)});
+  const mx=Math.max(1,...lin.map(x=>x.gr));
+  grade=`<section class="pmc-bl"><h2>Equipes (Controle por grade)</h2><p>Grades lançadas no período, por setor de trabalho.</p>${Object.keys(eqs).length?`<div class="pmc-tw"><table class="pmc-t"><thead><tr><th>Equipe</th><th class="n">Pessoas</th><th class="n">Grades</th><th class="n">Valor lançado</th><th class="n">Média por pessoa</th></tr></thead>
+   <tbody>${Object.entries(eqs).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${o.p.size}</td><td class="n">${fNum(o.gr)}</td><td class="n">${fMoeda(o.v)}</td><td class="n">${fNum(o.gr/o.p.size,1)} grades</td></tr>`).join('')}</tbody></table></div>`:'<p class="pmc-vz">Nenhuma grade lançada no período.</p>'}</section>
+  <section class="pmc-bl"><h2>Por trabalhador</h2><p>Toque numa pessoa para abrir o extrato dela.</p>${lin.length?`<div class="pmc-tw"><table class="pmc-t"><thead><tr><th>Trabalhador</th><th>Equipe</th><th class="n">Grades</th><th class="n">Empreitas</th><th class="n">Lançado</th><th class="n">Pago no período</th><th class="n">Saldo hoje</th></tr></thead>
+   <tbody>${lin.map(o=>`<tr data-pmc-t="${esc(o.id)}" data-pmc="t"><td><b>${esc(o.nome)}</b></td><td>${esc(o.eq)}</td><td class="n">${fNum(o.gr)}${bar(o.gr,mx)}</td><td class="n">${o.emp.size||'—'}</td><td class="n">${fMoeda(o.v)}</td><td class="n">${o.pg?fMoeda(o.pg):'—'}</td><td class="n">${fMoeda(o.saldo)}</td></tr>`).join('')}</tbody>
+   <tfoot><tr><td>Total</td><td></td><td class="n">${fNum(soma(lin,o=>o.gr))}</td><td></td><td class="n">${fMoeda(soma(lin,o=>o.v))}</td><td class="n">${fMoeda(soma(lin,o=>o.pg))}</td><td></td></tr></tfoot></table></div>`:'<p class="pmc-vz">Nenhum lançamento de grades no período.</p>'}</section>`}
+ const conf=P().conf;
+ const agrupa=(rs,k,q)=>{const o={};rs.forEach(r=>{const n=String(r[k]||'').trim()||'Não informado';const x=o[n]=o[n]||{n:0,q:0};x.n++;x.q+=q(r)});return Object.entries(o).sort((x,y)=>y[1].q-x[1].q)};
+ const mar=agrupa(DATA.pmaromba.filter(r=>conf(r)&&r.data>=a&&r.data<=b),'operador',r=>seguro(()=>P().calcMar(r).liquida,0));
+ const enf=agrupa(DATA.pfornadas.filter(f=>f.confirmacao==='Confirmada'&&f.data>=a&&f.data<=b),'responsavel',f=>n0(f.quantidade));
+ const des=agrupa(DATA.pdesenf.filter(d=>conf(d)&&d.data>=a&&d.data<=b),'responsavel',d=>n0(d.primeira)+n0(d.segunda));
+ const tab=(tit,rot,L,un)=>`<section class="pmc-bl"><h2>${esc(tit)}</h2>${L.length?`<div class="pmc-tw"><table class="pmc-t"><thead><tr><th>${esc(rot)}</th><th class="n">Lançamentos</th><th class="n">${esc(un)}</th></tr></thead><tbody>${L.map(([n,o])=>`<tr><td>${esc(n)}</td><td class="n">${o.n}</td><td class="n">${fT(o.q)}${bar(o.q,L[0][1].q)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="pmc-vz">Nenhum lançamento no período.</p>'}</section>`;
+ return grade+tab('Maromba por operador','Operador',mar,'Produção líquida')+tab('Enforna por responsável','Responsável',enf,'Tijolos enfornados')+tab('Desenforna por responsável','Responsável',des,'Tijolos bons')
+  +'<p class="pmc-nota">Operador e responsável são digitados à mão nos lançamentos: o mesmo nome escrito de jeitos diferentes aparece separado.</p>';
+}
+function ligarPessoas(c){c.querySelectorAll('[data-pmc-t]').forEach(tr=>tr.onclick=()=>JBNAV.ir('#/pgExtrato/'+tr.dataset.pmcT))}
+
+function abaMaromba(a,b){
+ const p=P();const rs=DATA.pmaromba.filter(r=>p.conf(r)&&r.data>=a&&r.data<=b);
+ const T={};rs.forEach(r=>{const c=seguro(()=>p.calcMar(r),{});const k=r.turno||'Sem turno';const o=T[k]=T[k]||{n:0,liq:0,gr:0,ef:0,pe:0};o.n++;o.liq+=n0(c.liquida);o.gr+=n0(r.grades);o.ef+=n0(c.efet);o.pe+=n0(c.perdas)});
+ const tur=Object.entries(T).sort((x,y)=>x[0].localeCompare(y[0],'pt-BR'));
+ const par=(DATA.pparadas||[]).filter(x=>x.data>=a&&x.data<=b);const durP=x=>{const m=/^(\d{1,2}):(\d{2})/,i=m.exec(x.inicio||''),f=m.exec(x.fim||'');if(!i||!f)return n0(x.duracao);const s=+i[1]*60+ +i[2],e=+f[1]*60+ +f[2];return e>=s?e-s:e+1440-s};
+ const M={};par.forEach(x=>{const k=String(x.motivo||'Sem motivo');const o=M[k]=M[k]||{n:0,min:0,ref:seguro(()=>p.ehRefeicao(k),false)};o.n++;o.min+=durP(x)});
+ const mot=Object.entries(M).sort((x,y)=>y[1].min-x[1].min);const falha=soma(mot.filter(x=>!x[1].ref),x=>x[1].min);const mxm=Math.max(1,...mot.map(x=>x[1].min));
+ return `<section class="pmc-bl"><h2>Maromba por turno</h2><p>Hoje existe uma maromba; o cadastro de máquinas ainda não existe no sistema.</p>${tur.length?`<div class="pmc-tw"><table class="pmc-t"><thead><tr><th>Turno</th><th class="n">Lançamentos</th><th class="n">Grades</th><th class="n">Produção líquida</th><th class="n">Perdas</th><th class="n">Horas efetivas</th><th class="n">Tijolos/hora</th></tr></thead>
+  <tbody>${tur.map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${o.n}</td><td class="n">${fNum(o.gr)}</td><td class="n">${fT(o.liq)}</td><td class="n">${fT(o.pe)}</td><td class="n">${o.ef?fHm(o.ef):'—'}</td><td class="n">${o.ef?fT(o.liq/(o.ef/60)):'—'}</td></tr>`).join('')}</tbody>
+  <tfoot><tr><td>Total</td><td class="n">${soma(tur,x=>x[1].n)}</td><td class="n">${fNum(soma(tur,x=>x[1].gr))}</td><td class="n">${fT(soma(tur,x=>x[1].liq))}</td><td class="n">${fT(soma(tur,x=>x[1].pe))}</td><td class="n">${soma(tur,x=>x[1].ef)?fHm(soma(tur,x=>x[1].ef)):'—'}</td><td class="n">${soma(tur,x=>x[1].ef)?fT(soma(tur,x=>x[1].liq)/(soma(tur,x=>x[1].ef)/60)):'—'}</td></tr></tfoot></table></div>`:'<p class="pmc-vz">Nenhum lançamento confirmado da maromba no período.</p>'}</section>
+ <section class="pmc-bl"><h2>Paradas por motivo</h2><p>Tempo parado lançado. O intervalo de refeição não conta como falha.</p>${mot.length?`<div class="pmc-tw"><table class="pmc-t"><thead><tr><th>Motivo</th><th class="n">Vezes</th><th class="n">Tempo</th><th class="n">% das falhas</th></tr></thead>
+  <tbody>${mot.map(([k,o])=>`<tr><td>${esc(k)}${o.ref?' <small>(refeição)</small>':''}</td><td class="n">${o.n}</td><td class="n">${fHm(o.min)}${bar(o.min,mxm,o.ref)}</td><td class="n">${o.ref?'—':pct(o.min,falha)}</td></tr>`).join('')}</tbody>
+  <tfoot><tr><td>Total de falhas</td><td class="n">${soma(mot.filter(x=>!x[1].ref),x=>x[1].n)}</td><td class="n">${fHm(falha)}</td><td></td></tr></tfoot></table></div>`:'<p class="pmc-vz">Nenhuma parada lançada no período.</p>'}</section>`;
+}
+
+const ABAS_C=[['prod','Produção'],['fornos','Fornos'],['etapas','Etapas e perdas'],['pessoas','Pessoas'],['maromba','Maromba e paradas']];
+const RAP=[['sem','Esta semana'],['mes','Este mês'],['mant','Mês passado'],['ano','Este ano'],['12m','12 meses'],['pers','Escolher datas']];
+function telaConsultas(c){
+ if(!P()||!MOV()){c.innerHTML='<div class="vazio"><b>Consultas indisponíveis</b>Os números da Produção não carregaram. Atualize a página.</div>';return}
+ const [a,b]=periodo();
+ c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('lupa')}</span><div><h1>Consultas</h1><p>Compare a produção, os fornos, as etapas e as pessoas com os números lançados. Só leitura: nada é gravado aqui.</p></div></div><div class="acoes"><button type="button" class="btn" data-pmc-rel>${ic('grafico')}Relatórios para imprimir</button></div></div>
+  <div class="pmc-abas" role="tablist" aria-label="Consultas">${ABAS_C.map(([k,l])=>`<button type="button" role="tab" data-pmc-aba="${k}" class="${UC.aba===k?'on':''}" aria-selected="${UC.aba===k}">${esc(l)}</button>`).join('')}</div>
+  <div class="pmc-fil"><div class="pmc-per" role="group" aria-label="Período">${RAP.map(([k,l])=>`<button type="button" data-pmc-rap="${k}" class="${UC.rap===k?'on':''}" aria-pressed="${UC.rap===k}">${esc(l)}</button>`).join('')}</div>
+   ${UC.rap==='pers'?`<label>De <input type="date" data-pmc-ini value="${esc(a)}"></label><label>até <input type="date" data-pmc-fim value="${esc(b)}"></label>`:''}
+   ${UC.aba==='prod'?`<label>Agrupar por <select data-pmc-grp><option value="">automático</option>${[['dia','dia'],['sem','semana'],['mes','mês'],['ano','ano']].map(([k,l])=>`<option value="${k}"${UC.grp===k?' selected':''}>${l}</option>`).join('')}</select></label>`:''}
+   ${UC.aba==='fornos'?`<label>Forno <select data-pmc-forno><option value="">todos</option>${fornosLista().map(l=>`<option value="${esc(l.id)}"${UC.forno===l.id?' selected':''}>${esc(nomeLocal(l))}</option>`).join('')}</select></label>`:''}
+   <span class="pmc-txt">${esc(fData(a))} a ${esc(fData(b))}</span></div>
+  <div data-pmc-res></div>`;
+ const res=c.querySelector('[data-pmc-res]');
+ const html=UC.aba==='fornos'?abaFornos(a,b):UC.aba==='etapas'?abaEtapas(a,b):UC.aba==='pessoas'?abaPessoas(a,b):UC.aba==='maromba'?abaMaromba(a,b):abaProd(a,b);
+ res.innerHTML=html;
+ if(UC.aba==='prod')ligarProd(res,a,b);if(UC.aba==='fornos')ligarFornos(res,a,b);if(UC.aba==='pessoas')ligarPessoas(res);
+ const re=()=>telaConsultas(c);
+ c.querySelector('[data-pmc-rel]').onclick=()=>JBNAV.ir('#/prel');
+ c.querySelectorAll('[data-pmc-aba]').forEach(x=>x.onclick=()=>{UC.aba=x.dataset.pmcAba;re()});
+ c.querySelectorAll('[data-pmc-rap]').forEach(x=>x.onclick=()=>{if(x.dataset.pmcRap==='pers'){const [i,f]=periodo();UC.ini=i;UC.fim=f}UC.rap=x.dataset.pmcRap;re()});
+ const ci=c.querySelector('[data-pmc-ini]'),cf=c.querySelector('[data-pmc-fim]');
+ const per=()=>{let i=ci.value,f=cf.value;if(!i||!f)return;if(i>f)[i,f]=[f,i];UC.ini=i;UC.fim=f;re()};if(ci){ci.onchange=per;cf.onchange=per}
+ const gs=c.querySelector('[data-pmc-grp]');if(gs)gs.onchange=()=>{UC.grp=gs.value;re()};
+ const fs=c.querySelector('[data-pmc-forno]');if(fs)fs.onchange=()=>{UC.forno=fs.value;re()};
+}
+TELAS_V.pcons=el=>{const S=P();if(S&&typeof S.shellP==='function')S.shellP(el,'pcons',c=>{if(!pode('pcons')){c.innerHTML='<div class="vazio"><b>Sem acesso</b>Seu perfil não inclui esta tela.</div>';return}telaConsultas(c)});else el.innerHTML='<div class="vazio"><b>Consultas indisponíveis</b></div>'};
+
+window.PROD_NAV_V201=Object.freeze({abrirResumo,linhaDe,linhaUid,fechar,periodo,grupos,dadosFornos,UC});
+})();
+</script>
 
 </body>
 </html>

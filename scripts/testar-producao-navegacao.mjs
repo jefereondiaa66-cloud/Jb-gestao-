@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+// Teste da V201 · Produção: resumo do lançamento, caminho e Consultas, no programa REAL (saida/claude.html) num Chromium,
+// com o banco central simulado e dados SIMULADOS (semente fixa) mais duas cargas inventadas em dois fornos só do teste.
+// Nada sai para a internet. Confere, no computador e no celular:
+//   - tocar num lançamento abre o resumo por cima da lista (a rota não muda) com os dados do lançamento;
+//   - o menu de três pontos continua abrindo o menu de sempre, sem abrir o resumo;
+//   - a carga do forno: entrou, saiu, bons, perda e ciclo batem com as cargas da tela Fornos; voltar dentro do painel;
+//   - Editar abre o formulário de sempre (#/pdesenf/<id>) com os campos preenchidos;
+//   - Excluir leva à mesma exclusão do formulário, com a pergunta de confirmação (o teste desiste: nada é apagado);
+//   - Movimentações: tocar numa linha abre o mesmo resumo;
+//   - caminho no alto (Setores › Setor de Produção › Fornos › Desenforna);
+//   - Consultas: Produção, Fornos, Etapas, Pessoas e Maromba abrem; os números dos fornos batem com as cargas;
+//   - fundo atrás do formulário do lançamento sem desfoque;
+//   - nada gravado no banco; sem erro de JavaScript.
+// Uso: node scripts/construir.mjs && node scripts/testar-producao-navegacao.mjs
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { RAIZ } from './construir.mjs';
+import { gerarDadosSinteticos } from './lib/dados-sinteticos.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const servidorFalso = readFileSync(join(RAIZ, 'scripts/lib/servidor-falso.mjs'), 'utf8').replace(/^export /m, '');
+if (!existsSync(join(RAIZ, 'saida/claude.html'))) { console.log('✘ falta saida/claude.html (rode node scripts/construir.mjs)'); process.exit(1); }
+
+const http = createServer((rq, res) => {
+  const u = decodeURIComponent(rq.url.split('?')[0]);
+  const p = join(RAIZ, u === '/' ? 'saida/claude.html' : u);
+  if (!p.startsWith(RAIZ) || !existsSync(p) || statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': p.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' });
+  res.end(readFileSync(p));
+});
+await new Promise((r) => http.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${http.address().port}`;
+
+const DONO = 'u_DONO';
+const DOCS = gerarDadosSinteticos(1, 7);
+/* dois fornos do teste e duas cargas inventadas em dezembro de 2026 (os dados simulados vão até novembro) */
+DOCS.push(['locais', 'fz-1', { id: 'fz-1', nome: 'Forno Z1', tipo: 'Forno', setor: 'lenha', situacao: 'Ativo', capacidade: 60, criadoEm: '2025-01-01T12:00:00.000Z', criadoPor: DONO }]);
+DOCS.push(['locais', 'fz-2', { id: 'fz-2', nome: 'Forno Z2', tipo: 'Forno', setor: 'lenha', situacao: 'Ativo', capacidade: 60, criadoEm: '2025-01-01T12:00:00.000Z', criadoPor: DONO }]);
+{
+  const R = (d) => ({ criadoEm: d + 'T12:00:00.000Z', criadoPor: DONO });
+  const enf = (id, f, d, n, q) => ({ id, tipo: 'fornada', data: d, hora: '08:00', numero: n, fornoId: f, quantidade: q, situacao: 'Em queima', confirmacao: 'Confirmada', responsavel: 'Equipe A', obs: 'carga do teste', ...R(d) });
+  const des = (id, f, fid, d, p1, p2, fim) => ({ id, tipo: 'desenforna', data: d, hora: '09:00', fornoId: f, fornadaId: fid, total: p1 + p2 + 500, primeira: p1, segunda: p2, quebrados: 300, trincados: 200, outras: 0, situacao: 'Confirmado', responsavel: 'Equipe B', fimDes: fim, ...R(d) });
+  const it = [enf('tz-e1', 'fz-1', '2026-12-01', 1, 30000), enf('tz-e2', 'fz-1', '2026-12-02', 2, 27000),
+    des('tz-d1', 'fz-1', 'tz-e1', '2026-12-05', 30000, 1500, 'nao'), des('tz-d2', 'fz-1', 'tz-e1', '2026-12-06', 22000, 0, 'sim'),
+    enf('tz-e3', 'fz-2', '2026-12-03', 1, 58000), des('tz-d3', 'fz-2', 'tz-e3', '2026-12-07', 20000, 0, 'nao')];
+  DOCS.push(['prodFab', '2026-12-s0', { chave: '2026-12-s0', items: Object.fromEntries(it.map((x) => [x.id, x])) }]);
+}
+
+const iniciar = ({ codigo, docs, dono }) => {
+  const criar = (0, eval)('(' + codigo.replace(/^function criarServidorFalso/m, 'function') + ')');
+  const srv = criar({ admins: [dono] }); docs.forEach(([c, i, d]) => srv.estado.gravarDireto(c, i, d)); window.__srv = srv;
+  const vazio = { doc: () => ({ get: async () => ({ exists: false, data: () => undefined }), onSnapshot: () => () => {} }), collection: () => { const q = { where: () => q, get: async () => ({ docs: [] }), onSnapshot: () => () => {} }; return q; } };
+  const user = { me: async () => ({ id: dono, name: 'Dono Teste', avatarUrl: '', isOwner: true, canEdit: true }), id: async () => dono, isOwner: () => true, canEdit: () => true, profiles: async (ids) => Object.fromEntries((ids || []).map((i) => [i, { name: 'Usuário ' + i }])) };
+  window.claude = { use: async (n) => (n === 'db' ? vazio : n === 'user' ? user : n === 'mcp' ? srv.mcp : null) };
+};
+
+const browser = await chromium.launch();
+let falhas = 0;
+const ok = (c, m) => { console.log(`  ${c ? '✔' : '✘'} ${m}`); if (!c) falhas++; };
+const bancoSemUso = (page) => page.evaluate(() => JSON.stringify([...window.__srv.estado.docs.entries()].filter(([k]) => !/^(log|uso|diagnostico|ws|data\/users)\//.test(k)).map(([k, v]) => [k, v.versao])));
+const esperar = (page, ms) => page.waitForTimeout(ms || 500);
+const ir = async (page, h) => { await page.evaluate((x) => JBNAV.ir(x), h); await esperar(page, 700); };
+const tocarLinha = (page, id) => page.evaluate((id) => { const tr = [...document.querySelectorAll('#conteudo tr[data-id]')].find((t) => t.dataset.id === id); if (!tr) return false; (tr.querySelector('td') || tr).click(); return true; }, id);
+
+try {
+  for (const [nome, vp] of [['computador', { width: 1366, height: 900 }], ['celular', { width: 390, height: 844 }]]) {
+    console.log(`  · ${nome}`);
+    const ctx = await browser.newContext({ locale: 'pt-BR', viewport: vp });
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+    const page = await ctx.newPage();
+    const erros = []; page.on('pageerror', (e) => erros.push(String(e && e.message)));
+    await page.addInitScript(iniciar, { codigo: servidorFalso, docs: DOCS, dono: DONO });
+    await page.goto(base + '/saida/claude.html');
+    await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 90000 });
+    await esperar(page, 600);
+    const banco0 = await bancoSemUso(page);
+
+    /* resumo do lançamento */
+    await ir(page, '#/pdesenf');
+    ok(await tocarLinha(page, 'tz-d1'), 'a desenforna do teste está na lista');
+    await esperar(page, 400);
+    const r1 = await page.evaluate(() => ({ h: location.hash, tit: (document.querySelector('.pmr h2') || {}).textContent || '', gav: !!document.querySelector('#camada .veu'),
+      txt: (document.querySelector('.pmr') || {}).textContent || '', ed: !!document.querySelector('[data-pmr-ed]'), ver: !!document.querySelector('[data-pmr-ver]') }));
+    ok(r1.tit.includes('Forno Z1') && r1.h === '#/pdesenf' && !r1.gav, `tocar no lançamento abre o resumo por cima da lista, sem abrir o formulário (${r1.tit} · ${r1.h})`);
+    ok(/32\.000 tijolos/.test(r1.txt) && /Equipe B/.test(r1.txt) && /Carga do forno/.test(r1.txt) && r1.ed && r1.ver, 'resumo: quantidade, responsável, carga do forno, Editar e Visualizar completo');
+    const rect = await page.evaluate(() => { const b = document.querySelector('.pmr').getBoundingClientRect(); return { w: b.width, bottom: Math.round(b.bottom), right: Math.round(b.right), vw: innerWidth, vh: innerHeight }; });
+    if (nome === 'celular') ok(rect.bottom === rect.vh && rect.w === rect.vw, 'no celular o resumo sobe de baixo, na largura da tela');
+    else ok(rect.right === rect.vw && rect.w <= 460, 'no computador o resumo abre na lateral direita');
+
+    /* carga do forno, com voltar dentro do painel */
+    await page.click('[data-pmr-carga]'); await esperar(page, 300);
+    const c1 = await page.evaluate(() => (document.querySelector('.pmr') || {}).textContent || '');
+    ok(/Forno Z1 · carga nº 1/.test(c1) && /57\.000 tijolos/.test(c1) && /54\.500 tijolos/.test(c1) && /3\.500 tijolos \(6,1%\)/.test(c1) && /5 dias/.test(c1), 'carga: entrou 57.000, saiu 54.500, perda 3.500 (6,1%), ciclo de 5 dias');
+    const cg = await page.evaluate(() => { const c = PROD_V114.cargas().deD['tz-d1']; return { enf: c.enf, ret: c.ret, perda: c.perda }; });
+    ok(cg.enf === 57000 && cg.ret === 54500 && cg.perda === 3500, 'os números são os mesmos das cargas da tela Fornos');
+    await page.click('[data-pmr-volta]'); await esperar(page, 300);
+    ok(await page.evaluate(() => (document.querySelector('.pmr h2') || {}).textContent.includes('Forno Z1') && !!document.querySelector('[data-pmr-ed]')), 'Voltar dentro do painel volta para o resumo do lançamento');
+
+    /* Excluir: a mesma exclusão do formulário (V51), com a pergunta de confirmação; aqui o teste desiste */
+    await page.click('[data-pmr-del]'); await esperar(page, 1200);
+    const ex = await page.evaluate(() => { const vs = [...document.querySelectorAll('.veu')].filter((v) => /Tem certeza|excluir/i.test(v.textContent) && !v.querySelector('.gaveta'));
+      const c = vs.length ? [...vs[vs.length - 1].querySelectorAll('button')].find((b) => /cancelar|não|voltar/i.test(b.textContent)) : null; if (c) c.click(); return { pergunta: vs.length > 0, cancelou: !!c, h: location.hash }; });
+    ok(ex.pergunta && ex.cancelou && ex.h === '#/pdesenf/tz-d1', `Excluir abre o lançamento e faz a pergunta de confirmação de sempre (${JSON.stringify(ex)})`);
+    await esperar(page, 400); await page.evaluate(() => JBNAV.voltar()); await esperar(page, 700);
+    await tocarLinha(page, 'tz-d1'); await esperar(page, 400);
+
+    /* Editar: o formulário de sempre */
+    await page.click('[data-pmr-ed]'); await esperar(page, 900);
+    const e1 = await page.evaluate(() => ({ h: location.hash, gav: !!document.querySelector('#camada .gaveta'), pm: !!document.querySelector('.pmr-veu'), tot: (document.querySelector('#camada [name="total"],#camada [data-k="total"] input,#camada input[data-k="total"]') || {}).value,
+      bf: (() => { const v = document.querySelector('#camada .veu'); return v ? getComputedStyle(v).backdropFilter : ''; })() }));
+    ok(e1.h === '#/pdesenf/tz-d1' && e1.gav && !e1.pm, `Editar abre o formulário original (${e1.h})`);
+    ok(e1.bf === 'none', `fundo atrás do formulário sem desfoque (${e1.bf})`);
+    await page.evaluate(() => JBNAV.voltar()); await esperar(page, 700);
+    ok(await page.evaluate(() => location.hash === '#/pdesenf' && !document.querySelector('#camada .gaveta')), 'Voltar fecha o formulário e volta para a lista');
+
+    /* menu de três pontos: continua o de sempre */
+    if (nome === 'computador') {
+      const m = await page.evaluate(() => { const tr = [...document.querySelectorAll('#conteudo tr[data-id]')].find((t) => t.dataset.id === 'tz-d1'); const b = tr && tr.querySelector('.jbl-m'); if (!b) return 'sem menu'; b.click(); return !!document.querySelector('.pmr-veu') ? 'abriu o resumo' : 'ok'; });
+      ok(m === 'ok' || m === 'sem menu', `menu de três pontos não abre o resumo (${m})`);
+      await page.keyboard.press('Escape'); await esperar(page, 200);
+    }
+
+    /* caminho no alto */
+    const cam = await page.evaluate(() => (document.querySelector('#svCorpo>.pm-cam') || {}).textContent || '');
+    ok(/Setores.*Setor de Produção.*Fornos.*Desenforna/.test(cam), `caminho no alto: ${cam.replace(/\s+/g, ' ')}`);
+
+    /* Movimentações: o mesmo resumo */
+    await ir(page, '#/movProducao');
+    const mv = await page.evaluate(() => { const td = document.querySelector('#conteudo tr.mv-ln td'); if (!td) return 'sem linha'; td.click(); return (document.querySelector('.pmr h2') || {}).textContent || 'não abriu'; });
+    ok(mv !== 'sem linha' && mv !== 'não abriu', `Movimentações: tocar numa linha abre o resumo (${mv})`);
+    await page.keyboard.press('Escape'); await esperar(page, 200);
+    ok(await page.evaluate(() => !document.querySelector('.pmr-veu')), 'Esc fecha o resumo');
+
+    /* Consultas */
+    await ir(page, '#/pcons');
+    const abas = [];
+    for (const a of ['prod', 'fornos', 'etapas', 'pessoas', 'maromba']) {
+      await page.evaluate((a) => { const b = document.querySelector(`[data-pmc-aba="${a}"]`); if (b) b.click(); }, a); await esperar(page, 300);
+      abas.push(await page.evaluate(() => !!document.querySelector('[data-pmc-res] .pmc-bl,[data-pmc-res] .pmc-kpis')));
+    }
+    ok(abas.every(Boolean), `Consultas: as cinco abas abrem (${abas.join(', ')})`);
+    const F = await page.evaluate(() => { PROD_NAV_V201.UC.rap = 'pers'; PROD_NAV_V201.UC.ini = '2026-12-01'; PROD_NAV_V201.UC.fim = '2026-12-07'; return PROD_NAV_V201.dadosFornos('2026-12-01', '2026-12-07').filter((o) => /^fz-/.test(o.l.id)).map((o) => ({ id: o.l.id, n: o.cs.length, enf: o.enf, perda: o.perda, ciclo: o.ciclo, ab: o.aberta && o.aberta.saldo })); });
+    const z1 = F.find((o) => o.id === 'fz-1') || {}, z2 = F.find((o) => o.id === 'fz-2') || {};
+    ok(z1.n === 1 && z1.enf === 57000 && z1.perda === 3500 && z1.ciclo === 5 && z2.enf === 58000 && z2.ab === 37500, `Consultas › Fornos: Z1 com 57.000, perda 3.500 e ciclo de 5 dias; Z2 em desenforna com 37.500 no forno (${JSON.stringify(F)})`);
+    const G = await page.evaluate(() => PROD_NAV_V201.grupos('2026-12-01', '2026-12-31', 'sem').map((g) => g[0] + '>' + g[1]).join(' '));
+    ok(G.startsWith('2026-12-01>2026-12-06 2026-12-07>2026-12-13') && G.endsWith('2026-12-28>2026-12-31'), 'semanas de segunda a domingo, cortadas no período');
+    await page.evaluate(() => { const b = document.querySelector('[data-pmc-aba="prod"]'); b.click(); }); await esperar(page, 300);
+    const lin = await page.evaluate(() => { const tr = document.querySelector('[data-pmc^="g"]'); if (!tr) return 'sem linha'; tr.click(); return (document.querySelector('.pmr small') || {}).textContent || 'não abriu'; });
+    ok(lin === 'Produção', `Consultas › Produção: tocar num período abre os lançamentos dele (${lin})`);
+    await page.keyboard.press('Escape'); await esperar(page, 200);
+
+    ok((await bancoSemUso(page)) === banco0, 'nada foi gravado no banco');
+    ok(erros.length === 0, 'sem erro de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));
+    await ctx.close();
+  }
+} catch (e) { ok(false, 'teste interrompido: ' + (e && e.message)); }
+await browser.close(); http.close();
+console.log(falhas ? `\n${falhas} problema(s).` : '\nResumo do lançamento, caminho e Consultas da Produção: tudo certo.');
+process.exit(falhas ? 1 : 0);
