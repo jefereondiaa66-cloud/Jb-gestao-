@@ -2040,12 +2040,15 @@ teste('diesel-barro', 'V210: Reabastecimento do diesel S10 do barro no Combustí
   /* sem navegação direta no bloco novo */
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V210 não pode usar ' + proibido);
   /* servidor: só o item dsl do barro abre para o módulo Combustível; reversão descrita e arquivada */
-  const mig = ler('supabase/migrations/20261208120000_seg_diesel_barro.sql');
-  assert.ok(mig.includes("when 'dsl' then array['compras']") && mig.includes("p_item->>'jbt' = 'dsl'"), 'regra do servidor limitada ao item dsl');
-  assert.ok(mig.includes('select seg.fazer_copia()') && mig.includes('20261208120000_seg_diesel_barro.down.sql'), 'cabeçalho com a cópia de segurança e a reversão');
-  const down = ler('supabase/migrations/20261208120000_seg_diesel_barro.down.sql');
-  const downSql = down.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
-  assert.ok(downSql.includes('seg.leitura_item') && downSql.includes('seg.escrita_item') && !downSql.includes("'dsl'"), 'reversão devolve as regras anteriores (sem o tipo dsl)');
+  /* (o pacote da nuvem não leva a pasta supabase/: aqui só confere quando ela existe, como as outras migrações) */
+  if (existsSync(join(RAIZ, 'supabase/migrations/20261208120000_seg_diesel_barro.sql'))) {
+    const mig = ler('supabase/migrations/20261208120000_seg_diesel_barro.sql');
+    assert.ok(mig.includes("when 'dsl' then array['compras']") && mig.includes("p_item->>'jbt' = 'dsl'"), 'regra do servidor limitada ao item dsl');
+    assert.ok(mig.includes('select seg.fazer_copia()') && mig.includes('20261208120000_seg_diesel_barro.down.sql'), 'cabeçalho com a cópia de segurança e a reversão');
+    const down = ler('supabase/migrations/20261208120000_seg_diesel_barro.down.sql');
+    const downSql = down.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+    assert.ok(downSql.includes('seg.leitura_item') && downSql.includes('seg.escrita_item') && !downSql.includes("'dsl'"), 'reversão devolve as regras anteriores (sem o tipo dsl)');
+  }
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   if (ci) assert.ok(ci.includes('node scripts/testar-diesel-barro.mjs'), 'teste no navegador roda na conferência automática');
 });
