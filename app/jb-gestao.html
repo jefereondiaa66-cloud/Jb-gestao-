@@ -22716,6 +22716,7 @@ function inicioAlm(c){
  c.innerHTML=cab('cozinha','Setor do Almoxarifado / Cozinha','Peças, EPIs, ferramentas, material de produção, cozinha, limpeza e escritório: o que entrou, o que saiu, para onde foi e quanto vale o estoque.',
   `${pode('almProdutos')?`<a class="btn" href="#/almProdutos">${ic('caixa')}Estoque / Produtos</a>`:''}${pode('almCozinha')?`<a class="btn" href="#/almCozinha">${ic('cozinha')}Cozinha</a>`:''}${pode('almLimpeza')?`<a class="btn" href="#/almLimpeza">${ic('limpeza')}Limpeza</a>`:''}${pode('almSaida','e')?`<a class="btn" href="#/almLancSaida">${ic('saida')}Lançar saída</a>`:''}${ed?`<a class="btn pri" href="#/almEntrada/nova">${ic('mais')}Nova entrada</a>`:''}`)+
   `${!its.length?`<div class="aviso in" style="margin-bottom:14px"><span><b>Primeiros passos.</b> Cadastre os itens e os fornecedores e lance a primeira entrada. Nenhum número abaixo é inventado: tudo aparece conforme for lançado.</span></div>`:''}
+  ${portasAlm()}
   ${ab.length?`<div class="jb-aviso-auto aviso pe" style="margin-bottom:10px"><span><b>${ab.length} item(ns) abaixo do estoque mínimo:</b> ${esc(ab.slice(0,6).map(i=>i.nome+' ('+fQtd(estI(i.id).saldo)+' de '+fQtd(i.minimo)+' '+un(i.unidade)+')').join('; '))}${ab.length>6?'…':''}. <a href="#/almEstoque" data-fab>Ver no estoque</a></span></div>`:''}
   ${atr.length?`<div class="jb-aviso-auto aviso at" style="margin-bottom:10px"><span><b>${atr.length} ferramenta(s) com devolução atrasada:</b> ${esc(atr.slice(0,5).map(x=>nomeItem(ITEM(x.itemId))+' com '+(nomeF(x.funcId)||'—')+' desde '+fData(x.data)).join('; '))}. <a href="#/almEmprestimos">Ver empréstimos</a></span></div>`:''}
   ${caV.length?`<div class="jb-aviso-auto aviso at" style="margin-bottom:10px"><span><b>CA vencido em ${caV.length} EPI(s):</b> ${esc(caV.map(i=>i.nome+' ('+fData(i.caValidade)+')').join('; '))}.</span></div>`:''}
@@ -22774,10 +22775,15 @@ function modalNovoItem(nomeIni,depois){
  H.modalF('Novo item do almoxarifado',`<p class="ajuda" style="margin:0 0 10px">O código é gerado pela categoria (PEC-001, EPI-001…). Os outros dados você completa depois em Itens.</p>
   ${H.campoM('niN','Descrição<i> *</i>',`<input id="niN" value="${esc(nomeIni||'')}" autocomplete="off">`)}
   <div class="duas">${H.campoM('niC','Categoria<i> *</i>',`<select id="niC"><option value="">Selecione…</option>${optH(CAT_NOMES,'')}</select>`)}${H.campoM('niU','Unidade<i> *</i>',`<select id="niU">${optH(UNIDS,'unidade')}</select>`)}</div>
+  ${H.campoM('niM','Marca (se tiver)',`<input id="niM" autocomplete="off" placeholder="Ex.: Tigre, Mobil, SKF"><span class="ajuda">Marca diferente é produto diferente: o saldo de cada marca fica separado.</span>`)}
   <p class="ajuda" id="niCod" style="margin:6px 0 0"></p>`,'Cadastrar e usar',async v=>{
-  const st={...MODS.almItens.padrao(),id:novoId(),nome:String(H.valM(v,'niN')).trim(),categoria:H.valM(v,'niC'),unidade:H.valM(v,'niU')};
+  const st={...MODS.almItens.padrao(),id:novoId(),nome:String(H.valM(v,'niN')).trim(),categoria:H.valM(v,'niC'),unidade:H.valM(v,'niU'),marca:String(H.valM(v,'niM')||'').trim()};
   if(!st.nome){toast('Informe a descrição.','erro');return false}if(!st.categoria){toast('Escolha a categoria.','erro');return false}
   const r=conferirRegistro('almItens',st);const er=Object.values(r.erros);if(er.length){toast(er[0],'erro');return false}
+  /* V209: a mesma regra da marca do cadastro por foto: marca diferente é produto novo; produto igual sem marca pergunta antes */
+  {const iguais=DATA.almItens.filter(i=>ativo(i)&&normT(i.nome)===normT(st.nome));
+   if(st.marca&&iguais.some(i=>!i.marca)&&!await confirmar('Já existe este produto sem marca','Já existe “'+nomeItem(iguais.find(i=>!i.marca))+'” sem marca. “'+st.nome+'” da marca '+st.marca+' é outro produto? Marca diferente fica como produto novo, com o saldo separado.',{ok:'É outro produto'}))return false;
+   if(!st.marca&&iguais.some(i=>i.marca)&&!await confirmar('Já existe este produto com marca','Já existe “'+nomeItem(iguais.find(i=>i.marca))+'”. Se este é de outra marca, escreva a marca. Se é o mesmo produto, use o que já existe.',{ok:'Cadastrar sem marca'}))return false}
   const rec=await gravarRegistro('almItens',st,null,true);toast('Item '+rec.codigo+' cadastrado.','ok');if(depois)depois(rec)},
   {depois:v=>{const c=$('#niC',v),o=$('#niCod',v),nn=$('#niN',v);const at=()=>{o.textContent=c.value?'Código: '+proxCodigo(c.value):''};c.onchange=at;
    const auto=()=>{if(c.dataset.mexeu)return;const k=catAuto(nn.value,'');if(k&&c.value!==k){c.value=k;at()}};c.addEventListener('change',()=>{c.dataset.mexeu='1'});nn.addEventListener('input',auto);auto();at()}});
@@ -22807,6 +22813,7 @@ function conferirE(d){
  if(ant){const dif={};(ant.itens||[]).forEach(l=>{dif[l.itemId]=(dif[l.itemId]||0)-(+l.qtd||0)});c.ls.forEach(l=>{dif[l.itemId]=(dif[l.itemId]||0)+numE(l.qtd)});
   Object.entries(dif).forEach(([id,q])=>{if(q<0){const s=estI(id).saldo;if(s+q<-1e-9)e.push('O estoque de '+nomeItem(ITEM(id))+' ficaria negativo ('+fQtd(r3(s+q))+'): parte já saiu.')}});
   e.push(...conferirPagos(ant.finTitulos,c.parcelas))}
+ if(!d.id&&c.ls.length){const dz=dobroCompra(c.ls.map(l=>l.itemId));if(dz)a.push(dz)}
  const dup=DATA.almEntradas.find(x=>x.id!==d.id&&x.fornecedorId===d.fornecedorId&&x.data===d.data&&ig(x.total,c.total));
  if(dup&&c.total>0)a.push('Possível entrada repetida: já há uma de '+nomeFornA(dup.fornecedorId)+' em '+fData(dup.data)+' com o mesmo total.');
  if(d.nota&&d.fornecedorId){const dn=DATA.almEntradas.find(x=>x.id!==d.id&&x.fornecedorId===d.fornecedorId&&String(x.nota||'').trim()===String(d.nota).trim());if(dn)a.push('A nota '+d.nota+' deste fornecedor já foi lançada em '+fData(dn.data)+'.')}
@@ -22843,7 +22850,7 @@ function fotoE(d){const a=d.anexo;const lk=a&&a.id?`<a href="/_blob/${esc(a.id)}
  return `<label>Foto do cupom ou da nota</label><div class="inline v56-arq">${lk}<label class="btn min" style="cursor:pointer">${ic('clip')}${a&&a.id?'Substituir':'Anexar foto/PDF'}<input type="file" accept="application/pdf,image/*" hidden data-efoto></label><label class="btn min v56-cam" style="cursor:pointer">Tirar foto<input type="file" accept="image/*" capture="environment" hidden data-efoto></label>${a&&a.id?'<button type="button" class="btn min perigo" id="eFotoRm">Remover</button>':''}</div>`}
 function formE(c){
  const d=RE;const novo=!d.id;
- c.innerHTML=cab('entrada',novo?'Nova entrada':'Editar entrada','Fornecedor, itens, frete e pagamento. Nada é gravado até você confirmar.',`<a class="btn" href="${novo?'#/almEntradas':'#/almEntrada/'+esc(d.id)}">${ic('esquerda')}Voltar</a>${novo?'<button type="button" class="btn" id="eLimpar">Limpar</button>':''}`)+
+ c.innerHTML=cab('entrada',novo?'Entrada de compra':'Editar entrada','Fornecedor, itens, frete e pagamento. Nada é gravado até você confirmar. Ao confirmar, soma no estoque e cria o boleto.',`<a class="btn" href="${novo?'#/almEntradas':'#/almEntrada/'+esc(d.id)}">${ic('esquerda')}Voltar</a>${novo?'<button type="button" class="btn" id="eLimpar">Limpar</button>':''}${novo&&pode('almIA','e')?`<a class="btn" href="#/almIA">${ic('camera')}Tirar foto da nota</a>`:''}${novo&&pode('almAjustes','e')?'<a class="btn" href="#/almSemCompra">Não é compra?</a>':''}`)+
   `<div class="vd-grade"><form id="frmE" class="vd-form" novalidate>
    <fieldset class="sec"><legend>Fornecedor e nota</legend><div class="campos">
     <div class="cmp"><label for="eForn">Fornecedor<i> *</i></label><select id="eForn" data-ev="fornecedorId"><option value="">Selecione…</option>${optH(optsFornA().concat(d.fornecedorId&&!optsFornA().some(o=>o[0]===d.fornecedorId)?[[d.fornecedorId,nomeFornA(d.fornecedorId)]]:[]),d.fornecedorId)}</select></div>
@@ -24287,7 +24294,7 @@ function fichaPr(id){
    V146: a lista é a do estoque da tela (almoxarifado ou cozinha). Toda saída diz para quem foi entregue (a pessoa)
    ou, sem a pessoa, o setor. EPI não vira requisição: vai para a Entrega de EPI, com o funcionário que recebeu. */
 function modalLancPr(tipo,pre){
- const sai=tipo==='saida';
+ const xo=arguments[2]||{};const sai=tipo==='saida';
  if(sai&&!pode('almSaida','e')){toast('Seu perfil não lança saída do estoque.','erro');return}
  if(!sai&&!pode('almAjustes','e')){toast('Seu perfil não lança entrada no estoque.','erro');return}
  const sc=pre&&ITEM(pre)?escDe(pre):ESC;const U=UXP(sc);const coz=sc==='coz';const fixa=CAT_ESC[sc]||'';
@@ -24297,9 +24304,9 @@ function modalLancPr(tipo,pre){
  const sel=new Map();if(pre&&ITEM(pre))sel.set(pre,{q:'',p:''});let q='';let setTocado=false;
  const freq={};DATA.almSaidas.forEach(s=>{if(s.setor)freq[s.setor]=(freq[s.setor]||0)+1});
  const chipsSet=[...new Set([...(coz?['Cozinha']:[]),U.ultSetor,...Object.keys(freq).sort((a,b)=>freq[b]-freq[a]),...setoresAlm()].filter(Boolean))].slice(0,6);
- const chipsMot=MOT_ENT.slice(0,6);
+ const motL=xo.semCompra?MOT_ENT.filter(m=>!ehCompraPr(m)):MOT_ENT;const chipsMot=motL.slice(0,6);
  const fs=funcsPr();const ehEpi=id=>(ITEM(id)||{}).categoria==='EPI';
- const corpo=`<p class="ajuda" style="margin:0 0 8px">${sai?'Digite o que está saindo, marque os produtos e coloque a quantidade de cada um. Diga para quem foi entregue; se não souber a pessoa, o setor.':'Compra: escolha “Compra” em “De onde veio”, diga o fornecedor e como paga. Ela entra em “Compras de hoje” e gera a conta a pagar (o boleto) no Financeiro. Saldo inicial, sobra e devolução não são compra. Sem o preço? Deixe em branco: fica “sem valor” e o preço é posto depois.'}</p>
+ const corpo=`<p class="ajuda" style="margin:0 0 8px">${sai?'Digite o que está saindo, marque os produtos e coloque a quantidade de cada um. Diga para quem foi entregue; se não souber a pessoa, o setor.':xo.semCompra?'Escolha de onde veio: saldo inicial, sobra encontrada, devolução ao estoque, doação ou material recuperado. Não tem fornecedor e não gera boleto. Se chegou com nota, use a Entrada de compra. Sem o preço? Deixe em branco: fica “sem valor” e o preço é posto depois.':'Compra: escolha “Compra” em “De onde veio”, diga o fornecedor e como paga. Ela entra em “Compras de hoje” e gera a conta a pagar (o boleto) no Financeiro. Saldo inicial, sobra e devolução não são compra. Sem o preço? Deixe em branco: fica “sem valor” e o preço é posto depois.'}</p>
   <input type="search" id="lpQ" class="apr-pkq-b" placeholder="Digite o nome, o código ou a marca" autocomplete="off" aria-label="Procurar produto">
   ${podeNovoPr?`<div class="inline" style="margin:6px 0 4px"><button type="button" class="btn min" data-lpnovo>${ic('mais')}Cadastrar produto novo</button><span class="ajuda">Não achou o produto? Cadastre aqui mesmo: ele já volta marcado na entrada.</span></div>`:''}
   <div class="apr-pk" id="lpL"></div><div class="apr-pksel" id="lpS"></div>
@@ -24308,9 +24315,9 @@ function modalLancPr(tipo,pre){
   ${sai?`<div class="apr-epi" id="lpEpi" hidden>${ic('escudo')}<span>EPI vai para a <b>Entrega de EPI</b>: escolha na lista o funcionário que recebeu.</span></div>
    ${H.campoM('lpQuem','Entregue para (quem recebeu)',`<input id="lpQuem" list="lpQuemL" autocomplete="off" placeholder="Nome de quem pegou"><datalist id="lpQuemL">${fs.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`)}
    ${H.campoM('lpSet','Setor (se não souber a pessoa)',`<div class="apr-chips">${chipsSet.map(s=>`<button type="button" data-chip="lpSet" data-v="${esc(s)}">${esc(s)}</button>`).join('')}</div><input id="lpSet" list="lpSetL" value="${esc(coz?'Cozinha':U.ultSetor)}" autocomplete="off"><datalist id="lpSetL">${setoresAlm().map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`)}`
-  :`${H.campoM('lpMot','De onde veio<i> *</i>',`<div class="apr-chips">${chipsMot.map(s=>`<button type="button" data-chip="lpMot" data-v="${esc(s)}">${esc(s)}</button>`).join('')}</div><input id="lpMot" list="lpMotL" value="Compra" autocomplete="off"><datalist id="lpMotL">${MOT_ENT.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`)}
+  :`${H.campoM('lpMot','De onde veio<i> *</i>',`<div class="apr-chips">${chipsMot.map(s=>`<button type="button" data-chip="lpMot" data-v="${esc(s)}">${esc(s)}</button>`).join('')}</div><input id="lpMot" list="lpMotL" value="${esc(xo.semCompra?motL[0]:'Compra')}" autocomplete="off"><datalist id="lpMotL">${motL.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`)}
    ${H.campoM('lpQuem','Quem trouxe',`<input id="lpQuem" list="lpQuemL" autocomplete="off"><datalist id="lpQuemL">${fs.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`)}
-   ${blocoCompraPr()}`}
+   ${xo.semCompra?'':blocoCompraPr()}`}
   <div class="duas">${H.campoM('lpData','Data<i> *</i>',`<input id="lpData" type="date" max="${hoje()}" value="${hoje()}">`)}${H.campoM('lpObs',sai?'Para que (opcional)':'Observação (opcional)',`<input id="lpObs" autocomplete="off" placeholder="${sai?(coz?'Ex.: almoço de sexta':sc==='lim'?'Ex.: limpeza do refeitório':'Ex.: troca do rolamento da maromba'):''}">`)}</div>`;
  const linha=i=>{const e=estI(i.id);const m=sel.get(i.id);const semS=sai&&!(e.disp>0);
   return `<div class="apr-pki${m?' on':''}${semS&&!m?' off':''}"><label class="apr-pkc"><input type="checkbox" data-pk="${esc(i.id)}" ${m?'checked':''} ${semS&&!m?'disabled':''}><span class="apr-pkf">${fotoPr(i)||ic(IC_ESC[sc])}</span><span class="apr-pkn"><b>${esc(i.nome)}${sai&&i.categoria==='EPI'?' <i class="apr-epi-t">EPI</i>':''}</b><small>${esc([i.codigo,i.marca,nomeGrupo(i.grupoId)].filter(Boolean).join(' · '))}</small></span><em>${semS?(cmbInfo(i)&&cmbInfo(i).saldo>0?'no Combustível: use Saída no cartão':'sem saldo'):'tem '+esc(qtdUn(sai?e.disp:e.saldo,i))}</em></label>
@@ -24329,7 +24336,7 @@ function modalLancPr(tipo,pre){
   if(!its.some(i=>i.id===it.id)){toast('O produto foi para outra aba (Cozinha ou Limpeza). Lance a entrada dele por lá.','aviso');return}
   sel.set(it.id,{q:x&&+x.qtd>0?String(x.qtd):'',p:x&&+x.preco>0?String(x.preco):''});q='';const qi=$('#lpQ',v);if(qi)qi.value='';pinta(v);
   const i=v.querySelector(`[data-pq="${CSS.escape(it.id)}"]`);if(i)setTimeout(()=>i.focus(),60)}});
- modalPr(sai?(fixa?'Lançar saída '+DO_ESC[sc]:'Lançar saída'):'Lançar entrada '+NA_ESC[sc],corpo,sai?'Confirmar saída':'Confirmar entrada',async v=>{
+ modalPr(sai?(fixa?'Lançar saída '+DO_ESC[sc]:'Lançar saída'):xo.semCompra?'Entrada sem compra':'Lançar entrada '+NA_ESC[sc],corpo,sai?'Confirmar saída':'Confirmar entrada',async v=>{
   const ls=[...sel.entries()].map(([id,m])=>({itemId:id,qtd:m.q===''?NaN:+m.q,preco:m.p===''?'':+m.p}));
   if(!ls.length){toast('Marque pelo menos um produto.','erro');return false}
   const sq=ls.find(l=>!(l.qtd>0));if(sq){toast('Informe a quantidade de '+nomeItem(ITEM(sq.itemId))+'.','erro');return false}
@@ -24354,9 +24361,12 @@ function modalLancPr(tipo,pre){
    const docF=rec?()=>docSaida(DATA.almSaidas.find(x=>x.id===rec.id)||rec):(window.JB_DOCL&&JB_DOCL.docRegistro&&feitosE[0]?()=>JB_DOCL.docRegistro('almEpis',feitosE[0].id):null);
    if(docF)setTimeout(()=>posLancPr('Saída registrada',txt+' · '+textoItensPr(ls),docF),80);return}
   const mot=String(H.valM(v,'lpMot')||'').trim();if(!mot){toast('Diga de onde veio o material.','erro');return false}
+  if(xo.semCompra&&ehCompraPr(mot)){toast('Compra se lança na Entrada de compra: tem fornecedor e gera o boleto.','erro');return false}
   /* V176: o nome diz o conteúdo da embalagem (ex.: 500 ml) e o estoque é em litro ou kg: confirma se a quantidade é de embalagens */
   for(const l of ls){const pc=await porConteudoPr(ITEM(l.itemId),l.qtd);if(!pc)return false;if(pc.f!==1){l.qtd=r3(l.qtd*pc.f);if(l.preco!==''&&+l.preco>0)l.preco=Math.round(+l.preco/pc.f*10000)/10000}}
   if(ehCompraPr(mot)){const rc=await lancarCompraPr({v,ls,data,quemT,obs});if(rc===false)return false;U.ultMot=mot;return}
+  /* V209: saldo inicial de produto que entrou por nota há pouco pode contar duas vezes: avisa antes */
+  if(/saldo inicial|contagem/i.test(mot)){const dz=dobroSem(ls.map(l=>l.itemId));if(dz&&!await confirmar('Contagem em dobro?',dz,{ok:'Somar mesmo assim'}))return false}
   const lote=ls.length>1?novoId():'';const sts=ls.map(l=>novoAjPr({itemId:l.itemId,tipo:'entrada',qtd:l.qtd,data,motivo:mot,resp:quemT,obs,lote,preco:l.preco}));
   for(const st of sts){const er=Object.values(conferirRegistro('almAjustes',st).erros);if(er.length){toast(nomeItem(ITEM(st.itemId))+': '+er[0],'erro');return false}}
   /* V176 (25/11/2026, pedido do Jeferson): produto do Combustível (ligado ou da categoria) entra direto no estoque do
@@ -24864,6 +24874,7 @@ function modalFotoPr(ini){
    if(qtd===''){toast('Informe a quantidade.','erro');return false}
    const e=estI(ie.id);const tot0=window.JB_ESTOQUE&&JB_ESTOQUE.saldoTotalItem?JB_ESTOQUE.saldoTotalItem(ie):e.saldo;const d=r3(modo==='total'?qtd-tot0:qtd);
    if(d<0&&-d>e.disp+1e-9){toast('O saldo não pode ficar menor que o emprestado ('+qtdUn(e.emp,ie)+').','erro');return false}
+   if(d>1e-9&&modo!=='total'){const dz=dobroSem([ie.id]);if(dz&&!await confirmar('Contagem em dobro?',dz,{ok:'Somar mesmo assim'}))return false}
    await subir();const JE=window.JB_ESTOQUE;let foiCmb='';
    let extra=null;
    if(d>1e-9&&JE&&JE.entradaDoAlm){try{const r=await JE.entradaDoAlm({item:ie,qtd:d,preco,embalagem:embTxt,obs:descr,foto:fotoMeta||ie.foto||null,motivo:modo==='total'?'Contagem pelo cadastro por foto':'Entrada pelo cadastro por foto'});if(r&&r.feito)foiCmb=r.msg;else if(r&&r.ajuste){extra=r.ajuste;foiCmb=r.msg}}catch(e){toast(String(e&&e.message||e),'erro');return false}}
@@ -25125,6 +25136,87 @@ function detalheReqSemana(c,seg){
  const fazer=()=>docReqSemana(seg);
  $$('[data-rs]',c).forEach(b=>b.onclick=()=>{const a=b.dataset.rs;if(a==='cupom')verDoc(fazer(),{formato:'c80'});else if(a==='ver')verDoc(fazer(),{formato:'a4'});else acaoDocumento(fazer,a)});
 }
+/* ================= V209 (08/12/2026, pedido do Jeferson): menos portas no Almoxarifado =================
+   O Paulo se confundia com tantos caminhos para a mesma coisa. Entrar produto agora tem duas portas: "Entrada de compra"
+   (fornecedor, nota e boleto; a foto da nota é um botão dela) e "Entrada sem compra" (foto do produto, saldo inicial, sobra,
+   devolução, doação; sem boleto). Sair tem uma tela só (Lançar saída). Entradas, Requisições, Movimentações e Ajustes viram
+   o Histórico, numa barra só. Nada some: as telas, os dados e as contas de antes continuam; só mudam os caminhos.
+   As telas de ver o estoque (Estoque / Produtos, Cozinha, Limpeza, Saldo em tabela, Itens e Grupos) não mudam.
+   Dois cuidados novos: aviso de contagem em dobro (a mesma mercadoria lançada por nota e por saldo inicial) e aviso, no
+   início, de compra que ficou sem conta a pagar. A marca vale igual em todo cadastro: marca diferente é produto novo. */
+Object.assign(PERM,{almSemCompra:{v:AV,e:AE}});
+if(!ROTAS_A.includes('almSemCompra'))ROTAS_A.push('almSemCompra');
+if(!ROTAS_SETOR.includes('almSemCompra'))ROTAS_SETOR.push('almSemCompra');
+try{const rs=window.ROTAS_SETOR_V52;if(rs&&Array.isArray(rs.almox)&&!rs.almox.includes('almSemCompra'))rs.almox.push('almSemCompra')}catch(e){}
+const HIST_ALM=[
+ {m:'almEntradas',r:'#/almEntradas',l:'Entradas',at:['almEntradas','almEntrada']},
+ {m:'almSaidas',r:'#/almReqSemana',l:'Requisições',at:['almReqSemana','almSaidas','almSaida']},
+ {m:'almMov',r:'#/almMov',l:'Movimentações',at:['almMov']},
+ {m:'almAjustes',r:'#/almAjustes',l:'Ajustes',at:['almAjustes']}];
+/* o menu do setor: a foto da nota sai da lista (vira botão da compra) e as quatro telas de histórico viram uma aba */
+function abasV209(L){
+ const out=[];let hist=false;
+ L.forEach(a=>{if(!a)return;
+  if(a.m==='almIA')return;
+  if(a.m==='almEntrada'&&a.e){out.push({...a,ic:'carrinho',l:'Entrada de compra',at:[...(a.at||[]),'almIA']},{r:'#/almSemCompra',m:'almSemCompra',e:1,ic:'camera',l:'Entrada sem compra',at:['almSemCompra']});return}
+  if(HIST_ALM.some(h=>h.m===a.m)){if(!hist){hist=true;out.push({r:'#/almEntradas',m:'almEntradas',ic:'lupa',l:'Histórico',at:HIST_ALM.reduce((x,h)=>x.concat(h.at),[])})}return}
+  out.push(a)});
+ return out}
+/* a barra do Histórico (Entradas · Requisições · Movimentações · Ajustes), logo abaixo do menu do setor */
+function barraHistAlm(el){
+ if(!el||!el.querySelector)return;const r=lerRota();
+ if(r.x==='editar'||r.id==='nova')return;
+ const at=HIST_ALM.find(h=>h.at.includes(r.mod));if(!at)return;
+ const top=el.querySelector('.sv-topo');if(!top||el.querySelector('.alm-hist-nav'))return;
+ const nav=document.createElement('nav');nav.className='pm-sub alm-hist-nav';nav.setAttribute('aria-label','Histórico do almoxarifado');
+ nav.innerHTML=HIST_ALM.filter(h=>pode(h.m)).map(h=>`<a href="${h.r}" class="${h===at?'on':''}"${h===at?' aria-current="page"':''}>${esc(h.l)}</a>`).join('');
+ top.insertAdjacentElement('afterend',nav)}
+['almEntradas','almEntrada','almSaidas','almSaida','almReqSemana','almMov','almAjustes'].forEach(k=>{const t0=TELAS_V[k];if(typeof t0!=='function')return;
+ TELAS_V[k]=function(el){const x=t0.apply(this,arguments);try{barraHistAlm(el)}catch(e){console.warn('V209: barra do histórico',e)}return x}});
+/* contagem em dobro: a mesma mercadoria lançada por nota e por saldo inicial (ou o contrário) nos últimos 30 dias */
+const JAN_DOBRO=30;
+function dobroSem(ids){
+ const lim=addDias(hoje(),-JAN_DOBRO);const ach=[];
+ [...new Set(ids)].forEach(id=>{const i=ITEM(id);if(!i)return;
+  const e=DATA.almEntradas.filter(x=>!x.cancelado&&String(x.data||'')>=lim&&(x.itens||[]).some(l=>l.itemId===id)).sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')))[0];
+  if(!e)return;const l=e.itens.find(y=>y.itemId===id);
+  ach.push(nomeItem(i)+' entrou por compra em '+fData(e.data)+(e.nota?' (nota '+e.nota+')':'')+': '+fQtd(+l.qtd||0)+' '+un(i.unidade))});
+ if(!ach.length)return '';
+ return ach.slice(0,4).join('; ')+(ach.length>4?'…':'')+'. Se esta entrada é a mesma mercadoria da nota, somar de novo conta em dobro: nesse caso, cancele.'}
+function dobroCompra(ids){
+ const lim=addDias(hoje(),-JAN_DOBRO);const ach=[];
+ [...new Set(ids)].forEach(id=>{const i=ITEM(id);if(!i)return;
+  const a=DATA.almAjustes.filter(x=>x.itemId===id&&x.tipo==='entrada'&&!x.cancelado&&!x.inventarioId&&String(x.data||'')>=lim&&/saldo inicial|cadastro por foto/i.test(String(x.motivo||''))).sort((p,q)=>String(q.data||'').localeCompare(String(p.data||'')))[0];
+  if(!a)return;
+  ach.push(nomeItem(i)+' teve '+fQtd(+a.qtd||0)+' '+un(i.unidade)+' lançado sem compra em '+fData(a.data))});
+ if(!ach.length)return '';
+ return 'Possível contagem em dobro: '+ach.slice(0,4).join('; ')+(ach.length>4?'…':'')+'. Se a nota traz essa mesma mercadoria, ela entra duas vezes: confira antes de confirmar.'}
+/* início do setor: as três portas e o aviso de compra sem conta a pagar (caixa vermelha: continua aparecendo com os avisos desligados) */
+function portasAlm(){
+ const pc=pode('almEntrada','e'),ps=pode('almAjustes','e'),pq=pode('almSaida','e');
+ const op=(href,ico,t,d)=>`<a class="als-op" href="${href}"><span class="als-ic">${ic(ico)}</span><span class="als-tx"><b>${esc(t)}</b><span>${esc(d)}</span></span><span class="als-ir">${ic('direita')}</span></a>`;
+ const sf=DATA.almEntradas.filter(e=>!e.cancelado&&+e.total>0&&!(e.finTitulos||[]).length);
+ return ((pc||ps||pq)?`<div class="als-ops alm-portas" role="group" aria-label="O que você quer fazer agora?">
+  ${pc?op('#/almEntrada/nova','carrinho','Entrou uma compra','Com nota ou cupom: foto ou digitada. Soma no estoque e cria o boleto.'):''}
+  ${ps?op('#/almSemCompra','camera','Produto sem compra','Foto do produto: saldo inicial, sobra, devolução ou doação. Sem boleto.'):''}
+  ${pq?op('#/almLancSaida','saida','Saiu um produto','Para um setor, EPI de uma pessoa ou produto sem cadastro.'):''}
+ </div>`:'')+(sf.length?`<div class="aviso pe" style="margin-bottom:10px"><span><b>${sf.length} ${sf.length===1?'compra sem conta a pagar':'compras sem conta a pagar'} no Financeiro:</b> ${esc(sf.slice(0,4).map(e=>nomeFornA(e.fornecedorId)+(e.nota?' · nota '+e.nota:'')+' · '+fMoeda(e.total)).join('; '))}${sf.length>4?'…':''}. <a href="#/almEntrada/${esc(sf[0].id)}">Abrir e lançar a conta a pagar</a></span></div>`:'')}
+/* a porta "Entrada sem compra": cadastro por foto e entrada de produtos já cadastrados, sem fornecedor e sem boleto */
+function telaSemCompra(c){
+ const pe=pode('almAjustes','e'),pi=pode('almItens','e');
+ const L=DATA.almAjustes.filter(a=>a.tipo==='entrada'&&!a.inventarioId&&!a.cancelado).slice().sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))||quandoR(b).localeCompare(quandoR(a))).slice(0,12);
+ const op=(attr,ico,t,d,sub)=>`<button type="button" class="als-op" ${attr}><span class="als-ic">${ic(ico)}</span><span class="als-tx"><b>${esc(t)}</b><span>${esc(d)}</span>${sub?`<small>${esc(sub)}</small>`:''}</span><span class="als-ir">${ic('direita')}</span></button>`;
+ c.innerHTML=cab('camera','Entrada sem compra','Saldo inicial, sobra encontrada, devolução ao estoque, doação. Não tem fornecedor e não gera boleto. Se chegou com nota, use a Entrada de compra.',`<a class="btn" href="#/setor-almox">${ic('esquerda')}Voltar</a>${pode('almEntrada','e')?`<a class="btn" href="#/almEntrada/nova">${ic('carrinho')}É uma compra</a>`:''}`)+
+  (pe?`<div class="als-ops">
+   ${pi?op('data-foto','camera','Cadastrar por foto','Tire a foto do produto. O programa confere se ele já existe: mesmo nome e mesma marca soma no que já tem; marca diferente vira produto novo.','Saldo inicial, contagem ou entrada, sem boleto.'):''}
+   ${op('data-lanc','mais','Entrada de produtos já cadastrados','Marque os produtos e a quantidade e diga de onde vieram: saldo inicial, sobra, devolução, doação ou material recuperado.','Sem fornecedor e sem boleto.')}
+  </div><p class="ajuda" style="margin:0 0 14px">Produto da Cozinha ou da Limpeza: lance a entrada pelas telas Cozinha e Limpeza, que ficam como sempre foram.</p>`:noNada('Seu perfil não lança entradas',''))+
+  `<div class="bloco"><h3>Últimas entradas sem compra<a href="#/almAjustes">Ver nos Ajustes</a></h3>${lstV(L.map(a=>{const i=ITEM(a.itemId);return{href:'#/almAjustes',ic:'entrada',cls:'a-ok',t:i?nomeItem(i):'Produto',s:[fData(a.data),fQtd(+a.qtd||0)+' '+un((i||{}).unidade),a.motivo||''].filter(Boolean).join(' · '),v:''}}),'Nenhuma entrada sem compra lançada.')}</div>`;
+ const bf=c.querySelector('[data-foto]');if(bf)bf.onclick=()=>{ESC='alm';modalFotoPr({sc:'alm'})};
+ const bl=c.querySelector('[data-lanc]');if(bl)bl.onclick=()=>{ESC='alm';modalLancPr('entrada',null,{semCompra:true})};
+}
+TELAS_V.almSemCompra=naA('almSemCompra',telaSemCompra);
+window.ALMOX_V209={abas:abasV209,hist:HIST_ALM,barraHist:barraHistAlm,dobroSem,dobroCompra,telaSemCompra};
 window.ALM_V146={segDe,semNum,saidasSemana,gruposSemana,docReqSemana,porValorItem,funcPorNome,setorDaPessoa,catAuto,semValorI,ehCoz,ehLim,escI};
 window.PALETES_V52={calcPal,calcPalDe,estP,cliP,totPal,avisosPal,novosNegativos,cfgPal,sugestaoPaletes,prazo:modalPrazoPal,inventario:modalInvPal,cobrar:k=>modalCobranca(calcPal().C[k])};
 })();
@@ -25354,6 +25446,8 @@ Object.assign(PERM,{almIA:{v:['admin','gerente','estoquista','financeiro'],e:['a
 ['almIA','fIA'].forEach(r=>{if(!ROTAS_SETOR.includes(r))ROTAS_SETOR.push(r)});
 {const ab0=B.SETS.almox.abas;B.SETS.almox.abas=()=>{const L=ab0();const i=L.findIndex(a=>a.m==='almEntrada');
  L.splice(i<0?1:i+1,0,{r:'#/almIA',m:'almIA',e:1,ic:'camera',l:'Lançamento Inteligente por Foto',at:['almIA']});return L}}
+/* V209: a foto da nota vira botão dentro da Entrada de compra; entradas, requisições, movimentações e ajustes viram o Histórico */
+{const a1=B.SETS.almox.abas;B.SETS.almox.abas=function(){const L=a1.apply(this,arguments)||[];return window.ALMOX_V209&&ALMOX_V209.abas?ALMOX_V209.abas(L):L}}
 window.FIN_ABAS_EXTRA=window.FIN_ABAS_EXTRA||[];
 window.FIN_ABAS_EXTRA.push({depois:'setor-financeiro',r:'#/fIA',m:'fIA',ic:'camera',l:'Lançamento Inteligente por Foto',at:['fIA']});
 Object.assign(TELAS_V,{almIA:el=>B.shellS(el,'almox','almIA',c=>tela(c,'almox')),fIA:el=>H.shellF(el,'fIA',c=>tela(c,'fin'))});
