@@ -233,7 +233,7 @@ try {
   console.log('Almoxarifado');
   await ir('#/setor-almox', '#svCorpo');
   await ir('#/almMov', '[data-mvg] [data-mvgr]');
-  ok(await page.locator('#conteudo .alm-hist-nav a[href="#/almMov"]').count() === 1 && /Histórico/.test(await page.locator('#conteudo .sv-abas .dir-aba.on').first().textContent()), 'Movimentações continua no almoxarifado, dentro da barra do Histórico (V209)');
+  ok(await page.locator('#conteudo .alm-hist-nav a[href="#/almMov"]').count() === 1 && /Histórico/.test(await page.locator('#conteudo .sv-abas .dir-aba.on').first().textContent()), 'Movimentações continua no almoxarifado, dentro da barra do Histórico (V211)');
   await foto('05-almox');
   const al = await page.evaluate(() => { const chip = (g) => { const b = document.querySelector(`[data-mvgr="${g}"] em`); return b ? +b.textContent : -1; };
     return { tudo: chip(''), ent: chip('ent'), sai: chip('sai'), epi: chip('epi'), fer: chip('fer'), esc: document.querySelectorAll('[data-mvesc]').length, busca: !!document.querySelector('#mvQ') }; });
