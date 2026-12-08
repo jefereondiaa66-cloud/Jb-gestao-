@@ -24226,8 +24226,9 @@ function modalLancPr(tipo,pre){
  if(sai&&!pode('almSaida','e')){toast('Seu perfil não lança saída do estoque.','erro');return}
  if(!sai&&!pode('almAjustes','e')){toast('Seu perfil não lança entrada no estoque.','erro');return}
  const sc=pre&&ITEM(pre)?escDe(pre):ESC;const U=UXP(sc);const coz=sc==='coz';const fixa=CAT_ESC[sc]||'';
- const its=DATA.almItens.filter(i=>ativo(i)&&doEsc(i,sc)).sort(ordNomePr);
- if(!its.length){toast(fixa?'Cadastre os produtos '+DO_ESC[sc]+' primeiro.':'Cadastre os produtos primeiro (pode ser por foto).','erro');return}
+ const lerIts=()=>DATA.almItens.filter(i=>ativo(i)&&doEsc(i,sc)).sort(ordNomePr);let its=lerIts();
+ const podeNovoPr=!sai&&pode('almItens','e');
+ if(!its.length&&!podeNovoPr){toast(fixa?'Cadastre os produtos '+DO_ESC[sc]+' primeiro.':'Cadastre os produtos primeiro (pode ser por foto).','erro');return}
  const sel=new Map();if(pre&&ITEM(pre))sel.set(pre,{q:'',p:''});let q='';let setTocado=false;
  const freq={};DATA.almSaidas.forEach(s=>{if(s.setor)freq[s.setor]=(freq[s.setor]||0)+1});
  const chipsSet=[...new Set([...(coz?['Cozinha']:[]),U.ultSetor,...Object.keys(freq).sort((a,b)=>freq[b]-freq[a]),...setoresAlm()].filter(Boolean))].slice(0,6);
@@ -24235,6 +24236,7 @@ function modalLancPr(tipo,pre){
  const fs=funcsPr();const ehEpi=id=>(ITEM(id)||{}).categoria==='EPI';
  const corpo=`<p class="ajuda" style="margin:0 0 8px">${sai?'Digite o que está saindo, marque os produtos e coloque a quantidade de cada um. Diga para quem foi entregue; se não souber a pessoa, o setor.':'Compra: escolha “Compra” em “De onde veio”, diga o fornecedor e como paga. Ela entra em “Compras de hoje” e gera a conta a pagar (o boleto) no Financeiro. Saldo inicial, sobra e devolução não são compra. Sem o preço? Deixe em branco: fica “sem valor” e o preço é posto depois.'}</p>
   <input type="search" id="lpQ" class="apr-pkq-b" placeholder="Digite o nome, o código ou a marca" autocomplete="off" aria-label="Procurar produto">
+  ${podeNovoPr?`<div class="inline" style="margin:6px 0 4px"><button type="button" class="btn min" data-lpnovo>${ic('mais')}Cadastrar produto novo</button><span class="ajuda">Não achou o produto? Cadastre aqui mesmo: ele já volta marcado na entrada.</span></div>`:''}
   <div class="apr-pk" id="lpL"></div><div class="apr-pksel" id="lpS"></div>
   ${sai&&!coz&&typeof modalPagLenha==='function'&&podePL()?`<div class="aviso in" style="margin:0 0 8px"><span>${ic('chama')} É material ou EPI para <b>fornecedor de lenha</b> (pagamento da lenha)? <a href="javascript:void 0" data-plabre><b>Lançar saída para fornecedor de lenha</b></a></span></div>`:''}
   ${sai&&pode('almItens','e')?`<p class="ajuda" style="margin:0 0 8px">${ic('saida')} Produto cadastrado duas vezes? Marque o repetido e toque em <a href="javascript:void 0" data-dupabre><b>Saída por cadastro duplicado</b></a>: o saldo passa para o cadastro certo.</p>`:''}
@@ -24254,8 +24256,14 @@ function modalLancPr(tipo,pre){
  const pinta=v=>{const qq=semAcento(q.trim());const QQ=JB_BUSCA.pergunta(q);const bate=i=>!QQ.length||JB_BUSCA.bateT(QQ,tokItem(i));
   const marc=its.filter(i=>sel.has(i.id)),resto=its.filter(i=>!sel.has(i.id)&&bate(i));const lim=qq?80:40;
   $('#lpL',v).innerHTML=marc.map(linha).join('')+resto.slice(0,lim).map(linha).join('')+(resto.length>lim?`<p class="ajuda" style="margin:6px 4px">Mais ${resto.length-lim} produto(s): continue digitando para achar.</p>`:'')+
-   (!resto.length&&qq&&!marc.some(bate)?`<p class="ajuda" style="margin:8px 4px">Nenhum produto com “${esc(q.trim())}”.${pode('almItens','e')?` <button type="button" class="btn min" data-novo>${fixa?'Cadastrar produto':'Cadastrar por foto'}</button>`:''}</p>`:'');
+   (!resto.length&&qq&&!marc.some(bate)?`<p class="ajuda" style="margin:8px 4px">Nenhum produto com “${esc(q.trim())}”.${pode('almItens','e')?` <button type="button" class="btn min" data-novo>${fixa?'Cadastrar produto':'Cadastrar por foto'}</button>`:''}</p>`:'')+
+   (!its.length&&!sai?`<p class="ajuda" style="margin:8px 4px">Nenhum produto ${fixa?DO_ESC[sc]+' ':''}cadastrado ainda. Toque em “Cadastrar produto novo”.</p>`:'');
   resumoSel(v)};
+ /* V195: cadastra o produto novo por cima da entrada (sem fechá-la) e já deixa o produto marcado nela */
+ const novoProd=v=>modalFotoPr({nome:q.trim(),sc,aoCadastrar:(it,x)=>{its=lerIts();
+  if(!its.some(i=>i.id===it.id)){toast('O produto foi para outra aba (Cozinha ou Limpeza). Lance a entrada dele por lá.','aviso');return}
+  sel.set(it.id,{q:x&&+x.qtd>0?String(x.qtd):'',p:x&&+x.preco>0?String(x.preco):''});q='';const qi=$('#lpQ',v);if(qi)qi.value='';pinta(v);
+  const i=v.querySelector(`[data-pq="${CSS.escape(it.id)}"]`);if(i)setTimeout(()=>i.focus(),60)}});
  modalPr(sai?(fixa?'Lançar saída '+DO_ESC[sc]:'Lançar saída'):'Lançar entrada '+NA_ESC[sc],corpo,sai?'Confirmar saída':'Confirmar entrada',async v=>{
   const ls=[...sel.entries()].map(([id,m])=>({itemId:id,qtd:m.q===''?NaN:+m.q,preco:m.p===''?'':+m.p}));
   if(!ls.length){toast('Marque pelo menos um produto.','erro');return false}
@@ -24304,11 +24312,12 @@ function modalLancPr(tipo,pre){
    {const a=v.querySelector('[data-plabre]');if(a)a.onclick=()=>{v.remove();modalPagLenha({})}}
    {const d=v.querySelector('[data-dupabre]');if(d)d.onclick=()=>{const ids=[...sel.keys()];if(ids.length!==1){toast('Marque só o produto repetido (um).','erro');return}v.remove();modalDuplicadoPr(ids[0])}}
    $('#lpQ',v).oninput=e=>{q=e.target.value;pinta(v)};
+   {const nb=v.querySelector('[data-lpnovo]');if(nb)nb.onclick=()=>novoProd(v)}
    lst.addEventListener('change',e=>{const b=e.target.closest('[data-pk]');if(!b)return;const id=b.dataset.pk;if(b.checked)sel.set(id,{q:'',p:''});else sel.delete(id);pinta(v);
     if(b.checked){const i=lst.querySelector(`[data-pq="${CSS.escape(id)}"]`);if(i)i.focus()}});
    lst.addEventListener('input',e=>{const t=e.target;const id=t.dataset.pq||t.dataset.pp;if(!id||!sel.has(id))return;if(t.dataset.pq)sel.get(id).q=t.value;else sel.get(id).p=t.value;resumoSel(v)});
    lst.addEventListener('click',e=>{const b=e.target.closest('[data-menos],[data-mais],[data-novo]');if(!b)return;
-    if(b.hasAttribute('data-novo')){v.remove();modalFotoPr({nome:q.trim(),sc});return}
+    if(b.hasAttribute('data-novo')){novoProd(v);return}
     const id=b.dataset.menos||b.dataset.mais;const m=sel.get(id);if(!m)return;const n=Math.max(0,r3((+m.q||0)+(b.dataset.mais?1:-1)));m.q=n?String(n):'';
     const i=lst.querySelector(`[data-pq="${CSS.escape(id)}"]`);if(i)i.value=m.q;resumoSel(v)});
    $$('[data-chip]',v).forEach(b=>b.onclick=()=>{const i=$('#'+b.dataset.chip,v);i.value=b.dataset.v;if(b.dataset.chip==='lpSet')setTocado=true;$$(`[data-chip="${b.dataset.chip}"]`,v).forEach(x=>x.classList.toggle('on',x===b))});
@@ -24785,6 +24794,7 @@ function modalFotoPr(ini){
   const embTxt=txtEmb(eN,eT,eC,exU)||embAuto;const descr=[g('fpMarca'),g('fpEsp')].filter(Boolean).join(' · ');
   const modo=esD.modo;const ie=esD.id?ITEM(esD.id):null;
   let fotoMeta=null;const subir=async()=>{if(!blob||!APP.assets||fotoMeta)return;try{const pq=await prepFotoPr(blob,900,.78);const r=await APP.assets.upload(new File([pq],'produto.jpg',{type:'image/jpeg'}));fotoMeta={id:r.id,nome:'produto.jpg',tipo:r.contentType||'image/jpeg',tam:r.sizeBytes||pq.size}}catch(e){console.warn('foto do produto',e);toast('A foto não foi guardada (o produto é salvo assim mesmo).','aviso')}};
+  if(ie&&ini.aoCadastrar){ini.aoCadastrar(ie,{});v.remove();toast(nomeItem(ie)+' já estava cadastrado: marcado na entrada.','ok');return false}
   if(ie){
    if(qtd===''){toast('Informe a quantidade.','erro');return false}
    const e=estI(ie.id);const tot0=window.JB_ESTOQUE&&JB_ESTOQUE.saldoTotalItem?JB_ESTOQUE.saldoTotalItem(ie):e.saldo;const d=r3(modo==='total'?qtd-tot0:qtd);
@@ -24815,6 +24825,8 @@ function modalFotoPr(ini){
   await subir();if(fotoMeta)st.foto=fotoMeta;
   const rec=await gravarRegistro('almItens',st,null,true);
   for(let k=0;k<30&&!ITEM(rec.id);k++)await new Promise(ok=>setTimeout(ok,100));
+  /* V195: aberto de dentro da entrada, só cadastra o produto: a quantidade e o preço vão para a linha da entrada (nada de saldo inicial em dobro) */
+  if(ini.aoCadastrar){U.ultLocal=g('fpLoc');n++;toast(rec.codigo+' · '+nome+' cadastrado.'+(escCat(cat)!==sc?'':' Marcado na entrada: confira a quantidade e o preço.'),'ok');ini.aoCadastrar(ITEM(rec.id)||rec,{qtd:qtd>0?qtd:'',preco:preco>0?preco:''});v.remove();return false}
   let foiCmb='',extraN=null;
   if(qtd>0&&window.JB_ESTOQUE&&JB_ESTOQUE.entradaDoAlm&&cat===JB_ESTOQUE.CAT){/* espera a ligação automática com o Combustível (V168) */
    for(let k=0;k<40&&!(ITEM(rec.id)||{}).produtoSetorId;k++)await new Promise(ok=>setTimeout(ok,100));

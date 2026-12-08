@@ -1503,6 +1503,9 @@ teste('almox-compra-entrada', 'V193: entrada de produtos que é compra (Estoque 
   assert.ok(app.includes('id="lpCmp"') && app.includes('function modalNovoFornPr(') && app.includes('data-lpnf'), 'bloco da compra e cadastro rápido de fornecedor');
   assert.ok(app.includes("const comprasDia=d=>DATA.almEntradas.filter(e=>e.data===d&&!e.cancelado)"), '"Compras de hoje" continua lendo as entradas (a compra entra nele)');
   assert.ok(app.includes('const fotoCompraPr=()=>fotoE({anexo:ANX_CP})') && app.includes('id="lpFotoW"') && fn.includes('anexo:ANX_CP||null') && fn.includes('anexo:d.anexo||null') && fn.includes('ANX_CP=null;refrescaPr()'), 'V194: a compra pede a foto do cupom ou da nota (anexar ou tirar foto), como a Nova entrada, e grava na entrada');
+  assert.ok(app.includes('data-lpnovo') && app.includes('const novoProd=v=>modalFotoPr({nome:q.trim(),sc,aoCadastrar:') && app.includes("if(b.hasAttribute('data-novo')){novoProd(v);return}"), 'V195: a janela de entrada tem "Cadastrar produto novo", que abre o cadastro por cima sem fechar a entrada');
+  const cad = app.slice(app.indexOf('function modalFotoPr('), app.indexOf('function modalFotoPr(') + 30000);
+  assert.ok(cad.includes("if(ini.aoCadastrar){U.ultLocal=g('fpLoc')") && cad.includes('ini.aoCadastrar(ITEM(rec.id)||rec,{qtd:qtd>0?qtd:') && cad.includes("if(ie&&ini.aoCadastrar){ini.aoCadastrar(ie,{});v.remove()"), 'V195: aberto de dentro da entrada, o cadastro só cria o produto (sem saldo inicial) e devolve a quantidade e o preço para a linha da entrada');
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-compra-entrada.mjs'), 'teste no navegador roda na conferência automática');
 });
 

@@ -175,6 +175,33 @@ try {
   // 10. banco central
   const banco = await page.evaluate(() => { const t = {}; window.__srv.estado.docs.forEach((d, k) => { if (k.startsWith('alm/')) { const s = JSON.stringify(d.dados); for (const j of ['entrada', 'ajuste', 'fornecedor']) t[j] = (t[j] || 0) + (s.split('"jbt":"' + j + '"').length - 1); } }); return t; });
   ok(banco.entrada === 3 && banco.ajuste === 1 && banco.fornecedor === 3, 'banco central recebeu 3 entradas, 1 ajuste e 3 fornecedores: ' + JSON.stringify(banco));
+
+  // 11. V195: produto novo cadastrado de dentro da entrada, sem fechá-la, e já marcado nela
+  await ir('#/almCozinha', '#prEnt'); await page.click('#prEnt'); await page.waitForSelector('#lpQ'); await page.waitForTimeout(250);
+  ok(await page.locator('[data-lpnovo]').count() === 1, 'a janela de entrada tem o botão "Cadastrar produto novo"');
+  const idArroz2 = await marcar('arroz', 2); await page.fill(`[data-pp="${idArroz2}"]`, '30');
+  await page.evaluate(() => { const m = document.querySelector('.veu .modal'); if (m) m.scrollTop = 0; }); await page.waitForTimeout(150); await foto('04-entrada-com-botao-novo-produto');
+  const nAj0 = await page.evaluate(() => DATA.almAjustes.length), nIt0 = await page.evaluate(() => DATA.almItens.length);
+  await page.click('[data-lpnovo]'); await page.waitForSelector('#fpNome');
+  ok(await page.locator('.veu').count() === 2 && await page.inputValue('#fpNome') === 'arroz', 'o cadastro abre por cima da entrada, já com o que foi digitado na busca');
+  await page.fill('#fpNome', 'Feijão carioca 1 kg'); await page.selectOption('#fpTipo', { index: 1 }); await page.fill('#fpQtd', '6'); await page.fill('#fpPreco', '8');
+  await foto('03-cadastro-na-entrada');
+  await okModal();
+  await page.waitForFunction((n) => DATA.almItens.length === n + 1, nIt0, { timeout: 12000 });
+  await page.waitForFunction(() => document.querySelectorAll('.veu').length === 1 && !document.querySelector('#fpNome'), null, { timeout: 8000 }).catch(() => {});
+  const idFeijao = await page.evaluate(() => (DATA.almItens.find((x) => x.nome === 'Feijão carioca 1 kg') || {}).id || '');
+  ok(!!idFeijao && await page.locator('#fpNome').count() === 0 && await page.locator('#lpQ').count() === 1, 'depois de salvar o produto, o cadastro fecha e a entrada continua aberta');
+  await page.waitForFunction((id) => { const q = document.querySelector(`[data-pq="${id}"]`), p = document.querySelector(`[data-pp="${id}"]`); return !!q && !!p && q.value === '6' && p.value === '8'; }, idFeijao, { timeout: 8000 }).catch(() => {});
+  ok(await page.inputValue(`[data-pq="${idArroz2}"]`) === '2' && await page.inputValue(`[data-pp="${idArroz2}"]`) === '30', 'o que já estava marcado na entrada (arroz, 2 × R$ 30) continua lá');
+  ok(await page.inputValue(`[data-pq="${idFeijao}"]`) === '6' && await page.inputValue(`[data-pp="${idFeijao}"]`) === '8', 'o produto novo já vem marcado, com a quantidade (6) e o preço (R$ 8) informados no cadastro');
+  ok((await page.evaluate(() => DATA.almAjustes.length)) === nAj0, 'o cadastro de dentro da entrada não cria saldo inicial (nada em dobro)');
+  await page.selectOption('#lpForn', 'fx2');
+  await okModal(); await confirmarDlg();
+  await page.waitForFunction(() => DATA.almEntradas.length === 4 && DATA.fTitulos.length === 5, null, { timeout: 15000 }); await fecharComprovante();
+  const e4 = await page.evaluate(() => DATA.almEntradas.find((x) => x.itens.length === 2 && x.fornecedorId === 'fx2'));
+  ok(!!e4 && e4.total === 108 && e4.itens.some((l) => l.itemId === idFeijao && l.qtd === 6 && l.preco === 8), 'a compra grava os dois produtos: 2 × R$ 30 + 6 × R$ 8 = R$ 108,00');
+  await esperaSaldo('Feijão carioca 1 kg', 6); ok((await it('Feijão carioca 1 kg')).saldo === 6 && (await it('Feijão carioca 1 kg')).categoria === 'Cozinha', 'o feijão novo entrou no estoque da cozinha com 6');
+  ok((await tit()).some((t) => t.valor === 108 && t.benef === 'Mercadinho Exemplo'), 'o boleto da compra com o produto novo (R$ 108,00) foi para o Financeiro');
 } catch (e) { ok(false, 'erro no roteiro: ' + (e && e.message)); await foto('zz-erro').catch(() => {}); }
 const rel = erros.filter((m) => !/Chart|XLSX|jspdf|jsPDF|Failed to fetch|NetworkError|net::/.test(m));
 ok(rel.length === 0, `sem erros de JavaScript${rel.length ? ': ' + rel.slice(0, 4).join(' | ') : ''}`);
