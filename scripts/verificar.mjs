@@ -1262,7 +1262,8 @@ teste('vidro', 'Visual "Vidro claro" em teste (V154): só aparência, só com a 
   const b = j[0];
   // quem pode: o dono da aparência (config/aparencia → dono) e, no Claude, o dono do artifact; na nuvem ser administrador não basta
   assert.ok(b.includes("const vidroPode=()=>{try{ if(APP.modo==='local')return true; if(APP.uid&&APARENCIA&&APARENCIA.dono&&APARENCIA.dono===APP.uid)return true; if(vidroTestador())return true; return !vidroNuvem()&&!!APP.isOwner; }catch(e){return false}};")
-    && b.includes("const vidroTestador=()=>{try{return !!(APP.uid&&APARENCIA&&APARENCIA.dono&&APARENCIA.dono!==APP.uid&&Array.isArray(APARENCIA.vidroTestadores)&&APARENCIA.vidroTestadores.includes(APP.uid))}catch(e){return false}};")
+    && b.includes("const vidroTestador=()=>{try{return !!(APP.uid&&APARENCIA&&APARENCIA.dono&&APARENCIA.dono!==APP.uid&&(APARENCIA.vidroTodos===true||Array.isArray(APARENCIA.vidroTestadores)&&APARENCIA.vidroTestadores.includes(APP.uid)))}catch(e){return false}};")
+    && b.includes("const vidroLigado=()=>{try{const pf=PREFS||{};return vidroPode()&&(pf.vidroClaro===true||(vidroTodos()&&pf.vidroClaro!==false))}catch(e){return false}};")   /* V207: para todos, se o dono ligar */
     , 'regra de quem pode');
   {/* V203: a lista de testadores fica fora do bloco V154 (que continua sem gravar nada); só o dono grava, e só a lista */
    const k = app.indexOf('/* ---------- V203 (07/12/2026): quem também testa o visual novo'); assert.ok(k > app.indexOf('const _ligarAparenciaJB=ligarAparencia;'), 'bloco V203 depois da chave');

@@ -17254,9 +17254,13 @@ const vidroNuvem=()=>!!(window.JB_NUVEM||window.JB_NUVEM_API);
 const vidroPode=()=>{try{ if(APP.modo==='local')return true; if(APP.uid&&APARENCIA&&APARENCIA.dono&&APARENCIA.dono===APP.uid)return true; if(vidroTestador())return true; return !vidroNuvem()&&!!APP.isOwner; }catch(e){return false}};
 /* V203 (07/12/2026, pedido do Jeferson: "libera também, já coloca no do Bayron"): o dono escolhe quem também testa o visual novo.
    A lista fica em config/aparencia → vidroTestadores (só o dono grava, pela tela Aparência). Quem não está nela continua no visual de sempre. */
-const vidroTestador=()=>{try{return !!(APP.uid&&APARENCIA&&APARENCIA.dono&&APARENCIA.dono!==APP.uid&&Array.isArray(APARENCIA.vidroTestadores)&&APARENCIA.vidroTestadores.includes(APP.uid))}catch(e){return false}};
+const vidroTestador=()=>{try{return !!(APP.uid&&APARENCIA&&APARENCIA.dono&&APARENCIA.dono!==APP.uid&&(APARENCIA.vidroTodos===true||Array.isArray(APARENCIA.vidroTestadores)&&APARENCIA.vidroTestadores.includes(APP.uid)))}catch(e){return false}};
+/* V207 (08/12/2026, pedido do Jeferson: "o que você colocou pro Bayron, coloca para todo mundo"): com config/aparencia → vidroTodos
+   (só o dono grava, pela tela Aparência), todos os usuários, também os cadastrados depois, entram no visual novo; cada um pode
+   desmarcar a própria chave e voltar ao visual de sempre (a preferência vidroClaro:false do usuário vale mais). */
+const vidroTodos=()=>{try{return !!(APARENCIA&&APARENCIA.dono&&APARENCIA.vidroTodos===true)}catch(e){return false}};
 const vidroSouDono=()=>{try{return !!(APP.uid&&APARENCIA&&APARENCIA.dono&&APARENCIA.dono===APP.uid&&APP.modo!=='local')}catch(e){return false}};
-const vidroLigado=()=>{try{return vidroPode()&&!!(PREFS&&PREFS.vidroClaro===true)}catch(e){return false}};
+const vidroLigado=()=>{try{const pf=PREFS||{};return vidroPode()&&(pf.vidroClaro===true||(vidroTodos()&&pf.vidroClaro!==false))}catch(e){return false}};
 /* Único lugar que liga ou desliga a classe vis-vc. Enquanto o banco ainda não respondeu (quem é o dono e a preferência),
    vale o que este aparelho lembra, e só se for a MESMA pessoa que ligou aqui; qualquer outra pessoa fica no visual de sempre. */
 function aplicarVidro(forcar){ let on=false,eu='';
@@ -17268,21 +17272,28 @@ receberAparencia=function(){ const r=_receberAparenciaV154.apply(this,arguments)
 async function definirVidro(on){ if(!vidroPode())return; PREFS={...PREFS,vidroClaro:!!on}; aplicarVidro(!!on); toast(on?'Visual novo (Vidro claro) ligado só para você. Os outros usuários continuam no visual de sempre.':'Visual novo desligado. Voltou ao visual de sempre.','ok'); try{await salvarPrefs({vidroClaro:!!on})}catch(e){toast('Vale neste aparelho, mas não foi possível guardar nas suas preferências.','erro')} }
 const _htmlAparenciaV154=htmlAparencia;
 htmlAparencia=function(){ const base=_htmlAparenciaV154.apply(this,arguments); if(!vidroPode())return base; const on=vidroLigado();
- return `<div class="vis-escolha" style="margin-bottom:14px"><b class="vis-tit">Visual novo · em teste</b><label class="vis-op${on?' on':''}" style="grid-column:1/-1"><input type="checkbox" id="vidroClaroChk" ${on?'checked':''}><span><b>Vidro claro (só para você)</b><small>Liga o novo design para testar. Os outros usuários continuam no visual de sempre. Nada muda nos dados nem nas funções; desligue quando quiser.</small></span></label></div>`+testadoresHtml()+base; };
+ return `<div class="vis-escolha" style="margin-bottom:14px"><b class="vis-tit">Visual novo · em teste</b><label class="vis-op${on?' on':''}" style="grid-column:1/-1"><input type="checkbox" id="vidroClaroChk" ${on?'checked':''}><span>${vidroTodos()?'<b>Vidro claro</b><small>O visual novo do sistema, ligado para todos. Desmarque para voltar ao visual de sempre só para você. Nada muda nos dados nem nas funções.</small>':'<b>Vidro claro (só para você)</b><small>Liga o novo design para testar. Os outros usuários continuam no visual de sempre. Nada muda nos dados nem nas funções; desligue quando quiser.</small>'}</span></label></div>`+testadoresHtml()+base; };
 const _ligarAparenciaJB=ligarAparencia;
 ligarAparencia=function(el){
  _ligarAparenciaJB.apply(this,arguments);
  $$('input[name="visualSis"]',el).forEach(i=>i.onchange=e=>{e.stopPropagation();definirVisual(i.value)}); const vc=el.querySelector('#vidroClaroChk');if(vc)vc.onchange=e=>{e.stopPropagation();definirVidro(vc.checked);const l=vc.closest('.vis-op');if(l)l.classList.toggle('on',vc.checked)};
- const vt=el.querySelector('[data-vctest]');if(vt)vt.onchange=e=>{const i=e.target.closest('[data-vct]');if(!i)return;e.stopPropagation();const l=i.closest('.vis-op');if(l)l.classList.toggle('on',i.checked);definirTestadoresVidro([...vt.querySelectorAll('[data-vct]:checked')].map(x=>x.dataset.vct))};
+ const vt=el.querySelector('[data-vctest]');if(vt)vt.onchange=e=>{const t=e.target.closest('[data-vctodos]');if(t){e.stopPropagation();const l=t.closest('.vis-op');if(l)l.classList.toggle('on',t.checked);definirTodosVidro(t.checked);return}const i=e.target.closest('[data-vct]');if(!i)return;e.stopPropagation();const l=i.closest('.vis-op');if(l)l.classList.toggle('on',i.checked);definirTestadoresVidro([...vt.querySelectorAll('[data-vct]:checked')].map(x=>x.dataset.vct))};
 };
 /* ---------- V203 (07/12/2026): quem também testa o visual novo — só o dono escolhe e só a lista vidroTestadores é gravada ---------- */
 function testadoresHtml(){ if(!vidroSouDono())return ''; let us=[];try{us=listaUsuarios().filter(u=>u.estado==='ativo'&&u.id!==APP.uid)}catch(e){us=[]}
  if(!us.length)return ''; const sel=new Set((APARENCIA&&APARENCIA.vidroTestadores)||[]);
- return `<div class="vis-escolha" style="margin-bottom:14px" data-vctest><b class="vis-tit">Quem também testa o visual novo</b>${us.map(u=>`<label class="vis-op${sel.has(u.id)?' on':''}" style="grid-column:1/-1"><input type="checkbox" data-vct="${esc(u.id)}" ${sel.has(u.id)?'checked':''}><span><b>${esc(u.nome||'Usuário')}</b><small>${esc(PAPEIS&&PAPEIS[u.papel]||u.papel||'')}</small></span></label>`).join('')}<span class="ajuda">Só você vê esta lista. Marcando, a pessoa passa a ver a chave "Vidro claro" e liga quando quiser; ela não pode liberar para mais ninguém.</span></div>`; }
+ const todos=vidroTodos();
+ return `<div class="vis-escolha" style="margin-bottom:14px" data-vctest><b class="vis-tit">Quem também testa o visual novo</b><label class="vis-op${todos?' on':''}" style="grid-column:1/-1"><input type="checkbox" data-vctodos ${todos?'checked':''}><span><b>Todos os usuários</b><small>Liga o visual novo para todo mundo, também para quem for cadastrado depois. Cada pessoa pode desmarcar a própria chave e voltar ao visual de sempre.</small></span></label>${us.map(u=>`<label class="vis-op${sel.has(u.id)?' on':''}" style="grid-column:1/-1"><input type="checkbox" data-vct="${esc(u.id)}" ${sel.has(u.id)?'checked':''}><span><b>${esc(u.nome||'Usuário')}</b><small>${esc(PAPEIS&&PAPEIS[u.papel]||u.papel||'')}</small></span></label>`).join('')}<span class="ajuda">Só você vê esta lista. Marcando, a pessoa passa a ver a chave "Vidro claro" e liga quando quiser; ela não pode liberar para mais ninguém.</span></div>`; }
 async function definirTestadoresVidro(ids){ if(!vidroSouDono())return; const ant=(APARENCIA&&APARENCIA.vidroTestadores)||[];
  const lista=[...new Set((ids||[]).filter(x=>x&&x!==APP.uid))];const novo={...(APARENCIA||{}),vidroTestadores:lista};
  try{await contarEscrita(()=>tentar(()=>APP.db.doc('config/aparencia').set(clone(novo))));APARENCIA=novo;toast(lista.length?'Visual novo liberado para '+lista.length+(lista.length===1?' pessoa':' pessoas')+'. Cada uma liga em Configurações › Aparência.':'Ninguém além de você testa o visual novo.','ok')}
  catch(e){APARENCIA={...(APARENCIA||{}),vidroTestadores:ant};toast('Não foi possível guardar quem testa o visual novo. Nada mudou. Tente de novo.','erro')} }
+
+/* V207: visual novo para todos os usuários (só o dono liga ou desliga; só o campo vidroTodos de config/aparencia é gravado) */
+async function definirTodosVidro(on){ if(!vidroSouDono())return; const ant=(APARENCIA||{}).vidroTodos===true;
+ const novo={...(APARENCIA||{}),vidroTodos:!!on};
+ try{await contarEscrita(()=>tentar(()=>APP.db.doc('config/aparencia').set(clone(novo))));APARENCIA=novo;toast(on?'Visual novo ligado para todos os usuários. Cada um vê ao abrir o sistema de novo.':'Visual novo desligado para todos. Só você e quem estiver na lista continuam com ele.','ok')}
+ catch(e){APARENCIA={...(APARENCIA||{}),vidroTodos:ant};toast('Não foi possível guardar. Nada mudou. Tente de novo.','erro')} }
 
 /* ================= trilho de setores (visuais Concretiza e Branco e laranja · V66/V67) =================
    Só aparência e atalho: no computador, os setores ficam numa coluna fina do lado esquerdo,
