@@ -13666,7 +13666,7 @@ function saldos(){
  DATA.compras.forEach(v=>{if(cancV(v))return;(v.itens||[]).forEach(i=>{if(i.baixaEstoque)add(i.produtoId,entraEstoqueV(i.produtoId,i.qtd,v.data))})}); /* V182: lenha em m³ entra só a lenha boa */
  DATA.consumos.forEach(c=>{if(c.origem!=='Posto externo')add(c.produtoId,-(+c.quantidade||0))}); /* V48: abastecimento em posto externo não sai do estoque da fábrica */
  /* V165: o que entrou pelo Almoxarifado com destino ao setor e o que foi transferido do Almoxarifado (um registro só, no almoxarifado) */
- if(window.JB_ESTOQUE)try{JB_ESTOQUE.entradasNoSetor().forEach(x=>add(x.produtoId,x.qtd))}catch(e){console.warn('V165 saldo',e)}
+ if(window.JB_ESTOQUE)try{JB_ESTOQUE.entradasNoSetor().forEach(x=>add(x.produtoId,x.qtd));JB_ESTOQUE.usosNoSetor().forEach(x=>add(x.produtoId,x.qtd))}catch(e){console.warn('V165 saldo',e)} /* V217: uso por requisição do Almoxarifado sai do saldo do setor */
  MEMO_EST={m:DATA.estoqueMov,v:DATA.vendas,c:DATA.compras,u:DATA.consumos,a:DATA.alm,p:DATA.produtos,l:LCF,s};return s;
 }
 const saldoP=id=>saldos()[id]||0;
@@ -14755,7 +14755,8 @@ function movimentosV(setor){
  DATA.vendas.forEach(v=>{if(v.fluxo!=='pedido')return;
   (v.baixas||[]).forEach((b,k)=>(b.itens||[]).forEach((i,j)=>{if(!doS(i.produtoId))return;out.push({k:'p',id:v.id+':b'+k+':'+j,data:b.data,hora:b.hora||'',tipo:'Venda',produtoId:i.produtoId,qtd:-(+i.qtd||0),anterior:i.anterior,atual:i.atual,motivo:'Pedido nº '+fNumV(v.numero)+' · '+b.desc+' · '+((v.cliente||{}).nome||''),por:b.por,ref:'#/venda/'+v.id,em:b.em||''})}));
   (v.devolucoes||[]).forEach((d,k)=>(d.itens||[]).forEach((i,j)=>{if(!doS(i.produtoId))return;out.push({k:'p',id:v.id+':d'+k+':'+j,data:d.data,hora:(d.em||'').slice(11,16),tipo:'Devolução',produtoId:i.produtoId,qtd:d.voltaEstoque?+i.qtd||0:0,anterior:i.anterior,atual:i.atual,motivo:'Pedido nº '+fNumV(v.numero)+' · '+d.destinacao+' · '+d.motivo,por:d.por,ref:'#/venda/'+v.id,em:d.em||''})}))});
- if(window.JB_ESTOQUE)try{JB_ESTOQUE.entradasNoSetor().forEach(x=>{if(!doS(x.produtoId))return;out.push({k:'a',id:x.id,data:x.data,hora:x.hora||'',tipo:x.tipo,produtoId:x.produtoId,qtd:x.qtd,anterior:null,atual:null,motivo:x.doc,por:x.por,ref:x.href,em:x.em||''})})}catch(e){}
+ if(window.JB_ESTOQUE)try{JB_ESTOQUE.entradasNoSetor().forEach(x=>{if(!doS(x.produtoId))return;out.push({k:'a',id:x.id,data:x.data,hora:x.hora||'',tipo:x.tipo,produtoId:x.produtoId,qtd:x.qtd,anterior:null,atual:null,motivo:x.doc,por:x.por,ref:x.href,em:x.em||''})});
+  JB_ESTOQUE.usosNoSetor().forEach(x=>{if(!doS(x.produtoId))return;out.push({k:'q',id:x.id,data:x.data,hora:x.hora||'',tipo:x.tipo,produtoId:x.produtoId,qtd:x.qtd,anterior:null,atual:null,motivo:x.doc,por:x.por,ref:x.href,em:x.em||''})})}catch(e){}
  DATA.consumos.forEach(c=>{if(!doS(c.produtoId)||c.origem==='Posto externo')return;out.push({k:'c',id:c.id,data:c.data,hora:c.hora||'',tipo:'Consumo',produtoId:c.produtoId,qtd:-(+c.quantidade||0),anterior:c.anterior,atual:c.atual,
   motivo:[c.combLenha?'Fornecedor de lenha: '+(c.combLenha.fornecedorNome||''):c.abastecidoEm==='Veículo de terceiro'?'Terceiro: '+(c.terceiroNome||''):nomeLocal(LOCAL(c.localId)),c.operador,c.medidor!=null?'km/h '+fNum(c.medidor):''].filter(Boolean).join(' · '),por:c.criadoPor,ref:'#/consumos/'+c.id,em:c.criadoEm||''})});
  return out.sort((a,b)=>(b.data+' '+b.hora+' '+b.em).localeCompare(a.data+' '+a.hora+' '+a.em));
@@ -22126,7 +22127,7 @@ function calcAlm(){
  /* V165: linha de entrada que foi direto para o estoque de outro setor (Combustível) não fica no almoxarifado */
  const JE=window.JB_ESTOQUE;const foraE=(e,l)=>!!JE&&JE.destinoLinha(e,l)!=='almox';
  DATA.almEntradas.forEach(e=>fretesDe(e).forEach(x=>{if(foraE(e,x.l))return;const o=g(x.l.itemId);o.eq+=x.q;if(semPreco(x.l))o.sv+=x.q;else{o.eqc+=x.q;o.ev+=x.v+x.fr}if(String(e.data||'')>o.ultEnt)o.ultEnt=String(e.data||'')}));
- DATA.almSaidas.forEach(s=>(s.itens||[]).forEach(l=>{if(!l||!l.itemId)return;const o=g(l.itemId);o.sq+=+l.qtd||0;if(String(s.data||'')>o.ultSai)o.ultSai=String(s.data||'')}));
+ DATA.almSaidas.forEach(s=>(s.itens||[]).forEach(l=>{if(!l||!l.itemId)return;const o=g(l.itemId);o.sq+=(+l.qtd||0)-(+l.qtdSetor||0);if(String(s.data||'')>o.ultSai)o.ultSai=String(s.data||'')}));
  DATA.almDevolucoes.forEach(d=>(d.itens||[]).forEach(l=>{if(l&&l.itemId)g(l.itemId).dq+=+l.qtd||0}));
  DATA.almAjustes.forEach(a=>{if(!a.itemId)return;if(JE&&ajFora(a))return;const q=+a.qtd||0;g(a.itemId).aq+=a.tipo==='saida'?-q:q});
  DATA.almEpis.forEach(x=>{if(x.itemId)g(x.itemId).epi+=+x.qtd||0});
@@ -23015,12 +23016,32 @@ function voltarDoCadastro(d){if(!d||!d.aguardaId)return;const id=d.aguardaId;d.a
 /* ================= almoxarifado: requisição (saída) ================= */
 let RS=null;
 window.JB_RASC_S={ler:()=>RS,por:v=>{RS=v}};
-const setoresAlm=()=>[...new Set([...(CFG.setores||[]),'Cozinha','Manutenção','Produção','Administrativo',...DATA.almSaidas.map(s=>s.setor).filter(Boolean)])];
+const setoresAlm=()=>[...new Set([...(CFG.setores||[]),'Cozinha','Combustível','Manutenção','Produção','Administrativo',...DATA.almSaidas.map(s=>s.setor).filter(Boolean)])];
 function rascunhoS(s){
  if(s)return{id:s.id,numero:s.numero,data:s.data||hoje(),setor:s.setor||'',maquinaId:s.maquinaId||'',finalidade:s.finalidade||'',solicitante:s.solicitante||'',autorizado:s.autorizado||'',entregador:s.entregador||'',obs:s.obs||'',itens:clone(s.itens||[]).map(l=>({itemId:l.itemId,qtd:l.qtd}))};
  return{id:null,numero:null,data:hoje(),setor:'',maquinaId:'',finalidade:'',solicitante:'',autorizado:'',entregador:respP(ABA_ALM),obs:'',itens:[{itemId:'',qtd:''}]}}
-function dispParaSaida(itemId,d){/* disponível + o que esta própria requisição já tinha tirado */
- const e=estI(itemId);let x=e.disp;if(d.id){const ant=DATA.almSaidas.find(s=>s.id===d.id);if(ant)(ant.itens||[]).forEach(l=>{if(l.itemId===itemId)x+=+l.qtd||0})}return r3(x)}
+function dispParaSaida(itemId,d){/* disponível + o que esta própria requisição já tinha tirado do almoxarifado */
+ const e=estI(itemId);let x=e.disp;if(d.id){const ant=DATA.almSaidas.find(s=>s.id===d.id);if(ant)(ant.itens||[]).forEach(l=>{if(l.itemId===itemId)x+=(+l.qtd||0)-(+l.qtdSetor||0)})}return r3(x)}
+/* V217 (08/12/2026, pedido do Jeferson): requisição do Almoxarifado para o Setor de Combustível já é USO.
+   O que for produto do Combustível (Arla, óleo, graxa…) sai direto do estoque do setor, como uso, e não fica parado lá.
+   Um registro só (a própria requisição, no almoxarifado): guarda quanto saiu do estoque do Combustível (qtdSetor, qtdSetorUn). */
+const JEs=()=>window.JB_ESTOQUE||null;
+const paraCmbS=d=>{try{const J=JEs();return !!J&&J.destinoCombustivel(d.setor,d.maquinaId)}catch(e){return false}};
+function setorDispS(itemId,d){/* quanto do estoque do Combustível esta requisição pode usar (na unidade do item), contando o que ela mesma já usou */
+ const J=JEs();if(!J||!paraCmbS(d))return 0;let x=J.saldoSetorItem(itemId);if(!J.itemDoSetor(itemId))return 0;
+ if(d.id){const ant=DATA.almSaidas.find(s=>s.id===d.id);if(ant)(ant.itens||[]).forEach(l=>{if(l.itemId===itemId)x+=+l.qtdSetor||0})}return r3(Math.max(0,x))}
+function repartirS(d){/* por linha: quanto sai do almoxarifado (a) e quanto do estoque do Combustível (s); o almoxarifado vem primeiro */
+ const resto={};const J=JEs();const cmb=paraCmbS(d);
+ return d.itens.map(l=>{if(!l.itemId||!(numE(l.qtd)>0))return{a:0,s:0};
+  if(resto[l.itemId]==null)resto[l.itemId]=Math.max(0,dispParaSaida(l.itemId,d));
+  const q=r3(numE(l.qtd));const doAlm=r3(Math.min(q,resto[l.itemId]));resto[l.itemId]=r3(resto[l.itemId]-doAlm);
+  const s=cmb&&J&&J.itemDoSetor(l.itemId)?r3(q-doAlm):0;return{a:r3(q-s),s}})}
+function custoLinhaS(itemId,r){/* valor da linha: parte do almoxarifado pelo custo médio dele, parte do Combustível pelo custo médio do setor */
+ const cmA=estI(itemId).cm;const J=JEs();const cmS=r.s>0&&J?J.custoSetorItem(itemId):0;
+ const alm=r2(r.a*cmA),set=r2(r.s*cmS);return{alm,set,total:r2(alm+set),cmA,cmS}}
+async function guardarVersoesS(d,itemId){/* versão do produto do Combustível no momento em que a pessoa o escolhe (evita duas pessoas usarem o mesmo saldo) */
+ try{const J=JEs();if(!J||!paraCmbS(d))return;const pid=J.produtoDoItemSetor(itemId);if(!pid)return;d._vp=d._vp||{};if(d._vp[pid])return;d._vp[pid]=1;
+  const v=await J.lerVersoes(['p:'+pid]);if(v)d._vers=Object.assign({},d._vers||{},v)}catch(e){}}
 function conferirS(d){
  const e=[],a=[];const ls=d.itens.filter(l=>l.itemId&&numE(l.qtd)>0);
  if(!d.data)e.push('Informe a data.');else if(d.data>hoje())e.push('A data não pode ser futura.');
@@ -23028,27 +23049,32 @@ function conferirS(d){
  if(!ls.length)e.push('Inclua pelo menos um item com quantidade.');
  const porI={};ls.forEach(l=>{porI[l.itemId]=r3((porI[l.itemId]||0)+numE(l.qtd))});
  Object.entries(porI).forEach(([id,q])=>{const i=ITEM(id);if(!i){e.push('Item não encontrado.');return}const disp=dispParaSaida(id,d);
-  if(q>disp+1e-9)e.push('Estoque insuficiente de '+i.nome+': disponível '+fQtd(disp)+' '+un(i.unidade)+', saída de '+fQtd(q)+'.')});
+  const sd=setorDispS(id,d);const tem=Math.max(0,disp)+sd;
+  if(q>tem+1e-9)e.push('Estoque insuficiente de '+i.nome+': disponível '+fQtd(Math.max(0,disp))+' '+un(i.unidade)+(sd>0?' no Almoxarifado e '+fQtd(sd)+' no estoque do Combustível':'')+', saída de '+fQtd(q)+'.')});
+ if(repartirS(d).some(x=>x.s>0)){if(!String(d.finalidade||'').trim())e.push('Informe a finalidade: o que sai do estoque do Combustível entra como uso do setor.');
+  a.push('Requisição para o Combustível é uso: a parte que vem do estoque do setor baixa agora, como uso, e não fica no estoque.')}
  d.itens.forEach((l,k)=>{if(l.itemId&&!(numE(l.qtd)>0))e.push('Linha '+(k+1)+': informe a quantidade.')});
  if(d.id){const devs=devDe(d.id);if(devs.length){const dv={};devs.forEach(x=>(x.itens||[]).forEach(l=>{dv[l.itemId]=(dv[l.itemId]||0)+(+l.qtd||0)}));
   Object.entries(dv).forEach(([id,q])=>{if((porI[id]||0)<q-1e-9)e.push('Já voltaram '+fQtd(q)+' de '+nomeItem(ITEM(id))+' desta requisição: a saída não pode ser menor.')})}}
  if(d.maquinaId&&!nomeMaq(d.maquinaId))a.push('Máquina não encontrada.');
  return{erros:e,avisos:a,ls}}
 function linhasS(d){
- const opI=sel=>`<option value="">Selecione…</option>`+optsItens(i=>estI(i.id).saldo>0&&i.categoria!=='EPI',sel).map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
+ const cmbS=paraCmbS(d);const rep=repartirS(d);
+ const opI=sel=>`<option value="">Selecione…</option>`+optsItens(i=>i.categoria!=='EPI'&&(estI(i.id).saldo>0||(cmbS&&setorDispS(i.id,d)>0)),sel).map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
  return d.itens.map((l,k)=>{const i=ITEM(l.itemId);const e=i?estI(i.id):null;const disp=i?dispParaSaida(i.id,d):0;
-  return `<tr data-li="${k}"><td data-l="Item"><div class="cmp"><select data-si="itemId" aria-label="Item da linha ${k+1}">${opI(l.itemId)}</select></div>${i?`<small class="vd-saldo">Disponível ${esc(fQtd(disp)+' '+un(i.unidade))}${e.emp?' ('+esc(fQtd(e.emp))+' emprestado)':''}</small>`:''}</td>
+  return `<tr data-li="${k}"><td data-l="Item"><div class="cmp"><select data-si="itemId" aria-label="Item da linha ${k+1}">${opI(l.itemId)}</select></div>${i?`<small class="vd-saldo">Disponível ${esc(fQtd(disp)+' '+un(i.unidade))}${setorDispS(i.id,d)>0?' no Almoxarifado + '+esc(fQtd(setorDispS(i.id,d))+' '+un(i.unidade))+' no estoque do Combustível':''}${e.emp?' ('+esc(fQtd(e.emp))+' emprestado)':''}</small>`:''}</td>
    <td data-l="Quantidade" class="num"><div class="cmp"><input data-si="qtd" type="number" step="any" min="0" inputmode="decimal" value="${esc(l.qtd)}" aria-label="Quantidade da linha ${k+1}"></div></td>
-   <td data-l="Un.">${esc(i?un(i.unidade):'—')}</td><td data-l="Custo médio" class="num">${esc(i?fMoeda(e.cm):'—')}</td>
-   <td data-l="Valor" class="num" data-st="${k}">${esc(fMoeda(i?r2(numE(l.qtd)*e.cm):0))}</td>
+   <td data-l="Un.">${esc(i?un(i.unidade):'—')}</td><td data-l="Custo médio" class="num">${esc(i?fMoeda(e.cm>0||!(rep[k]&&rep[k].s>0)?e.cm:custoLinhaS(i.id,rep[k]).cmS):'—')}</td>
+   <td data-l="Valor" class="num" data-st="${k}">${esc(fMoeda(i?custoLinhaS(i.id,rep[k]||{a:numE(l.qtd),s:0}).total:0))}</td>
    <td>${d.itens.length>1?`<button type="button" class="ib" data-srm="${k}" aria-label="Tirar a linha ${k+1}">${ic('fechar')}</button>`:''}</td></tr>`}).join('')}
 function resumoS(d){
- const r=conferirS(d);const ln=(l,v,cls)=>`<div class="${cls||''}"><span>${esc(l)}</span><b>${esc(v)}</b></div>`;const val=r2(soma(r.ls,l=>numE(l.qtd)*estI(l.itemId).cm));
+ const r=conferirS(d);const ln=(l,v,cls)=>`<div class="${cls||''}"><span>${esc(l)}</span><b>${esc(v)}</b></div>`;
+ const rep=repartirS(d);let val=0,usoC=0;d.itens.forEach((l,k)=>{if(!l.itemId||!(numE(l.qtd)>0))return;const c=custoLinhaS(l.itemId,rep[k]);val=r2(val+c.total);usoC=r2(usoC+c.set)});
  const er=d.tentou?r.erros:r.erros.filter(x=>/insuficiente|voltaram|não pode/.test(x));
- return `<h3>Resumo da requisição</h3><div class="vd-tot">${ln('Itens',String(r.ls.length))}${ln('Valor pelo custo médio',fMoeda(val),'vd-grande')}${ln('Setor',d.setor||'—')}${ln('Entregue para',d.solicitante||'—')}</div>
+ return `<h3>Resumo da requisição</h3><div class="vd-tot">${ln('Itens',String(r.ls.length))}${ln('Valor pelo custo médio',fMoeda(val),'vd-grande')}${usoC>0?ln('Uso lançado no Combustível',fMoeda(usoC)):''}${ln('Setor',d.setor||'—')}${ln('Entregue para',d.solicitante||'—')}</div>
   ${er.length||r.avisos.length?`<ul class="vd-avisos">${er.map(x=>`<li class="pe">${esc(x)}</li>`).join('')}${r.avisos.map(x=>`<li class="at">${esc(x)}</li>`).join('')}</ul>`:''}
   <button type="button" class="btn pri vd-ok" id="sOk" ${pode('almSaida','e')?'':'disabled'}>${ic('saida')}${d.id?'Salvar alterações':'Confirmar requisição'}</button>
-  <ol class="vd-passos"><li>${d.id?'Mantém o número '+esc(fReq(d.numero)):'Recebe número próprio (Req. 0001, 0002…)'}</li><li>Baixa o estoque pelo custo médio</li><li>Gera a requisição para assinar</li></ol>`}
+  <ol class="vd-passos"><li>${d.id?'Mantém o número '+esc(fReq(d.numero)):'Recebe número próprio (Req. 0001, 0002…)'}</li><li>${usoC>0?'Baixa o almoxarifado e o estoque do Combustível (uso) pelo custo médio':'Baixa o estoque pelo custo médio'}</li><li>Gera a requisição para assinar</li></ol>`}
 function formS(c){
  const d=RS;const novo=!d.id;const maqs=LOCAIS_MAQ();
  c.innerHTML=cab('saida',novo?'Nova requisição':'Editar '+fReq(d.numero),'Para onde vai o material, quem pediu, quem autorizou e quem entregou. Nada é gravado até você confirmar.',`<a class="btn" href="${novo?'#/almSaidas':'#/almSaida/'+esc(d.id)}">${ic('esquerda')}Voltar</a>`)+
@@ -23069,10 +23095,11 @@ function formS(c){
   </form><aside class="vd-resumo" id="sResumo">${resumoS(d)}</aside></div>`;
  const atuRes=()=>{const r=$('#sResumo',c);if(!r)return;const h=resumoS(d);if(r._h!==h){r.innerHTML=h;r._h=h}};
  const atuItens=()=>{$('#sItens',c).innerHTML=linhasS(d);atuRes()};
- c.addEventListener('input',e=>{const t=e.target;if(t.dataset.sv){d[t.dataset.sv]=t.value;atuRes();return}
-  const li=t.closest('[data-li]');if(li&&t.dataset.si==='qtd'){const k=+li.dataset.li;const l=d.itens[k];if(!l)return;l.qtd=t.value===''?'':+t.value;const cel=$(`[data-st="${k}"]`,c);if(cel&&l.itemId)cel.textContent=fMoeda(r2(numE(l.qtd)*estI(l.itemId).cm));atuRes()}});
- c.addEventListener('change',e=>{const t=e.target;if(t.dataset.sv&&t.tagName==='SELECT'){d[t.dataset.sv]=t.value;atuRes();return}
-  const li=t.closest('[data-li]');if(li&&t.dataset.si==='itemId'){d.itens[+li.dataset.li].itemId=t.value;atuItens()}});
+ let cmb0=paraCmbS(d);const refazCmb=()=>{const n=paraCmbS(d);if(n!==cmb0){cmb0=n;atuItens()}};
+ c.addEventListener('input',e=>{const t=e.target;if(t.dataset.sv){d[t.dataset.sv]=t.value;if(t.dataset.sv==='setor'||t.dataset.sv==='maquinaId')refazCmb();atuRes();return}
+  const li=t.closest('[data-li]');if(li&&t.dataset.si==='qtd'){const k=+li.dataset.li;const l=d.itens[k];if(!l)return;l.qtd=t.value===''?'':+t.value;const rp=repartirS(d);d.itens.forEach((x,j)=>{const cj=$(`[data-st="${j}"]`,c);if(cj&&x.itemId)cj.textContent=fMoeda(custoLinhaS(x.itemId,rp[j]||{a:numE(x.qtd),s:0}).total)});atuRes()}});
+ c.addEventListener('change',e=>{const t=e.target;if(t.dataset.sv&&t.tagName==='SELECT'){d[t.dataset.sv]=t.value;if(t.dataset.sv==='maquinaId')refazCmb();atuRes();return}
+  const li=t.closest('[data-li]');if(li&&t.dataset.si==='itemId'){d.itens[+li.dataset.li].itemId=t.value;atuItens();guardarVersoesS(d,t.value)}});
  c.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
   if(t.id==='sAdd'){d.itens.push({itemId:'',qtd:''});atuItens();const s=$$('#sItens select',c).pop();if(s)s.focus();return}
   if(t.dataset.srm!=null){d.itens.splice(+t.dataset.srm,1);if(!d.itens.length)d.itens.push({itemId:'',qtd:''});atuItens();return}
@@ -23086,15 +23113,23 @@ async function salvarS(btn){
  btn.disabled=true;let numero=ant?ant.numero:null;
  if(!ant){try{numero=await reservarSeqV('numeracao/almSaidas',Math.max(0,...DATA.almSaidas.map(s=>+s.numero||0)))}catch(e){btn.disabled=false;toast('Não deu para reservar o número agora. Tente de novo. Nada foi gravado.','erro');return}}
  const r2b=conferirS(d);if(r2b.erros.length){btn.disabled=false;toast(r2b.erros[0]+' Nada foi gravado.','erro');renderTela();return}
- const agora=agoraIso();
- const itens=r2b.ls.map(l=>{const q=r3(numE(l.qtd));const velho=ant&&(ant.itens||[]).find(x=>x.itemId===l.itemId&&ig(x.qtd,q));
+ const agora=agoraIso();const JE=JEs();const rep=repartirS(d);
+ const itens=r2b.ls.map(l=>{const q=r3(numE(l.qtd));const r=rep[d.itens.indexOf(l)]||{a:q,s:0};
+  const velho=ant&&(ant.itens||[]).find(x=>x.itemId===l.itemId&&ig(x.qtd,q)&&ig(+x.qtdSetor||0,r.s));
+  if(r.s>0){/* V217: parte do estoque do Combustível, lançada como uso do setor */
+   if(velho&&velho.qtdSetorUn>0)return{itemId:l.itemId,qtd:q,custoUnit:velho.custoUnit,custoTotal:velho.custoTotal,qtdSetor:r.s,qtdSetorUn:velho.qtdSetorUn,produtoSetorId:velho.produtoSetorId,custoSetor:velho.custoSetor};
+   const cl=custoLinhaS(l.itemId,r);const pid=JE.produtoDoItemSetor(l.itemId);
+   return{itemId:l.itemId,qtd:q,custoUnit:q>0?Math.round(cl.total/q*10000)/10000:0,custoTotal:cl.total,qtdSetor:r.s,qtdSetorUn:r3(r.s*JE.fatorItemSetor(l.itemId)),produtoSetorId:pid,custoSetor:cl.set}}
   const cu=velho&&velho.custoUnit!=null?+velho.custoUnit:Math.round(estI(l.itemId).cm*10000)/10000;return{itemId:l.itemId,qtd:q,custoUnit:cu,custoTotal:r2(q*cu)}});
+ const pidsS=[...new Set(itens.filter(l=>l.qtdSetor>0).map(l=>l.produtoSetorId).filter(Boolean))];
+ if(pidsS.length){let rv={ok:true};try{rv=await JE.reservarProdutos(pidsS,d._vers)}catch(err){rv={ok:false,erro:err}}
+  if(!rv||!rv.ok){btn.disabled=false;d._vers=null;d._vp=null;toast('Outra pessoa mexeu no estoque do Combustível agora mesmo. O saldo foi atualizado: confira e confirme de novo. Nada foi gravado.','erro');renderTela();return}}
  const setorS=String(d.setor||'').trim()||String(((typeof LOCAL==='function'&&d.maquinaId?LOCAL(d.maquinaId):null)||{}).setorTrabalho||'').trim()||setorDaPessoa(d.solicitante);
  const rec={...(ant?clone(ant):{id:novoId(),criadoEm:agora,criadoPor:eu()}),numero,data:d.data,setor:setorS,maquinaId:d.maquinaId||'',finalidade:String(d.finalidade||'').trim(),
   solicitante:String(d.solicitante||'').trim(),autorizado:String(d.autorizado||'').trim(),entregador:String(d.entregador||'').trim(),obs:String(d.obs||'').trim(),itens,alteradoEm:agora,alteradoPor:eu()};
  try{await gravar('almSaidas',rec,ant);await registrarLog('almSaidas',rec.id,ant?'alterou':'criou',ant,rec,rotulosDe(MODS.almSaidas))}
  catch(err){btn.disabled=false;toast(msgFalhaSalvar(err),'erro');return}
- RS=null;toast(ant?'Requisição alterada.':fReq(numero)+' registrada. Estoque baixado.','ok');JBNAV.ir('#/almSaida/'+rec.id);
+ RS=null;toast(ant?'Requisição alterada.':fReq(numero)+' registrada. Estoque baixado'+(pidsS.length?' (parte saiu do estoque do Combustível, como uso)':'')+'.','ok');JBNAV.ir('#/almSaida/'+rec.id);
 }
 function detalheS(c,s){
  const ed=pode('almSaida','e');const devs=devDe(s.id);const dv={};devs.forEach(x=>(x.itens||[]).forEach(l=>{dv[l.itemId]=r3((dv[l.itemId]||0)+(+l.qtd||0))}));
@@ -23105,7 +23140,7 @@ function detalheS(c,s){
    <section class="bloco"><h3>Dados da requisição</h3>${kvV([['Número',esc(fReq(s.numero))],['Data',esc(fData(s.data))],['Setor',esc(s.setor||'—')],['Máquina',esc(nomeMaq(s.maquinaId)||'—')],['Finalidade',esc(s.finalidade||'—'),1],
     ['Entregue para',esc(s.solicitante||'—')],['Autorizado por',esc(s.autorizado||'—')],['Entregue por',esc(s.entregador||'—')],['Lançado por',esc(quem(s)||'—')],s.obs?['Observações',esc(s.obs),1]:null])}</section>
    <section class="bloco"><h3>Valor</h3>${kvV([['Valor pelo custo médio',esc(fMoeda(valorSaida(s)))],['Devoluções',esc(String(devs.length))],['Valor devolvido',esc(fMoeda(r2(soma(devs,x=>soma(x.itens||[],l=>{const o=(s.itens||[]).find(i=>i.itemId===l.itemId);return(+l.qtd||0)*(o&&o.custoUnit!=null?+o.custoUnit:estI(l.itemId).cm)})))))]])}</section>
-   <section class="bloco w2"><h3>Itens</h3>${tabela(['Item',['Saiu',1],['Voltou',1],'Un.',['Custo unit.',1],['Valor',1]],(s.itens||[]).map(l=>{const i=ITEM(l.itemId);return `<tr>${td('Item',esc(rotItem(i)))}${td('Saiu',esc(fQtd(l.qtd)),1)}${td('Voltou',esc(dv[l.itemId]?fQtd(dv[l.itemId]):'—'),1)}${td('Un.',esc(un((i||{}).unidade)))}${td('Custo unit.',esc(fMoeda(l.custoUnit!=null?l.custoUnit:estI(l.itemId).cm)),1)}${td('Valor',esc(fMoeda(l.custoTotal!=null?l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm)),1)}</tr>`}))}</section>
+   <section class="bloco w2"><h3>Itens</h3>${tabela(['Item',['Saiu',1],['Voltou',1],'Un.',['Custo unit.',1],['Valor',1]],(s.itens||[]).map(l=>{const i=ITEM(l.itemId);return `<tr>${td('Item',esc(rotItem(i)))}${td('Saiu',esc(fQtd(l.qtd))+(+l.qtdSetor>0?'<br><small>'+esc(fQtd(l.qtdSetor))+' do estoque do Combustível (uso)</small>':''),1)}${td('Voltou',esc(dv[l.itemId]?fQtd(dv[l.itemId]):'—'),1)}${td('Un.',esc(un((i||{}).unidade)))}${td('Custo unit.',esc(fMoeda(l.custoUnit!=null?l.custoUnit:estI(l.itemId).cm)),1)}${td('Valor',esc(fMoeda(l.custoTotal!=null?l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm)),1)}</tr>`}))}</section>
    ${devs.length?`<section class="bloco w2"><h3>Devoluções</h3>${tabela(['Data','Itens','Observação',''],devs.slice().sort((a,b)=>String(b.data).localeCompare(String(a.data))).map(x=>`<tr>${td('Data',esc(fData(x.data)))}${td('Itens',esc((x.itens||[]).map(l=>fQtd(l.qtd)+' '+un((ITEM(l.itemId)||{}).unidade)+' '+nomeItem(ITEM(l.itemId))).join('; ')))}${td('Observação',esc(x.obs||'—'))}<td class="acs">${ed?`<button type="button" class="btn min perigo" data-devx="${esc(x.id)}">Excluir</button>`:''}</td></tr>`))}</section>`:''}
    <section class="bloco w2"><h3>Histórico de alterações</h3><div class="vv-hist">${historicoHtml('almSaidas',s.id)}</div></section></div>`;
  $('#sdDoc',c).onclick=()=>verDoc(docSaida(s),{voltar:'#/almSaida/'+s.id});
@@ -23140,7 +23175,7 @@ function docSaida(s){
  D.meta=[['Requisição',fReq(s.numero)],['Data',fData(s.data)],['Setor',s.setor||'—']];
  D.quadros=[{rot:'DESTINO',campos:[['Entregue para',s.solicitante||'—'],['Setor',s.setor||'—'],['Máquina, veículo ou forno',nomeMaq(s.maquinaId)||'—'],['Finalidade',s.finalidade||'—',1]]},quadroEmpresaDoc('ALMOXARIFADO / COZINHA')];
  D.parteNome=s.solicitante||s.setor||'';D.arquivo='Requisicao_'+String(+s.numero||0).padStart(4,'0')+'_'+nomeArq(s.setor||'setor');D.rodape='Requisição de materiais '+fReq(s.numero)+' · '+(s.setor||'');
- D.blocos.push({tipo:'tabela',head:['Item','Quantidade','Unidade','Custo unitário','Valor'],dir:[1,3,4],body:(s.itens||[]).map(l=>{const i=ITEM(l.itemId)||{};return[rotItem(i),fQtd(l.qtd),un(i.unidade),fMoeda(l.custoUnit!=null?l.custoUnit:estI(l.itemId).cm),fMoeda(l.custoTotal!=null?l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm)]}),foot:['Total','','','',fMoeda(valorSaida(s))]});
+ D.blocos.push({tipo:'tabela',head:['Item','Quantidade','Unidade','Custo unitário','Valor'],dir:[1,3,4],body:(s.itens||[]).map(l=>{const i=ITEM(l.itemId)||{};return[rotItem(i),fQtd(l.qtd)+(+l.qtdSetor>0?' ('+fQtd(l.qtdSetor)+' do estoque do Combustível)':''),un(i.unidade),fMoeda(l.custoUnit!=null?l.custoUnit:estI(l.itemId).cm),fMoeda(l.custoTotal!=null?l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm)]}),foot:['Total','','','',fMoeda(valorSaida(s))]});
  if(s.obs)D.blocos.push({tipo:'p',texto:'Observações: '+s.obs});
  D.blocos.push({tipo:'aviso',texto:'Valores pelo custo médio das compras. Documento de controle interno do almoxarifado.'});
  const emp=CFG.empresa||{};D.local=(emp.cidade?emp.cidade+', ':'')+dataExtenso(s.data)+'.';
@@ -23192,7 +23227,7 @@ function movsAlm(){
  const L=[];const add=x=>L.push(x);
  const JE=window.JB_ESTOQUE;
  DATA.almEntradas.forEach(e=>fretesDe(e).forEach((x,k)=>JE&&JE.destinoLinha(e,x.l)!=='almox'?add({k:'e'+e.id+k,data:e.data,tipo:'Entrada',rot:'Entrada direto para o Combustível',itemId:x.l.itemId,q:0,valor:0,sv:semPreco(x.l),doc:'Entrada · '+nomeFornA(e.fornecedorId)+(e.nota?' · nota '+e.nota:'')+' · '+fQtd(x.q)+' '+un((ITEM(x.l.itemId)||{}).unidade)+' foram para o estoque do Setor de Combustível',href:'#/almEntrada/'+e.id,ord:e.createdAt||e.criadoEm||''}):add({k:'e'+e.id+k,data:e.data,tipo:'Entrada',rot:'Entrada (compra)',itemId:x.l.itemId,q:x.q,valor:r2(x.v+x.fr),sv:semPreco(x.l),doc:'Entrada · '+nomeFornA(e.fornecedorId)+(e.nota?' · nota '+e.nota:''),href:'#/almEntrada/'+e.id,ord:e.createdAt||e.criadoEm||''})));
- DATA.almSaidas.forEach(s=>(s.itens||[]).forEach((l,k)=>add({k:'s'+s.id+k,data:s.data,tipo:'Saída',rot:'Saída (requisição)',itemId:l.itemId,q:-(+l.qtd||0),valor:-(l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm),doc:fReq(s.numero)+' · '+([s.solicitante?'para '+s.solicitante:'',s.setor||'',s.maquinaId?nomeMaq(s.maquinaId):''].filter(Boolean).join(' · ')||'—'),href:'#/almSaida/'+s.id,ord:s.criadoEm||''})));
+ DATA.almSaidas.forEach(s=>(s.itens||[]).forEach((l,k)=>add({k:'s'+s.id+k,data:s.data,tipo:'Saída',rot:'Saída (requisição)',itemId:l.itemId,q:-((+l.qtd||0)-(+l.qtdSetor||0)),valor:-((l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm)-(+l.custoSetor||0)),doc:fReq(s.numero)+' · '+([s.solicitante?'para '+s.solicitante:'',s.setor||'',s.maquinaId?nomeMaq(s.maquinaId):''].filter(Boolean).join(' · ')||'—')+(+l.qtdSetor>0?' · '+fQtd(l.qtdSetor)+' saíram do estoque do Combustível (uso)':''),href:'#/almSaida/'+s.id,ord:s.criadoEm||''})));
  DATA.almDevolucoes.forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId);(d.itens||[]).forEach((l,k)=>{const o=s&&(s.itens||[]).find(i=>i.itemId===l.itemId);
   add({k:'d'+d.id+k,data:d.data,tipo:'Devolução',rot:'Devolução',itemId:l.itemId,q:+l.qtd||0,valor:(+l.qtd||0)*(o&&o.custoUnit!=null?+o.custoUnit:estI(l.itemId).cm),doc:'Devolução '+(s?fReq(s.numero)+(s.solicitante||s.setor?' · de '+(s.solicitante||s.setor):''):''),href:s?'#/almSaida/'+s.id:'',ord:d.criadoEm||''})})});
  DATA.almAjustes.forEach(a=>{const ent=a.tipo!=='saida';const cont=!!a.inventarioId;const cu=ent&&+a.precoUnit>0?+a.precoUnit:estI(a.itemId).cm;
@@ -36732,7 +36767,9 @@ function movsSetor(s,de,ate){
   L.push({uid:'m:'+m.id,data:m.data,hora:m.hora||'',tipo:m.tipo,produtoId:m.produtoId,qtd:r3(+m.delta||0),qtdInf:r3(+m.quantidade||Math.abs(+m.delta||0)),unidade:m.unidade||'',valor:0,parte:m.destino||'',ref:'#/estoqueMov/'+m.id,quem:m.responsavel||nomeUsuario(m.criadoPor),doc:m.motivo||'',rec:m});
   if(m.tipo==='Transferência'&&m.produtoDestinoId)L.push({uid:'m:'+m.id+':d',data:m.data,hora:m.hora||'',tipo:'Transferência (entrada)',produtoId:m.produtoDestinoId,qtd:r3(+m.deltaDestino||0),qtdInf:r3(+m.deltaDestino||0),unidade:m.unidade||'',valor:0,parte:'',ref:'#/estoqueMov/'+m.id,quem:nomeUsuario(m.criadoPor),doc:m.motivo||'',rec:m})});
  if(window.JB_ESTOQUE)try{JB_ESTOQUE.entradasNoSetor().forEach(x=>{const p=PROD(x.produtoId);if(!p||p.setor!==s||!dentro(x.data))return;
-  L.push({uid:'a:'+x.id,data:x.data,hora:x.hora||'',tipo:x.tipo,produtoId:x.produtoId,qtd:r3(x.qtd),qtdInf:r3(Math.abs(x.qtd)),unidade:p.unidade||'',valor:r2(x.valor||0),parte:x.parte||'',ref:x.href,quem:nomeUsuario(x.por),doc:x.doc,rec:x.rec})})}catch(e){console.warn('V165 movs',e)}
+  L.push({uid:'a:'+x.id,data:x.data,hora:x.hora||'',tipo:x.tipo,produtoId:x.produtoId,qtd:r3(x.qtd),qtdInf:r3(Math.abs(x.qtd)),unidade:p.unidade||'',valor:r2(x.valor||0),parte:x.parte||'',ref:x.href,quem:nomeUsuario(x.por),doc:x.doc,rec:x.rec})});
+  JB_ESTOQUE.usosNoSetor().forEach(x=>{const p=PROD(x.produtoId);if(!p||p.setor!==s||!dentro(x.data))return;
+   L.push({uid:x.id,data:x.data,hora:x.hora||'',tipo:x.tipo,produtoId:x.produtoId,qtd:r3(x.qtd),qtdInf:r3(Math.abs(x.qtd)),unidade:p.unidade||'',valor:r2(x.valor||0),parte:x.parte||'',ref:x.href,quem:nomeUsuario(x.por),doc:x.doc,rec:x.rec})})}catch(e){console.warn('V165 movs',e)}
  DATA.consumos.forEach(c=>{if(c.setor!==s||!dentro(c.data))return;const posto=c.origem==='Posto externo';
   L.push({uid:'u:'+c.id,data:c.data,hora:c.hora||'',tipo:ehCb(s)?(posto?'Abastecimento em posto':'Abastecimento'):'Consumo',produtoId:c.produtoId,qtd:posto?0:-r3(+c.quantidade||0),qtdInf:r3(+c.quantidade||0),unidade:c.unidade||'',valor:r2(+c.custoTotal||0),parte:nomeAlvo(c),ref:'#/consumos/'+c.id,quem:c.operador||nomeUsuario(c.criadoPor),doc:[c.fornada,c.cupom?'cupom '+c.cupom:''].filter(Boolean).join(' · '),rec:c})});
  return L.sort((a,b)=>(String(a.data)+a.hora).localeCompare(String(b.data)+b.hora)||a.uid.localeCompare(b.uid));
@@ -51224,6 +51261,9 @@ function linhasEstoqueCL(s){
   if(uid.indexOf('a:')===0){const trf=/^Transfer/i.test(String(m.tipo||''));const ajA=uid.indexOf('a:j:')===0;
    out.push(L({...base,uid,g:trf?'trf':'ent',tipo:m.tipo,sent:'e',est:true,qtd:r3(m.qtd),valor:m.valor||null,parte:lim(m.parte),parteRot:trf||ajA?'Veio de':'Fornecedor',
     quem:lim(m.quem),doc:lim(m.doc),ref:lim(m.ref),kind:trf?'':ajA?'almAjustes':'almEntrada',id:rec.id||'',rec:trf?null:rec,extra:[['Origem',trf?'Almoxarifado':ajA?'Entrada sem compra lançada pelo Almoxarifado':'Compra lançada pelo Almoxarifado']]}));return}
+  /* V217: uso do estoque do Combustível por requisição do Almoxarifado (registro da requisição, no almoxarifado) */
+  if(uid.indexOf('q:')===0){out.push(L({...base,uid,g:'sai',tipo:'Uso por requisição do Almoxarifado',sent:'s',est:true,qtd:r3(m.qtd),valor:m.valor||null,parte:lim(m.parte),parteRot:'Destino',
+    quem:lim(m.quem),doc:lim(m.doc),ref:lim(m.ref),kind:'',id:rec.id||'',rec:null,extra:[['Origem','Requisição do Almoxarifado, lançada como uso do Combustível']]}));return}
   if(uid.indexOf('m:')===0){if(!vM)return;const mv=rec;const destino=/:d$/.test(uid);const t=lim(mv.tipo||m.tipo);const q=r3(m.qtd);
    let g='aju',tipo=t||'Movimentação de estoque',sent=q>=0?'e':'s';
    if(t==='Entrada'){g='ent';tipo='Entrada sem compra';sent='e'}
@@ -55241,6 +55281,7 @@ window.JB_ALMOCO=Object.freeze({COL,COL_CFG,COL_FL,REFS:Object.freeze(REFS.map(r
      (seg.estoque_versao, migração 20261125120000); a operação reserva a versão que viu ao abrir a janela.
    · Tela "Estoque integrado" (#/estoqueCentral): saldo por setor e total, conferência de cadastro e a central de
      movimentações dos dois setores, com filtros.
+   · V217 (08/12/2026): requisição do Almoxarifado para o Combustível já é uso (veja 8b): sai direto do estoque do setor.
    Nada existente é apagado ou reescrito; registros antigos sem destino continuam no almoxarifado. */
 (()=>{
 const SETOR='combustivel',CAT='Combustíveis e lubrificantes';
@@ -55454,7 +55495,7 @@ async function abrirTransferir(itemId){
  await janela('Transferir para o Setor de Combustível',
   `<p>${esc((i.codigo?i.codigo+' · ':'')+i.nome)}<br><span class="ei-saldo">No Almoxarifado: <b>${esc(fQtd(e.saldo)+' '+unI(i))}</b>${p?' · vai para '+esc(nomeProduto(p))+(fator(i)!==1?' (1 '+esc(unI(i))+' = '+esc(fQtd(fator(i)))+' '+esc(p.unidade||'')+')':''):' · o produto do Combustível é criado e ligado agora'}</span></p>
    <div class="campos">${campo('eiQ','Quantidade ('+esc(unI(i))+')','<input id="eiQ" inputmode="decimal" autocomplete="off">')}${campo('eiM','Motivo ou observação','<input id="eiM" autocomplete="off">')}${campo('eiD','Data','<input id="eiD" type="date" max="'+hoje()+'" value="'+hoje()+'">')}</div>
-   <p class="ei-saldo">Transferência não é compra nem consumo: o estoque total não muda e não gera conta a pagar.</p>`,
+   <p class="ei-saldo">Transferência não é compra nem consumo: o estoque total não muda e não gera conta a pagar. Se o material é para usar agora, faça uma requisição para o Combustível: ela vale como uso e não fica parada no estoque do setor.</p>`,
   {ok:'Transferir',depois:async ctl=>{
    const q=num(ctl.v,'#eiQ');const dt=val(ctl.v,'#eiD')||hoje();
    if(!(q>0))throw new Error('Informe a quantidade.');if(dt>hoje())throw new Error('A data não pode ser futura.');
@@ -55527,6 +55568,34 @@ async function abrirRequisicao(pid){
    await gravar('estoqueMov',rec,null);try{await registrarLog('estoqueMov',rec.id,'criou',null,rec)}catch(e){}
    toast('Requisição registrada: saída para '+st+'.','ok');setTimeout(()=>{try{renderTela()}catch(e){}},300);return true}});
 }
+/* ---------------- 8b. V217 (08/12/2026): requisição do Almoxarifado para o Combustível já é USO ----------------
+   Pedido do Jeferson: "quando ele (Paulo) fizer uma requisição pro setor de combustível já é pra uso, então não deixe no
+   estoque do setor de combustível". A requisição (alm, jbt "saida") guarda, por linha, quanto saiu do estoque do Combustível
+   (qtdSetor na unidade do item, qtdSetorUn na unidade do setor). O saldo do setor desconta isso (saldos, movimentações e
+   relatórios leem usosNoSetor). Um registro só: apagar ou corrigir a requisição devolve o saldo sozinho. */
+function destinoCombustivel(setor,maquinaId){
+ try{const t=N(setor||'');if(t&&t.indexOf('combustivel')>=0)return true;
+  const l=maquinaId&&typeof LOCAL==='function'?LOCAL(maquinaId):null;return !!l&&l.setor===SETOR}catch(e){return false}}
+function itemDoSetor(itemId){const i=ITEM(itemId);const p=prodLig(i);return p&&p.setor===SETOR&&controla(p)?{i,p}:null}
+function fatorItemSetor(itemId){const x=itemDoSetor(itemId);return x?fator(x.i):1}
+function produtoDoItemSetor(itemId){const x=itemDoSetor(itemId);return x?x.p.id:''}
+function saldoSetorItem(itemId){const x=itemDoSetor(itemId);return x?r3(Math.max(0,saldoP(x.p.id))/fator(x.i)):0}
+function custoSetorItem(itemId){const x=itemDoSetor(itemId);if(!x)return 0;const cm=typeof custoMedio==='function'?custoMedio(x.p.id):0;return Math.round((+cm||0)*fator(x.i)*10000)/10000}
+let MU={a:null,p:null,v:null};
+function usosNoSetor(){
+ if(MU.a===DATA.alm&&MU.p===DATA.produtos&&MU.v)return MU.v;
+ const out=[];
+ (DATA.almSaidas||[]).forEach(sd=>{if(!sd||sd.cancelado)return;(sd.itens||[]).forEach((l,k)=>{const q=+l.qtdSetorUn;if(!(q>0)||!l.produtoSetorId)return;const i=ITEM(l.itemId);
+  out.push({id:'q:'+sd.id+':'+k,data:sd.data,hora:String(sd.criadoEm||'').length>=16?hh2(sd.criadoEm):'',tipo:'Uso por requisição do Almoxarifado',produtoId:l.produtoSetorId,qtd:-r3(q),valor:+l.custoSetor>0?r2(+l.custoSetor):null,
+   parte:[sd.maquinaId&&typeof LOCAL==='function'&&LOCAL(sd.maquinaId)?nomeLocal(LOCAL(sd.maquinaId)):'',sd.solicitante?'para '+sd.solicitante:'',sd.setor||''].filter(Boolean).join(' · '),
+   doc:'Requisição nº '+String(+sd.numero||0).padStart(4,'0')+(i?' · '+(i.codigo?i.codigo+' ':'')+i.nome:'')+(sd.finalidade?' · '+sd.finalidade:''),href:'#/almSaida/'+sd.id,por:sd.criadoPor,em:sd.criadoEm||'',rec:sd})})});
+ MU={a:DATA.alm,p:DATA.produtos,v:out};return out}
+const hh2=iso=>{try{const d=new Date(iso);return isNaN(d.getTime())?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}catch(e){return ''}};
+/* trava de concorrência para a requisição: usa a versão que a pessoa viu ao escolher o produto (ou a de agora) */
+async function reservarProdutos(pids,vistas){
+ try{let v=vistas&&pids.every(p=>Object.prototype.hasOwnProperty.call(vistas,'p:'+p))?vistas:null;if(!v){sincronizarAgora();v=await lerVersoes(pids.map(p=>'p:'+p))}
+  return await reservar(v)}catch(e){console.warn('V217 reservar',e);return{ok:false,erro:e}}}
+
 /* ligar um item do almoxarifado (já existente) a um produto do Combustível, com o fator de unidade */
 async function abrirLigar(itemId){
  const i=ITEM(itemId);if(!i)return;if(!pode('almItens','e')){toast('Seu perfil não altera itens.','erro');return}
@@ -55968,6 +56037,7 @@ async function entradaDoAlm(o){
  return{ajuste:{destino:SETOR,produtoSetorId:p.id,qtdSetor:q,embalagem:o.embalagem||'',obs:o.obs||''},msg:'Vai para o estoque do Combustível: '+fQtd(q)+' '+un+' de '+p.nome+'. Aparece também no Almoxarifado.'}}
 window.JB_ESTOQUE=Object.freeze({SETOR,CAT,entradaDoAlm,entradasTodas,abrirCompletarAj,saldoTotalItem,fatorItem:fator,classificar,destinoLinha,entradasNoSetor,movsAlmSaldo,htmlDestinoLinha,txtPassoEntrada,prepararLinhasEntrada,conferirEntradaAlm,antesCompraSetor,
  pendDoProd,infoCmb,txtValorProd,txtPrecoProd,embPadrao,lerEmb:lerEmbE,escolha,abrirEntradaProduto,garantirLigacao,criarMestres,mestreDoProduto,produtoDoItem,abrirEntradaLote,abrirCompletar,entradasIntegradas,custoExtra,pendenteE,parecidos,abrirTransferir,abrirDevolver,abrirUsar,abrirRequisicao,abrirLigar,botoesProduto,ligarBotoes,linhasSaldo,linhasCentral,paraConferir,lerVersoes,reservar,
+ destinoCombustivel,itemDoSetor,fatorItemSetor,produtoDoItemSetor,saldoSetorItem,custoSetorItem,usosNoSetor,reservarProdutos,
  _teste:{RX_CMB,RX_FICA,fator,prodLig,itemDoProd}});
 })();
 </script>

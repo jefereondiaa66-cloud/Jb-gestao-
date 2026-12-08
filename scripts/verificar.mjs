@@ -2178,6 +2178,31 @@ teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra �
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V215 não pode usar ' + proibido);
 });
 
+teste('requisicao-combustivel', 'V217: requisição do Almoxarifado para o Combustível já é uso: sai direto do estoque do setor, um registro só (a requisição), sem consumo duplicado e sem nada parado no estoque do setor', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('/* ---------------- 8b. V217'); assert.ok(i >= 0, 'bloco V217 na V165');
+  const j = app.indexOf('/* ligar um item do almoxarifado (já existente)', i); assert.ok(j > i, 'fim do bloco V217');
+  const bloco = app.slice(i, j);
+  /* o almoxarifado só perde a parte que saiu dele; o setor perde a parte da requisição (calculada, sem contador) */
+  assert.ok(app.includes('o.sq+=(+l.qtd||0)-(+l.qtdSetor||0)'), 'o saldo do Almoxarifado desconta só a parte do Almoxarifado');
+  assert.ok(app.includes('JB_ESTOQUE.usosNoSetor().forEach(x=>add(x.produtoId,x.qtd))'), 'o saldo do Combustível desconta o uso por requisição');
+  assert.ok(bloco.includes('function usosNoSetor(') && bloco.includes('qtdSetorUn') && bloco.includes('DATA.almSaidas'), 'o uso vem da própria requisição (registro único)');
+  assert.ok(!/gravar\(\s*'(consumos|estoqueMov)'/.test(bloco), 'a requisição não grava consumo nem movimentação à parte');
+  /* destino Combustível: pelo nome do setor ou pela máquina do setor; sem finalidade não passa */
+  assert.ok(bloco.includes('function destinoCombustivel(') && bloco.includes("l.setor===SETOR"), 'destino reconhecido pelo setor ou pela máquina');
+  assert.ok(app.includes('Informe a finalidade: o que sai do estoque do Combustível entra como uso do setor.'), 'finalidade obrigatória quando sai do estoque do setor');
+  /* concorrência: usa a versão do produto e recusa se outra pessoa mexeu */
+  assert.ok(bloco.includes('async function reservarProdutos(') && app.includes('JE.reservarProdutos(pidsS,d._vers)'), 'trava de concorrência na requisição');
+  assert.ok(app.includes('Outra pessoa mexeu no estoque do Combustível agora mesmo'), 'aviso quando outra pessoa mexeu');
+  /* sem navegação direta no bloco novo e a janela de Transferir avisa */
+  for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V217 não pode usar ' + proibido);
+  assert.ok(app.includes('faça uma requisição para o Combustível: ela vale como uso'), 'Transferir avisa que uso é requisição');
+  /* teste no navegador existe e roda na conferência automática */
+  const ci = ler('.github/workflows/verificar.yml');
+  assert.ok(ler('scripts/testar-requisicao-combustivel.mjs').includes('V217'), 'teste no navegador da V217');
+  assert.ok(ci.includes('node scripts/testar-requisicao-combustivel.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
