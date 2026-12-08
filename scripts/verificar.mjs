@@ -1325,6 +1325,14 @@ teste('vidro', 'Produção no visual "Vidro claro", parte 3 (V206): janela de la
   assert.ok(!/\.remove\(\)|removeChild|innerHTML\s*=\s*''/.test(b), 'não tira nada da tela');
 });
 
+teste('producao-mes', 'Maromba, Paradas e Desenforna abrem no mês atual e a média por hora usa só os dias com horário (V208); só o filtro inicial e o texto dos cartões mudam', () => {
+  const app = ler('app/jb-gestao.html');
+  const j = /<script id="prod-mes-v208">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco da V208'); const b = j[1];
+  assert.ok(b.includes("const MES_PADRAO=['pmaromba','pparadas','pdesenf'];") && b.includes("if(fl&&!st.f[fl.k+'_de']&&!st.f[fl.k+'_ate'])st.f[fl.k+'_de']=mesAtual()+'-01';"), 'só essas três listas, só quando a pessoa ainda não escolheu período');
+  assert.ok(b.includes('const ok=rows.filter(P.conf),cs=ok.map(P.calcMar),com=cs.filter(c=>c.efet>0);') && b.includes('liq/(ef/60)'), 'média por hora só com os lançamentos que têm horas');
+  assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|fetch)\s*\(/.test(b) && !/\.set\(|jbcore/.test(b), 'não grava nada');
+});
+
 teste('grade', 'Controle de Produção por Grade (V156): coleções próprias, valor gravado em cada lançamento, nada apagado nem misturado', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   assert.equal((app.match(/<script id="grade-v156">/g) || []).length, 1, 'um bloco só');
