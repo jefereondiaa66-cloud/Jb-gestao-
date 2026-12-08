@@ -2322,6 +2322,40 @@ teste('requisicao-combustivel', 'V217: requisição do Almoxarifado para o Combu
   }
 });
 
+/* ---------- V222: veículo do dono (SW4 e Hilux) com Trabalho ou Passeio no abastecimento (08/12/2026) ---------- */
+teste('veiculo-dono', 'V222: SW4 e Hilux saem de Veículo de terceiro e viram cadastro Veículo do dono; no abastecimento marca-se Trabalho (entra no custo de produção) ou Passeio (fica fora da DRE), os dois saem da bomba; abastecimentos antigos não mudam', () => {
+  const app = ler('app/jb-gestao.html');
+  /* cadastro: campo no formulário de Veículos e máquinas, na lista e no filtro */
+  assert.ok(app.includes("{k:'veiculoDono',l:'Veículo do dono',t:'sel',op:['Não','Sim']"), 'campo Veículo do dono no cadastro de Veículos e máquinas');
+  assert.ok(app.includes("{k:'veiculoDono',l:'Veículo do dono',op:['Sim','Não'],fn:"), 'filtro Veículo do dono na lista de Veículos e máquinas');
+  /* abastecimento: opção nova, mais Trabalho ou Passeio obrigatório */
+  assert.ok(app.includes("const VEIC_DONO='Veículo do dono';") && app.includes("op:['Máquina da fábrica',VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha']"), 'opção Veículo do dono em Abastecido em');
+  assert.ok(app.includes("{k:'usoDono',l:'Foi para quê?',t:'sel',req:1,op:['Trabalho','Passeio'],sh:ehAbDono"), 'Trabalho ou Passeio é obrigatório só para veículo do dono');
+  assert.ok(app.includes("e.usoDono='Marque se foi para trabalho ou para passeio.'"), 'sem marcar Trabalho ou Passeio não salva');
+  assert.ok(app.includes("if(st.abastecidoEm===VEIC_DONO)return o.filter(x=>donoV(idx(x))||idx(x)===atual);"), 'Veículo do dono lista só os veículos marcados');
+  assert.ok(app.includes("(prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual") && app.includes("(!prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual"), 'Máquina da fábrica e Veículo da empresa não listam carro do dono');
+  /* DRE: Trabalho entra em Combustível; Passeio e sem marcar ficam fora; óleo do trabalho vai para manutenção */
+  assert.ok(app.includes("if(c.abastecidoEm==='Veículo do dono'){if(c.usoDono==='Trabalho')add(oleo?'manut':'combustivel',val,o,t+' · trabalho (veículo do dono)',gc);"), 'Trabalho entra no custo de produção da DRE');
+  assert.ok(app.includes("porque:c.usoDono==='Passeio'?'passeio do dono (fora do custo)':'veículo do dono sem marcar trabalho ou passeio'"), 'Passeio fica fora da DRE, com o motivo');
+  /* bomba: passa pelo mesmo totalizador de sempre (a regra não olha o tipo do abastecimento) */
+  assert.ok(app.includes("const passaNaBomba=c=>!!c&&c.setor==='combustivel'&&c.origem!=='Posto externo';"), 'o abastecimento do dono continua contando no totalizador da bomba');
+  /* lançar vários e lançamento por foto: a linha do veículo do dono também pede Trabalho ou Passeio */
+  assert.ok(app.includes("st.abastecidoEm='Veículo do dono';st.usoDono=L.usoDono||''") && app.includes('<th>Trabalho ou passeio</th>'), 'Lançar vários pede Trabalho ou Passeio na linha do veículo do dono');
+  /* o que já existia não muda: terceiro continua igual e o aviso de setor não cobra veículo do dono */
+  assert.ok(app.includes("c.abastecidoEm!=='Veículo de terceiro'&&c.abastecidoEm!=='Veículo do dono'&&+c.custoTotal>0"), 'aviso de setor não cobra veículo do dono');
+  assert.ok(app.includes("if(c.abastecidoEm==='Veículo de terceiro'){if(val)fora.push({o:'Setor de Combustível',t:nm+' em veículo de terceiro ('"), 'veículo de terceiro continua fora da produção, como antes');
+  /* nada de navegação direta nem de apagar */
+  const ini = app.indexOf('/* veículo do dono: tem que marcar Trabalho ou Passeio'), fim = app.indexOf("{const g0=Object.getOwnPropertyDescriptor(MC,'cols').get;", ini);
+  assert.ok(ini > 0 && fim > ini, 'bloco da V222 encontrado');
+  for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!app.slice(ini, fim).includes(proibido), 'bloco V222 não pode usar ' + proibido);
+  /* teste no navegador existe e roda na conferência automática (só no repositório completo) */
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) {
+    const ci = ler('.github/workflows/verificar.yml');
+    assert.ok(ler('scripts/testar-veiculo-dono.mjs').includes('V222'), 'teste no navegador da V222');
+    assert.ok(ci.includes('node scripts/testar-veiculo-dono.mjs'), 'teste no navegador roda na conferência automática');
+  }
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
