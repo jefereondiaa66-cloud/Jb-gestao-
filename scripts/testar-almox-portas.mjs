@@ -174,6 +174,30 @@ try {
   ok(await page.evaluate(() => DATA.almItens.filter((i) => i.nome === 'Rolamento 6205 2RS').length) === 1, 'item sem marca com nome igual ao de um item com marca pergunta antes e, cancelado, não grava');
   await fecharModal(); await fecharModal();
 
+  // 7b. V216: "Cadastrar item novo" da Entrada de compra pede a foto do produto (obrigatória no almoxarifado; Cozinha e Limpeza, opcional)
+  const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await ir('#/almEntrada/nova', '#frmE');
+  await page.evaluate(() => { APP.assets = { upload: async (f) => ({ id: 'blob-prod-' + f.size, contentType: f.type, sizeBytes: f.size }) }; });
+  await page.click('#eNovoI'); await page.waitForSelector('#niF', { state: 'attached' });
+  ok(await page.locator('#niF').count() === 1 && /Tirar foto do produto/.test(await page.locator('#niP').textContent()) && await page.locator('.veu').count() === 1 && /almoxarifado\/?#?\/?almEntrada|almEntrada/.test(await page.evaluate(() => location.hash)), 'o Cadastrar item novo da Entrada de compra abre aqui mesmo, com o botão Tirar foto do produto');
+  await page.fill('#niN', 'Fita isolante 20 m'); await page.selectOption('#niC', 'Peças e manutenção');
+  const nIt1 = await page.evaluate(() => DATA.almItens.length);
+  await okModal(); await page.waitForTimeout(500);
+  ok(await page.evaluate(() => DATA.almItens.length) === nIt1 && await page.locator('#niF').count() === 1, 'sem a foto, o item de almoxarifado não é cadastrado e a janela continua aberta');
+  await page.setInputFiles('#niF', { name: 'produto.png', mimeType: 'image/png', buffer: PNG1 });
+  await page.waitForFunction(() => document.querySelector('#niP img'), null, { timeout: 5000 });
+  await okModal(); await page.waitForFunction((n) => DATA.almItens.length === n + 1, nIt1, { timeout: 10000 });
+  const fi = await page.evaluate(() => { const i = DATA.almItens.find((x) => x.nome === 'Fita isolante 20 m'); return { foto: !!(i && i.foto && i.foto.id), id: i && i.id }; });
+  ok(fi.foto, 'com a foto, o item é cadastrado e a foto fica guardada no item');
+  await page.waitForFunction((id) => [...document.querySelectorAll('#eItens [data-ei="itemId"]')].some((s) => s.value === id), fi.id, { timeout: 8000 }).catch(() => {});
+  ok(await page.evaluate((id) => [...document.querySelectorAll('#eItens [data-ei="itemId"]')].some((s) => s.value === id), fi.id), 'o item novo já aparece marcado na linha da entrada');
+  await page.waitForFunction(() => !document.querySelector('.veu'), null, { timeout: 8000 });
+  await page.click('#eNovoI'); await page.waitForSelector('#niF', { state: 'attached' });
+  await page.fill('#niN', 'Pano de prato 40 cm'); await page.selectOption('#niC', 'Cozinha');
+  await okModal(); await page.waitForFunction((n) => DATA.almItens.length === n + 2, nIt1, { timeout: 10000 });
+  ok(true, 'item de Cozinha sem foto é cadastrado (foto opcional na Cozinha e na Limpeza)');
+  await page.waitForFunction(() => !document.querySelector('.veu'), null, { timeout: 8000 });
+
   // 8. o que não mudou: as telas de ver o estoque abrem e têm os mesmos botões
   for (const [rota, sel] of [['#/almProdutos', '#prEnt'], ['#/almCozinha', '#prEnt'], ['#/almLimpeza', '#prEnt'], ['#/almEstoque', '#svCorpo'], ['#/almItens', '#svCorpo'], ['#/almGrupos', '#svCorpo']]) {
     await ir(rota, sel); ok(await page.locator('.alm-hist-nav').count() === 0 && (await textoTela()).length > 40, `${rota} abre como sempre, sem a barra do Histórico`);

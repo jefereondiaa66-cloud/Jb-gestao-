@@ -22774,26 +22774,35 @@ function juntarLinhasE(ls){const m=new Map();const difs=[];
 const ehDiversos=i=>!!i&&/itens\s+diversos/i.test(String(i.nome||''));
 function itemDiversos(){return DATA.almItens.filter(i=>ativo(i)&&ehDiversos(i)).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo)))[0]||null}
 /* V56: cadastro rápido de item sem sair da entrada (descrição, categoria e unidade; código pela categoria) */
-function modalNovoItem(nomeIni,depois){
+function modalNovoItem(nomeIni,depois,opc){
  if(!pode('almItens','e')){toast('Seu perfil não cadastra itens.','erro');return}
- H.modalF('Novo item do almoxarifado',`<p class="ajuda" style="margin:0 0 10px">O código é gerado pela categoria (PEC-001, EPI-001…). Os outros dados você completa depois em Itens.</p>
-  ${H.campoM('niN','Descrição<i> *</i>',`<input id="niN" value="${esc(nomeIni||'')}" autocomplete="off">`)}
+ /* V216: com opc.foto o cadastro pede a foto do produto (obrigatória no almoxarifado, como no cadastro por foto) */
+ const comFoto=!!(opc&&opc.foto);let blobN=null,urlN=null;
+ const camposN=`${H.campoM('niN','Descrição<i> *</i>',`<input id="niN" value="${esc(nomeIni||'')}" autocomplete="off">`)}
   <div class="duas">${H.campoM('niC','Categoria<i> *</i>',`<select id="niC"><option value="">Selecione…</option>${optH(CAT_NOMES,'')}</select>`)}${H.campoM('niU','Unidade<i> *</i>',`<select id="niU">${optH(UNIDS,'unidade')}</select>`)}</div>
-  ${H.campoM('niM','Marca (se tiver)',`<input id="niM" autocomplete="off" placeholder="Ex.: Tigre, Mobil, SKF"><span class="ajuda">Marca diferente é produto diferente: o saldo de cada marca fica separado.</span>`)}
+  ${H.campoM('niM','Marca (se tiver)',`<input id="niM" autocomplete="off" placeholder="Ex.: Tigre, Mobil, SKF"><span class="ajuda">Marca diferente é produto diferente: o saldo de cada marca fica separado.</span>`)}`;
+ H.modalF('Novo item do almoxarifado',`<p class="ajuda" style="margin:0 0 10px">O código é gerado pela categoria (PEC-001, EPI-001…). Os outros dados você completa depois em Itens.</p>
+  ${comFoto?`<div class="apr-foto"><label class="apr-fz" for="niF"><input type="file" accept="image/*" capture="environment" id="niF" hidden><span id="niP">${ic('camera')}<b>Tirar foto do produto</b><small>obrigatória no almoxarifado · ou da galeria</small></span></label><div>${camposN}</div></div>`:camposN}
   <p class="ajuda" id="niCod" style="margin:6px 0 0"></p>`,'Cadastrar e usar',async v=>{
   const st={...MODS.almItens.padrao(),id:novoId(),nome:String(H.valM(v,'niN')).trim(),categoria:H.valM(v,'niC'),unidade:H.valM(v,'niU'),marca:String(H.valM(v,'niM')||'').trim()};
   if(!st.nome){toast('Informe a descrição.','erro');return false}if(!st.categoria){toast('Escolha a categoria.','erro');return false}
+  if(comFoto&&escCat(st.categoria)==='alm'&&!blobN){toast('Tire a foto do produto: no almoxarifado todo material é cadastrado com foto.','erro');return false}
   const r=conferirRegistro('almItens',st);const er=Object.values(r.erros);if(er.length){toast(er[0],'erro');return false}
   /* V213: a mesma regra da marca do cadastro por foto: marca diferente é produto novo; produto igual sem marca pergunta antes */
   {const iguais=DATA.almItens.filter(i=>ativo(i)&&normT(i.nome)===normT(st.nome));
    if(st.marca&&iguais.some(i=>!i.marca)&&!await confirmar('Já existe este produto sem marca','Já existe “'+nomeItem(iguais.find(i=>!i.marca))+'” sem marca. “'+st.nome+'” da marca '+st.marca+' é outro produto? Marca diferente fica como produto novo, com o saldo separado.',{ok:'É outro produto'}))return false;
    if(!st.marca&&iguais.some(i=>i.marca)&&!await confirmar('Já existe este produto com marca','Já existe “'+nomeItem(iguais.find(i=>i.marca))+'”. Se este é de outra marca, escreva a marca. Se é o mesmo produto, use o que já existe.',{ok:'Cadastrar sem marca'}))return false}
+  if(blobN&&APP.assets){try{const pq=await prepFotoPr(blobN,900,.78);const rf=await APP.assets.upload(new File([pq],'produto.jpg',{type:'image/jpeg'}));st.foto={id:rf.id,nome:'produto.jpg',tipo:rf.contentType||'image/jpeg',tam:rf.sizeBytes||pq.size}}catch(e){console.warn('foto do produto',e);toast('A foto não foi guardada (o produto é salvo assim mesmo).','aviso')}}
   const rec=await gravarRegistro('almItens',st,null,true);toast('Item '+rec.codigo+' cadastrado.','ok');if(depois)depois(rec)},
-  {depois:v=>{const c=$('#niC',v),o=$('#niCod',v),nn=$('#niN',v);const at=()=>{o.textContent=c.value?'Código: '+proxCodigo(c.value):''};c.onchange=at;
+  {depois:v=>{const c=$('#niC',v),o=$('#niCod',v),nn=$('#niN',v);
+   {const fi=$('#niF',v),pv=$('#niP',v);if(fi&&pv)fi.onchange=()=>{const f=fi.files&&fi.files[0];if(!f)return;blobN=f;if(urlN)URL.revokeObjectURL(urlN);urlN=URL.createObjectURL(f);pv.innerHTML=`<img src="${urlN}" alt="Foto do produto"><small>Tocar para trocar a foto</small>`}}
+const at=()=>{o.textContent=c.value?'Código: '+proxCodigo(c.value):''};c.onchange=at;
    const auto=()=>{if(c.dataset.mexeu)return;const k=catAuto(nn.value,'');if(k&&c.value!==k){c.value=k;at()}};c.addEventListener('change',()=>{c.dataset.mexeu='1'});nn.addEventListener('input',auto);auto();at()}});
 }
 window.ALM_V56={ITEM,estI,un,rotItem,valorEpi,saidasDe,ativo,ehDiversos,itemDiversos,modalNovoItem,nomeFornA,
  itensSel:()=>DATA.almItens.filter(i=>ativo(i)).map(i=>({id:i.id,cod:i.codigo||'',nome:String(i.nome||''),un:un(i.unidade),saldo:estI(i.id).saldo}))};
+/* V216: cadastro de item novo dentro da Entrada de compra: com foto do produto */
+const modalNovoItemFoto=(n,f)=>modalNovoItem(n,f,{foto:true});
 const numE=x=>x===''||x==null||isNaN(+x)?0:+x;
 function calcE(d){const ls=d.itens.filter(l=>l.itemId&&numE(l.qtd)>0);const sub=r2(soma(ls,l=>numE(l.qtd)*numE(l.preco)));const fr=r2(numE(d.frete));const total=r2(sub+fr);
  return{ls,sub,fr,total,parcelas:parcelasDe(total,d.forma,d.data,d.nParc,d.venc1)}}
@@ -22894,13 +22903,13 @@ function formE(c){
  c.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
   /* V176: escolher o produto digitando o nome (no lugar da lista com todos os produtos) */
   if(t.dataset.eesc!=null){const k=+t.dataset.eesc;const l=d.itens[k];if(!l)return;const id=await escolherItemAlm({titulo:'Produto da linha '+(k+1),sel:l.itemId,novo:pode('almItens','e')});
-   if(id==='novo'){modalNovoItem('',async rec=>{for(let n=0;n<30&&!ITEM(rec.id);n++)await new Promise(r=>setTimeout(r,100));if(RE!==d)return;d.itens[k]={...(d.itens[k]||{qtd:'',preco:''}),itemId:rec.id};if(document.querySelector('#eItens'))renderTela()});return}
+   if(id==='novo'){modalNovoItemFoto('',async rec=>{for(let n=0;n<30&&!ITEM(rec.id);n++)await new Promise(r=>setTimeout(r,100));if(RE!==d)return;d.itens[k]={...(d.itens[k]||{qtd:'',preco:''}),itemId:rec.id};if(document.querySelector('#eItens'))renderTela()});return}
    if(id){const s=$(`[data-li="${k}"] select[data-ei="itemId"]`,c);if(s){s.value=id;s.dispatchEvent(new Event('change',{bubbles:true}))}}return}
   if(t.id==='eAdd'){d.itens.push({itemId:'',qtd:'',preco:''});atuItens();const s=$$('#eItens [data-eesc]',c).pop();if(s)s.click();return}
   if(t.dataset.erm!=null){d.itens.splice(+t.dataset.erm,1);if(!d.itens.length)d.itens.push({itemId:'',qtd:'',preco:''});atuItens();return}
   if(t.id==='eNovoF'){d.aguarda='fornecedor';JBNAV.ir('#/almFornecedores/novo');return}
-  if(t.id==='eNovoI'){d.aguarda='item';JBNAV.ir('#/almItens/novo');return}
-  if(t.dataset.enovo!=null){const k=+t.dataset.enovo;modalNovoItem('',async rec=>{for(let n=0;n<30&&!ITEM(rec.id);n++)await new Promise(r=>setTimeout(r,100));if(RE!==d)return;d.itens[k]={...(d.itens[k]||{qtd:'',preco:''}),itemId:rec.id};if(!document.querySelector('#eItens'))return;renderTela();const q=$(`[data-li="${k}"] [data-ei="qtd"]`,c);if(q&&!matchMedia('(pointer:coarse)').matches)q.focus()});return}
+  if(t.id==='eNovoI'){modalNovoItemFoto('',async rec=>{for(let n=0;n<30&&!ITEM(rec.id);n++)await new Promise(r=>setTimeout(r,100));if(RE!==d)return;const vaz=d.itens.find(l=>!l.itemId);if(vaz)vaz.itemId=rec.id;else d.itens.push({itemId:rec.id,qtd:'',preco:''});if(document.querySelector('#eItens'))renderTela()});return}
+  if(t.dataset.enovo!=null){const k=+t.dataset.enovo;modalNovoItemFoto('',async rec=>{for(let n=0;n<30&&!ITEM(rec.id);n++)await new Promise(r=>setTimeout(r,100));if(RE!==d)return;d.itens[k]={...(d.itens[k]||{qtd:'',preco:''}),itemId:rec.id};if(!document.querySelector('#eItens'))return;renderTela();const q=$(`[data-li="${k}"] [data-ei="qtd"]`,c);if(q&&!matchMedia('(pointer:coarse)').matches)q.focus()});return}
   if(t.id==='eFotoRm'){d.anexo=null;const w=$('#eFotoW',c);if(w)w.innerHTML=fotoE(d);return}
   if(t.id==='eDifDiv'){const cc=calcE(d);const dif=r2(+d.totalNota-cc.total);if(!(dif>0))return;
    const usar=it=>{const vaz=d.itens.find(l=>!l.itemId);const lin={itemId:it.id,qtd:1,preco:dif};if(vaz)Object.assign(vaz,lin);else d.itens.push(lin);atuItens();toast('Diferença lançada como “'+it.nome+'”. Ela aparece em Meus pendentes até alguém detalhar os itens.','ok')};
@@ -25220,7 +25229,7 @@ function telaSemCompra(c){
  const bl=c.querySelector('[data-lanc]');if(bl)bl.onclick=()=>{ESC='alm';modalLancPr('entrada',null,{semCompra:true})};
 }
 TELAS_V.almSemCompra=naA('almSemCompra',telaSemCompra);
-window.ALMOX_V213={abas:abasV213,hist:HIST_ALM,barraHist:barraHistAlm,dobroSem,dobroCompra,telaSemCompra};
+window.ALMOX_V213={prepFoto:prepFotoPr,abas:abasV213,hist:HIST_ALM,barraHist:barraHistAlm,dobroSem,dobroCompra,telaSemCompra};
 window.ALM_V146={segDe,semNum,saidasSemana,gruposSemana,docReqSemana,porValorItem,funcPorNome,setorDaPessoa,catAuto,semValorI,ehCoz,ehLim,escI};
 window.PALETES_V52={calcPal,calcPalDe,estP,cliP,totPal,avisosPal,novosNegativos,cfgPal,sugestaoPaletes,prazo:modalPrazoPal,inventario:modalInvPal,cobrar:k=>modalCobranca(calcPal().C[k])};
 })();
@@ -25822,6 +25831,7 @@ function alertas(job){
    if(l.alvo==='novo'&&!l.catNovo)erros.push(n+': escolha a categoria do item novo.');
    if(l.alvo==='novo'&&!String(l.nomeNovo||'').trim())erros.push(n+': informe a descrição do item novo.');
    if(l.alvo!=='novo'&&!B.ITEM(l.alvo))erros.push(n+': o item escolhido não existe mais.');
+   if(exigeFotoL(l)&&!temFotoL(l))erros.push(n+': tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.');
    if(l.conf==='baixa')avisos.push(n+': leitura com baixa confiança. Confira descrição, quantidade e valor.');
    if(l.qtd>0&&l.unit!=null&&l.total!=null&&[l.qtd*l.unit,l.qtd*l.unit-(l.descL||0)].every(x=>Math.abs(x-l.total)>Math.max(0.05,l.total*0.01)))avisos.push(n+': quantidade × valor unitário ('+fMoeda(l.qtd*l.unit)+') não fecha com o total da linha ('+fMoeda(l.total)+').');
    if(l.alvo!=='novo'){const it=B.ITEM(l.alvo);if(it&&l.unLida&&it.unidade!==l.unLida)avisos.push(n+': no documento a unidade é "'+l.un+'" e no cadastro é "'+it.unidade+'". Confira se a quantidade está na unidade do estoque.')}
@@ -25902,6 +25912,13 @@ function telaCaptura(){
   ${J.fase==='erro'?`<div class="aviso pe" style="margin-top:12px"><span>${esc(J.erro)}</span></div><div class="inline" style="margin-top:8px"><button type="button" class="btn pri" id="liaDeNovo">Tentar de novo</button></div>`:''}
   ${J.fase==='captura'&&J.arqs.length?`<div class="inline" style="margin-top:12px"><button type="button" class="btn pri" id="liaLer">Ler o documento</button></div>`:''}
  </section>`}
+/* V216: pela nota, cada produto só entra no estoque com a foto do produto (Cozinha e Limpeza: opcional, como no cadastro por foto) */
+const catDeLinha=l=>l.alvo==='novo'?(l.catNovo||''):((B.ITEM(l.alvo)||{}).categoria||'');
+const exigeFotoL=l=>{const c=catDeLinha(l);return c!=='Cozinha'&&c!=='Limpeza'};
+const fotoDoItemL=l=>{const it=l.alvo!=='novo'?B.ITEM(l.alvo):null;return it&&it.foto&&it.foto.id?it.foto:null};
+const temFotoL=l=>!!(l.fotoBlob||fotoDoItemL(l));
+function fotoLinhaH(l){const ex=fotoDoItemL(l);const src=l.fotoUrl||(ex?((window.JB_BLOB_URL&&window.JB_BLOB_URL(ex.id))||'/_blob/'+ex.id):'');
+ return `<div class="lia-foto" style="margin-top:6px"><label class="btn min v56-cam" style="cursor:pointer">${ic('camera')}<span>${src?'Trocar a foto do produto':'Tirar foto do produto'}</span><input type="file" accept="image/*" capture="environment" hidden data-lial-foto="${l.k}"></label>${src?`<img src="${esc(src)}" alt="Foto do produto da linha ${l.k+1}" style="height:44px;border-radius:6px;vertical-align:middle;margin-left:8px">`:`<span class="ajuda" style="margin-left:6px">${exigeFotoL(l)?'obrigatória para dar entrada no estoque':'opcional'}</span>`}</div>`}
 function opItens(sel){return `<option value="novo"${sel==='novo'?' selected':''}>＋ Cadastrar como item novo</option>`+DATA.almItens.filter(i=>B.ativo(i)||i.id===sel).slice().sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR')).map(i=>`<option value="${esc(i.id)}"${i.id===sel?' selected':''}>${esc((B.rotItemM||B.rotItem)(i)+' ('+B.un(i.unidade)+')')}</option>`).join('')}
 function telaConf(){
  const C=J.C,L=J.L;const al=alertas(J);const K=al.K;const almox=C.destino==='almox';
@@ -25914,6 +25931,7 @@ function telaConf(){
    <td data-l="Quantidade" class="num"><input type="number" step="any" min="0" inputmode="decimal" data-lial-k="qtd" value="${esc(l.qtd==null?'':l.qtd)}" style="width:86px" aria-label="Quantidade do item ${l.k+1}"> <small>${esc(l.un||'')}</small></td>
    <td data-l="Total do item" class="num"><input data-lial-k="total" data-masc="moeda" inputmode="decimal" value="${esc(l.total==null?'':fMoedaCampo(l.total))}" style="width:100px" aria-label="Total do item ${l.k+1}"></td>
    ${almox?`<td data-l="No estoque"><button type="button" class="btn ei-pick" data-liaesc="${l.k}" aria-label="Escolher o item do estoque para a linha ${l.k+1}">${ic('lupa')}<span>${esc(l.alvo==='novo'?'＋ Cadastrar como item novo':(it=>it?B.rotItem(it)+' ('+(it.unidade||'')+')':'Procurar o produto…')(B.ITEM(l.alvo)))}</span></button><select data-lial-k="alvo" hidden aria-label="Item do estoque para a linha ${l.k+1}">${opItens(l.alvo)}</select> ${comoTag(l)}
+    ${fotoLinhaH(l)}
     ${l.alvo==='novo'?`<div class="lia-novo"><input data-lial-k="nomeNovo" value="${esc(l.nomeNovo)}" aria-label="Descrição do item novo" style="flex:2;min-width:150px">
      <select data-lial-k="catNovo" aria-label="Categoria do item novo"><option value="">Categoria…</option>${B.CAT_NOMES.map(c=>`<option${c===l.catNovo?' selected':''}>${esc(c)}</option>`).join('')}</select>
      <select data-lial-k="unNovo" aria-label="Unidade do item novo">${B.UNIDS.map(u=>`<option${u===l.unNovo?' selected':''}>${esc(u)}</option>`).join('')}</select></div>`:''}</td>`:''}
@@ -26022,6 +26040,7 @@ function ligar(c){
   if(t.id==='liaFNome'){C.forn.nome=t.value;conf();return}
   if(t.id==='liaObs'){C.obs=t.value;return}};
  c.onchange=e=>{if(!J||!J.C)return;const t=e.target;const C=J.C;
+  if(t.dataset.lialFoto!=null){const l=C.linhas[+t.dataset.lialFoto];const f=t.files&&t.files[0];if(!l||!f)return;if(l.fotoUrl)URL.revokeObjectURL(l.fotoUrl);l.fotoBlob=f;l.fotoMeta=null;l.fotoUrl=URL.createObjectURL(f);renderTela();return}
   const tr=t.closest('[data-lial]');if(tr&&t.dataset.lialK){const l=C.linhas[+tr.dataset.lial];const k=t.dataset.lialK;if(!l)return;
    if(k==='alvo'){l.alvo=t.value;l.como=t.value==='novo'?'novo':'escolhido';if(C.destino==='almox')C.categoria=catAlmDe(C.linhas);renderTela();return}
    if(k==='catNovo'){l.catNovo=t.value;if(C.destino==='almox')C.categoria=catAlmDe(C.linhas);conf();return}if(k==='unNovo'){l.unNovo=t.value;return}return}
@@ -26084,6 +26103,10 @@ async function efetivar(btn){
     catch(e){throw erroU('upload','Não foi possível guardar o arquivo '+a.nome+(e&&e.code==='too_large'?' (grande demais)':'')+'. Nada foi lançado. Tente de novo.')}}
    R.passos.push('Documento original guardado ('+anexos.length+' arquivo'+(anexos.length>1?'s':'')+').')}
   else R.falhas.push('Este acesso não guarda arquivos: o lançamento ficou sem o documento original.');
+  /* V216: fotos dos produtos sobem antes de qualquer cadastro: se uma falhar, nada é lançado */
+  if(almox&&APP.assets){const comF=C.linhas.filter(x=>!x.ignorar&&x.fotoBlob&&!x.fotoMeta);for(let i=0;i<comF.length;i++){const l=comF[i];prog(job,'Guardando a foto dos produtos ('+(i+1)+' de '+comF.length+')…',27);
+   try{const pq=window.ALMOX_V213&&ALMOX_V213.prepFoto?await ALMOX_V213.prepFoto(l.fotoBlob,900,.78):l.fotoBlob;const r=await APP.assets.upload(new File([pq],'produto.jpg',{type:'image/jpeg'}));l.fotoMeta={id:r.id,nome:'produto.jpg',tipo:r.contentType||'image/jpeg',tam:r.sizeBytes||pq.size}}
+   catch(e){throw erroU('foto','Não foi possível guardar a foto de “'+(l.desc||'produto')+'”. Nada foi lançado. Tente de novo.')}}}
   const ia=iaRegistro(job,K,anexos);
   /* 2. fornecedor: o que já existe; senão cadastra (conferindo CNPJ/CPF e nome de novo, agora) */
   prog(job,'Conferindo o fornecedor…',30);
@@ -26109,8 +26132,12 @@ async function efetivar(btn){
     if(ja){mapa.set(l.k,ja.id);criados.set(ch,ja.id);R.passos.push('Item já existia: '+esc(B.rotItem(ja))+'.');continue}
     const st={...MODS.almItens.padrao(),id:novoId(),nome,categoria:l.catNovo,unidade:l.unNovo,fornecedorId:fornId,apelidos:[{d:docF,c:l.cod||'',n:B.normT(l.desc)}],
      obs:'Cadastrado pelo Lançamento Inteligente por Foto'+(C.nota?' (documento nº '+C.nota+')':'')+'.'};
+    if(l.fotoMeta)st.foto=l.fotoMeta;
     const v=conferirRegistro('almItens',st);const er=Object.values(v.erros||{});if(er.length)throw erroU('item','Item "'+nome+'": '+er[0]);
     const rec=await gravarRegistro('almItens',st,null,true);await aguardar(()=>B.ITEM(rec.id));mapa.set(l.k,rec.id);criados.set(ch,rec.id);R.passos.push('Item novo cadastrado: <b>'+esc(B.rotItem(B.ITEM(rec.id)||rec))+'</b> ('+esc(rec.unidade)+').')}
+   /* V216: produto que já existia e ainda não tinha foto (ou teve a foto trocada) fica com a foto tirada agora */
+   for(const l of C.linhas.filter(x=>!x.ignorar&&x.fotoMeta)){const it=B.ITEM(mapa.get(l.k));if(!it||(it.foto&&it.foto.id===l.fotoMeta.id))continue;
+    try{const ant=clone(it);await gravarRegistro('almItens',{...clone(it),foto:l.fotoMeta},ant,false)}catch(e){console.warn('foto do item',e)}}
    /* aprende: na próxima nota do mesmo fornecedor, a mesma descrição/código já vem ligada */
    for(const l of C.linhas.filter(x=>!x.ignorar&&x.alvo!=='novo'&&x.como!=='aprendido')){const it=B.ITEM(l.alvo);if(!it)continue;
     const ap=Array.isArray(it.apelidos)?it.apelidos:[];const n=B.normT(l.desc);if(!n||ap.some(a=>a.n===n&&a.d===docF))continue;

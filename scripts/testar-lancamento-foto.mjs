@@ -130,8 +130,15 @@ try {
   ok(c1.imgs >= 2, `página em pé enviada em faixas para a leitura (${c1.imgs} imagens)`);
   ok(await page.evaluate(() => !!document.querySelector('#liaPerg') && /Como foi realizado o pagamento\?/.test(document.querySelector('#liaPerg').textContent)), 'pergunta "Como foi realizado o pagamento?" na tela');
   await page.click('[data-liaforma="PIX"]');
+  /* V216: sem a foto do produto, a entrada pela nota não confirma; com a foto de cada produto, libera */
+  const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  ok(await page.evaluate(() => LANC_IA_V65.alertas().erros.filter((e) => /tire a foto do produto/i.test(e)).length === 2), 'sem a foto do produto, a entrada pela nota não confirma (uma pendência por produto)');
+  ok(await page.locator('[data-lial-foto]').count() === 2, 'cada produto da nota tem o botão "Tirar foto do produto"');
+  for (const k of await page.locator('[data-lial-foto]').evaluateAll((els) => els.map((e) => e.dataset.lialFoto))) await page.setInputFiles(`[data-lial-foto="${k}"]`, { name: 'produto.png', mimeType: 'image/png', buffer: PNG1 });
+  ok(await page.evaluate(() => !LANC_IA_V65.alertas().erros.some((e) => /tire a foto do produto/i.test(e))), 'com a foto de cada produto, a confirmação libera');
   await page.click('#liaOk'); await confirmarDialogo();
   await fase('pronto');
+  ok(await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 500)); const novo = DATA.almItens.filter((i) => /luva de raspa/i.test(i.nome)); const ex = DATA.almItens.find((i) => i.id === 'it1'); return novo.length === 1 && !!(novo[0].foto && novo[0].foto.id) && !!(ex.foto && ex.foto.id); }), 'o item novo nasce com a foto e o item que já existia guarda a foto tirada na nota');
   const r1 = await page.evaluate(async () => {
     await new Promise((r) => setTimeout(r, 400));
     const f = DATA.almFornecedores.find((x) => x.doc === '11222333000181');

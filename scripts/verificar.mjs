@@ -1595,6 +1595,16 @@ teste('almox-portas', 'V213: Almoxarifado com duas portas de entrada (Entrada de
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-portas.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('almox-foto-produto', 'V216: foto do produto no cadastro do item novo da Entrada de compra e na entrada pela foto da nota (obrigatória só no almoxarifado), e conferência dos indicadores no CI', () => {
+  const app = ler('app/jb-gestao.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
+  assert.ok(app.includes('const modalNovoItemFoto=(n,f)=>modalNovoItem(n,f,{foto:true});') && app.includes('const comFoto=!!(opc&&opc.foto)'), 'o item novo da Entrada de compra abre com o campo de foto do produto');
+  assert.ok(app.includes("if(comFoto&&escCat(st.categoria)==='alm'&&!blobN){toast('Tire a foto do produto"), 'no almoxarifado o item novo não grava sem a foto (Cozinha e Limpeza seguem opcionais)');
+  assert.ok(app.includes('const exigeFotoL=l=>') && app.includes('function fotoLinhaH(') && app.includes('data-lial-foto'), 'a entrada pela foto da nota pede a foto de cada produto');
+  assert.ok(app.includes('prepFoto:prepFotoPr'), 'o preparo da foto é reaproveitado (nada de segundo caminho de upload)');
+  if (ci) assert.ok(ci.includes('node scripts/testar-almox-indicadores.mjs'), 'o teste dos indicadores roda na conferência automática');
+});
+
 teste('acesso-teste-motorista', 'V191: link de teste do motorista: função própria (não toca o jb-auth), só conta de motorista, código só como hash, sem segredo no repositório', () => {
   const mot = ler('nuvem/motorista.html');
   assert.ok(mot.includes("'/functions/v1/jb-teste/'") && mot.includes('[#&]teste=') && mot.includes('id="faixa-teste"') && mot.includes("sessionStorage.setItem(K_TESTE, '1')"), 'a página lê o link, mostra a faixa MODO TESTE e guarda a marca só na aba');
