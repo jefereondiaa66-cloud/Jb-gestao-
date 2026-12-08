@@ -1333,6 +1333,19 @@ teste('producao-mes', 'Maromba, Paradas e Desenforna abrem no mês atual e a mé
   assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|fetch)\s*\(/.test(b) && !/\.set\(|jbcore/.test(b), 'não grava nada');
 });
 
+teste('vidro', 'Janela de lançamento e listas de lançamentos no jeito novo em todos os setores (V209): só no visual novo, só aparência', () => {
+  const app = ler('app/jb-gestao.html');
+  const m = /<style id="v209-lancamentos-todos">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'aparência da V209');
+  const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const regras = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length > 20, 'regras lidas');
+  for (const r of regras) for (const sel of partes(r[1])) assert.ok(/^html\.vis-vc(\s|$)/.test(sel), 'regra fora do visual novo: ' + sel);
+  assert.ok(!/visibility\s*:|pointer-events|opacity\s*:|url\(|@import/.test(css), 'nada travado nem buscado de fora');
+  const somem = regras.filter((r) => /display\s*:\s*none/.test(r[2])).flatMap((r) => partes(r[1]).map((x) => x.replace(/^html\.vis-vc\s*/, '')));
+  assert.deepEqual([...new Set(somem)], ['#camada .veu.jan .vc-prog'], 'só o quadro de andamento some no celular');
+  assert.ok(app.includes("const ligadoVidro=()=>document.documentElement.matches('.vis-vc');") && app.includes("if(!v||!ligadoVidro())return;") && app.includes(" if(ligadoVidro())vestirLinhas();"), 'o trilho da janela e o filete das linhas valem em todos os setores, só com o visual novo');
+});
+
 teste('grade', 'Controle de Produção por Grade (V156): coleções próprias, valor gravado em cada lançamento, nada apagado nem misturado', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   assert.equal((app.match(/<script id="grade-v156">/g) || []).length, 1, 'um bloco só');
