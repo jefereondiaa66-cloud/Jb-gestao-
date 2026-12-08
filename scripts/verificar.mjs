@@ -1490,6 +1490,21 @@ teste('estoque', 'V176: busca do almoxarifado por palavras, valor por embalagem 
   if (ci) assert.ok(ci.includes('node scripts/testar-estoque-busca.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('almox-compra-entrada', 'V193: entrada de produtos que é compra (Estoque / Produtos, Cozinha e Limpeza) grava a mesma entrada da Nova entrada: "Compras de hoje", conta a pagar (boleto) e estoque, sem ajuste em dobro; saldo inicial e sobra continuam sem compra', () => {
+  const app = ler('app/jb-gestao.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
+  const fn = app.slice(app.indexOf('async function lancarCompraPr('), app.indexOf('/* ajuste montado e gravado com as mesmas regras da tela de Ajustes */'));
+  assert.ok(fn.length > 200, 'a função da compra existe');
+  assert.ok(app.includes("const MOT_ENT=['Compra','Saldo inicial','Sobra encontrada'") && app.includes('const ehCompraPr=m=>/^\\s*compra/i.test('), 'a janela de entrada começa em Compra e as outras origens continuam');
+  assert.ok(app.includes("if(ehCompraPr(mot)){const rc=await lancarCompraPr({v,ls,data,quemT,obs});if(rc===false)return false;"), 'a compra sai pelo caminho próprio e deixa a janela aberta se algo faltar');
+  assert.ok(fn.includes('conferirE(d)') && fn.includes("await gravar('almEntradas',rec,null)") && fn.includes('await sincFinEntrada(rec,null,'), 'confere como a Nova entrada, grava a entrada e lança a conta a pagar');
+  assert.ok(!fn.includes('novoAjPr(') && !fn.includes("gravar('almAjustes'"), 'a compra não cria ajuste de estoque (nada em dobro)');
+  assert.ok(fn.includes('Informe o preço de') && fn.includes('Escolha o fornecedor da compra.'), 'compra sem fornecedor ou sem preço não grava');
+  assert.ok(app.includes('id="lpCmp"') && app.includes('function modalNovoFornPr(') && app.includes('data-lpnf'), 'bloco da compra e cadastro rápido de fornecedor');
+  assert.ok(app.includes("const comprasDia=d=>DATA.almEntradas.filter(e=>e.data===d&&!e.cancelado)"), '"Compras de hoje" continua lendo as entradas (a compra entra nele)');
+  if (ci) assert.ok(ci.includes('node scripts/testar-almox-compra-entrada.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('acesso-teste-motorista', 'V191: link de teste do motorista: função própria (não toca o jb-auth), só conta de motorista, código só como hash, sem segredo no repositório', () => {
   const mot = ler('nuvem/motorista.html');
   assert.ok(mot.includes("'/functions/v1/jb-teste/'") && mot.includes('[#&]teste=') && mot.includes('id="faixa-teste"') && mot.includes("sessionStorage.setItem(K_TESTE, '1')"), 'a página lê o link, mostra a faixa MODO TESTE e guarda a marca só na aba');
