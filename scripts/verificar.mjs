@@ -1859,6 +1859,7 @@ teste('producao-maquinas', 'V202: Produção com máquinas, boquilhas e manuten�
   assert.ok(bloco.includes("if(f&&f.t==='txt'){f.t='lista';f.op=()=>nomesPessoas();"), 'operador e responsável continuam texto, com a lista de nomes');
   assert.ok(app.includes("const T=window.PROD_MAQ_V202?seguro(()=>PROD_MAQ_V202.linhaTempo(c),[]):[]") && app.includes("['maromba','Máquinas e paradas']"), 'linha do tempo da carga e Consultas por máquina');
   for (const id of ['rp_maq', 'rp_boq', 'rp_manut', 'rp_fornos_cmp', 'rp_resp']) assert.ok(bloco.includes("id:'" + id + "'"), 'relatório ' + id);
+  assert.ok(app.includes("['per','Perdas'],['man','Manutenção']],   /* V204") && app.includes("if(podeV('pmanut'))(DATA.pmanut||[]).forEach(m=>{") && app.includes("const LISTAS=['pmaromba','pparadas','psecmov','pfornadas','pdesenf','pprontomov','pmanut'];"), 'V204: manutenção nas Movimentações, com comprovante, e com o resumo antes do formulário');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   if (ci) assert.ok(ci.includes('node scripts/testar-producao-navegacao.mjs'), 'teste no navegador roda na conferência automática');
 });

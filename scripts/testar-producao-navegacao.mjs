@@ -190,6 +190,13 @@ try {
       await page.keyboard.press('Escape'); await esperar(page, 200);
       await ir(page, '#/pcons'); await page.evaluate(() => { PROD_NAV_V201.UC.rap = 'mes'; document.querySelector('[data-pmc-aba="maromba"]').click(); }); await esperar(page, 400);
       ok(await page.evaluate(() => /Por máquina/.test(document.querySelector('[data-pmc-res]').textContent) && /Maromba Teste/.test(document.querySelector('[data-pmc-res]').textContent)), 'Consultas › Máquinas e paradas mostra a máquina');
+      /* V204: a manutenção também aparece nas Movimentações e abre o resumo, com o comprovante de sempre */
+      await ir(page, '#/pmanut');
+      ok(await tocarLinha(page, 'mn-t1'), 'a manutenção do teste está na lista');
+      await esperar(page, 400);
+      const rm = await page.evaluate(() => ({ h: location.hash, t: (document.querySelector('.pmr') || {}).textContent || '', mov: !!window.JB_MOV.montar('producao').find((r) => r.uid === 'mn:mn-t1' && r.g === 'man') }));
+      ok(rm.h === '#/pmanut' && /Troca do fio de corte/.test(rm.t) && /Maromba Teste/.test(rm.t) && /Mecânico Teste/.test(rm.t) && rm.mov, 'manutenção: resumo antes do formulário e linha nas Movimentações (grupo Manutenção)');
+      await page.keyboard.press('Escape'); await esperar(page, 200);
       await ir(page, '#/pmanut/novo');
       ok(await page.evaluate(() => !!document.querySelector('#camada .gaveta [data-k="maquinaId"]') && !!document.querySelector('#camada .gaveta [data-k="servico"]')), 'formulário de manutenção abre com máquina e serviço');
       await page.evaluate(() => JBNAV.voltar()); await esperar(page, 500);
