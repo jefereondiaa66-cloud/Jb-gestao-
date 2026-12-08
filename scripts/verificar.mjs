@@ -2244,6 +2244,11 @@ teste('diesel-barro', 'V219: Consumo do barro dentro do Combustível (máquina, 
   assert.ok(app.includes("add(pode('abastBarro','e'),'#/abastBarro'"), 'ação na Central de lançamentos');
   assert.ok(app.includes('href="#/abastBarro">${ic(\'mais\')}Lançar consumo do barro') && app.includes("'Consumo do barro · hoje'"), 'botão e indicador do consumo na tela inicial do Combustível');
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V219 não pode usar ' + proibido);
+  /* o diesel do barro tem preço próprio: digitado em cada lançamento, sem cair no preço do diesel da fábrica */
+  const pt = bloco.slice(bloco.indexOf('function precoTanqueL('), bloco.indexOf('function resumoAbast('));
+  assert.ok(!pt.includes('precoDiesel('), 'precoTanqueL não pode usar o preço do diesel da fábrica');
+  assert.ok(bloco.includes('const precoAB=()=>r4(n0(AB.precoL));'), 'o preço do lançamento do barro é o que foi digitado');
+  assert.ok(bloco.includes('id="abUsar"'), 'botão para usar a média das compras do barro');
 });
 
 teste('requisicao-combustivel', 'V217: requisição do Almoxarifado para o Combustível já é uso: sai direto do estoque do setor, um registro só (a requisição), sem consumo duplicado e sem nada parado no estoque do setor', () => {

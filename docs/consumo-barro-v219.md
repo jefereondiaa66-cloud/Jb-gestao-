@@ -21,9 +21,10 @@ Setor de Combustível**, com o **custo do abastecimento**, que apareça nos dois
 
 - É uma **saída do mesmo histórico do tanque** (coleção barro, tipo `dsl`, `origem:'abastecimento'`), com máquina,
   operador, preço do litro e custo gravados no lançamento. O saldo continua sendo só a soma do histórico.
-- **Preço do litro**: média ponderada das compras do diesel do barro (recebimentos ligados a uma compra com preço;
-  no mesmo dia o recebimento vale antes do consumo). Sem compra com preço, usa o preço médio do diesel da fábrica;
-  a pessoa pode trocar o preço, que fica gravado no lançamento.
+- **Preço do litro**: o diesel do barro tem preço próprio, diferente do diesel da fábrica (Setor de Combustível).
+  Quem lança digita o preço em cada abastecimento e ele vale só para aquele lançamento (fica gravado nele); os
+  outros lançamentos e o preço do diesel da fábrica não mudam. O botão "Usar" põe a média ponderada das compras
+  do diesel do barro (recebimentos ligados a uma compra com preço), se a pessoa quiser. Nunca cai no preço da fábrica.
 - A linha digitada "do tanque do barro" da Extração também passa a usar o preço do tanque (antes usava o da bomba).
 - **Nada se apaga**: errou, anula com o motivo (o diesel volta ao tanque) e lança de novo.
 - **Saldo negativo** só com autorização de administrador ou gerente, com motivo (como na Extração).

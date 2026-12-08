@@ -577,17 +577,22 @@ try {
     const kn = await page.evaluate(() => Object.keys(T.kpis()));
     ok(kn.length === 4 && /^Estoque atual/.test(kn[0]) && /^Preço do litro/.test(kn[1]) && /^Consumo hoje/.test(kn[2]) && /^Consumo em/.test(kn[3]), `quatro indicadores: estoque, preço do litro, consumo hoje e no mês (${kn.join(' · ')})`);
     /* b) preço do litro e custo na hora */
-    ok(await page.inputValue('#abPreco') === '6.2', `o preço do litro já vem da compra (R$ 6,20): ${await page.inputValue('#abPreco')}`);
+    /* o diesel do barro tem preço próprio: o campo começa vazio e o preço é digitado em cada lançamento */
+    ok(await page.inputValue('#abPreco') === '' && /6,2/.test(await page.getAttribute('#abPreco', 'placeholder')), `o preço do litro começa vazio (só sugere R$ 6,20 das compras do barro): "${await page.inputValue('#abPreco')}"`);
+    ok(await page.locator('#abUsar').count() === 1, 'existe o botão "Usar" a média das compras do barro, se o dono quiser');
     await page.selectOption('#abMaq', 'l_esc'); await esp(page, 500);
     await page.fill('#abLitros', '100'); await esp(page, 250);
+    await page.click('#abOk'); await esp(page, 500); await sim(page);
+    ok((await abast()).length === 0, 'sem digitar o preço do litro o abastecimento não é gravado (não usa o preço do diesel da fábrica)');
+    await page.fill('#abPreco', '6.2'); await esp(page, 250);
     const calc = await page.textContent('#abCalc');
     ok(/R\$\s*620,00/.test(calc) && /3\.900 L/.test(calc), `mostra o custo (100 L × R$ 6,20 = R$ 620,00) e o estoque depois (3.900 L): ${calc.replace(/\s+/g, ' ').slice(0, 160)}`);
     /* c) validações: nada é gravado se faltar dado */
-    await page.selectOption('#abMaq', ''); await esp(page, 400); await page.fill('#abLitros', '100');
+    await page.selectOption('#abMaq', ''); await esp(page, 400); await page.fill('#abLitros', '100'); await page.fill('#abPreco', '6.2');
     await page.click('#abOk'); await esp(page, 500); await sim(page);
     ok((await abast()).length === 0, 'sem escolher a máquina o abastecimento não é gravado');
     /* d) lançar */
-    await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400); await page.fill('#abLitros', '100'); await page.fill('#abOper', 'André'); await esp(page, 200);
+    await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400); await page.fill('#abLitros', '100'); await page.fill('#abPreco', '6.2'); await page.fill('#abOper', 'André'); await esp(page, 200);
     await page.click('#abOk'); await esp(page, 900); await sim(page); await esp(page, 700);
     let ab = await abast();
     ok(ab.length === 1 && ab[0].litros === 100 && ab[0].precoL === 6.2 && ab[0].custo === 620 && ab[0].localId === 'l_esc' && ab[0].operador === 'André' && ab[0].combustivel === 'Diesel S10', 'fica gravado um abastecimento: Escavadeira, 100 L, R$ 6,20 o litro, custo R$ 620,00, operador André');
@@ -627,19 +632,32 @@ try {
     await page.evaluate(() => T.ir('#/abastBarro'));
     /* no mesmo dia o recebimento vale antes do consumo (como no histórico): 4.000 L a R$ 6,20 + 2.000 L a R$ 7,00 → média = (4.000 × 6,20 + 2.000 × 7,00) ÷ 6.000 */
     const med = Math.round(((4000 * 6.2 + 2000 * 7) / 6000) * 10000) / 10000;
-    ok(Math.abs(+(await page.inputValue('#abPreco')) - med) < 0.00015, `o preço do litro passa a ser a média ponderada das compras (R$ ${med.toLocaleString('pt-BR', { minimumFractionDigits: 4 })}): ${await page.inputValue('#abPreco')}`);
+    await page.click('#abUsar'); await esp(page, 500);
+    ok(Math.abs(+(await page.inputValue('#abPreco')) - med) < 0.00015, `"Usar" põe a média ponderada das compras do barro (R$ ${med.toLocaleString('pt-BR', { minimumFractionDigits: 4 })}): ${await page.inputValue('#abPreco')}`);
+    /* cada lançamento guarda o preço que foi digitado: um novo lançamento com outro preço não muda o primeiro */
+    await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400); await page.fill('#abPreco', '7.5'); await page.fill('#abLitros', '10'); await esp(page, 250);
+    await page.click('#abOk'); await esp(page, 900); await sim(page); await esp(page, 700);
+    ab = await abast();
+    const p1 = ab.find((x) => x.litros === 100), p2 = ab.find((x) => x.litros === 10);
+    ok(p1 && p2 && p1.precoL === 6.2 && p1.custo === 620 && p2.precoL === 7.5 && p2.custo === 75, 'cada lançamento fica com o preço digitado nele (6,20 e 7,50): o primeiro não muda');
+    ab = (await abast()).filter((x) => x.litros === 10); await page.evaluate(() => T.ir('#/abastBarro')); await esp(page, 400);
+    await page.locator('tr', { has: page.locator(`button[data-abx="${ab[0].id}"]`) }).locator('button.jbl-m').click(); await esp(page, 400);
+    await page.locator('button:visible, [role="menuitem"]:visible, a:visible', { hasText: /^\s*Anular\s*$/ }).first().click(); await esp(page, 500);
+    await motivo('teste do preço', 'Anular abastecimento'); await esp(page, 600);
+    ab = (await abast()).filter((x) => x.litros === 100);
     /* h) anular: o diesel volta ao tanque, o histórico fica e a Extração deixa de puxar */
     /* a ação principal da linha fica à vista; as outras ficam no menu "⋯" (padrão das listas do programa) */
     await page.locator('tr', { has: page.locator(`button[data-abx="${ab[0].id}"]`) }).locator('button.jbl-m').click(); await esp(page, 400);
     await page.locator('button:visible, [role="menuitem"]:visible, a:visible', { hasText: /^\s*Anular\s*$/ }).first().click(); await esp(page, 500);
     await motivo('lançado errado', 'Anular abastecimento');
     ab = await abast();
-    ok(ab.length === 1 && ab[0].anulada === true && ab[0].motivoAnulada === 'lançado errado', 'anular marca o lançamento como anulado, com o motivo, e não apaga');
+    const a100 = ab.find((x) => x.litros === 100);
+    ok(ab.length === 2 && a100 && a100.anulada === true && a100.motivoAnulada === 'lançado errado' && ab.every((x) => x.anulada), 'anular marca o lançamento como anulado, com o motivo, e não apaga (os dois ficam no histórico)');
     ok((await estoque()) === 6000, 'o diesel volta ao tanque (6.000 L)');
     ok(/anulado/.test(await page.evaluate(() => T.txt())) && (await page.locator('button[data-abx]').count()) === 0, 'o anulado fica na lista, marcado, sem o botão Anular');
     ok(/0 L/.test((await page.evaluate(() => T.kpi('Consumo hoje'))).v), 'o consumo do dia volta a 0 L');
     /* i) saldo negativo: só com autorização e motivo */
-    await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400); await page.fill('#abLitros', '7000'); await esp(page, 200);
+    await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400); await page.fill('#abLitros', '7000'); await page.fill('#abPreco', '6.2'); await esp(page, 200);
     await page.click('#abOk'); await esp(page, 700);
     /* 7.000 L é bem mais que um abastecimento comum: primeiro o aviso, depois a autorização do saldo negativo */
     await page.locator('.veu button', { hasText: /^\s*Lançar\s*$/ }).click({ delay: 80 }); await esp(page, 700);
