@@ -2120,10 +2120,13 @@ teste('comprovante-primeiro', 'V214: tocar num lançamento abre primeiro o compr
   /* chave de desligar */
   assert.ok(bloco.includes('JB_SEM_COMP1') && bloco.includes('jb_sem_comp1'), 'chave de desligar');
   /* documentação e teste no navegador */
-  assert.ok(existsSync(join(RAIZ, 'docs/comprovante-primeiro-v214.md')), 'documentação da V214');
-  assert.ok(existsSync(join(RAIZ, 'scripts/testar-comprovante-primeiro.mjs')), 'teste no navegador da V214');
+  /* (o pacote da nuvem não leva docs/, scripts/testar-* nem .github/: só se confere quando é o repositório completo) */
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
-  if (ci) assert.ok(ci.includes('node scripts/testar-comprovante-primeiro.mjs'), 'teste no navegador roda na conferência automática');
+  if (ci) {
+    assert.ok(existsSync(join(RAIZ, 'docs/comprovante-primeiro-v214.md')), 'documentação da V214');
+    assert.ok(existsSync(join(RAIZ, 'scripts/testar-comprovante-primeiro.mjs')), 'teste no navegador da V214');
+    assert.ok(ci.includes('node scripts/testar-comprovante-primeiro.mjs'), 'teste no navegador roda na conferência automática');
+  }
 });
 
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
