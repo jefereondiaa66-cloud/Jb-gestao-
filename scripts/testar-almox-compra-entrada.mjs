@@ -78,10 +78,12 @@ try {
   const toastErro = () => page.evaluate(() => { const t = [...document.querySelectorAll('.toast, [role="alert"], .toasts *')].map((e) => e.textContent).join(' | '); return t; });
 
   // 1. Estoque / Produtos: a janela de entrada já começa em "Compra" e mostra fornecedor e pagamento
+  await page.evaluate(() => { APP.assets = { upload: async (f) => ({ id: 'blob-nota-1', contentType: f.type, sizeBytes: f.size }) }; });
   await ir('#/almProdutos', '#prEnt'); await page.click('#prEnt'); await page.waitForSelector('#lpQ'); await page.waitForTimeout(250);
   ok(await page.inputValue('#lpMot') === 'Compra' && await page.locator('#lpCmp').isVisible(), 'a entrada começa em "Compra" e mostra o bloco do fornecedor e do pagamento');
   ok(/Sem o preço\?/.test(await page.innerText('.veu')) && await page.locator('#lpForn').count() === 1 && await page.locator('#lpForma').count() === 1, 'a janela explica o preço em branco e tem fornecedor e pagamento');
   ok(await page.locator('[data-lpvis="prazo"]').isVisible() && !(await page.locator('[data-lpvis="vista"]').isVisible()), 'a prazo mostra parcelas e vencimento; o pagamento à vista fica escondido');
+  ok(await page.locator('#lpFotoW').count() === 1 && /foto do cupom ou da nota/i.test(await page.textContent('#lpFotoW')) && await page.locator('#lpFotoW input[data-lpfoto]').count() === 2 && /tirar foto/i.test(await page.textContent('#lpFotoW')), 'a compra pede a foto do cupom ou da nota, com "Anexar foto/PDF" e "Tirar foto" como na Nova entrada');
   const idRol = await marcar('rolamento', 10); await page.fill(`[data-pp="${idRol}"]`, '25');
   await page.evaluate(() => { const m = document.querySelector('.veu .modal'); const b = m && m.querySelector('#lpCmp'); if (b) b.scrollIntoView({ block: 'end' }); }); await page.waitForTimeout(150); await foto('01-janela-compra');
 
@@ -95,9 +97,13 @@ try {
   // 3. compra a prazo em 2 parcelas: entrada, estoque, conta a pagar
   await page.fill(`[data-pp="${idRol}"]`, '25'); await page.fill('#lpNota', '1234'); await page.fill('#lpNP', '2'); await page.fill('#lpV1', venc);
   await page.fill('#lpQuem', 'Paulo');
+  await page.setInputFiles('#lpFotoW input[data-lpfoto] >> nth=0', { name: 'nota-1234.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgo=', 'base64') });
+  await page.waitForFunction(() => /nota-1234\.png/.test((document.querySelector('#lpFotoW') || {}).innerText || ''), null, { timeout: 8000 }).catch(() => {});
+  ok(/nota-1234\.png/.test(await page.innerText('#lpFotoW')) && (await page.locator('#lpFotoRm').count()) === 1, 'a foto anexada aparece com o nome do arquivo e o botão Remover');
   await okModal(); await confirmarDlg();
   await page.waitForFunction(() => DATA.almEntradas.length === 1 && DATA.fTitulos.length === 2, null, { timeout: 15000 }); await fecharComprovante();
   const e1 = await page.evaluate(() => DATA.almEntradas[0]);
+  ok(!!e1.anexo && e1.anexo.id === 'blob-nota-1' && e1.anexo.nome === 'nota-1234.png', 'a foto do cupom ou da nota ficou gravada na compra');
   ok(e1.fornecedorId === 'fx1' && e1.nota === '1234' && e1.total === 250 && e1.forma === 'prazo' && e1.parcelas.length === 2 && e1.data === hojeIso && e1.recebedor === 'Paulo', 'a compra gravou fornecedor, nota, total R$ 250, 2 parcelas e quem trouxe');
   ok((await page.evaluate(() => DATA.almAjustes.length)) === 0, 'a compra não criou ajuste de estoque (nada em dobro)');
   await esperaSaldo('Rolamento 6205 2RS', 10);
@@ -130,6 +136,7 @@ try {
   const t2 = (await tit()).filter((t) => t.benef === 'Mercadinho Exemplo');
   ok(t2.length === 1 && t2[0].valor === 120 && t2[0].pag === 1 && t2[0].venc === hojeIso, 'a compra da cozinha à vista (4 × R$ 30,00) gerou uma conta de R$ 120,00 já paga');
   await esperaSaldo('Arroz tipo 1 5 kg', 4); ok((await it('Arroz tipo 1 5 kg')).saldo === 4, 'o arroz entrou no estoque da cozinha');
+  ok(await page.evaluate(() => { const e = DATA.almEntradas.find((x) => x.fornecedorId === 'fx2'); return !!e && !e.anexo; }), 'a compra seguinte não herda a foto da anterior');
 
   // 6. Limpeza com fornecedor cadastrado na hora
   await ir('#/almLimpeza', '#prEnt'); await page.click('#prEnt'); await page.waitForSelector('#lpQ'); await page.waitForTimeout(250);

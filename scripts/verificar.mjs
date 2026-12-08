@@ -1502,6 +1502,7 @@ teste('almox-compra-entrada', 'V193: entrada de produtos que é compra (Estoque 
   assert.ok(fn.includes('Informe o preço de') && fn.includes('Escolha o fornecedor da compra.'), 'compra sem fornecedor ou sem preço não grava');
   assert.ok(app.includes('id="lpCmp"') && app.includes('function modalNovoFornPr(') && app.includes('data-lpnf'), 'bloco da compra e cadastro rápido de fornecedor');
   assert.ok(app.includes("const comprasDia=d=>DATA.almEntradas.filter(e=>e.data===d&&!e.cancelado)"), '"Compras de hoje" continua lendo as entradas (a compra entra nele)');
+  assert.ok(app.includes('const fotoCompraPr=()=>fotoE({anexo:ANX_CP})') && app.includes('id="lpFotoW"') && fn.includes('anexo:ANX_CP||null') && fn.includes('anexo:d.anexo||null') && fn.includes('ANX_CP=null;refrescaPr()'), 'V194: a compra pede a foto do cupom ou da nota (anexar ou tirar foto), como a Nova entrada, e grava na entrada');
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-compra-entrada.mjs'), 'teste no navegador roda na conferência automática');
 });
 
