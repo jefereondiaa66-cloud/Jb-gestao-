@@ -1367,6 +1367,15 @@ teste('vidro', '"Lançamentos do setor" no Setor Pessoal e em Vendas (V212): só
   assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
 });
 
+teste('vidro', 'Ver, imprimir, enviar e editar direto na linha das listas (V213): as mesmas ações do menu "⋯", só no visual novo', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes(" function menu(tr,bt){alternarMenu(bt,itensMenu(tr))}") && app.includes("rotuloMes,itensMenu});"), 'o menu "⋯" e os botões usam a mesma lista de ações');
+  const j = /<script id="v213-acoes-linha">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco da V213'); const b = j[1];
+  assert.ok(b.includes("const ligado=()=>document.documentElement.matches('.vis-vc');") && b.includes("J.itensMenu(tr)"), 'só no visual novo, com as ações do menu');
+  assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|fetch)\s*\(/.test(b) && !/\.set\(|localStorage|jbcore/.test(b), 'não grava nada');
+  assert.ok(!/\.remove\(\)|removeChild/.test(b), 'não tira nada da linha (o "⋯" continua)');
+});
+
 teste('grade', 'Controle de Produção por Grade (V156): coleções próprias, valor gravado em cada lançamento, nada apagado nem misturado', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   assert.equal((app.match(/<script id="grade-v156">/g) || []).length, 1, 'um bloco só');
