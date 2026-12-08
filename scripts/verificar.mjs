@@ -2221,6 +2221,31 @@ teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra �
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V215 não pode usar ' + proibido);
 });
 
+teste('diesel-barro', 'V219: Consumo do barro dentro do Combustível (máquina, litros e custo): uma saída do mesmo histórico do tanque, que a linha da máquina na Extração puxa sozinha; preço do litro pela média das compras; anular em vez de apagar', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('/* ---------- V219 · Consumo do barro dentro do Setor de Combustível'); assert.ok(i >= 0, 'bloco V219');
+  const j = app.indexOf('/* Tela inicial do Setor de Combustível (pedido do Jeferson, 08/12/2026)', i); assert.ok(j > i, 'fim do bloco V219');
+  const bloco = app.slice(i, j);
+  /* é uma saída do mesmo histórico do tanque (sem tabela paralela), com máquina, preço e custo gravados */
+  for (const peca of ['function ehAbastDsl(', 'function abastTanqueDe(', 'function custoTanque(', 'function precoTanqueL(', 'function telaAbast(', 'function salvarAB(', 'function anularAB(', 'function blocoAbastExt(']) assert.ok(bloco.includes(peca), 'tem ' + peca);
+  assert.ok(bloco.includes("tipo:'saida',origem:'abastecimento'") && bloco.includes('precoL:pl') && bloco.includes('custo:r2(lit*pl)') && bloco.includes('localId:AB.localId'), 'a saída do tanque guarda origem, máquina, preço do litro e custo');
+  assert.ok(!/saldoDsl\s*=|estoqueAtualDsl\s*=/.test(bloco), 'o saldo continua só calculado do histórico');
+  /* a Extração puxa litros e custo da data para a linha da máquina; o histórico e o Reabastecimento mostram o lançamento */
+  assert.ok(app.includes('const tk=abastTanqueDe(localId,data);') && app.includes('xs:xs.concat(tk.xs)'), 'abastDe soma o diesel tirado do tanque do barro');
+  assert.ok(app.includes("nome:'Abastecimento de máquina'") && app.includes('ehAbastDsl(x)?\'Abastecimento anulado\''), 'o histórico do tanque mostra o abastecimento e o anulado');
+  assert.ok(app.includes('${blocoAbastExt()}'), 'a Extração mostra os últimos abastecimentos com o custo');
+  /* preço do litro do tanque (média das compras) também vale para a linha digitada "do tanque do barro" */
+  assert.ok(app.includes('(m.tanque===true?precoTanqueL(m.localId).preco:precoDiesel(m.localId))'), 'a linha do tanque usa o preço do tanque, não o da bomba');
+  /* nada se apaga: anular com motivo; saldo negativo só com autorização */
+  assert.ok(bloco.includes('anulada:true,motivoAnulada:mot') && bloco.includes('podeAut()') && bloco.includes("pedirMotivoV('Saldo negativo'"), 'anula em vez de apagar e saldo negativo só com autorização e motivo');
+  /* tela, rota, permissão, menu, central e botões nos três lugares */
+  assert.ok(app.includes('TELAS_V.abastBarro=') && bloco.includes("ROTAS_SETOR.push('abastBarro')") && bloco.includes('PERM.abastBarro'), 'tela, rota e permissão');
+  assert.ok(app.includes("['#/abastBarro','ferramenta','Consumo barro',['abastBarro'],'abastBarro']") && app.includes("'Compra barro','Consumo barro','Central de lançamentos'"), 'opção Consumo barro no menu e no alto do Combustível');
+  assert.ok(app.includes("add(pode('abastBarro','e'),'#/abastBarro'"), 'ação na Central de lançamentos');
+  assert.ok(app.includes('href="#/abastBarro">${ic(\'mais\')}Lançar consumo do barro') && app.includes("'Consumo do barro · hoje'"), 'botão e indicador do consumo na tela inicial do Combustível');
+  for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V219 não pode usar ' + proibido);
+});
+
 teste('requisicao-combustivel', 'V217: requisição do Almoxarifado para o Combustível já é uso: sai direto do estoque do setor, um registro só (a requisição), sem consumo duplicado e sem nada parado no estoque do setor', () => {
   const app = ler('app/jb-gestao.html');
   const i = app.indexOf('/* ---------------- 8b. V217'); assert.ok(i >= 0, 'bloco V217 na V165');

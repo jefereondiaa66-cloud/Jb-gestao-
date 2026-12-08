@@ -527,7 +527,7 @@ try {
     ok(/rebBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#rbForm').count() === 1, 'Novo abastecimento barro abre o recebimento do diesel');
     await page.evaluate(() => T.ir('#/setor-combustivel'));
     await page.locator('#svCorpo a.btn', { hasText: 'Lançar consumo do barro' }).first().click(); await esp(page, 900);
-    ok(/barroExt\/nova/.test(await page.evaluate(() => location.hash)) && await page.locator('#xOk').count() === 1, 'Lançar consumo do barro abre o lançamento da extração (onde o consumo é lançado)');
+    ok(/abastBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#abForm').count() === 1, 'Lançar consumo do barro abre o lançamento dentro do Setor de Combustível (V219)');
     /* o indicador acompanha o estoque (um saldo só) */
     await receber(page, { data: hoje, hora: '07:30', litros: 3000, resp: 'Carlos Teste' });
     await page.evaluate(() => T.ir('#/setor-combustivel')); await esp(page, 700);
@@ -546,6 +546,124 @@ try {
     ok(mm.l <= 392 && ['Novo abastecimento barro', 'Nova compra barro', 'Lançar consumo do barro'].every((t) => mm.b.includes(t)) && /^0 L$/.test(String(mm.k).trim()), `celular: os botões e o indicador aparecem, sem rolagem lateral (${mm.l}px)`);
     await M.page.screenshot({ path: '/tmp/diesel-celular-combustivel-inicio.png', fullPage: false });
     await M.ctx.close(); }
+
+
+  console.log('17. Consumo do barro dentro do Combustível (V219): máquina, litros e custo, nos dois setores, sem lançar duas vezes');
+  { const cfgProd = [
+      ['config', 'empresa', { id: 'empresa', abasTopo: false }],
+      ['config', 'aparencia', { id: 'aparencia', tema: JSON.stringify({ m: 'claro', p: 'azulclaro', v: 'cc' }), versao: { menu: 'simples', modelo: 'm3', visual3: 'cc', compacto: false } }],
+    ];
+    const C = await abrir(docs.concat(cfgProd)); const { page, erros } = C;
+    const abast = () => page.evaluate(() => T.gravados().filter((x) => x.tipo === 'saida' && x.origem === 'abastecimento'));
+    const saidasExt = () => page.evaluate(() => T.gravados().filter((x) => x.tipo === 'saida' && x.extId));
+    const estoque = () => page.evaluate(() => T.num(T.kpi('Estoque atual').v));
+    const motivo = async (txt, botao) => { await page.locator('.veu textarea, .veu input[type="text"], .veu input:not([type])').first().fill(txt); await page.locator('.veu button', { hasText: botao }).click({ delay: 80 }); await esp(page, 900); await sim(page); await esp(page, 500); };
+    /* diesel comprado a R$ 6,20 e recebido (4.000 L): o preço do litro vem da compra */
+    await page.evaluate(async ({ d }) => {
+      const base = { combustivel: 'Diesel S10', criadoEm: '2026-01-02T12:00:00.000Z', criadoPor: 'u_DONO' };
+      await gravar('barroDsl', { id: 'cpT1', tipo: 'compra', data: d, numero: 1, fornecedor: 'Posto Teste', litros: 4000, precoL: 6.2, total: 24800, status: 'Comprado', ...base }, null);
+      await gravar('barroDsl', { id: 'enT1', tipo: 'entrada', data: d, hora: '06:30', litros: 4000, responsavel: 'Carlos Teste', compraId: 'cpT1', estAnt: 0, qtdAdd: 4000, estNovo: 4000, ...base }, null);
+    }, { d: D1 });
+    await esp(page, 600);
+    /* a) a opção nova no alto do Combustível, o botão e o indicador na tela inicial */
+    const a = await page.evaluate(async () => { await T.ir('#/setor-combustivel'); return { abas: T.abas(), b: [...document.querySelectorAll('#svCorpo a.btn')].map((x) => x.textContent.trim()), k: T.kpi('Consumo do barro'), d: T.kpi('Diesel S10 · tanque') }; });
+    ok(a.abas[1] === 'Reabastecimento barro' && a.abas[2] === 'Compra barro' && a.abas[3] === 'Consumo barro', `"Consumo barro" vem logo depois de "Compra barro" (${a.abas.slice(0, 5).join(' · ')})`);
+    ok(a.k && /^0 L$/.test(String(a.k.v).trim()) && /R\$\s*0,00/.test(a.k.s), `a tela inicial mostra "Consumo do barro · hoje" com litros e custo (${a.k && a.k.v} · ${a.k && a.k.s})`);
+    ok(/^4\.000 L$/.test(String(a.d.v).trim()), 'o indicador do tanque mostra os 4.000 L recebidos');
+    await page.locator('#svCorpo a.btn', { hasText: 'Lançar consumo do barro' }).first().click(); await esp(page, 900);
+    ok(/abastBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#abForm').count() === 1, 'Lançar consumo do barro abre o lançamento aqui mesmo, no Combustível');
+    const ids = await page.evaluate(() => ['abMaq', 'abData', 'abHora', 'abLitros', 'abPreco', 'abOper', 'abResp', 'abObs', 'abOk'].map((i) => !!document.getElementById(i)));
+    ok(ids.every(Boolean), 'campos: máquina, data, horário, litros, preço por litro, operador, responsável e observações');
+    const kn = await page.evaluate(() => Object.keys(T.kpis()));
+    ok(kn.length === 4 && /^Estoque atual/.test(kn[0]) && /^Preço do litro/.test(kn[1]) && /^Consumo hoje/.test(kn[2]) && /^Consumo em/.test(kn[3]), `quatro indicadores: estoque, preço do litro, consumo hoje e no mês (${kn.join(' · ')})`);
+    /* b) preço do litro e custo na hora */
+    ok(await page.inputValue('#abPreco') === '6.2', `o preço do litro já vem da compra (R$ 6,20): ${await page.inputValue('#abPreco')}`);
+    await page.selectOption('#abMaq', 'l_esc'); await esp(page, 500);
+    await page.fill('#abLitros', '100'); await esp(page, 250);
+    const calc = await page.textContent('#abCalc');
+    ok(/R\$\s*620,00/.test(calc) && /3\.900 L/.test(calc), `mostra o custo (100 L × R$ 6,20 = R$ 620,00) e o estoque depois (3.900 L): ${calc.replace(/\s+/g, ' ').slice(0, 160)}`);
+    /* c) validações: nada é gravado se faltar dado */
+    await page.selectOption('#abMaq', ''); await esp(page, 400); await page.fill('#abLitros', '100');
+    await page.click('#abOk'); await esp(page, 500); await sim(page);
+    ok((await abast()).length === 0, 'sem escolher a máquina o abastecimento não é gravado');
+    /* d) lançar */
+    await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400); await page.fill('#abLitros', '100'); await page.fill('#abOper', 'André'); await esp(page, 200);
+    await page.click('#abOk'); await esp(page, 900); await sim(page); await esp(page, 700);
+    let ab = await abast();
+    ok(ab.length === 1 && ab[0].litros === 100 && ab[0].precoL === 6.2 && ab[0].custo === 620 && ab[0].localId === 'l_esc' && ab[0].operador === 'André' && ab[0].combustivel === 'Diesel S10', 'fica gravado um abastecimento: Escavadeira, 100 L, R$ 6,20 o litro, custo R$ 620,00, operador André');
+    ok((await estoque()) === 3900, 'o estoque do tanque cai para 3.900 L');
+    let tx = await page.evaluate(() => T.txt());
+    ok(/Escavadeira Teste/.test(tx) && /620,00/.test(tx) && /Anular/.test(tx), 'a lista do mês mostra a máquina, o custo e o botão Anular');
+    ok(/100 L/.test((await page.evaluate(() => T.kpi('Consumo hoje'))).v) && /620,00/.test((await page.evaluate(() => T.kpi('Consumo hoje'))).s), 'o indicador "Consumo hoje" mostra 100 L e R$ 620,00');
+    /* e) o mesmo saldo e o mesmo lançamento aparecem no Reabastecimento barro e na Extração */
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    tx = await page.evaluate(() => T.txt());
+    ok(/Abastecimento de máquina/.test(tx) && /620,00/.test(tx) && (await estoque()) === 3900, 'o Reabastecimento barro mostra o abastecimento e o mesmo saldo (3.900 L)');
+    await page.evaluate(() => T.ir('#/barroExtracao'));
+    const ex1 = await page.evaluate(() => ({ k: T.kpi('Diesel S10').v, t: T.txt() }));
+    ok(/3\.900 L/.test(ex1.k) && /Abastecimentos do tanque do barro/.test(ex1.t) && /Escavadeira Teste/.test(ex1.t) && /620,00/.test(ex1.t), 'a Extração mostra o mesmo saldo e o abastecimento com o custo, sem lançar de novo');
+    /* f) a linha da máquina na Extração puxa os litros e o custo sozinha (sem segunda saída do tanque) */
+    await page.evaluate(async () => { BARRO_V57.setRX(null); await T.ir('#/barroLanc'); });
+    await page.evaluate(() => T.ir('#/barroExt/nova'));
+    await page.fill('#xData', hoje); await page.selectOption('#xJaz', 'jz1');
+    await page.selectOption('#xCar select[data-cc="motoristaId"]', 'mt1'); await page.fill('#xCar input[data-cc="qtd"]', '10');
+    await page.click('button[data-madd="l_esc"]'); await esp(page, 600);
+    const cel = await page.evaluate(() => (document.getElementById('xMaq') || {}).textContent.replace(/\s+/g, ' '));
+    const lit = await page.evaluate(() => { const i = document.querySelector('#xMaq input[readonly]'); return i ? i.value : null; });
+    ok(/1 abastecimento/.test(cel) && /620,00/.test(cel) && /100 L do tanque do barro/.test(cel) && lit === '100', `a linha da máquina puxa 100 L e R$ 620,00 dos abastecimentos do Combustível (${cel.slice(0, 200)})`);
+    await page.click('#xOk'); await esp(page, 900); await sim(page); await esp(page, 700);
+    ok((await page.evaluate(() => T.extGravadas().length)) === 1 && (await saidasExt()).length === 0, 'a extração é salva sem criar outra saída do tanque (o diesel não sai duas vezes)');
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    ok((await estoque()) === 3900, 'depois de salvar a extração o estoque continua 3.900 L');
+    await page.evaluate(() => T.ir('#/barroCusto'));
+    ok(/620,00/.test(await page.evaluate(() => T.txt())), 'o custo do barro já inclui o diesel da máquina (R$ 620,00 de combustível)');
+    /* g) preço médio ponderado: mais 2.000 L a R$ 7,00 */
+    await page.evaluate(async ({ d }) => {
+      const base = { combustivel: 'Diesel S10', criadoEm: '2026-01-02T12:00:00.000Z', criadoPor: 'u_DONO' };
+      await gravar('barroDsl', { id: 'cpT2', tipo: 'compra', data: d, numero: 2, fornecedor: 'Posto Teste', litros: 2000, precoL: 7, total: 14000, status: 'Comprado', ...base }, null);
+      await gravar('barroDsl', { id: 'enT2', tipo: 'entrada', data: d, hora: '07:00', litros: 2000, responsavel: 'Carlos Teste', compraId: 'cpT2', estAnt: 3900, qtdAdd: 2000, estNovo: 5900, ...base }, null);
+    }, { d: hoje });
+    await esp(page, 500);
+    await page.evaluate(() => T.ir('#/abastBarro'));
+    /* no mesmo dia o recebimento vale antes do consumo (como no histórico): 4.000 L a R$ 6,20 + 2.000 L a R$ 7,00 → média = (4.000 × 6,20 + 2.000 × 7,00) ÷ 6.000 */
+    const med = Math.round(((4000 * 6.2 + 2000 * 7) / 6000) * 10000) / 10000;
+    ok(Math.abs(+(await page.inputValue('#abPreco')) - med) < 0.00015, `o preço do litro passa a ser a média ponderada das compras (R$ ${med.toLocaleString('pt-BR', { minimumFractionDigits: 4 })}): ${await page.inputValue('#abPreco')}`);
+    /* h) anular: o diesel volta ao tanque, o histórico fica e a Extração deixa de puxar */
+    /* a ação principal da linha fica à vista; as outras ficam no menu "⋯" (padrão das listas do programa) */
+    await page.locator('tr', { has: page.locator(`button[data-abx="${ab[0].id}"]`) }).locator('button.jbl-m').click(); await esp(page, 400);
+    await page.locator('button:visible, [role="menuitem"]:visible, a:visible', { hasText: /^\s*Anular\s*$/ }).first().click(); await esp(page, 500);
+    await motivo('lançado errado', 'Anular abastecimento');
+    ab = await abast();
+    ok(ab.length === 1 && ab[0].anulada === true && ab[0].motivoAnulada === 'lançado errado', 'anular marca o lançamento como anulado, com o motivo, e não apaga');
+    ok((await estoque()) === 6000, 'o diesel volta ao tanque (6.000 L)');
+    ok(/anulado/.test(await page.evaluate(() => T.txt())) && (await page.locator('button[data-abx]').count()) === 0, 'o anulado fica na lista, marcado, sem o botão Anular');
+    ok(/0 L/.test((await page.evaluate(() => T.kpi('Consumo hoje'))).v), 'o consumo do dia volta a 0 L');
+    /* i) saldo negativo: só com autorização e motivo */
+    await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400); await page.fill('#abLitros', '7000'); await esp(page, 200);
+    await page.click('#abOk'); await esp(page, 700);
+    /* 7.000 L é bem mais que um abastecimento comum: primeiro o aviso, depois a autorização do saldo negativo */
+    await page.locator('.veu button', { hasText: /^\s*Lançar\s*$/ }).click({ delay: 80 }); await esp(page, 700);
+    await page.locator('.veu button', { hasText: 'Autorizar e lançar' }).click({ delay: 80 }); await esp(page, 600);
+    ok((await abast()).filter((x) => !x.anulada).length === 0, 'abastecimento maior que o saldo: sem motivo não é gravado');
+    await page.locator('.veu textarea, .veu input[type="text"], .veu input:not([type])').first().fill('diesel chega amanhã');
+    await page.locator('.veu button', { hasText: 'Autorizar e lançar' }).click({ delay: 80 }); await esp(page, 1000); await sim(page); await esp(page, 600);
+    const neg = (await abast()).filter((x) => !x.anulada);
+    ok(neg.length === 1 && neg[0].litros === 7000 && neg[0].aut && neg[0].aut.motivo === 'diesel chega amanhã', 'com a autorização e o motivo, o abastecimento é gravado e a autorização fica nele');
+    ok((await estoque()) === -1000, 'o tanque fica em −1.000 L, à vista');
+    semErros(erros);
+    await C.ctx.close();
+    /* j) celular */
+    const M = await abrir(docs.concat(cfgProd), 390);
+    const mm = await M.page.evaluate(async () => { const larg = () => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+      await T.ir('#/abastBarro'); await T.dorme(500);
+      return { l: larg(), f: !!document.getElementById('abForm'), tit: (document.querySelector('#svCorpo h1') || {}).textContent }; });
+    ok(mm.l <= 392 && mm.f && mm.tit === 'Consumo do barro', `celular: a tela abre com o formulário, sem rolagem lateral (${mm.l}px)`);
+    await M.page.screenshot({ path: '/tmp/diesel-celular-consumo-barro.png', fullPage: false });
+    await M.ctx.close();
+    const P = await abrir(docs.concat(cfgProd), 1280);
+    await P.page.evaluate(async () => { await T.ir('#/abastBarro'); });
+    await P.page.screenshot({ path: '/tmp/diesel-pc-consumo-barro.png', fullPage: false });
+    await P.ctx.close(); }
 
   await A.ctx.close();
 } catch (e) {
