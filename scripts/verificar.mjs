@@ -1900,6 +1900,31 @@ teste('lenha', 'V186: Controle de pagamentos e formas de quitação da lenha: di
   assert.equal(L.classeForma('Depósito bancário', false), 'fin'); assert.equal(L.classeForma('Milheiros (tijolos)', true), 'out'); assert.equal(L.classeProd('Enxada', ''), 'out'); assert.equal(L.classeProd('Botina nº 42', ''), 'bota');
 });
 
+/* ---------- V200: excluir o que foi lançado no Estoque do Combustível (07/12/2026) ---------- */
+teste('excluir-combustivel', 'V200: Estoque do Combustível: cada entrada e movimentação mostra quando foi lançada e tem Excluir, com pergunta antes de apagar; usa a exclusão e as travas de sempre', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('/* ================= V200 (07/12/2026, pedido do Jeferson): excluir com facilidade o que foi lançado no Combustível'); assert.ok(i >= 0, 'bloco V200');
+  const j = app.indexOf('function telaEstoqueCmbV(c,s){', i); assert.ok(j > i, 'fim do bloco V200');
+  const bloco = app.slice(i, j);
+  /* pergunta antes de apagar, no padrão do sistema */
+  assert.ok(bloco.includes("confirmar('Tem certeza que deseja excluir?'") && bloco.includes("ok:'Sim, excluir',perigo:true"), 'pergunta antes de apagar');
+  assert.ok(bloco.indexOf('await confirmar(') < bloco.indexOf('await apagar('), 'a pergunta vem antes do apagar');
+  /* mesmas travas e histórico da exclusão de sempre */
+  for (const peca of ['preExcluirV51(mod,r)', 'pe.bloq', "pode(mod,'e')", "registrarLog(mod,r.id,'excluiu')", 'pe.depois']) assert.ok(bloco.includes(peca), 'usa ' + peca);
+  /* não deixa o saldo ficar negativo ao apagar uma entrada que já foi usada */
+  assert.ok(bloco.includes('x.d>0&&x.para<-1e-9') && bloco.includes('Não dá para excluir'), 'barra entrada já usada');
+  /* sem navegação direta */
+  for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V200 não pode usar ' + proibido);
+  /* a tela: data e hora do lançamento e botão Excluir nas duas listas */
+  const tela = app.slice(j, app.indexOf('function telaEstoqueV(el){', j)); assert.ok(tela.length > 1000, 'tela do estoque');
+  assert.ok(tela.includes('Lançada em ${esc(quandoLancouV200(x))}') && tela.includes("Lançado em '+esc(quandoLancouV200({em:x.em}))"), 'mostra quando foi lançado nas duas listas');
+  assert.ok(tela.includes('data-ceex="estoqueMov:${esc(x.id)}"') && tela.includes('data-ceex="${mx}:${esc(x.id)}"'), 'botão Excluir nas duas listas');
+  assert.ok(tela.includes("!x.aj&&pode('estoqueMov','e')"), 'entrada que veio do Almoxarifado não é excluída por aqui');
+  assert.ok(tela.includes('e.preventDefault();e.stopPropagation();'), 'Excluir dentro da linha não abre o lançamento');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) assert.ok(ci.includes('node scripts/testar-excluir-combustivel.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
