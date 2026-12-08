@@ -1307,6 +1307,23 @@ teste('vidro', 'Produção no visual "Vidro claro" em teste (V155): só com a ch
   if (ci) assert.ok(ci.includes('node scripts/testar-vidro-producao.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('vidro', 'Produção no visual "Vidro claro", parte 3 (V206): janela de lançamento com fundo limpo e trilho, números das telas; só com a chave, sem gravar nada', () => {
+  const app = ler('app/jb-gestao.html');
+  const m = /<style id="v206-vidro-producao">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'aparência da V206');
+  const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const regras = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length > 30, 'regras lidas');
+  for (const r of regras) for (const sel of partes(r[1])) assert.ok(/^html\.vis-vc body\.vc-prod(\s|$)/.test(sel), 'regra fora da chave e da Produção: ' + sel);
+  assert.ok(!/visibility\s*:|pointer-events|opacity\s*:|url\(|@import/.test(css), 'nada travado nem buscado de fora');
+  const somem = regras.filter((r) => /display\s*:\s*none/.test(r[2])).flatMap((r) => partes(r[1]).map((x) => x.replace(/^html\.vis-vc body\.vc-prod\s*/, '')));
+  assert.deepEqual([...new Set(somem)], ['#camada .veu.jan .vc-prog'], 'só o quadro novo de andamento some no celular');
+  const j = /<script id="v206-vidro-producao">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco da V206'); const b = j[1];
+  assert.ok(b.includes("const ligado=()=>document.documentElement.matches('.vis-vc')&&document.body.classList.contains('vc-prod');"), 'só com a chave e só na Produção');
+  assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|gravarVersao|chamar|fetch)\s*\(/.test(b) && !/\.set\(|localStorage|jbcore|execute_sql/.test(b), 'não grava nada');
+  assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
+  assert.ok(!/\.remove\(\)|removeChild|innerHTML\s*=\s*''/.test(b), 'não tira nada da tela');
+});
+
 teste('grade', 'Controle de Produção por Grade (V156): coleções próprias, valor gravado em cada lançamento, nada apagado nem misturado', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   assert.equal((app.match(/<script id="grade-v156">/g) || []).length, 1, 'um bloco só');

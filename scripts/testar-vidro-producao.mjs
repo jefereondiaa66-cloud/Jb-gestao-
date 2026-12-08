@@ -97,7 +97,7 @@ try {
      Relatórios) pode entrar entre eles */
   const barra = await page.evaluate(() => [...document.querySelectorAll('.sv-abas .dir-aba')].map((a) => a.textContent.trim()));
   const nove = ['Início', 'Lançar', 'Movimentações', 'Maromba', 'Secador', 'Fornos', 'Tijolo pronto', 'Relatórios', 'Configurações'];
-  ok(barra.filter((x) => nove.includes(x)).join('|') === nove.join('|') && barra.length <= nove.length + 1, 'os nove módulos na barra, na mesma ordem: ' + barra.join(' | '));
+  ok(barra.filter((x) => nove.includes(x)).join('|') === nove.join('|') && barra.length <= nove.length + 4, /* depois vieram Controle por grade (V156), Máquinas e Consultas (V201/V202) */ 'os nove módulos na barra, na mesma ordem: ' + barra.join(' | '));
   ok(await page.evaluate(() => !!document.querySelector('.c2-home .vc-hic') && /Registrar parada/.test(document.querySelector('.vc-rapido').textContent) && /Lançar/.test(document.querySelector('.vc-rapido').textContent)), 'cabeçalho com os atalhos e o Lançar de sempre');
   ok(await page.evaluate(() => !!document.querySelector('.pp-hero svg.vc-area')), '"Maromba hoje" com o gráfico dos 14 dias');
   ok(await page.evaluate(() => { const d = document.querySelector('.vc-duo'); return !!d && !!d.querySelector('.c2-acesso') && !!d.querySelector('.c2-favblk'); }), 'módulos e atalhos lado a lado');
@@ -130,6 +130,16 @@ try {
   await page.click('[data-vcsit] [data-v="Pendente de confirmação"]'); await page.waitForTimeout(500);
   ok(await page.evaluate(() => document.querySelector('select[data-f="situacao"]').value === 'Pendente de confirmação'), 'atalho de situação usa o filtro de sempre');
   await page.click('[data-vcsit] [data-v=""]'); await page.waitForTimeout(400);
+  /* V206: janela de lançamento com fundo limpo e trilho das partes; números das telas que não tinham */
+  await page.evaluate(() => JBNAV.ir('#/pmaromba/novo')); await page.waitForTimeout(1200);
+  const jan = await page.evaluate(() => { const v = document.querySelector('#camada .veu.jan'); const cs = v && getComputedStyle(v);
+    const bs = [...document.querySelectorAll('#camada nav.v82-secoes>button')];
+    return { fundo: cs ? cs.backgroundImage : '', blur: cs ? cs.backdropFilter : '', st: bs.map((b) => b.dataset.vcst || ''), prog: (document.querySelector('#camada .vc-prog') || {}).textContent || '' }; });
+  ok(/gradient/.test(jan.fundo) && (jan.blur === 'none' || !jan.blur), 'janela de lançamento: fundo limpo, sem a tela de trás borrada');
+  ok(jan.st.length >= 4 && jan.st.every((s) => ['ok', 'falta', 'opc'].includes(s)) && jan.st.includes('falta') && /obrigatório/.test(jan.prog), 'trilho com a situação de cada parte e o andamento (' + jan.st.join(',') + ')');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+  if (await page.$('#camada .veu.jan')) { await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /Descartar/.test(x.textContent)); if (b) b.click(); }); await page.waitForTimeout(500); }
+  for (const r of ['psecmov', 'pprontomov', 'pmaq', 'pboq', 'pmanut']) { await ir(r); ok(await page.evaluate(() => document.querySelectorAll('#svCorpo>.vc-kpis>div').length >= 2), r + ': cartões com os números do mês'); }
   ok((await escritas(page)) === banco1 && banco1.split('|').filter((k) => !banco0.split('|').includes(k)).every((k) => k === 'data/users/u_DONO/prefs'), 'navegar, filtrar e abrir comprovantes não gravou nada (só a preferência da chave)');
   ok(erros.length === 0, 'nenhum erro de página' + (erros.length ? ': ' + erros[0] : ''));
 
