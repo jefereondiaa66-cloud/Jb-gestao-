@@ -14997,7 +14997,11 @@ function blocoPagarFornV(N){
  const resto=G.slice(MAX_FORN_INI_V);
  if(resto.length)itens.push({href:'#/pagar',ic:'carteira',t:'Mais '+plFinV(resto.length,'fornecedor','fornecedores'),s:'toque para ver todos',v:fMoeda(round2(soma(resto,g=>g.saldo)))});
  const frase=falta>0.004?`Falta pagar <b>${esc(fMoeda(falta))}</b> a ${esc(plFinV(G.length,'fornecedor','fornecedores'))}${venc>0.004?` · <b style="color:var(--pe)">${esc(fMoeda(venc))} vencido</b>`:''}`:'';
- return `<div class="bloco cpf175"><h3>Contas a pagar${nVenc?`<span class="n" title="${esc(plFinV(nVenc,'fornecedor','fornecedores')+' com conta vencida')}">${nVenc}</span>`:''}<a href="#/pagar">Ver contas</a></h3>${frase?`<p class="ajuda" style="margin:0 0 8px;padding:0 18px">${frase}</p>`:''}${lstV(itens,'Nenhuma conta em aberto.')}</div>`;
+ return `<div class="bloco cpf175"><h3>Contas a pagar${nVenc?`<span class="n" title="${esc(plFinV(nVenc,'fornecedor','fornecedores')+' com conta vencida')}">${nVenc}</span>`:''}<a href="#/pagar">Ver contas</a></h3>${frase?`<p class="ajuda" style="margin:0 0 8px;padding:0 18px">${frase}</p>`:''}${lstV(itens,'Nenhuma conta em aberto.')}${relSaldoLenhaV()}</div>`;
+}
+/* V203: atalho para o relatório de contas a pagar da lenha (saldo e pagamentos de cada fornecedor); sem acesso ao relatório, não aparece */
+function relSaldoLenhaV(){
+ return typeof pode==='function'&&typeof ic==='function'&&pode('relvendas')?`<div style="padding:6px 18px 14px"><a class="btn" style="white-space:normal;max-width:100%;text-align:left;line-height:1.3" href="#/lenhaSaldoForn">${ic('grafico')}Relatório: saldo e pagamentos de cada fornecedor</a></div>`:'';
 }
 function telaFinV(el,O){
  shellV(el,O.modFin,(c,s)=>{
@@ -15030,6 +15034,7 @@ function telaFinV(el,O){
   const btnPagar=(fid,cls)=>`<button type="button" class="btn pri${cls||''}" data-fpag="${esc(fid)}">${ic('moeda')}Pagar</button>`;
   c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic(fSel?'predio':'moeda')}</span><div><h1>${esc(fSel?nomeSel:O.finTit)}</h1><p>${fSel?'Contas a pagar do '+esc(nomeSetorV(s))+': as compras deste fornecedor. Pagamento parcial abate o saldo.':grupos?'Quanto a cerâmica deve a cada fornecedor: um cartão por fornecedor, com o total das compras em aberto. Toque no fornecedor para ver as compras dele.':`${venda?'Toda venda a prazo, ou não recebida no ato, gera a sua conta a receber.':'Toda compra a prazo, ou não paga no ato, gera a sua conta a pagar ao fornecedor.'} Pagamento parcial abate o saldo. Só as contas do ${esc(nomeSetorV(s))}.`}</p></div></div>${fSel?`<div class="acoes"><a class="btn" href="#/${esc(O.modFin)}">${ic('esquerda')}<span>Todos os fornecedores</span></a>${pagaCPL&&fSel!==SEM_FORN_V&&gS&&gS.saldo>0.004?btnPagar(fSel):''}</div>`:''}</div>
    ${frase?`<p class="ajuda" style="font-size:14.5px;line-height:1.5;color:inherit;margin:0 2px 12px">${frase}</p>`:''}
+   ${grupos&&pode('relvendas')?`<p style="margin:0 2px 14px"><a class="btn pri" style="white-space:normal;max-width:100%;text-align:left;line-height:1.3" href="#/lenhaSaldoForn">${ic('grafico')}Relatório: saldo e pagamentos de cada fornecedor</a></p>`:''}
    <div class="painel filtros" style="margin-bottom:14px"><select id="frPor" aria-label="O período vale pela data ou pelo vencimento"><option value="data" ${pv?'':'selected'}>Período pela data da ${venda?'venda':'compra'}</option><option value="venc" ${pv?'selected':''}>Período pelo vencimento</option></select><label class="inline" style="font-size:12.5px;color:var(--suave)">de <input type="date" id="frDe" value="${esc(UIRECV.de)}"></label><label class="inline" style="font-size:12.5px;color:var(--suave)">até <input type="date" id="frAte" value="${esc(UIRECV.ate)}"></label></div>
    <div class="hero">${kpiV('c4','moeda',venda?'Total vendido':'Total comprado',fMoeda(round2(tot('total')+combT)),ok.length+' '+(venda?'venda(s)':'compra(s)')+' · '+per)}${kpiV('c2','entrada',venda?'Total recebido':'Total pago',fMoeda(round2(tot('pago')+combT)),combT>0.004?'inclui '+fMoeda(combT)+' descontado em combustível ou produto':'pagamentos registrados')}
     ${kpiV('c5','carteira',venda?'A receber (a vencer)':'A pagar (a vencer)',fMoeda(round2(soma(aVencer,x=>x.f.saldo))),aVencer.length+' conta(s)')}
@@ -15236,14 +15241,27 @@ RELS_V.forEach(r=>{if(r.modo!=='todos')r.s=U=>modoV(U.setor)===r.modo});
  const semAcessoL=()=>{try{return typeof pode==='function'&&!pode('clComb','v')&&!pode('clComb','e')}catch(e){return false}};
  const SO_LENHA=U=>U.setor==='lenha';
  RELS_V.push(
- {id:'rc_lenha_saldo',modo:'consumo',n:'Saldo devedor por fornecedor (com combustível)',m:'relvendas',f:['fornecedor'],s:SO_LENHA,b:U=>{
+ /* V203 (07/12/2026, pedido do Jeferson: "relatório de contas a pagar dos fornecedores de lenha, com todos os saldos devedores e os pagamentos
+    bem discriminados, e não consigo ver fácil"): um fornecedor por linha, desde o início, cada forma de pagamento em uma coluna (Pix, dinheiro,
+    cheque e outras, combustível, EPIs, botas, ajustes e descontos) e o que falta pagar. Usa a conta do Controle de pagamentos (V186), que fecha
+    com a conta do fornecedor no Financeiro. Só leitura. */
+ {id:'rc_lenha_saldo',modo:'consumo',n:'Contas a pagar da lenha: saldo e pagamentos por fornecedor',m:'relvendas',f:['fornecedor'],s:SO_LENHA,b:U=>{
   if(semAcessoL())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
-  const L=contasL(U);
-  return{cols:[{k:'forn',l:'Fornecedor'},{k:'doc',l:'CPF/CNPJ'},{k:'bruto',l:'Valor das entregas',t:'moeda'},{k:'comb',l:'Pago com combustível',t:'moeda'},{k:'prod',l:'Pago com produtos',t:'moeda'},{k:'desc',l:'Descontos',t:'moeda'},{k:'pago',l:'Pago em dinheiro',t:'moeda'},{k:'saldo',l:'Saldo devedor',t:'moeda'},{k:'cred',l:'Crédito do fornecedor',t:'moeda'},{k:'sit',l:'Situação'}],
-   rows:L.map(x=>({forn:x.nome,doc:x.doc||'',bruto:x.bruto,comb:x.combSo!=null?x.combSo:x.comb,prod:x.prod||0,desc:x.desc||0,pago:x.pago,saldo:x.saldo,cred:x.credito||0,sit:x.sit})).sort((a,b)=>b.saldo-a.saldo||String(a.forn).localeCompare(String(b.forn),'pt-BR')),
-   total:true,extras:[{titulo:'Como cada fornecedor foi pago (desde o início)',total:true,cols:[{k:'forn',l:'Fornecedor'},{k:'forma',l:'Forma de pagamento'},{k:'valor',l:'Valor',t:'moeda'}],
-    rows:L.flatMap(x=>{const C=window.CPL_LENHA;let Q=[];try{Q=[...(x.combSo>0.004?[['Combustível',x.combSo]]:[]),...(x.prod>0.004?[['Produtos (bota, EPI…)',x.prod]]:[]),...(x.desc>0.004?[['Descontos',x.desc]]:[]),...Object.entries(x.porForma||{})]}catch(e){}return Q.map(([k,v])=>({forn:x.nome,forma:k,valor:round2(v)}))}),vazio:'Nenhum pagamento.'}],
-   nota:'Posição de hoje ('+fData(hoje())+'), igual à conta de cada fornecedor no Financeiro: valor das entregas − combustível − produtos − descontos − pago em dinheiro = saldo devedor. Combustível inclui o da bomba e o lançado à mão.'}}},
+  const Q=window.LENHA_QUIT_V186;
+  if(!Q||typeof Q.controle!=='function')return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'O controle de pagamentos da lenha não carregou. Atualize a página.'}]};
+  const R=Q.controle({...U,ini:'',fim:''});
+  const ex=t=>((R.extras||[]).find(e=>String(e.titulo||'').indexOf(t)===0))||{rows:[],itens:[]};
+  const rows=(ex('Resumo por favorecido').rows||[]).map(r=>({forn:r.forn,bruto:r.bruto,pix:r.pix,din:r.din,cf:round2((+r.chq||0)+(+r.fin||0)),comb:r.comb,epi:round2((+r.epi||0)+(+r.bota||0)),out:r.out,quit:r.quit,saldo:r.saldo}))
+   .sort((a,b)=>b.saldo-a.saldo||String(a.forn).localeCompare(String(b.forn),'pt-BR'));
+  let razao=null;try{const P=RELS_V.find(r=>r.id==='rc_lenha_pag');razao=P?P.b({...U,ini:'',fim:''}):null}catch(e){console.warn('pagamentos um a um',e)}
+  const dif=((ex('Resumo geral por modalidade').itens||[]).find(i=>String(i[0]).indexOf('Diferenças a conferir')===0)||[])[1];
+  const cred=ex('Créditos ainda não abatidos');
+  return{cols:[{k:'forn',l:'Fornecedor'},{k:'saldo',l:'Falta pagar',t:'moeda'},{k:'bruto',l:'Entregas',t:'moeda'},{k:'quit',l:'Total pago',t:'moeda'},
+    {k:'pix',l:'Pix',t:'moeda'},{k:'din',l:'Dinheiro',t:'moeda'},{k:'cf',l:'Cheque e outras',t:'moeda'},{k:'comb',l:'Combustível',t:'moeda'},{k:'epi',l:'EPIs e botas',t:'moeda'},{k:'out',l:'Ajustes',t:'moeda'}],
+   rows,total:true,
+   extras:[...(razao&&razao.rows&&razao.cols&&razao.cols.length>1?[{titulo:'Todos os pagamentos e fornecimentos, um a um',total:true,cols:razao.cols,rows:razao.rows,vazio:'Nenhum pagamento.'}]:[]),
+    ...(cred.cols?[cred]:[])],
+   nota:'Posição de hoje ('+fData(hoje())+'), desde o início, igual à conta de cada fornecedor no Financeiro: entregas − total pago = o que falta pagar. “Total pago” é a soma de Pix, dinheiro, cheque e outras formas, combustível, EPIs e botas e ajustes. “Ajustes” inclui baixa por ajuste de saldo (sem dinheiro) e descontos de acerto. Combustível, EPIs e botas não são saída de dinheiro. O detalhe por entrega está em “Controle de pagamentos e formas de quitação”.'+(dif?' ATENÇÃO: há diferença a conferir de '+dif+' entre o valor bruto e o que está quitado ou pendente (veja o Controle de pagamentos).':'')}}},
  {id:'rc_lenha_pag',modo:'consumo',n:'Pagamentos aos fornecedores por forma (PIX, cheque, combustível…)',m:'relvendas',f:[...FV,'fornecedor'],s:SO_LENHA,b:U=>{
   if(semAcessoL())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
   const L=contasL(U);const out=[];
@@ -15372,6 +15390,8 @@ RELS_V.forEach(r=>{if(r.modo!=='todos')r.s=U=>modoV(U.setor)===r.modo});
   if(semAcessoQ())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
   return controleQ(U)}});
  window.LENHA_QUIT_V186={controle:controleQ,classeForma:classeFormaQ,classeProd:classeProdQ,ratear:ratearQ};}
+/* V203: o relatório de contas a pagar da lenha passa a ser o primeiro do grupo "Fornecedores e pagamentos" */
+try{const i=RELS_V.findIndex(r=>r.id==='rc_lenha_saldo'),j=RELS_V.findIndex(r=>r.id==='rc_pagar');if(i>=0&&j>=0&&i>j){const [r]=RELS_V.splice(i,1);RELS_V.splice(j,0,r)}}catch(e){console.warn('ordem dos relatórios da lenha',e)}
 /* cada relatório só usa os filtros que mostra na tela; o setor é sempre o setor aberto */
 const CHAVES_FILTRO_V={cliente:['cliente'],fornecedor:['fornecedor'],produto:['produto'],local:['local'],usuario:['usuario'],forma:['forma'],stvenda:['stvenda'],stfin:['stfin'],periodo:['ini','fim']};
 RELS_V.forEach(r=>{const b=r.b;r.b=U=>{const e={...U};Object.entries(CHAVES_FILTRO_V).forEach(([f,ks])=>{if(!(r.f||[]).includes(f))ks.forEach(k=>{e[k]=''})});return b(e)}});
@@ -36944,7 +36964,7 @@ function gruposMenu(s){
    ['#/clComb','bomba','Combustível e produtos dos fornecedores',['clComb'],'clComb'],['#/clDesc','escudo','Descontos autorizados',['clDesc'],'clDesc']]},
   {g:'Relatórios · Compras e estoque',it:[['#/clRel/entradas','entrada','Entradas',[],'clRel'],['#/clRel/estoque','caixa','Estoque',[],'clRel'],['#/clRel/fornecedores','predio','Compras por fornecedor',[],'clFin'],['#/ldiag','lupa','Diagnóstico das compras',['ldiag'],'ldiag']]},
   {g:'Relatórios · Consumo nos fornos',it:[['#/clRel/consumo','chama','Consumo por período',[],'clRel'],['#/clRel/porForno','chama','Consumo por forno',[],'clRel'],['#/clRel/porFornada','chama','Consumo por fornada',[],'clRel'],['#/lcusto','grafico','Custo da lenha',['lcusto'],'lcusto']]},
-  {g:'Relatórios · Pagamentos',it:[['#/lenhaSaldoForn','carteira','Saldo devedor por fornecedor',['lenhaSaldoForn'],'relvendas'],['#/lenhaQuitacao','recibo','Controle de pagamentos e quitação',['lenhaQuitacao'],'relvendas'],['#/lenhaPagForma','moeda','Pagamentos por forma (PIX, cheque, combustível…)',['lenhaPagForma'],'relvendas'],
+  {g:'Relatórios · Pagamentos',it:[['#/lenhaSaldoForn','carteira','Contas a pagar da lenha: saldos e pagamentos',['lenhaSaldoForn'],'relvendas'],['#/lenhaQuitacao','recibo','Controle de pagamentos e quitação',['lenhaQuitacao'],'relvendas'],['#/lenhaPagForma','moeda','Pagamentos por forma (PIX, cheque, combustível…)',['lenhaPagForma'],'relvendas'],
    ['#/clRel/acertos','ctlBalanca','Acertos financeiros (histórico)',[],'clRel'],['#/relvendas','grafico','Todos os relatórios',['relvendas'],'relvendas']]},
   {g:'Cadastros',it:[['#/fornecedores','predio','Fornecedores',['fornecedores'],'fornecedores'],['#/locais','mapa','Fornos',['locais'],'locais'],['#/produtos','livro',S.prodTit,['produtos'],'produtos'],['#/maoLenha','pessoas','Mão de obra',['maoLenha'],'maoLenha']]}];
  if(cb&&TELAS_V.combFoto)G[0].it.splice(7,0,['#/combFoto','camera','Lançar por foto (ficha do dia)',['combFoto'],'consumos',1]);
@@ -36958,7 +36978,7 @@ function gruposMenu(s){
  return R;
 }
 const FIXOS={combustivel:['Início','Central de lançamentos','Despesas de entrega','Movimentações','Abastecimentos','Estoque','Programações','Revisões e manutenção'],   /* V177: despesas de entrega */   /* V157: revisões da frota */
- lenha:['Início','Central de lançamentos','Movimentações','Consumo nos fornos','Estoque de lenha','Acerto de lenha','Contas a pagar','Pagar fornecedor com produto','Pagamentos por forma (PIX, cheque, combustível…)','Saldo devedor por fornecedor','Controle de pagamentos e quitação']};   /* V185 */   /* V151: Movimentações = o setor inteiro (#/movCombustivel, #/movLenha) */
+ lenha:['Início','Central de lançamentos','Movimentações','Consumo nos fornos','Estoque de lenha','Acerto de lenha','Contas a pagar','Pagar fornecedor com produto','Pagamentos por forma (PIX, cheque, combustível…)','Contas a pagar da lenha: saldos e pagamentos','Controle de pagamentos e quitação']};   /* V185 */   /* V151: Movimentações = o setor inteiro (#/movCombustivel, #/movLenha) */
 /* V185: atalhos do Setor da Lenha que abrem direto os dois relatórios dos fornecedores */
 try{Object.assign(PERM,{lenhaPagForma:PERM.relvendas,lenhaSaldoForn:PERM.relvendas,lenhaQuitacao:PERM.relvendas});['lenhaPagForma','lenhaSaldoForn','lenhaQuitacao'].forEach(r=>{if(!ROTAS_SETOR.includes(r))ROTAS_SETOR.push(r)})}catch(e){console.warn('V185 rotas',e)}
 [['lenhaPagForma','rc_lenha_pag','mes'],['lenhaSaldoForn','rc_lenha_saldo','tudo'],['lenhaQuitacao','rc_lenha_quit','mes']].forEach(([rt,id,rp])=>{TELAS_V[rt]=el=>{try{if(typeof marcarSetor==='function')marcarSetor('lenha')}catch(e){}
@@ -48649,7 +48669,7 @@ function telaContas(c){
     <td class="acs">${ed&&x.fid!==SEM?`<button type="button" class="btn min${x.saldo>0.004?' pri':''} cpl-btn-pagar" data-cplpagar="${esc(x.fid)}">${esc(BTN_PAGAR)}</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:
    `<div class="vazio"><b>${todas.length?'Nenhum fornecedor neste filtro':'Nenhuma conta de lenha'}</b>${todas.length?'Toque em “Todos” para ver os demais.':'As contas aparecem aqui quando a lenha for lançada no Setor da Lenha.'}</div>`)}
  c.innerHTML=cabF('chama','Contas a pagar – Lenha','Quanto a cerâmica deve a cada fornecedor de lenha. Toque num quadro para ver a lista dele e no fornecedor para ver as entregas e os pagamentos.',
-  `<button type="button" class="btn" id="cplExp">${ic('baixar')}Exportar ▾</button>${ed?`<button type="button" class="btn" id="cplOutro">${ic('mais')}Pagar outro fornecedor</button>`:''}`)+
+  `${pode('relvendas')?`<a class="btn pri" href="#/lenhaSaldoForn">${ic('grafico')}Relatório de saldos e pagamentos</a>`:''}<button type="button" class="btn" id="cplExp">${ic('baixar')}Exportar ▾</button>${ed?`<button type="button" class="btn" id="cplOutro">${ic('mais')}Pagar outro fornecedor</button>`:''}`)+
   quadros(cards,sel,'data-cplvis','Resumo das contas da lenha')+
   `<div class="fi-filtros"><input type="search" id="cplQ" placeholder="${vis==='pagos'?'Procurar pagamento':'Localizar fornecedor'}" value="${esc(UI.q)}" aria-label="Localizar fornecedor" style="flex:1;min-width:180px"></div>`+
   corpo+
