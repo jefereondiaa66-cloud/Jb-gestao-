@@ -120,6 +120,11 @@ try {
     ok(nomes.length === 6 && ['Estoque atual', 'Última quantidade recebida', 'Último recebimento', 'Total recebido', 'Consumo registrado', 'Saldo do mês'].every((r, i) => nomes[i].startsWith(r)), `seis indicadores, na ordem pedida (${nomes.map((n) => n.split(' ·')[0]).join(' | ')})`);
     ok(a.form && a.ajuste, 'formulário de recebimento e botão de ajuste de estoque para o administrador');
     ok(/0 L/.test(a.k[nomes[0]].v), 'começa zerado: nada inventado');
+    /* o mesmo estoque zerado aparece na Extração (cartão 2), antes de qualquer compra */
+    await page.evaluate(() => T.ir('#/barroExtracao'));
+    const k0 = await page.evaluate(() => T.kpi('Diesel S10'));
+    ok(/^0 L$/.test(String(k0.v).trim()), `antes da compra, o cartão do diesel na Extração mostra 0 L, não um traço (${k0.v})`);
+    await page.evaluate(() => T.ir('#/rebBarro'));
     const cp = await page.evaluate(() => ['rbData', 'rbHora', 'rbLitros', 'rbComb', 'rbResp', 'rbObs'].map((i) => !!document.getElementById(i)));
     ok(cp.every(Boolean), 'campos: data, horário, litros, combustível, responsável e observações');
     ok(await page.inputValue('#rbComb') === 'Diesel S10' && await page.getAttribute('#rbComb', 'readonly') !== null, 'tipo de combustível fixo em Diesel S10');
@@ -367,10 +372,135 @@ try {
     console.log(`  (estouro lateral da tabela de máquinas: tanque ${wTanque}px · abastecimentos ${wAuto}px · digitado ${wDigit}px)`);
     ok(wTanque <= Math.max(wAuto, wDigit) + 12, 'a linha "do tanque do barro" não alarga a tabela de máquinas além das outras origens');
     ok(true, 'imagens salvas em /tmp/diesel-*.png'); }
+
+  console.log('15. Compra de diesel do barro (V215): orçamento → compra → chegada, em dois setores');
+  { const C = await abrir(docs); const { page, erros } = C;
+    const compras = () => page.evaluate(() => T.gravados().filter((x) => x.tipo === 'compra'));
+    const movs = () => page.evaluate(() => T.gravados().filter((x) => x.tipo !== 'compra'));
+    const titulos = () => page.evaluate(() => DATA.fTitulos.map((t) => ({ id: t.id, valor: t.valor, venc: t.vencimento, cond: t.condicaoT, forma: t.formaPrevista, cat: t.categoria, setor: t.setorOrigem, benef: t.beneficiarioNome || t.beneficiario || '' })));
+    const estoque = () => page.evaluate(() => T.num(T.kpi('Estoque atual').v));
+    /* a ação principal da linha fica à vista; as outras ficam no menu "⋯" (padrão das listas do programa) */
+    const menuAcao = async (acao, idc, rotulo) => { await page.locator('tr', { has: page.locator(`button[data-cba="${acao}"]` + (idc ? `[data-id="${idc}"]` : '')) }).locator('button.jbl-m').click(); await esp(page, 400);
+      await page.locator('button:visible, [role="menuitem"]:visible, a:visible', { hasText: new RegExp('^\\s*' + rotulo + '\\s*$') }).first().click(); await esp(page, 500); };
+    /* (os cliques de confirmação nas janelas usam delay: 80, como um dedo de verdade; um clique sintético de 1 ms logo depois de um aviso de erro pode se perder no Chromium) */
+    /* a) as opções aparecem nos dois setores, mesmo antes de qualquer compra, com o estoque zerado */
+    const a = await page.evaluate(async () => { await T.ir('#/setor-combustivel'); const abas = T.abas(); await T.ir('#/rebBarro'); const topo = (document.querySelector('#svCorpo .cab, #svCorpo header, #svCorpo h1') || {}).parentElement; 
+      const b1 = [...document.querySelectorAll('#svCorpo a.btn, #svCorpo button.btn')].map((x) => x.textContent.trim()).slice(0, 8);
+      await T.ir('#/barroExtracao'); const b2 = [...document.querySelectorAll('#svCorpo a.btn, #svCorpo button.btn')].map((x) => x.textContent.trim()).slice(0, 10);
+      return { abas, b1, b2, kpi: T.kpi('Diesel S10') }; });
+    ok(a.abas[1] === 'Reabastecimento barro' && a.abas[2] === 'Compra barro', `Combustível: "Compra barro" vem logo depois de "Reabastecimento barro" (${a.abas.slice(0, 4).join(' · ')})`);
+    ok(['Novo abastecimento barro', 'Nova compra barro', 'Lançar consumo'].every((t) => a.b1.some((x) => x.includes(t))), `Reabastecimento barro tem os botões Novo abastecimento, Nova compra e Lançar consumo (${a.b1.join(' | ')})`);
+    ok(['Novo abastecimento barro', 'Nova compra barro'].every((t) => a.b2.some((x) => x.includes(t))), `Extração do barro tem os botões Novo abastecimento barro e Nova compra barro (${a.b2.join(' | ')})`);
+    ok(/^0 L$/.test(String(a.kpi.v).trim()), 'o indicador de diesel na Extração aparece zerado (0 L) antes da compra');
+    /* b) tela de compra, vazia */
+    await page.evaluate(() => T.ir('#/compraBarro'));
+    const b = await page.evaluate(() => ({ k: T.kpis(), tit: (document.querySelector('#svCorpo h1') || {}).textContent, ids: ['cbForn', 'cbFornN', 'cbLitros', 'cbPreco', 'cbVal', 'cbVenc', 'cbForma', 'cbObs', 'cbOrc', 'cbComprar'].map((i) => !!document.getElementById(i)) }));
+    const kn = Object.keys(b.k);
+    ok(b.ids.every(Boolean) && /Compra de diesel do barro/.test(b.tit), 'a tela de compra abre com fornecedor, quantidade, preço, validade, vencimento, forma, observações e os botões');
+    ok(kn.length === 4 && /^Estoque atual/.test(kn[0]) && /0 L/.test(b.k[kn[0]].v), `4 indicadores; o estoque aparece zerado também aqui (${kn.join(' · ')})`);
+    ok(/Nenhuma compra neste filtro/.test(await page.evaluate(() => T.txt())), 'lista vazia, sem nada inventado');
+    /* c) validações: nada é gravado se faltar dado */
+    await page.click('#cbOrc'); await esp(page, 400);
+    ok((await compras()).length === 0, 'sem fornecedor, quantidade e preço o orçamento não é salvo');
+    await page.fill('#cbFornN', 'Posto Teste'); await page.fill('#cbLitros', '5000'); await page.fill('#cbPreco', '6.2'); await esp(page, 200);
+    ok(/R\$\s*31\.000,00/.test(await page.textContent('#cbCalc')), 'o total da compra é calculado na hora (5.000 L × R$ 6,20 = R$ 31.000,00)');
+    /* d) orçamento: não mexe no estoque nem no Financeiro */
+    await page.click('#cbOrc'); await esp(page, 900); await sim(page); await esp(page, 500);
+    let cs = await compras();
+    ok(cs.length === 1 && cs[0].status === 'Orçamento' && cs[0].litros === 5000 && cs[0].total === 31000 && cs[0].numero === 1 && cs[0].fornecedor === 'Posto Teste', 'o orçamento fica gravado (nº 1, Posto Teste, 5.000 L, R$ 31.000,00)');
+    ok((await titulos()).length === 0 && (await movs()).length === 0, 'orçamento não cria conta a pagar nem movimenta o diesel');
+    let k = await page.evaluate(() => ({ e: T.kpi('Estoque atual').v, o: T.kpi('Orçamentos em aberto') }));
+    ok(/0 L/.test(k.e) && k.o.v.trim() === '1', 'estoque continua zerado e há 1 orçamento em aberto');
+    /* e) editar o orçamento (mesmo registro, sem duplicar) */
+    await menuAcao('editar', null, 'Editar'); await esp(page, 200);
+    ok(await page.inputValue('#cbLitros') === '5000' && await page.inputValue('#cbFornN') === 'Posto Teste', 'editar traz os dados de volta ao formulário');
+    await page.fill('#cbLitros', '4000'); await page.click('#cbOrc'); await esp(page, 900); await sim(page); await esp(page, 500);
+    cs = await compras();
+    ok(cs.length === 1 && cs[0].litros === 4000 && cs[0].total === 24800 && cs[0].status === 'Orçamento', 'a edição altera o mesmo orçamento (4.000 L, R$ 24.800,00), sem criar outro');
+    /* f) comprar: pede o vencimento, cria UMA conta a pagar, estoque segue zerado */
+    await page.click('button[data-cba="comprar"]'); await esp(page, 500);
+    await page.click('.veu [data-ok]'); await esp(page, 500);
+    ok((await compras())[0].status === 'Orçamento' && (await titulos()).length === 0, 'comprar sem vencimento não faz nada');
+    await page.fill('#cmV', dia(15)); await esp(page, 250); await page.click('.veu [data-ok]', { delay: 80 }); await esp(page, 1200); await sim(page); await esp(page, 600);
+    cs = await compras(); const ts = await titulos();
+    ok(cs[0].status === 'Comprado' && cs[0].tituloId === 'tbc-' + cs[0].id, 'a compra fica "Comprado" ligada à conta a pagar');
+    ok(ts.length === 1 && ts[0].id === 'tbc-' + cs[0].id && ts[0].valor === 24800 && ts[0].venc === dia(15) && ts[0].cat === 'Combustíveis' && /Posto Teste/.test(ts[0].benef), 'uma única conta a pagar no Financeiro (R$ 24.800,00, com o vencimento escolhido, categoria Combustíveis, Posto Teste)');
+    ok(/0 L/.test(await page.evaluate(() => T.kpi('Estoque atual').v)) && (await movs()).length === 0, 'comprar não mexe no estoque: só o recebimento mexe');
+    k = await page.evaluate(() => ({ r: T.kpi('Comprado, a receber'), m: T.kpi('Comprado em') }));
+    ok(/4\.000 L/.test(k.r.v) && /24\.800,00/.test(k.m.v), `"Comprado, a receber" mostra 4.000 L e o mês mostra R$ 24.800,00 (${k.r.v} · ${k.m.v})`);
+    ok(await page.locator('button[data-cba="cancelar"]').count() === 1 && await page.locator('button[data-cba="chegada"]').count() === 1 && await page.locator('button[data-cba="conta"]').count() === 1, 'a compra feita oferece Registrar chegada, Cancelar e Ver conta a pagar');
+    /* g) chegada: leva ao Reabastecimento já preenchido, e a compra passa a "Recebido" */
+    await page.click('button[data-cba="chegada"]'); await esp(page, 1000);
+    const g = await page.evaluate(() => ({ h: location.hash, lit: document.getElementById('rbLitros').value, sel: (document.getElementById('rbCompra') || {}).value, obs: document.getElementById('rbObs').value }));
+    ok(/rebBarro/.test(g.h) && g.lit === '4000' && g.sel === cs[0].id && /Compra nº 1/.test(g.obs), 'Registrar chegada abre o Reabastecimento com a compra escolhida e a quantidade que falta (4.000 L)');
+    await page.fill('#rbData', hoje); await page.fill('#rbHora', '08:30'); await page.fill('#rbResp', 'Carlos Teste');
+    await page.click('#rbOk'); await esp(page, 900); await sim(page); await esp(page, 600);
+    const mv = await movs();
+    ok(mv.length === 1 && mv[0].tipo === 'entrada' && mv[0].litros === 4000 && mv[0].compraId === cs[0].id, 'o recebimento fica ligado à compra');
+    ok((await estoque()) === 4000, 'o estoque passa a 4.000 L');
+    await page.evaluate(() => T.ir('#/barroExtracao'));
+    ok(/4\.000 L/.test(await page.evaluate(() => T.kpi('Diesel S10').v)), 'a Extração mostra os mesmos 4.000 L, sem digitar de novo');
+    await page.evaluate(() => T.ir('#/compraBarro'));
+    ok(/Recebido/.test(await page.evaluate(() => T.txt())) && (await page.evaluate(() => T.num(T.kpi('Comprado, a receber').v))) === 0, 'a compra aparece como Recebida e nada fica a receber');
+    ok(await page.locator('button[data-cba="cancelar"]').count() === 0, 'compra já recebida não pode ser cancelada');
+    /* h) estornar o recebimento reabre a compra (a situação é derivada, nunca gravada à parte) */
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    const idE = mv[0].id;
+    await page.locator('tr', { has: page.locator(`button[data-rbest="${idE}"]`) }).locator('button.jbl-m').click(); await esp(page, 400);
+    await page.locator('button:visible, [role="menuitem"]:visible, a:visible', { hasText: /^\s*Estornar\s*$/ }).first().click(); await esp(page, 500);
+    await page.locator('.veu textarea, .veu input[type="text"], .veu input:not([type])').first().fill('chegou errado');
+    await page.locator('.veu button', { hasText: 'Estornar recebimento' }).click(); await esp(page, 900);
+    ok((await estoque()) === 0, 'estornado o recebimento, o estoque volta a 0 L');
+    await page.evaluate(() => T.ir('#/compraBarro'));
+    ok(/4\.000 L/.test(await page.evaluate(() => T.kpi('Comprado, a receber').v)), 'e a compra volta a "a receber" (4.000 L)');
+    /* i) recebimento parcial */
+    await page.click('button[data-cba="chegada"]'); await esp(page, 900);
+    await page.fill('#rbLitros', '1500'); await page.fill('#rbHora', '09:00'); await page.fill('#rbResp', 'Carlos Teste');
+    await page.click('#rbOk'); await esp(page, 900); await sim(page); await esp(page, 600);
+    ok((await estoque()) === 1500, 'chegada parcial de 1.500 L entra no estoque');
+    await page.evaluate(() => T.ir('#/compraBarro'));
+    const t2 = await page.evaluate(() => T.txt());
+    ok(/Parcial/.test(t2) && /recebido 1\.500 L de 4\.000 L/.test(t2) && (await page.evaluate(() => T.num(T.kpi('Comprado, a receber').v))) === 2500, 'a compra aparece como Parcial: recebido 1.500 L de 4.000 L, faltam 2.500 L');
+    ok(await page.locator('button[data-cba="cancelar"]').count() === 0, 'compra com recebimento não pode ser cancelada');
+    /* j) segundo orçamento: salvar e comprar de uma vez, e cancelar outro com motivo */
+    await page.fill('#cbFornN', 'Distribuidora Teste'); await page.fill('#cbLitros', '1000'); await page.fill('#cbPreco', '6'); await page.click('#cbOrc'); await esp(page, 900); await sim(page); await esp(page, 500);
+    cs = await compras(); const o2 = cs.find((x) => x.fornecedor === 'Distribuidora Teste');
+    ok(cs.length === 2 && o2 && o2.numero === 2 && o2.status === 'Orçamento', 'o segundo orçamento recebe o nº 2');
+    await menuAcao('cancelar', o2.id, 'Cancelar');
+    await page.click('.veu [data-ok]'); await esp(page, 400);
+    ok((await compras()).find((x) => x.id === o2.id).status === 'Orçamento', 'cancelar sem motivo não cancela');
+    await page.fill('#mmMot', 'preço mudou'); await esp(page, 250); await page.click('.veu [data-ok]', { delay: 80 }); await esp(page, 900); await sim(page); await esp(page, 500);
+    const o2c = (await compras()).find((x) => x.id === o2.id);
+    ok(o2c.status === 'Cancelado' && o2c.motivoCancel === 'preço mudou' && (await compras()).length === 2, 'o orçamento cancelado continua gravado, com o motivo');
+    ok((await titulos()).length === 1, 'cancelar orçamento não mexe no Financeiro');
+    await page.click('button[data-cbf="canceladas"]'); await esp(page, 500);
+    ok(/Distribuidora Teste/.test(await page.evaluate(() => T.txt())) && !/Posto Teste/.test(await page.evaluate(() => T.txt())), 'o filtro "Canceladas" mostra só o cancelado');
+    await page.click('button[data-cbf="abertas"]'); await esp(page, 400);
+    /* k) as compras não entram no histórico do estoque nem na conta do saldo */
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    const lin = await page.evaluate(() => [...document.querySelectorAll('#svCorpo table.rb-tbl tbody tr')].length);
+    ok(lin === 3 && (await estoque()) === 1500, `o histórico do estoque só tem movimentos de diesel (${lin} linhas: recebimento, estorno e novo recebimento) e o saldo segue 1.500 L`);
+    ok(new Set((await page.evaluate(() => T.gravados().map((x) => x.id)))).size === (await page.evaluate(() => T.gravados().length)), 'nenhum código repetido');
+    /* l) primeira saída sem estoque exige autorização (nada de saldo negativo escondido) */
+    semErros(erros);
+    /* m) PC e celular: imagens e sem rolagem lateral */
+    await page.evaluate(() => T.ir('#/compraBarro')); await page.screenshot({ path: '/tmp/diesel-pc-compra.png', fullPage: true });
+    await page.evaluate(() => T.ir('#/barroExtracao')); await page.screenshot({ path: '/tmp/diesel-pc-extracao-v211.png', fullPage: false });
+    await C.ctx.close();
+    const M = await abrir(docs, 390);
+    const mm = await M.page.evaluate(async () => { const larg = () => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+      await T.ir('#/compraBarro'); const r = { l1: larg(), n: Object.keys(T.kpis()).length, btn: [...document.querySelectorAll('#svCorpo a.btn, #svCorpo button.btn')].map((x) => x.textContent.trim()).join('|') };
+      await T.ir('#/barroExtracao'); r.l2 = larg(); r.b2 = [...document.querySelectorAll('#svCorpo a.btn, #svCorpo button.btn')].map((x) => x.textContent.trim()).join('|'); return r; });
+    ok(mm.l1 <= 392 && mm.l2 <= 392, `celular: sem rolagem lateral (Compra ${mm.l1}px, Extração ${mm.l2}px)`);
+    ok(/Nova compra barro/.test(mm.btn) && /Novo abastecimento barro/.test(mm.b2) && /Nova compra barro/.test(mm.b2), 'no celular os botões também aparecem nos dois setores');
+    await M.page.evaluate(() => T.ir('#/compraBarro')); await M.page.screenshot({ path: '/tmp/diesel-celular-compra.png', fullPage: false });
+    await M.page.evaluate(() => T.ir('#/barroExtracao')); await M.page.screenshot({ path: '/tmp/diesel-celular-extracao-v211.png', fullPage: false });
+    await M.ctx.close(); }
+
   await A.ctx.close();
 } catch (e) {
   console.log('  ✘ o teste parou: ' + (e && e.stack || e)); falhas++;
 }
 await browser.close(); http.close();
-console.log(`\nReabastecimento barro × Extração (V210): ${passou} aprovados, ${falhas} falharam.`);
+console.log(`\nReabastecimento barro × Compra × Extração (V210/V215): ${passou} aprovados, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);

@@ -2129,6 +2129,33 @@ teste('comprovante-primeiro', 'V214: tocar num lançamento abre primeiro o compr
   }
 });
 
+teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra → chegada): módulo próprio e separado, botões iguais nos dois setores, compra só entra no estoque pela chegada, conta a pagar sem duplicar', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('/* ---------- V215 · Compra de diesel do barro'); assert.ok(i >= 0, 'bloco V211');
+  const j = app.indexOf('/* ================= rotas =================', i); assert.ok(j > i, 'fim do bloco V215');
+  const bloco = app.slice(i, j);
+  /* compra não mexe no estoque: fica fora de dsl() e o saldo continua só do histórico de movimentos */
+  assert.ok(app.includes("const dsl=()=>dslTodos().filter(x=>x.tipo!=='compra')"), 'a compra não entra na conta do estoque');
+  assert.ok(app.includes("const comprasDsl=()=>dslTodos().filter(x=>x.tipo==='compra')"), 'compras lidas do mesmo histórico do diesel do barro (sem tabela paralela)');
+  /* situação derivada dos recebimentos: nunca gravada como Recebido/Parcial */
+  assert.ok(bloco.includes('function statusCB(') && bloco.includes('const recebidoCB='), 'situação calculada pelos recebimentos ligados');
+  assert.ok(!/status\s*:\s*'(Recebido|Parcial)'/.test(bloco), 'Recebido e Parcial nunca são gravados');
+  /* conta a pagar: código fixo por compra (repetir não duplica) e só quando compra de fato */
+  assert.ok(bloco.includes("const id='tbc-'+c.id") && bloco.includes('async function tituloCB(') && bloco.includes("DATA.fTitulos.some(t=>t.id===id)"), 'conta a pagar com código fixo tbc-<compra>');
+  assert.ok(bloco.includes("if(atual.status!=='Orçamento')return atual"), 'comprar duas vezes não cria outra conta');
+  /* tela, rota, permissão (a mesma do Reabastecimento), menu e busca */
+  assert.ok(bloco.includes('TELAS_V.compraBarro') && bloco.includes("ROTAS_SETOR.push('compraBarro')") && bloco.includes('PERM.compraBarro'), 'tela, rota e permissão da compra');
+  assert.ok(app.includes("['#/compraBarro','carrinho','Compra barro',['compraBarro'],'compraBarro']") && app.includes("'Início','Reabastecimento barro','Compra barro'"), 'opção Compra barro logo depois do Reabastecimento');
+  assert.ok(app.includes("'#/compraBarro','carrinho','Compra barro'"), 'a busca encontra Compra barro');
+  /* os mesmos botões nos dois setores: Novo abastecimento barro, Nova compra barro e Lançar consumo */
+  assert.ok(bloco.includes('function acoesDslBarro(') && bloco.includes('Novo abastecimento barro') && bloco.includes('Nova compra barro') && bloco.includes('Lançar consumo'), 'botões do diesel do barro');
+  assert.ok(app.includes("acoesDslBarro('reb')") && app.includes("acoesDslBarro('ext')") && bloco.includes("acoesDslBarro('compra')"), 'botões nas três telas (Reabastecimento, Extração e Compra)');
+  /* o estoque aparece zerado antes da primeira compra: sem traço, e a opção "do tanque do barro" sempre disponível */
+  assert.ok(app.includes("'zerado · aguardando a compra do diesel'"), 'cartão da Extração mostra 0 L com explicação');
+  /* sem navegação direta no bloco novo */
+  for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V215 não pode usar ' + proibido);
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
