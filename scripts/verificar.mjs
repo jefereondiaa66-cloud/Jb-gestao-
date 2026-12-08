@@ -2086,8 +2086,8 @@ teste('diesel-barro', 'V210: Reabastecimento do diesel S10 do barro no Combustí
   assert.ok(bloco.includes('const autOk=') && bloco.includes('const podeAut=') && app.includes('!autOk(d)'), 'autorização para saldo negativo (só administração/gerência, com motivo)');
   /* tela, permissão e menu do Combustível */
   assert.ok(bloco.includes('TELAS_V.rebBarro') && bloco.includes("ROTAS_SETOR.push('rebBarro')") && bloco.includes('PERM.rebBarro'), 'tela, rota e permissão');
-  assert.ok(app.includes("['#/rebBarro','bomba','Reabastecimento barro',['rebBarro'],'rebBarro']"), 'item no menu do Combustível');
-  assert.ok(/FIXOS\.combustivel\s*=\s*\[\s*'Início'\s*,\s*'Reabastecimento barro'/.test(app) || app.includes("'Início','Reabastecimento barro'"), 'opção no alto da barra do Combustível');
+  assert.ok(app.includes("['#/rebBarro','bomba','Reabastecimento do barro',['rebBarro'],'rebBarro']"), 'item no menu do Combustível');
+  assert.ok(/FIXOS\.combustivel\s*=\s*\[\s*'Início'\s*,\s*'Reabastecimento do barro'/.test(app) || app.includes("'Início','Reabastecimento do barro'"), 'opção no alto da barra do Combustível');
   /* seis indicadores do Reabastecimento e o indicador 2 da Extração */
   for (const nome of ['Estoque atual', 'Última quantidade recebida', 'Último recebimento', 'Total recebido', 'Consumo registrado', 'Saldo do mês']) assert.ok(bloco.includes(nome), 'indicador ' + nome);
   assert.ok(app.includes("'Diesel S10 · tanque do barro'") && app.includes("'#/rebBarro':'javascript:void 0'"), 'cartão 2 da Extração ligado ao Reabastecimento');
@@ -2207,10 +2207,10 @@ teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra �
   assert.ok(bloco.includes("if(atual.status!=='Orçamento')return atual"), 'comprar duas vezes não cria outra conta');
   /* tela, rota, permissão (a mesma do Reabastecimento), menu e busca */
   assert.ok(bloco.includes('TELAS_V.compraBarro') && bloco.includes("ROTAS_SETOR.push('compraBarro')") && bloco.includes('PERM.compraBarro'), 'tela, rota e permissão da compra');
-  assert.ok(app.includes("['#/compraBarro','carrinho','Compra barro',['compraBarro'],'compraBarro']") && app.includes("'Início','Reabastecimento barro','Compra barro'"), 'opção Compra barro logo depois do Reabastecimento');
-  assert.ok(app.includes("'#/compraBarro','carrinho','Compra barro'"), 'a busca encontra Compra barro');
-  /* os mesmos botões nos dois setores: Novo abastecimento barro, Nova compra barro e Lançar consumo */
-  assert.ok(bloco.includes('function acoesDslBarro(') && bloco.includes('Novo abastecimento barro') && bloco.includes('Nova compra barro') && bloco.includes('Lançar consumo'), 'botões do diesel do barro');
+  assert.ok(app.includes("['#/compraBarro','carrinho','Compra de combustível do barro',['compraBarro'],'compraBarro']") && app.includes("'Início','Reabastecimento do barro','Compra de combustível do barro'"), 'opção Compra de combustível do barro logo depois do Reabastecimento');
+  assert.ok(app.includes("'#/compraBarro','carrinho','Compra de combustível do barro'"), 'a busca encontra Compra de combustível do barro');
+  /* os mesmos botões nos dois setores: Novo abastecimento de combustível do barro, Nova compra de combustível do barro e Lançar consumo */
+  assert.ok(bloco.includes('function acoesDslBarro(') && bloco.includes('Novo abastecimento de combustível do barro') && bloco.includes('Nova compra de combustível do barro') && bloco.includes('Lançar consumo'), 'botões do diesel do barro');
   assert.ok(app.includes("acoesDslBarro('reb')") && app.includes("acoesDslBarro('ext')") && bloco.includes("acoesDslBarro('compra')"), 'botões nas três telas (Reabastecimento, Extração e Compra)');
   /* o estoque aparece zerado antes da primeira compra: sem traço, e a opção "do tanque do barro" sempre disponível */
   assert.ok(app.includes("'zerado · aguardando a compra do diesel'"), 'cartão da Extração mostra 0 L com explicação');
@@ -2240,9 +2240,9 @@ teste('diesel-barro', 'V219: Consumo do barro dentro do Combustível (máquina, 
   assert.ok(bloco.includes('anulada:true,motivoAnulada:mot') && bloco.includes('podeAut()') && bloco.includes("pedirMotivoV('Saldo negativo'"), 'anula em vez de apagar e saldo negativo só com autorização e motivo');
   /* tela, rota, permissão, menu, central e botões nos três lugares */
   assert.ok(app.includes('TELAS_V.abastBarro=') && bloco.includes("ROTAS_SETOR.push('abastBarro')") && bloco.includes('PERM.abastBarro'), 'tela, rota e permissão');
-  assert.ok(app.includes("['#/abastBarro','ferramenta','Consumo barro',['abastBarro'],'abastBarro']") && app.includes("'Compra barro','Consumo barro','Central de lançamentos'"), 'opção Consumo barro no menu e no alto do Combustível');
+  assert.ok(app.includes("['#/abastBarro','ferramenta','Consumo de combustível do barro',['abastBarro'],'abastBarro']") && app.includes("'Compra de combustível do barro','Consumo de combustível do barro','Central de lançamentos'"), 'opção Consumo de combustível do barro no menu e no alto do Combustível');
   assert.ok(app.includes("add(pode('abastBarro','e'),'#/abastBarro'"), 'ação na Central de lançamentos');
-  assert.ok(app.includes('href="#/abastBarro">${ic(\'mais\')}Lançar consumo do barro') && app.includes("'Consumo do barro · hoje'"), 'botão e indicador do consumo na tela inicial do Combustível');
+  assert.ok(app.includes('href="#/abastBarro">${ic(\'mais\')}Lançar consumo de combustível do barro') && app.includes("'Consumo do barro · hoje'"), 'botão e indicador do consumo na tela inicial do Combustível');
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V219 não pode usar ' + proibido);
   /* o diesel do barro tem preço próprio: digitado em cada lançamento, sem cair no preço do diesel da fábrica */
   const pt = bloco.slice(bloco.indexOf('function precoTanqueL('), bloco.indexOf('function resumoAbast('));
@@ -2250,6 +2250,50 @@ teste('diesel-barro', 'V219: Consumo do barro dentro do Combustível (máquina, 
   assert.ok(bloco.includes('const precoAB=()=>r4(n0(AB.precoL));'), 'o preço do lançamento do barro é o que foi digitado');
   assert.ok(bloco.includes('id="abUsar"'), 'botão para usar a média das compras do barro');
 });
+
+
+teste('extracao-barro', 'V221: Extração do barro com controle por motorista e por máquina (hora-máquina): telas só leem os lançamentos, aluguel por hora da arrendada, atalhos no painel, navegação pelo JBNAV', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('/* ================= V221 · Extração do barro: controle por motorista e por máquina'); assert.ok(i >= 0, 'bloco V221');
+  const j = app.indexOf('/* ================= rotas =================', i); assert.ok(j > i, 'fim do bloco V221');
+  const bloco = app.slice(i, j);
+  /* só leitura: as telas novas não gravam nada (a fonte é o lançamento diário que já existe) */
+  assert.ok(!/\bgravar\(|\bapagar\(|registrarLog\(/.test(bloco), 'as telas novas só leem os lançamentos');
+  /* a ficha do motorista vem das carradas e dos fechamentos que já existem (mesma conta de Motoristas a pagar) */
+  for (const t of ['function linhasMotC', 'function totMotC', 'itensPagar()', 'chavesFechadas()', 'sitFech(', 'function lancarCarradasDe', 'JBNAV.ir(\'#/barroExt/nova\')']) assert.ok(bloco.includes(t), 'ficha do motorista: ' + t);
+  /* máquinas: a conta é a do custo do barro (custoExt), uma só */
+  for (const t of ['function maqPeriodoC', 'custoExt(e).maqs', 'function novaMaquinaBarro', "setorTrabalho:'Barro'", 'function fichaMaqC', 'function kpiHoraMaqC']) assert.ok(bloco.includes(t), 'máquinas: ' + t);
+  /* aluguel por hora da máquina arrendada: no custo, no lançamento (snapshot), no relatório e nas configurações */
+  assert.ok(app.includes("const chm=h*(cm.m+(cm.p==='Arrendada'?cm.a:cm.d));out.maq+=chm;"), 'custoExt: arrendada = manutenção + aluguel; própria = manutenção + depreciação');
+  assert.ok(app.includes('aluguelHora:+x.aluguelHora||0}});'), 'o lançamento guarda o aluguel por hora do dia');
+  assert.ok(app.includes("aluguelHora:ar?a:0}"), 'configurações: aluguel só para a arrendada');
+  assert.ok(app.includes('data-ck="aluguelHora"'), 'configurações: campo do aluguel por hora');
+  assert.ok(app.includes("maqs:[]};\n const ops=new Set();let semNome=0;"), 'custoExt devolve a lista por máquina');
+  /* rotas, permissões, abas, painel */
+  assert.ok(/barroMotCtl:\{v:BV,e:\[\]\},barroMaq:\{v:BV,e:\[\]\}/.test(app), 'permissões das duas telas');
+  assert.ok(app.includes("'barroPagar','barroJaz','barroMot','barroCac','barroMotCtl','barroMaq'];"), 'as duas telas ficam dentro da Extração');
+  assert.ok(app.includes("barroMotCtl:el=>{const r=lerRota();shellB(el,'barroMotCtl'") && app.includes("barroMaq:el=>{const r=lerRota();shellB(el,'barroMaq'"), 'rotas com a ficha por id');
+  assert.ok(app.includes("{r:'#/barroMotCtl',m:'barroMotCtl'") && app.includes("{r:'#/barroMaq',m:'barroMaq'"), 'abas do setor');
+  assert.ok(app.includes('${kpiHoraMaqC(xm,m)}') && app.includes("href:'#/barroMotCtl',ic:'pessoas',t:'Controle dos motoristas'") && app.includes("href:'#/barroMaq',ic:'frota',t:'Máquinas e hora-máquina'"), 'painel da Extração: cartão da hora-máquina e atalhos');
+  assert.ok(!/location\.hash\s*=|location\.replace\(|history\.back\(/.test(bloco), 'navegação só pelo JBNAV');
+});
+
+teste('extracao-barro', 'V221: listas do barro só com as máquinas cadastradas para o Barro, nomes "de combustível do barro" nos botões e telas, fornecedor da compra do cadastro do Combustível com cadastro na hora', () => {
+  const app = ler('app/jb-gestao.html');
+  /* só as máquinas cadastradas com "Setor onde trabalha: Barro" (sem adivinhar pelo nome) */
+  assert.ok(app.includes("const ehMaqBarro=l=>!!l&&l.setorTrabalho==='Barro';"), 'máquina do barro = setor onde trabalha Barro');
+  assert.ok(app.includes("const maqsBarro=m=>DATA.locais.filter(l=>l.setor==='combustivel'&&((ehMaqBarro(l)&&l.situacao!=='Inativo')||(m&&l.id===m)));"), 'lista do barro mantém só a que já estava escolhida num lançamento antigo');
+  assert.ok(app.includes('const optsMaq=m=>maqsBarro(m)') && app.includes('const L=maqsBarro().filter(l=>!usadas.has(l.id));'), 'lançar extração e consumo usam a lista do barro');
+  assert.ok(app.includes('const maqs=maqsBarro().slice().sort('), 'custo-hora nas configurações: só as do barro');
+  assert.ok(app.includes('Nenhuma máquina cadastrada no Barro ainda.') && app.includes('${avisoSemMaq()}'), 'aviso com o caminho para cadastrar quando não há máquina do barro');
+  /* nomes: "do barro" no fim, nunca "barro" colado na frente do nome */
+  for (const n of ['Novo abastecimento de combustível do barro', 'Nova compra de combustível do barro', 'Lançar consumo de combustível do barro', 'Reabastecimento do barro', "l:'Compra de combustível do barro'", "l:'Consumo de combustível do barro'"]) assert.ok(app.includes(n), 'nome: ' + n);
+  for (const velho of ['Novo abastecimento barro', 'Nova compra barro', 'Lançar consumo do barro', 'Reabastecimento barro', "l:'Compra barro'", "l:'Consumo barro'"]) assert.ok(!app.includes(velho), 'nome antigo some: ' + velho);
+  /* fornecedor da compra: do cadastro do Combustível; cadastro na hora; mesmo nome não duplica */
+  for (const peca of ['const fornsListaCB=()=>', "setor:'combustivel',tipoPessoa:", 'async function garantirFornCB(', 'function novoFornCB(', 'id="cbNovoForn"', "if(t.id==='cbNovoForn'){novoFornCB();return}", 'normNomeCB(f.nome)===k']) assert.ok(app.includes(peca), 'fornecedor da compra: ' + peca);
+  assert.ok(app.includes('const forns=fornsListaCB();') && !app.includes('<label for="cbFornN">Ou o nome do fornecedor</label>'), 'a compra escolhe no cadastro (sem nome solto)');
+});
+
 
 teste('requisicao-combustivel', 'V217: requisição do Almoxarifado para o Combustível já é uso: sai direto do estoque do setor, um registro só (a requisição), sem consumo duplicado e sem nada parado no estoque do setor', () => {
   const app = ler('app/jb-gestao.html');

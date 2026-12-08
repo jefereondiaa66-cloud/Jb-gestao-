@@ -177,7 +177,7 @@ try {
       await T.ir('#/setor-barro'); const r = { l1: larg(), c1: cabe(), n1: Object.keys(T.kpis()).length };
       await T.ir('#/barroExtracao'); Object.assign(r, { l2: larg(), c2: cabe(), n2: Object.keys(T.kpis()).length }); return r; });
     ok(a.l1 <= 392 && a.l2 <= 392, `sem rolagem lateral (consumo ${a.l1}px, extração ${a.l2}px)`);
-    ok(a.c1 && a.c2 && a.n1 === 7 && a.n2 === 7, 'os valores cabem dentro dos cartões nos dois painéis (extração com 7 cartões, o diesel é o 2º)');
+    ok(a.c1 && a.c2 && a.n1 === 7 && a.n2 === 8, 'os valores cabem dentro dos cartões nos dois painéis (extração com 8 cartões — V221 acrescentou a hora-máquina —, o diesel é o 2º)');
     semErros(erros); await ctx.close(); }
 } catch (e) { falhas++; console.log('  ✘ o teste parou: ' + (e && e.message ? e.message : e)); }
 finally { await browser.close(); http.close(); }

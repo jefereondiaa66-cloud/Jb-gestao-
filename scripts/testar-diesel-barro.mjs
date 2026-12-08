@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Teste de ponta a ponta da V210, no navegador, com o programa REAL (saida/claude.html) e o banco central
 // simulado (scripts/lib/servidor-falso.mjs). Dados FICTÍCIOS, só em memória: nunca toca no estoque real da Concretiza.
-//  Reabastecimento barro (Setor de Combustível) × Extração do barro (pedido do Jeferson em 08/12/2026):
-//   · o recebimento do diesel S10 do tanque do barro é lançado em Combustível › Reabastecimento barro;
+//  Reabastecimento do barro (Setor de Combustível) × Extração do barro (pedido do Jeferson em 08/12/2026):
+//   · o recebimento do diesel S10 do tanque do barro é lançado em Combustível › Reabastecimento do barro;
 //   · o consumo vem da Extração (linha de máquina "do tanque do barro"), sem digitar o estoque duas vezes;
 //   · o saldo é um só (soma do histórico), igual nos dois setores; nada se apaga; saldo negativo só com autorização.
 // Uso: node scripts/construir.mjs && node scripts/testar-diesel-barro.mjs
@@ -27,7 +27,11 @@ const docs = [
     cfg: { id: 'cfg', jbt: 'config', data: '2026-01-01', mostrarExtracao: true, tonCarrada: 12, valorCarrada: 150, ...R },
     jz1: { id: 'jz1', jbt: 'jazida', data: '2026-01-02', nome: 'Jazida Teste', distanciaKm: 6, ...R },
     mt1: { id: 'mt1', jbt: 'motorista', data: '2026-01-02', nome: 'Motorista Teste', tipo: 'Próprio', forma: 'Por carrada', valorCarrada: 150, ...R } } }],
-  ['locais', 'l_esc', { id: 'l_esc', setor: 'combustivel', nome: 'Escavadeira Teste', tipo: 'Escavadeira', controleUso: 'Horímetro (h)', situacao: 'Ativo', propriedade: 'Própria' }],
+  ['locais', 'l_esc', { id: 'l_esc', setor: 'combustivel', nome: 'Escavadeira Teste', tipo: 'Escavadeira', setorTrabalho: 'Barro', controleUso: 'Horímetro (h)', situacao: 'Ativo', propriedade: 'Própria' }],
+  /* V221: veículo do Combustível que NÃO é do Barro (não pode aparecer nas listas do barro) e fornecedores de dois setores */
+  ['locais', 'l_cam', { id: 'l_cam', setor: 'combustivel', nome: 'Caminhão Entrega Teste', tipo: 'Caminhão', setorTrabalho: 'Entrega', controleUso: 'Odômetro (km)', situacao: 'Ativo', propriedade: 'Própria' }],
+  ['fornecedores', 'f_posto', { id: 'f_posto', setor: 'combustivel', tipoPessoa: 'Jurídica', nome: 'Posto Antigo Teste', situacao: 'Ativo' }],
+  ['fornecedores', 'f_lenha', { id: 'f_lenha', setor: 'lenha', tipoPessoa: 'Jurídica', nome: 'Lenhador Teste', situacao: 'Ativo' }],
 ];
 
 const http = createServer((req, res) => {
@@ -82,6 +86,8 @@ async function abrir(dados, largura) {
 const semErros = (erros) => { const rel = erros.filter((e) => !/Chart|XLSX|jspdf|fonts|Failed to fetch|NetworkError/i.test(e)); ok(rel.length === 0, rel.length ? 'erros de JavaScript: ' + rel.slice(0, 3).join(' | ') : 'sem erros de JavaScript'); };
 const sim = async (page) => { const b = page.locator('.veu button[data-r="1"]'); let n = 0; while (await b.count() && n++ < 3) { await b.first().click(); await page.waitForTimeout(450); } };
 const esp = (page, ms) => page.waitForTimeout(ms || 600);
+/* Compra de combustível do barro: cadastra o fornecedor na hora (janela) e já deixa escolhido */
+const novoForn = async (page, nome) => { await page.click('#cbNovoForn'); await page.fill('#nfcN', nome); await page.click('.veu button[data-ok]', { delay: 80 }); await page.waitForTimeout(900); };
 
 async function receber(page, { data, hora, litros, resp, obs }) {
   await page.evaluate(() => T.ir('#/rebBarro'));
@@ -114,8 +120,8 @@ try {
   { const { page, erros } = A;
     const a = await page.evaluate(async () => { await T.ir('#/setor-combustivel'); const abas = T.abas(); await T.ir('#/rebBarro');
       return { abas, tit: (document.querySelector('#svCorpo h1') || {}).textContent, k: T.kpis(), form: !!document.querySelector('#rbForm'), ajuste: !!document.querySelector('#rbAj'), tab: document.querySelector('#svCorpo .tabwrap') ? 1 : 0 }; });
-    ok(a.abas[0] === 'Início' && a.abas[1] === 'Reabastecimento barro', `"Reabastecimento barro" é a primeira opção depois do Início (${a.abas.slice(0, 4).join(' · ')})`);
-    ok(a.tit === 'Reabastecimento barro', 'a tela abre com o nome certo');
+    ok(a.abas[0] === 'Início' && a.abas[1] === 'Reabastecimento do barro', `"Reabastecimento do barro" é a primeira opção depois do Início (${a.abas.slice(0, 4).join(' · ')})`);
+    ok(a.tit === 'Reabastecimento do barro', 'a tela abre com o nome certo');
     const nomes = Object.keys(a.k);
     ok(nomes.length === 6 && ['Estoque atual', 'Última quantidade recebida', 'Último recebimento', 'Total recebido', 'Consumo registrado', 'Saldo do mês'].every((r, i) => nomes[i].startsWith(r)), `seis indicadores, na ordem pedida (${nomes.map((n) => n.split(' ·')[0]).join(' | ')})`);
     ok(a.form && a.ajuste, 'formulário de recebimento e botão de ajuste de estoque para o administrador');
@@ -348,7 +354,7 @@ try {
       const cabe = () => [...document.querySelectorAll('#svCorpo .hero .kpi')].every((k) => { const v = k.querySelector('.v'); return !v || v.scrollWidth <= k.clientWidth; });
       await T.ir('#/rebBarro'); const r = { l1: larg(), c1: cabe(), n1: Object.keys(T.kpis()).length, form: !!document.querySelector('#rbForm') };
       await T.ir('#/barroExtracao'); Object.assign(r, { l2: larg(), c2: cabe(), n2: Object.keys(T.kpis()).length }); return r; });
-    ok(a.form && a.n1 === 6 && a.n2 === 7, `no celular: ${a.n1} indicadores no Reabastecimento e ${a.n2} na Extração`);
+    ok(a.form && a.n1 === 6 && a.n2 === 8, `no celular: ${a.n1} indicadores no Reabastecimento e ${a.n2} na Extração`);
     ok(a.l1 <= 392 && a.l2 <= 392, `sem rolagem lateral (Reabastecimento ${a.l1}px, Extração ${a.l2}px)`);
     ok(a.c1 && a.c2, 'os valores cabem dentro dos cartões');
     await M.page.evaluate(() => T.ir('#/rebBarro'));
@@ -361,7 +367,7 @@ try {
     await page.evaluate(() => T.ir('#/barroExtracao')); await page.screenshot({ path: '/tmp/diesel-pc-extracao.png', fullPage: false });
     const larg = await page.evaluate(() => [...document.querySelectorAll('.hero.br-hero>.kpi')].map((k) => Math.round(k.getBoundingClientRect().width)));
     console.log('  (largura dos cartões da Extração no PC: ' + larg.join(', ') + ')');
-    ok(larg.length === 7 && larg.slice(1).every((w) => Math.abs(w - larg[larg.length - 1]) <= 3), 'no PC o último cartão da Extração não estica (todos os cartões comuns têm a mesma largura)');
+    ok(larg.length === 8 && larg.slice(1).every((w) => Math.abs(w - larg[larg.length - 1]) <= 3), 'no PC o último cartão da Extração não estica (todos os cartões comuns têm a mesma largura)');
     await page.evaluate((id) => T.ir('#/barroExt/' + id + '/editar'), e1.id); await page.screenshot({ path: '/tmp/diesel-pc-formulario.png', fullPage: true });
     /* a linha do tanque não alarga a tabela de máquinas mais do que as outras origens do diesel */
     await page.evaluate((id) => T.ir('#/barroExt/' + id + '/editar'), e1.id);
@@ -388,13 +394,13 @@ try {
       const b1 = [...document.querySelectorAll('#svCorpo a.btn, #svCorpo button.btn')].map((x) => x.textContent.trim()).slice(0, 8);
       await T.ir('#/barroExtracao'); const b2 = [...document.querySelectorAll('#svCorpo a.btn, #svCorpo button.btn')].map((x) => x.textContent.trim()).slice(0, 10);
       return { abas, b1, b2, kpi: T.kpi('Diesel S10') }; });
-    ok(a.abas[1] === 'Reabastecimento barro' && a.abas[2] === 'Compra barro', `Combustível: "Compra barro" vem logo depois de "Reabastecimento barro" (${a.abas.slice(0, 4).join(' · ')})`);
-    ok(['Novo abastecimento barro', 'Nova compra barro', 'Lançar consumo'].every((t) => a.b1.some((x) => x.includes(t))), `Reabastecimento barro tem os botões Novo abastecimento, Nova compra e Lançar consumo (${a.b1.join(' | ')})`);
-    ok(['Novo abastecimento barro', 'Nova compra barro'].every((t) => a.b2.some((x) => x.includes(t))), `Extração do barro tem os botões Novo abastecimento barro e Nova compra barro (${a.b2.join(' | ')})`);
+    ok(a.abas[1] === 'Reabastecimento do barro' && a.abas[2] === 'Compra de combustível do barro', `Combustível: "Compra de combustível do barro" vem logo depois de "Reabastecimento do barro" (${a.abas.slice(0, 4).join(' · ')})`);
+    ok(['Novo abastecimento de combustível do barro', 'Nova compra de combustível do barro', 'Lançar consumo'].every((t) => a.b1.some((x) => x.includes(t))), `Reabastecimento do barro tem os botões Novo abastecimento, Nova compra e Lançar consumo (${a.b1.join(' | ')})`);
+    ok(['Novo abastecimento de combustível do barro', 'Nova compra de combustível do barro'].every((t) => a.b2.some((x) => x.includes(t))), `Extração do barro tem os botões Novo abastecimento de combustível do barro e Nova compra de combustível do barro (${a.b2.join(' | ')})`);
     ok(/^0 L$/.test(String(a.kpi.v).trim()), 'o indicador de diesel na Extração aparece zerado (0 L) antes da compra');
     /* b) tela de compra, vazia */
     await page.evaluate(() => T.ir('#/compraBarro'));
-    const b = await page.evaluate(() => ({ k: T.kpis(), tit: (document.querySelector('#svCorpo h1') || {}).textContent, ids: ['cbForn', 'cbFornN', 'cbLitros', 'cbPreco', 'cbVal', 'cbVenc', 'cbForma', 'cbObs', 'cbOrc', 'cbComprar'].map((i) => !!document.getElementById(i)) }));
+    const b = await page.evaluate(() => ({ k: T.kpis(), tit: (document.querySelector('#svCorpo h1') || {}).textContent, ids: ['cbForn', 'cbNovoForn', 'cbLitros', 'cbPreco', 'cbVal', 'cbVenc', 'cbForma', 'cbObs', 'cbOrc', 'cbComprar'].map((i) => !!document.getElementById(i)) }));
     const kn = Object.keys(b.k);
     ok(b.ids.every(Boolean) && /Compra de diesel do barro/.test(b.tit), 'a tela de compra abre com fornecedor, quantidade, preço, validade, vencimento, forma, observações e os botões');
     ok(kn.length === 4 && /^Estoque atual/.test(kn[0]) && /0 L/.test(b.k[kn[0]].v), `4 indicadores; o estoque aparece zerado também aqui (${kn.join(' · ')})`);
@@ -402,7 +408,7 @@ try {
     /* c) validações: nada é gravado se faltar dado */
     await page.click('#cbOrc'); await esp(page, 400);
     ok((await compras()).length === 0, 'sem fornecedor, quantidade e preço o orçamento não é salvo');
-    await page.fill('#cbFornN', 'Posto Teste'); await page.fill('#cbLitros', '5000'); await page.fill('#cbPreco', '6.2'); await esp(page, 200);
+    await novoForn(page, 'Posto Teste'); await page.fill('#cbLitros', '5000'); await page.fill('#cbPreco', '6.2'); await esp(page, 200);
     ok(/R\$\s*31\.000,00/.test(await page.textContent('#cbCalc')), 'o total da compra é calculado na hora (5.000 L × R$ 6,20 = R$ 31.000,00)');
     /* d) orçamento: não mexe no estoque nem no Financeiro */
     await page.click('#cbOrc'); await esp(page, 900); await sim(page); await esp(page, 500);
@@ -413,7 +419,7 @@ try {
     ok(/0 L/.test(k.e) && k.o.v.trim() === '1', 'estoque continua zerado e há 1 orçamento em aberto');
     /* e) editar o orçamento (mesmo registro, sem duplicar) */
     await menuAcao('editar', null, 'Editar'); await esp(page, 200);
-    ok(await page.inputValue('#cbLitros') === '5000' && await page.inputValue('#cbFornN') === 'Posto Teste', 'editar traz os dados de volta ao formulário');
+    ok(await page.inputValue('#cbLitros') === '5000' && (await page.locator('#cbForn option:checked').textContent()).trim() === 'Posto Teste', 'editar traz os dados de volta ao formulário (fornecedor do cadastro escolhido)');
     await page.fill('#cbLitros', '4000'); await page.click('#cbOrc'); await esp(page, 900); await sim(page); await esp(page, 500);
     cs = await compras();
     ok(cs.length === 1 && cs[0].litros === 4000 && cs[0].total === 24800 && cs[0].status === 'Orçamento', 'a edição altera o mesmo orçamento (4.000 L, R$ 24.800,00), sem criar outro');
@@ -463,7 +469,7 @@ try {
     ok(/Parcial/.test(t2) && /recebido 1\.500 L de 4\.000 L/.test(t2) && (await page.evaluate(() => T.num(T.kpi('Comprado, a receber').v))) === 2500, 'a compra aparece como Parcial: recebido 1.500 L de 4.000 L, faltam 2.500 L');
     ok(await page.locator('button[data-cba="cancelar"]').count() === 0, 'compra com recebimento não pode ser cancelada');
     /* j) segundo orçamento: salvar e comprar de uma vez, e cancelar outro com motivo */
-    await page.fill('#cbFornN', 'Distribuidora Teste'); await page.fill('#cbLitros', '1000'); await page.fill('#cbPreco', '6'); await page.click('#cbOrc'); await esp(page, 900); await sim(page); await esp(page, 500);
+    await novoForn(page, 'Distribuidora Teste'); await page.fill('#cbLitros', '1000'); await page.fill('#cbPreco', '6'); await page.click('#cbOrc'); await esp(page, 900); await sim(page); await esp(page, 500);
     cs = await compras(); const o2 = cs.find((x) => x.fornecedor === 'Distribuidora Teste');
     ok(cs.length === 2 && o2 && o2.numero === 2 && o2.status === 'Orçamento', 'o segundo orçamento recebe o nº 2');
     await menuAcao('cancelar', o2.id, 'Cancelar');
@@ -474,7 +480,8 @@ try {
     ok(o2c.status === 'Cancelado' && o2c.motivoCancel === 'preço mudou' && (await compras()).length === 2, 'o orçamento cancelado continua gravado, com o motivo');
     ok((await titulos()).length === 1, 'cancelar orçamento não mexe no Financeiro');
     await page.click('button[data-cbf="canceladas"]'); await esp(page, 500);
-    ok(/Distribuidora Teste/.test(await page.evaluate(() => T.txt())) && !/Posto Teste/.test(await page.evaluate(() => T.txt())), 'o filtro "Canceladas" mostra só o cancelado');
+    const listaTxt = await page.evaluate(() => [...document.querySelectorAll('#svCorpo table')].map((x) => x.textContent).join(' '));
+    ok(/Distribuidora Teste/.test(listaTxt) && !/Posto Teste/.test(listaTxt), 'o filtro "Canceladas" mostra só o cancelado');
     await page.click('button[data-cbf="abertas"]'); await esp(page, 400);
     /* k) as compras não entram no histórico do estoque nem na conta do saldo */
     await page.evaluate(() => T.ir('#/rebBarro'));
@@ -492,7 +499,7 @@ try {
       await T.ir('#/compraBarro'); const r = { l1: larg(), n: Object.keys(T.kpis()).length, btn: [...document.querySelectorAll('#svCorpo a.btn, #svCorpo button.btn')].map((x) => x.textContent.trim()).join('|') };
       await T.ir('#/barroExtracao'); r.l2 = larg(); r.b2 = [...document.querySelectorAll('#svCorpo a.btn, #svCorpo button.btn')].map((x) => x.textContent.trim()).join('|'); return r; });
     ok(mm.l1 <= 392 && mm.l2 <= 392, `celular: sem rolagem lateral (Compra ${mm.l1}px, Extração ${mm.l2}px)`);
-    ok(/Nova compra barro/.test(mm.btn) && /Novo abastecimento barro/.test(mm.b2) && /Nova compra barro/.test(mm.b2), 'no celular os botões também aparecem nos dois setores');
+    ok(/Nova compra de combustível do barro/.test(mm.btn) && /Novo abastecimento de combustível do barro/.test(mm.b2) && /Nova compra de combustível do barro/.test(mm.b2), 'no celular os botões também aparecem nos dois setores');
     await M.page.evaluate(() => T.ir('#/compraBarro')); await M.page.screenshot({ path: '/tmp/diesel-celular-compra.png', fullPage: false });
     await M.page.evaluate(() => T.ir('#/barroExtracao')); await M.page.screenshot({ path: '/tmp/diesel-celular-extracao-v211.png', fullPage: false });
     await M.ctx.close(); }
@@ -513,21 +520,21 @@ try {
     await page.evaluate(() => T.ir('#/setor-combustivel')); await esp(page, 800);
     let r = await ler();
     ok(r.barra, 'a barra de telas do alto está desligada, como no sistema de verdade (o caminho é a tela inicial)');
-    ok(['Novo abastecimento barro', 'Nova compra barro', 'Lançar consumo do barro'].every((t) => r.botoes.includes(t)), `a tela inicial do Combustível tem os botões Novo abastecimento barro, Nova compra barro e Lançar consumo do barro (${r.botoes.join(' | ')})`);
+    ok(['Novo abastecimento de combustível do barro', 'Nova compra de combustível do barro', 'Lançar consumo de combustível do barro'].every((t) => r.botoes.includes(t)), `a tela inicial do Combustível tem os botões Novo abastecimento de combustível do barro, Nova compra de combustível do barro e Lançar consumo de combustível do barro (${r.botoes.join(' | ')})`);
     ok(r.botoes.includes('Novo abastecimento') && r.botoes.includes('Nova compra'), 'os botões dos outros combustíveis continuam lá, sem mudar');
     ok(r.kpi && /^0 L$/.test(String(r.kpi.v).trim()) && /zerado/.test(r.kpi.s), `nos indicadores principais do Combustível o diesel do barro aparece zerado (${r.kpi && r.kpi.v} · ${r.kpi && r.kpi.s})`);
     ok(r.kpis.some((n) => /^Estoque atual/.test(n)) && r.kpis.some((n) => /^Abastecido hoje/.test(n)), 'os indicadores de antes continuam (Estoque atual, Abastecido hoje…)');
-    ok(r.tiles.includes('Reabastecimento barro') && r.tiles.includes('Compra barro'), 'Reabastecimento barro e Compra barro estão nos módulos da tela inicial');
+    ok(r.tiles.includes('Reabastecimento do barro') && r.tiles.includes('Compra de combustível do barro'), 'Reabastecimento do barro e Compra de combustível do barro estão nos módulos da tela inicial');
     await page.screenshot({ path: '/tmp/diesel-pc-combustivel-inicio.png', fullPage: false });
     /* os botões levam às telas certas */
-    await page.locator('#svCorpo a.btn', { hasText: 'Nova compra barro' }).first().click(); await esp(page, 900);
-    ok(/compraBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#cbForm').count() === 1, 'Nova compra barro abre a compra do barro');
+    await page.locator('#svCorpo a.btn', { hasText: 'Nova compra de combustível do barro' }).first().click(); await esp(page, 900);
+    ok(/compraBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#cbForm').count() === 1, 'Nova compra de combustível do barro abre a compra do barro');
     await page.evaluate(() => T.ir('#/setor-combustivel'));
-    await page.locator('#svCorpo a.btn', { hasText: 'Novo abastecimento barro' }).first().click(); await esp(page, 900);
-    ok(/rebBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#rbForm').count() === 1, 'Novo abastecimento barro abre o recebimento do diesel');
+    await page.locator('#svCorpo a.btn', { hasText: 'Novo abastecimento de combustível do barro' }).first().click(); await esp(page, 900);
+    ok(/rebBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#rbForm').count() === 1, 'Novo abastecimento de combustível do barro abre o recebimento do diesel');
     await page.evaluate(() => T.ir('#/setor-combustivel'));
-    await page.locator('#svCorpo a.btn', { hasText: 'Lançar consumo do barro' }).first().click(); await esp(page, 900);
-    ok(/abastBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#abForm').count() === 1, 'Lançar consumo do barro abre o lançamento dentro do Setor de Combustível (V219)');
+    await page.locator('#svCorpo a.btn', { hasText: 'Lançar consumo de combustível do barro' }).first().click(); await esp(page, 900);
+    ok(/abastBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#abForm').count() === 1, 'Lançar consumo de combustível do barro abre o lançamento dentro do Setor de Combustível (V219)');
     /* o indicador acompanha o estoque (um saldo só) */
     await receber(page, { data: hoje, hora: '07:30', litros: 3000, resp: 'Carlos Teste' });
     await page.evaluate(() => T.ir('#/setor-combustivel')); await esp(page, 700);
@@ -536,14 +543,14 @@ try {
     await page.evaluate(() => T.ir('#/barroExtracao'));
     ok(/^3\.000 L$/.test(String(await page.evaluate(() => T.kpi('Diesel S10').v)).trim()), 'e a Extração mostra o mesmo saldo');
     await page.evaluate(() => T.ir('#/setor-combustivel')); await page.click('a.kpi[href="#/rebBarro"]'); await esp(page, 800);
-    ok(/rebBarro/.test(await page.evaluate(() => location.hash)), 'clicar no indicador leva ao Reabastecimento barro');
+    ok(/rebBarro/.test(await page.evaluate(() => location.hash)), 'clicar no indicador leva ao Reabastecimento do barro');
     semErros(erros);
     await C.ctx.close();
     const M = await abrir(docs.concat(cfgProd), 390);
     const mm = await M.page.evaluate(async () => { const larg = () => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
       await T.ir('#/setor-combustivel'); await T.dorme(500);
       return { l: larg(), b: [...document.querySelectorAll('#svCorpo a.btn')].map((x) => x.textContent.trim()), k: (T.kpi('Diesel S10') || {}).v }; });
-    ok(mm.l <= 392 && ['Novo abastecimento barro', 'Nova compra barro', 'Lançar consumo do barro'].every((t) => mm.b.includes(t)) && /^0 L$/.test(String(mm.k).trim()), `celular: os botões e o indicador aparecem, sem rolagem lateral (${mm.l}px)`);
+    ok(mm.l <= 392 && ['Novo abastecimento de combustível do barro', 'Nova compra de combustível do barro', 'Lançar consumo de combustível do barro'].every((t) => mm.b.includes(t)) && /^0 L$/.test(String(mm.k).trim()), `celular: os botões e o indicador aparecem, sem rolagem lateral (${mm.l}px)`);
     await M.page.screenshot({ path: '/tmp/diesel-celular-combustivel-inicio.png', fullPage: false });
     await M.ctx.close(); }
 
@@ -567,11 +574,11 @@ try {
     await esp(page, 600);
     /* a) a opção nova no alto do Combustível, o botão e o indicador na tela inicial */
     const a = await page.evaluate(async () => { await T.ir('#/setor-combustivel'); return { abas: T.abas(), b: [...document.querySelectorAll('#svCorpo a.btn')].map((x) => x.textContent.trim()), k: T.kpi('Consumo do barro'), d: T.kpi('Diesel S10 · tanque') }; });
-    ok(a.abas[1] === 'Reabastecimento barro' && a.abas[2] === 'Compra barro' && a.abas[3] === 'Consumo barro', `"Consumo barro" vem logo depois de "Compra barro" (${a.abas.slice(0, 5).join(' · ')})`);
+    ok(a.abas[1] === 'Reabastecimento do barro' && a.abas[2] === 'Compra de combustível do barro' && a.abas[3] === 'Consumo de combustível do barro', `"Consumo de combustível do barro" vem logo depois de "Compra de combustível do barro" (${a.abas.slice(0, 5).join(' · ')})`);
     ok(a.k && /^0 L$/.test(String(a.k.v).trim()) && /R\$\s*0,00/.test(a.k.s), `a tela inicial mostra "Consumo do barro · hoje" com litros e custo (${a.k && a.k.v} · ${a.k && a.k.s})`);
     ok(/^4\.000 L$/.test(String(a.d.v).trim()), 'o indicador do tanque mostra os 4.000 L recebidos');
-    await page.locator('#svCorpo a.btn', { hasText: 'Lançar consumo do barro' }).first().click(); await esp(page, 900);
-    ok(/abastBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#abForm').count() === 1, 'Lançar consumo do barro abre o lançamento aqui mesmo, no Combustível');
+    await page.locator('#svCorpo a.btn', { hasText: 'Lançar consumo de combustível do barro' }).first().click(); await esp(page, 900);
+    ok(/abastBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#abForm').count() === 1, 'Lançar consumo de combustível do barro abre o lançamento aqui mesmo, no Combustível');
     const ids = await page.evaluate(() => ['abMaq', 'abData', 'abHora', 'abLitros', 'abPreco', 'abOper', 'abResp', 'abObs', 'abOk'].map((i) => !!document.getElementById(i)));
     ok(ids.every(Boolean), 'campos: máquina, data, horário, litros, preço por litro, operador, responsável e observações');
     const kn = await page.evaluate(() => Object.keys(T.kpis()));
@@ -600,10 +607,10 @@ try {
     let tx = await page.evaluate(() => T.txt());
     ok(/Escavadeira Teste/.test(tx) && /620,00/.test(tx) && /Anular/.test(tx), 'a lista do mês mostra a máquina, o custo e o botão Anular');
     ok(/100 L/.test((await page.evaluate(() => T.kpi('Consumo hoje'))).v) && /620,00/.test((await page.evaluate(() => T.kpi('Consumo hoje'))).s), 'o indicador "Consumo hoje" mostra 100 L e R$ 620,00');
-    /* e) o mesmo saldo e o mesmo lançamento aparecem no Reabastecimento barro e na Extração */
+    /* e) o mesmo saldo e o mesmo lançamento aparecem no Reabastecimento do barro e na Extração */
     await page.evaluate(() => T.ir('#/rebBarro'));
     tx = await page.evaluate(() => T.txt());
-    ok(/Abastecimento de máquina/.test(tx) && /620,00/.test(tx) && (await estoque()) === 3900, 'o Reabastecimento barro mostra o abastecimento e o mesmo saldo (3.900 L)');
+    ok(/Abastecimento de máquina/.test(tx) && /620,00/.test(tx) && (await estoque()) === 3900, 'o Reabastecimento do barro mostra o abastecimento e o mesmo saldo (3.900 L)');
     await page.evaluate(() => T.ir('#/barroExtracao'));
     const ex1 = await page.evaluate(() => ({ k: T.kpi('Diesel S10').v, t: T.txt() }));
     ok(/3\.900 L/.test(ex1.k) && /Abastecimentos do tanque do barro/.test(ex1.t) && /Escavadeira Teste/.test(ex1.t) && /620,00/.test(ex1.t), 'a Extração mostra o mesmo saldo e o abastecimento com o custo, sem lançar de novo');
@@ -675,7 +682,7 @@ try {
     const mm = await M.page.evaluate(async () => { const larg = () => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
       await T.ir('#/abastBarro'); await T.dorme(500);
       return { l: larg(), f: !!document.getElementById('abForm'), tit: (document.querySelector('#svCorpo h1') || {}).textContent }; });
-    ok(mm.l <= 392 && mm.f && mm.tit === 'Consumo do barro', `celular: a tela abre com o formulário, sem rolagem lateral (${mm.l}px)`);
+    ok(mm.l <= 392 && mm.f && mm.tit === 'Consumo de combustível do barro', `celular: a tela abre com o formulário, sem rolagem lateral (${mm.l}px)`);
     await M.page.screenshot({ path: '/tmp/diesel-celular-consumo-barro.png', fullPage: false });
     await M.ctx.close();
     const P = await abrir(docs.concat(cfgProd), 1280);
@@ -683,10 +690,48 @@ try {
     await P.page.screenshot({ path: '/tmp/diesel-pc-consumo-barro.png', fullPage: false });
     await P.ctx.close(); }
 
+  console.log('18. V221: só as máquinas do Barro nas listas; nomes dos botões; fornecedor da compra do cadastro, com cadastro na hora');
+  { const M = await abrir(docs.concat([]), 1280); const { page } = M;
+    await page.evaluate(() => T.ir('#/abastBarro')); await esp(page, 500);
+    const ops = await page.$$eval('#abMaq option', (o) => o.map((x) => x.textContent.trim()).filter((x) => x && !/^—/.test(x)));
+    ok(ops.length === 1 && /Escavadeira Teste/.test(ops[0]) && !ops.some((x) => /Caminhão/.test(x)), `Consumo de combustível do barro: a lista mostra só a máquina cadastrada no Barro (${ops.join(' | ')})`);
+    const bt = await page.$$eval('#svCorpo .btn', (b) => b.map((x) => x.textContent.trim()));
+    ok(['Novo abastecimento de combustível do barro', 'Nova compra de combustível do barro', 'Lançar consumo de combustível do barro'].every((n) => bt.some((x) => x.includes(n))), `botões com o nome certo (${bt.filter((x) => /barro/.test(x)).join(' | ')})`);
+    const ab = await page.evaluate(() => T.abas().map((a) => (typeof a === 'string' ? a : a.l || a.nome || '')));
+    ok(!ab.some((x) => /^(Compra|Consumo|Reabastecimento) barro$/.test(x)), 'nenhuma tela com "barro" colado na frente do nome');
+    await page.evaluate(async () => { BARRO_V57.setRX(null); await T.ir('#/barroLanc'); await T.ir('#/barroExt/nova'); }); await esp(page, 500);
+    const chips = await page.$$eval('button[data-madd]', (b) => b.map((x) => x.textContent.trim()));
+    await page.click('#xAddM'); await esp(page, 300);
+    const opx = await page.$$eval('select[data-mm="localId"] option', (o) => o.map((x) => x.textContent.trim()).filter((x) => x && !/^Selecione/.test(x)));
+    ok(chips.length === 1 && /Escavadeira Teste/.test(chips[0]) && opx.length === 1 && /Escavadeira Teste/.test(opx[0]), `Lançar extração: atalhos e lista só com a máquina do Barro (${chips.join(' | ')} / ${opx.join(' | ')})`);
+    /* compra: fornecedor do cadastro do Combustível */
+    await page.evaluate(() => T.ir('#/compraBarro')); await esp(page, 500);
+    const fo = await page.$$eval('#cbForn option', (o) => o.map((x) => x.textContent.trim()).filter((x) => x && !/^—/.test(x)));
+    ok(fo.includes('Posto Antigo Teste') && !fo.includes('Lenhador Teste'), `fornecedor escolhido no cadastro do Combustível (${fo.join(' | ')})`);
+    ok(await page.locator('#cbFornN').count() === 0, 'sem o campo solto de nome: o fornecedor sempre vem do cadastro');
+    await novoForn(page, 'Posto Novo Auto');
+    const f1 = await page.evaluate(() => DATA.fornecedores.filter((f) => f.nome === 'Posto Novo Auto'));
+    const sel = await page.inputValue('#cbForn');
+    ok(f1.length === 1 && f1[0].setor === 'combustivel' && f1[0].situacao === 'Ativo' && sel === f1[0].id, 'cadastrado na hora em Fornecedores do Combustível e já escolhido na compra');
+    await page.fill('#cbLitros', '800'); await page.fill('#cbPreco', '6.5'); await page.click('#cbOrc'); await esp(page, 900); await sim(page); await esp(page, 600);
+    const cs = await page.evaluate(() => T.gravados().filter((x) => x.tipo === 'compra'));
+    ok(cs.length === 1 && cs[0].fornecedorId === f1[0].id && cs[0].fornecedor === 'Posto Novo Auto', 'o orçamento guarda o fornecedor do cadastro (id e nome)');
+    /* mesmo nome de novo: usa o que existe, não duplica */
+    await novoForn(page, 'posto novo auto');
+    const f2 = await page.evaluate(() => DATA.fornecedores.filter((f) => /posto novo auto/i.test(f.nome)).length);
+    ok(f2 === 1 && await page.inputValue('#cbForn') === f1[0].id, 'o mesmo nome não cria outro cadastro (usa o que já existe)');
+    await page.screenshot({ path: '/tmp/diesel-pc-compra-fornecedor.png', fullPage: false });
+    await M.ctx.close(); }
+  { /* sem nenhuma máquina do Barro: aviso e caminho para cadastrar */
+    const M = await abrir(docs.filter((d) => d[1] !== 'l_esc'), 1280); const { page } = M;
+    await page.evaluate(() => T.ir('#/abastBarro')); await esp(page, 500);
+    ok(/Nenhuma máquina cadastrada no Barro/.test(await page.textContent('#abBloco')) && await page.locator('#abBloco a[href="#/barroMaq"]').count() === 1, 'sem máquina do Barro: aviso com o caminho para cadastrar (Máquinas e hora-máquina)');
+    await M.ctx.close(); }
+
   await A.ctx.close();
 } catch (e) {
   console.log('  ✘ o teste parou: ' + (e && e.stack || e)); falhas++;
 }
 await browser.close(); http.close();
-console.log(`\nReabastecimento barro × Compra × Extração (V210/V215): ${passou} aprovados, ${falhas} falharam.`);
+console.log(`\nReabastecimento do barro × Compra × Extração (V210/V215): ${passou} aprovados, ${falhas} falharam.`);
 process.exit(falhas ? 1 : 0);
