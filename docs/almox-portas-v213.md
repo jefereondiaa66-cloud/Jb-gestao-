@@ -1,4 +1,4 @@
-# Almoxarifado em portas (V211)
+# Almoxarifado em portas (V213)
 
 Objetivo: o Paulo (Almoxarifado) não ter mais duas telas fazendo a mesma coisa. Cada situação do dia a dia tem **uma porta**.
 
@@ -19,10 +19,10 @@ Objetivo: o Paulo (Almoxarifado) não ter mais duas telas fazendo a mesma coisa.
 
 ## O que não mudou
 
-Estoque / Produtos, Cozinha, Limpeza, Saldo em tabela, Itens e Grupos de materiais ficam exatamente como estavam. O bloco V211 só mexe no menu do setor, nas telas de histórico (barra), na Entrada de compra e na tela nova.
+Estoque / Produtos, Cozinha, Limpeza, Saldo em tabela, Itens e Grupos de materiais ficam exatamente como estavam. O bloco V213 só mexe no menu do setor, nas telas de histórico (barra), na Entrada de compra e na tela nova.
 
 ## Onde está no código
 
-`app/jb-gestao.html`: bloco `V211` antes de `window.ALM_V146=` (`HIST_ALM`, `abasV211`, `barraHistAlm`, `dobroSem`, `dobroCompra`, `portasAlm`, `telaSemCompra`, exporta `window.ALMOX_V211`).
+`app/jb-gestao.html`: bloco `V213` antes de `window.ALM_V146=` (`HIST_ALM`, `abasV213`, `barraHistAlm`, `dobroSem`, `dobroCompra`, `portasAlm`, `telaSemCompra`, exporta `window.ALMOX_V213`).
 
 Testes: `node scripts/verificar.mjs` (item `almox-portas`) e `node scripts/testar-almox-portas.mjs`.

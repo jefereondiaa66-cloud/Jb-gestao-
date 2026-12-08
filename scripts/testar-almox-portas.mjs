@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Teste de ponta a ponta da V211 (08/12/2026, pedido do Jeferson) no navegador, com o banco central simulado
+// Teste de ponta a ponta da V213 (08/12/2026, pedido do Jeferson) no navegador, com o banco central simulado
 // (scripts/lib/servidor-falso.mjs) e só dados de exemplo:
 //   menos portas no Almoxarifado: "Entrada de compra", "Entrada sem compra" e "Lançar saída" no menu; Entradas,
 //   Requisições, Movimentações e Ajustes juntos no Histórico; as três portas no Início; aviso de contagem em dobro;
@@ -126,7 +126,7 @@ try {
   const idDisj = await idDe('Disjuntor bipolar 32 A');
   await page.evaluate(async ([id, hoje]) => { await gravar('almEntradas', { id: 'ent_d1', data: hoje, fornecedorId: 'fx1', nota: '777', itens: [{ itemId: id, qtd: 5, preco: 10 }], frete: 0, total: 50, forma: 'prazo', parcelas: [], finTitulos: ['t_x'], criadoEm: new Date().toISOString() }, null); }, [idDisj, hojeIso]);
   await page.waitForFunction(() => DATA.almEntradas.length === 1, null, { timeout: 10000 });
-  ok(/entrou por compra/.test(await page.evaluate((id) => ALMOX_V211.dobroSem([id]), idDisj)) && (await page.evaluate((id) => ALMOX_V211.dobroSem([id]), idDisj)).includes('nota 777'), 'o aviso conhece a compra recente do produto (nota 777)');
+  ok(/entrou por compra/.test(await page.evaluate((id) => ALMOX_V213.dobroSem([id]), idDisj)) && (await page.evaluate((id) => ALMOX_V213.dobroSem([id]), idDisj)).includes('nota 777'), 'o aviso conhece a compra recente do produto (nota 777)');
   await ir('#/almSemCompra', '.als-ops'); await page.click('.als-ops [data-lanc]'); await page.waitForSelector('#lpQ'); await page.waitForTimeout(250);
   await marcar('disjuntor', 5); await okModal();
   await page.waitForSelector('.veu h3:has-text("Contagem em dobro?")', { timeout: 5000 });

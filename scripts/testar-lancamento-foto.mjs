@@ -117,7 +117,7 @@ try {
   /* ---------- 1. nota: item existente + item novo, pagamento não informado ---------- */
   await page.evaluate((r) => { window.__resposta = r; location.hash = '#/almIA'; }, NOTA);
   await page.waitForSelector('#liaZona');
-  ok(await page.evaluate(() => { const on = document.querySelector('.sv-abas .dir-aba.on'); return !!on && /Entrada de compra/.test(on.textContent) && ![...document.querySelectorAll('.sv-abas .dir-aba')].some((a) => /Lançamento Inteligente por Foto/.test(a.textContent)); }), 'a foto da nota (Lançamento Inteligente por Foto) fica dentro da aba Entrada de compra do Almoxarifado (V211)');
+  ok(await page.evaluate(() => { const on = document.querySelector('.sv-abas .dir-aba.on'); return !!on && /Entrada de compra/.test(on.textContent) && ![...document.querySelectorAll('.sv-abas .dir-aba')].some((a) => /Lançamento Inteligente por Foto/.test(a.textContent)); }), 'a foto da nota (Lançamento Inteligente por Foto) fica dentro da aba Entrada de compra do Almoxarifado (V213)');
   await foto('nota123');
   await fase('conferir');
   const c1 = await page.evaluate(() => { const C = LANC_IA_V65.estado().C; return { dest: C.destino, l0: C.linhas[0].alvo, l1: C.linhas[1].alvo, forn: C.forn.escolha, perg: C.pag.fonte, erros: LANC_IA_V65.alertas().erros, total: LANC_IA_V65.calc().total, imgs: window.__leituras[0].imagens }; });

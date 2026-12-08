@@ -1576,13 +1576,13 @@ teste('almox-compra-entrada', 'V193: entrada de produtos que é compra (Estoque 
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-compra-entrada.mjs'), 'teste no navegador roda na conferência automática');
 });
 
-teste('almox-portas', 'V211: Almoxarifado com duas portas de entrada (Entrada de compra e Entrada sem compra), uma de saída, Histórico numa barra só e aviso de contagem em dobro; telas de estoque, saldo, itens e grupos não mudam', () => {
+teste('almox-portas', 'V213: Almoxarifado com duas portas de entrada (Entrada de compra e Entrada sem compra), uma de saída, Histórico numa barra só e aviso de contagem em dobro; telas de estoque, saldo, itens e grupos não mudam', () => {
   const app = ler('app/jb-gestao.html');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
-  const i = app.indexOf('const HIST_ALM=['), f = app.indexOf('window.ALMOX_V211=');
-  assert.ok(i > 0 && f > i, 'o bloco V211 existe');
+  const i = app.indexOf('const HIST_ALM=['), f = app.indexOf('window.ALMOX_V213=');
+  assert.ok(i > 0 && f > i, 'o bloco V213 existe');
   const b = app.slice(i, f + 200);
-  assert.ok(b.includes('function abasV211(') && b.includes('function barraHistAlm(') && b.includes('function dobroSem(') && b.includes('function dobroCompra(') && b.includes('function portasAlm(') && b.includes('function telaSemCompra('), 'funções do V211: abas, barra do Histórico, contagem em dobro, portas e tela sem compra');
+  assert.ok(b.includes('function abasV213(') && b.includes('function barraHistAlm(') && b.includes('function dobroSem(') && b.includes('function dobroCompra(') && b.includes('function portasAlm(') && b.includes('function telaSemCompra('), 'funções do V213: abas, barra do Histórico, contagem em dobro, portas e tela sem compra');
   for (const r of ['almEntradas', 'almReqSemana', 'almMov', 'almAjustes']) assert.ok(b.includes(r), 'o Histórico reúne ' + r);
   assert.ok(app.includes('xo.semCompra') && app.includes("toast('Compra se lança na Entrada de compra"), 'a Entrada sem compra não aceita o motivo Compra (compra tem fornecedor e boleto)');
   assert.ok(app.includes("TELAS_V.almSemCompra=naA('almSemCompra',telaSemCompra)"), 'rota própria #/almSemCompra');
@@ -1591,7 +1591,7 @@ teste('almox-portas', 'V211: Almoxarifado com duas portas de entrada (Entrada de
   assert.ok(b.includes('Contagem em dobro?') || app.includes('Contagem em dobro?'), 'aviso de contagem em dobro');
   /* nada de mexer em Estoque / Produtos, Cozinha, Limpeza, Saldo em tabela, Itens e Grupos: o bloco só envolve abas e telas de histórico */
   assert.ok(b.includes("['almEntradas','almEntrada','almSaidas','almSaida','almReqSemana','almMov','almAjustes'].forEach(k=>{const t0=TELAS_V[k]"), 'a barra do Histórico envolve só as 7 telas de histórico');
-  assert.ok(!/TELAS_V\.(estoque|estoqueCentral|almCozinha|inventario)\s*=/.test(b) && !/TELAS_V\[['"](estoque|almCozinha|almLimpeza|almSaldo|almItens|almGrupos)/.test(b), 'o bloco V211 não troca as telas de estoque, saldo, itens e grupos');
+  assert.ok(!/TELAS_V\.(estoque|estoqueCentral|almCozinha|inventario)\s*=/.test(b) && !/TELAS_V\[['"](estoque|almCozinha|almLimpeza|almSaldo|almItens|almGrupos)/.test(b), 'o bloco V213 não troca as telas de estoque, saldo, itens e grupos');
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-portas.mjs'), 'teste no navegador roda na conferência automática');
 });
 
