@@ -2010,6 +2010,46 @@ teste('excluir-combustivel', 'V200: Estoque do Combustível: cada entrada e movi
   if (ci) assert.ok(ci.includes('node scripts/testar-excluir-combustivel.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+/* ---------- V210: Reabastecimento Barro × Extração do barro (08/12/2026) ---------- */
+teste('diesel-barro', 'V210: Reabastecimento do diesel S10 do barro no Combustível e saldo único na Extração: estoque calculado do histórico, sem segundo lançamento, saída espelhada sem duplicar, regra do servidor só para esse item, com reversão', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('/* ================= V210 · Reabastecimento Barro × Extração do barro'); assert.ok(i >= 0, 'bloco V210');
+  const j = app.indexOf('/* ================= rotas =================', i); assert.ok(j > i, 'fim do bloco V210');
+  const bloco = app.slice(i, j);
+  /* histórico no mesmo cadastro do barro (sem tabela paralela) e saldo sempre calculado */
+  assert.ok(app.includes("barroDsl:'dsl'"), 'tipo dsl na coleção do barro');
+  for (const peca of ['function estoqueDsl(', 'function movsDsl(', 'function sincSaidaDsl(', 'function divergDsl(', 'function corrigirDsl(', 'function faltaDsl(']) assert.ok(bloco.includes(peca), 'tem ' + peca);
+  assert.ok(!/saldoDsl\s*=|estoqueAtualDsl\s*=/.test(bloco), 'o saldo não é guardado, só calculado');
+  /* saída da extração: id fixo (não duplica) e anulação em vez de apagar o histórico */
+  assert.ok(bloco.includes("'sx-'+") || bloco.includes('"sx-"+') || bloco.includes('`sx-${'), 'saída espelhada com id fixo sx-<extração>');
+  assert.ok(bloco.includes('anulada'), 'saída anulada, não apagada');
+  /* sem saldo negativo sem autorização, e quem autoriza é só administração/gerência */
+  assert.ok(bloco.includes('const autOk=') && bloco.includes('const podeAut=') && app.includes('!autOk(d)'), 'autorização para saldo negativo (só administração/gerência, com motivo)');
+  /* tela, permissão e menu do Combustível */
+  assert.ok(bloco.includes('TELAS_V.rebBarro') && bloco.includes("ROTAS_SETOR.push('rebBarro')") && bloco.includes('PERM.rebBarro'), 'tela, rota e permissão');
+  assert.ok(app.includes("['#/rebBarro','bomba','Reabastecimento barro',['rebBarro'],'rebBarro']"), 'item no menu do Combustível');
+  assert.ok(/FIXOS\.combustivel\s*=\s*\[\s*'Início'\s*,\s*'Reabastecimento barro'/.test(app) || app.includes("'Início','Reabastecimento barro'"), 'opção no alto da barra do Combustível');
+  /* seis indicadores do Reabastecimento e o indicador 2 da Extração */
+  for (const nome of ['Estoque atual', 'Última quantidade recebida', 'Último recebimento', 'Total recebido', 'Consumo registrado', 'Saldo do mês']) assert.ok(bloco.includes(nome), 'indicador ' + nome);
+  assert.ok(app.includes("'Diesel S10 · tanque do barro'") && app.includes("'#/rebBarro':'javascript:void 0'"), 'cartão 2 da Extração ligado ao Reabastecimento');
+  /* a extração lança e remove a saída junto com o próprio lançamento */
+  const sx = app.indexOf('async function salvarX('); assert.ok(sx > 0, 'salvarX');
+  assert.ok(app.slice(sx, sx + 9000).includes('sincSaidaDsl(rec)'), 'salvar a extração espelha a saída');
+  const ex = app.indexOf('async function excluirX('); assert.ok(ex > 0, 'excluirX');
+  assert.ok(app.slice(ex, ex + 3000).includes('sincSaidaDsl(null,e.id)'), 'excluir a extração anula a saída');
+  /* sem navegação direta no bloco novo */
+  for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V210 não pode usar ' + proibido);
+  /* servidor: só o item dsl do barro abre para o módulo Combustível; reversão descrita e arquivada */
+  const mig = ler('supabase/migrations/20261208120000_seg_diesel_barro.sql');
+  assert.ok(mig.includes("when 'dsl' then array['compras']") && mig.includes("p_item->>'jbt' = 'dsl'"), 'regra do servidor limitada ao item dsl');
+  assert.ok(mig.includes('select seg.fazer_copia()') && mig.includes('20261208120000_seg_diesel_barro.down.sql'), 'cabeçalho com a cópia de segurança e a reversão');
+  const down = ler('supabase/migrations/20261208120000_seg_diesel_barro.down.sql');
+  const downSql = down.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+  assert.ok(downSql.includes('seg.leitura_item') && downSql.includes('seg.escrita_item') && !downSql.includes("'dsl'"), 'reversão devolve as regras anteriores (sem o tipo dsl)');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) assert.ok(ci.includes('node scripts/testar-diesel-barro.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

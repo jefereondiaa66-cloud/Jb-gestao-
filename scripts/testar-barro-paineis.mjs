@@ -86,7 +86,7 @@ async function abrir(docs, largura) {
   return { ctx, page, erros };
 }
 const semErros = (erros) => { const rel = erros.filter((e) => !/Chart|XLSX|jspdf|fonts|Failed to fetch|NetworkError/i.test(e)); ok(rel.length === 0, rel.length ? 'erros de JavaScript: ' + rel.slice(0, 3).join(' | ') : 'sem erros de JavaScript'); };
-const DA_EXTRACAO = ['Extraído hoje', 'Extraído em', 'Custo por carrada', 'Custo por tonelada', 'Estoque de barro', 'Motoristas a pagar'];
+const DA_EXTRACAO = ['Extraído hoje', 'Diesel S10', 'Extraído em', 'Custo por carrada', 'Custo por tonelada', 'Estoque de barro', 'Motoristas a pagar'];   /* V208: o diesel do tanque do barro é o 2º cartão da extração */
 const DENTRO = ['Lançar extração', 'Lançamentos', 'Custo do barro', 'Motoristas a pagar', 'Jazidas', 'Motoristas', 'Caçambas'];
 
 try {
@@ -177,7 +177,7 @@ try {
       await T.ir('#/setor-barro'); const r = { l1: larg(), c1: cabe(), n1: Object.keys(T.kpis()).length };
       await T.ir('#/barroExtracao'); Object.assign(r, { l2: larg(), c2: cabe(), n2: Object.keys(T.kpis()).length }); return r; });
     ok(a.l1 <= 392 && a.l2 <= 392, `sem rolagem lateral (consumo ${a.l1}px, extração ${a.l2}px)`);
-    ok(a.c1 && a.c2 && a.n1 === 7 && a.n2 === 6, 'os valores cabem dentro dos cartões nos dois painéis');
+    ok(a.c1 && a.c2 && a.n1 === 7 && a.n2 === 7, 'os valores cabem dentro dos cartões nos dois painéis (extração com 7 cartões, o diesel é o 2º)');
     semErros(erros); await ctx.close(); }
 } catch (e) { falhas++; console.log('  ✘ o teste parou: ' + (e && e.message ? e.message : e)); }
 finally { await browser.close(); http.close(); }

@@ -1,0 +1,376 @@
+#!/usr/bin/env node
+// Teste de ponta a ponta da V210, no navegador, com o programa REAL (saida/claude.html) e o banco central
+// simulado (scripts/lib/servidor-falso.mjs). Dados FICTÍCIOS, só em memória: nunca toca no estoque real da Concretiza.
+//  Reabastecimento barro (Setor de Combustível) × Extração do barro (pedido do Jeferson em 08/12/2026):
+//   · o recebimento do diesel S10 do tanque do barro é lançado em Combustível › Reabastecimento barro;
+//   · o consumo vem da Extração (linha de máquina "do tanque do barro"), sem digitar o estoque duas vezes;
+//   · o saldo é um só (soma do histórico), igual nos dois setores; nada se apaga; saldo negativo só com autorização.
+// Uso: node scripts/construir.mjs && node scripts/testar-diesel-barro.mjs
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { RAIZ } from './construir.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const servidorFalso = readFileSync(join(RAIZ, 'scripts/lib/servidor-falso.mjs'), 'utf8').replace(/^export /m, '');
+
+const dia = (n) => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const hoje = dia(0);
+/* três dias seguidos dentro do mês; no começo do mês tudo cai em hoje (a conferência é por dia, então os totais não mudam) */
+const [D1, D2, D3] = +hoje.slice(8, 10) >= 4 ? [dia(-3), dia(-2), dia(-1)] : [hoje, hoje, hoje];
+const ANTES = +hoje.slice(8, 10) >= 5 ? dia(-4) : null;   /* um dia antes do início do controle */
+const R = { criadoEm: '2026-01-02T12:00:00.000Z', criadoPor: 'u_DONO' };
+const docs = [
+  ['acesso', 'u_DONO', { id: 'u_DONO', nome: 'Dono', papel: 'admin', ativo: true }],
+  ['barro', '2026-01-s0', { chave: '2026-01-s0', items: {
+    cfg: { id: 'cfg', jbt: 'config', data: '2026-01-01', mostrarExtracao: true, tonCarrada: 12, valorCarrada: 150, ...R },
+    jz1: { id: 'jz1', jbt: 'jazida', data: '2026-01-02', nome: 'Jazida Teste', distanciaKm: 6, ...R },
+    mt1: { id: 'mt1', jbt: 'motorista', data: '2026-01-02', nome: 'Motorista Teste', tipo: 'Próprio', forma: 'Por carrada', valorCarrada: 150, ...R } } }],
+  ['locais', 'l_esc', { id: 'l_esc', setor: 'combustivel', nome: 'Escavadeira Teste', tipo: 'Escavadeira', controleUso: 'Horímetro (h)', situacao: 'Ativo', propriedade: 'Própria' }],
+];
+
+const http = createServer((req, res) => {
+  const u = decodeURIComponent(req.url.split('?')[0]);
+  const p = join(RAIZ, u === '/' ? 'saida/claude.html' : u);
+  if (!p.startsWith(RAIZ) || !existsSync(p) || statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': p.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' });
+  res.end(readFileSync(p));
+});
+await new Promise((r) => http.listen(0, '127.0.0.1', r));
+const enderecoBase = `http://127.0.0.1:${http.address().port}`;
+
+const browser = await chromium.launch();
+let falhas = 0, passou = 0;
+const ok = (c, m) => { console.log(`  ${c ? '✔' : '✘'} ${m}`); if (c) passou++; else falhas++; };
+
+async function abrir(dados, largura) {
+  const ctx = await browser.newContext({ viewport: { width: largura || 1280, height: 1500 } });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+  const page = await ctx.newPage();
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(String(e && e.message)));
+  page.on('dialog', (d) => d.accept());
+  await page.addInitScript(({ codigo, dados }) => {
+    const criar = (0, eval)('(' + codigo.replace(/^function criarServidorFalso/m, 'function') + ')');
+    const srv = criar({ admins: ['u_DONO'] });
+    dados.forEach(([c, i, d]) => srv.estado.gravarDireto(c, i, d));
+    window.__srv = srv;
+    const vazio = { doc: () => ({ get: async () => ({ exists: false, data: () => undefined }), onSnapshot: () => () => {} }), collection: () => { const q = { where: () => q, get: async () => ({ docs: [] }), onSnapshot: () => () => {} }; return q; } };
+    const user = { me: async () => ({ id: 'u_DONO', name: 'Dono', avatarUrl: '', isOwner: true, canEdit: true }), id: async () => 'u_DONO', isOwner: () => true, canEdit: () => true, profiles: async (ids) => Object.fromEntries(ids.map((i) => [i, { name: '' }])) };
+    window.claude = { use: async (n) => (n === 'db' ? vazio : n === 'user' ? user : n === 'mcp' ? srv.mcp : null) };
+  }, { codigo: servidorFalso, dados });
+  await page.goto(enderecoBase + '/saida/claude.html');
+  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    const num = (s) => { const m = String(s || '').replace(/\./g, '').replace(',', '.').match(/-?\d+(\.\d+)?/); return m ? +m[0] : NaN; };
+    window.T = {
+      num,
+      dorme: (ms) => new Promise((r) => setTimeout(r, ms)),
+      ir: async (h) => { JBNAV.ir(h); await new Promise((r) => setTimeout(r, 900)); },
+      kpis: () => Object.fromEntries([...document.querySelectorAll('#svCorpo .hero .kpi')].map((k) => [((k.querySelector('.l') || {}).textContent || '').trim(), { v: ((k.querySelector('.v') || {}).textContent || '').trim(), s: ((k.querySelector('.delta') || {}).textContent || '').trim(), cls: k.className }])),
+      kpi: (rot) => { const e = Object.entries(T.kpis()).find(([l]) => l.startsWith(rot)); return e ? e[1] : null; },
+      abas: () => [...document.querySelectorAll('#conteudo .sv-abas a span')].map((s) => s.textContent.trim()),
+      txt: () => (document.getElementById('svCorpo') || document.body).textContent.replace(/\s+/g, ' '),
+      /* itens do histórico do diesel como estão GRAVADOS no banco simulado (não só na tela) */
+      gravados: () => { const o = []; __srv.estado.docs.forEach((d) => { if (d.colecao === 'barro') Object.values((d.dados && d.dados.items) || {}).forEach((x) => { if (x && x.jbt === 'dsl') o.push(x); }); }); return o; },
+      extGravadas: () => { const o = []; __srv.estado.docs.forEach((d) => { if (d.colecao === 'barro') Object.values((d.dados && d.dados.items) || {}).forEach((x) => { if (x && x.jbt === 'ext') o.push(x); }); }); return o; },
+    };
+  });
+  return { ctx, page, erros };
+}
+const semErros = (erros) => { const rel = erros.filter((e) => !/Chart|XLSX|jspdf|fonts|Failed to fetch|NetworkError/i.test(e)); ok(rel.length === 0, rel.length ? 'erros de JavaScript: ' + rel.slice(0, 3).join(' | ') : 'sem erros de JavaScript'); };
+const sim = async (page) => { const b = page.locator('.veu button[data-r="1"]'); let n = 0; while (await b.count() && n++ < 3) { await b.first().click(); await page.waitForTimeout(450); } };
+const esp = (page, ms) => page.waitForTimeout(ms || 600);
+
+async function receber(page, { data, hora, litros, resp, obs }) {
+  await page.evaluate(() => T.ir('#/rebBarro'));
+  await page.fill('#rbData', data); await page.fill('#rbHora', hora); await page.fill('#rbLitros', String(litros));
+  await page.fill('#rbResp', resp || 'Carlos Teste'); if (obs) await page.fill('#rbObs', obs);
+  await page.click('#rbOk'); await esp(page, 700); await sim(page); await esp(page, 500);
+}
+/* lança (ou abre para editar) uma extração pela tela, com a máquina puxando o diesel do tanque do barro */
+async function lancarExt(page, { id, data, litros, tanque = true, aut }) {
+  await page.evaluate(async () => { BARRO_V57.setRX(null); await T.ir('#/barroLanc'); });   /* rascunho novo (o formulário guarda o último que ficou aberto) */
+  await page.evaluate((i) => T.ir(i ? '#/barroExt/' + i + '/editar' : '#/barroExt/nova'), id || null);
+  if (!id) {
+    await page.fill('#xData', data);
+    await page.selectOption('#xJaz', 'jz1');
+    await page.selectOption('#xCar select[data-cc="motoristaId"]', 'mt1');
+    await page.fill('#xCar input[data-cc="qtd"]', '10');
+    await page.click('button[data-madd="l_esc"]'); await esp(page, 400);
+    if (tanque) { await page.click('#xMaq a[data-mtanque="0"]'); await esp(page, 400); }
+  }
+  if (tanque) await page.fill('#xMaq input[data-mm="litros"]', String(litros));
+  await esp(page, 300);
+  if (aut) { await page.check('#xDslBox input[data-xaut="ok"]'); await page.fill('#xAutMot', aut); await esp(page, 300); }
+  await page.click('#xOk'); await esp(page, 800); await sim(page); await esp(page, 700);
+}
+const L = (v) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} L`;
+
+try {
+  console.log('1. Setor de Combustível: a opção nova, no topo, e a tela sem lançamentos');
+  const A = await abrir(docs);
+  { const { page, erros } = A;
+    const a = await page.evaluate(async () => { await T.ir('#/setor-combustivel'); const abas = T.abas(); await T.ir('#/rebBarro');
+      return { abas, tit: (document.querySelector('#svCorpo h1') || {}).textContent, k: T.kpis(), form: !!document.querySelector('#rbForm'), ajuste: !!document.querySelector('#rbAj'), tab: document.querySelector('#svCorpo .tabwrap') ? 1 : 0 }; });
+    ok(a.abas[0] === 'Início' && a.abas[1] === 'Reabastecimento barro', `"Reabastecimento barro" é a primeira opção depois do Início (${a.abas.slice(0, 4).join(' · ')})`);
+    ok(a.tit === 'Reabastecimento barro', 'a tela abre com o nome certo');
+    const nomes = Object.keys(a.k);
+    ok(nomes.length === 6 && ['Estoque atual', 'Última quantidade recebida', 'Último recebimento', 'Total recebido', 'Consumo registrado', 'Saldo do mês'].every((r, i) => nomes[i].startsWith(r)), `seis indicadores, na ordem pedida (${nomes.map((n) => n.split(' ·')[0]).join(' | ')})`);
+    ok(a.form && a.ajuste, 'formulário de recebimento e botão de ajuste de estoque para o administrador');
+    ok(/0 L/.test(a.k[nomes[0]].v), 'começa zerado: nada inventado');
+    const cp = await page.evaluate(() => ['rbData', 'rbHora', 'rbLitros', 'rbComb', 'rbResp', 'rbObs'].map((i) => !!document.getElementById(i)));
+    ok(cp.every(Boolean), 'campos: data, horário, litros, combustível, responsável e observações');
+    ok(await page.inputValue('#rbComb') === 'Diesel S10' && await page.getAttribute('#rbComb', 'readonly') !== null, 'tipo de combustível fixo em Diesel S10');
+    ok(/Estoque anterior.*0 L.*Quantidade adicionada.*0 L.*Novo estoque disponível.*0 L/.test(await page.evaluate(() => T.txt())), 'mostra estoque anterior, quantidade adicionada e novo estoque');
+    semErros(erros); }
+
+  console.log('2. Recebimento: validações, estoque e histórico');
+  { const { page, erros } = A;
+    await page.fill('#rbLitros', ''); await page.click('#rbOk'); await esp(page, 400);
+    ok(await page.evaluate(() => T.gravados().length) === 0, 'sem litros: não grava');
+    await page.fill('#rbLitros', '100'); await page.fill('#rbData', dia(5)); await page.click('#rbOk'); await esp(page, 400);
+    ok(await page.evaluate(() => T.gravados().length) === 0, 'data futura: não grava');
+    await page.fill('#rbData', D1); await page.fill('#rbLitros', '5000'); await page.fill('#rbResp', '');
+    await page.click('#rbOk'); await esp(page, 400);
+    ok(await page.evaluate(() => T.gravados().length) === 0, 'sem responsável: não grava');
+    await page.fill('#rbLitros', '1800'); await esp(page, 200);
+    ok(/Novo estoque disponível\s*1\.800 L/.test(await page.evaluate(() => T.txt())), 'o novo estoque aparece antes de gravar (1.800 L)');
+    await receber(page, { data: D1, hora: '08:00', litros: 5000, resp: 'Carlos Teste', obs: 'carrada do fornecedor, nota 123' });
+    const g = await page.evaluate(() => T.gravados());
+    ok(g.length === 1 && g[0].tipo === 'entrada' && g[0].litros === 5000 && g[0].hora === '08:00' && g[0].responsavel === 'Carlos Teste' && g[0].combustivel === 'Diesel S10', 'recebimento gravado no banco (5.000 L, 08:00, Carlos Teste, Diesel S10)');
+    ok(g[0].estAnt === 0 && g[0].qtdAdd === 5000 && g[0].estNovo === 5000 && g[0].obs.includes('nota 123'), 'guarda estoque anterior, quantidade adicionada, novo estoque e observação');
+    const k = await page.evaluate(() => T.kpis());
+    const n = Object.keys(k);
+    ok(/5\.000 L/.test(k[n[0]].v), `estoque atual 5.000 L (${k[n[0]].v})`);
+    ok(/5\.000 L/.test(k[n[1]].v), 'última quantidade recebida 5.000 L');
+    ok(k[n[2]].v.includes('08:00') && k[n[2]].v.includes(D1.slice(8, 10) + '/' + D1.slice(5, 7)), `data e horário do último recebimento (${k[n[2]].v})`);
+    ok(/5\.000 L/.test(k[n[3]].v) && /0 L/.test(k[n[4]].v) && /5\.000 L/.test(k[n[5]].v), 'recebido no mês 5.000 L · consumo 0 · saldo do mês 5.000 L');
+    /* dois toques no botão: um recebimento só */
+    await page.fill('#rbData', D1); await page.fill('#rbHora', '08:30'); await page.fill('#rbLitros', '1234.5'); await page.fill('#rbResp', 'Carlos Teste');
+    await page.dblclick('#rbOk'); await esp(page, 1200); await sim(page); await esp(page, 600);
+    const g2 = await page.evaluate(() => T.gravados().filter((x) => x.tipo === 'entrada'));
+    ok(g2.length === 2 && g2.filter((x) => x.litros === 1234.5).length === 1, 'dois toques seguidos no botão: um recebimento só, sem duplicar');
+    /* o mesmo valor no mesmo dia pede confirmação (provável repetição) */
+    await page.fill('#rbData', D1); await page.fill('#rbHora', '08:45'); await page.fill('#rbLitros', '1234.5'); await page.fill('#rbResp', 'Carlos Teste');
+    await page.click('#rbOk'); await esp(page, 500);
+    ok(await page.locator('.veu button[data-r="0"]').count() === 1, 'recebimento igual no mesmo dia: pergunta antes');
+    await page.locator('.veu button[data-r="0"]').click(); await esp(page, 500);
+    ok(await page.evaluate(() => T.gravados().filter((x) => x.tipo === 'entrada').length) === 2, 'respondendo Cancelar, nada é gravado');
+    semErros(erros); }
+
+  console.log('3. Estorno: o recebimento fica no histórico');
+  { const { page, erros } = A;
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    const bt = page.locator('button[data-rbest]'); ok(await bt.count() === 2, 'cada recebimento tem o botão Estornar');
+    const idEst = await page.evaluate(() => T.gravados().find((x) => x.litros === 1234.5).id);
+    /* o botão da linha fica no menu "⋯" (padrão do programa): abre o menu e escolhe Estornar */
+    await page.locator('tr', { has: page.locator(`button[data-rbest="${idEst}"]`) }).locator('button.jbl-m').click(); await esp(page, 400);
+    await page.locator('button:visible, [role="menuitem"]:visible, a:visible', { hasText: /^\s*Estornar\s*$/ }).first().click(); await esp(page, 500);
+    await page.locator('.veu textarea, .veu input[type="text"], .veu input:not([type])').first().fill('lançado por engano');
+    await page.locator('.veu button', { hasText: 'Estornar recebimento' }).click(); await esp(page, 900);
+    const g = await page.evaluate(() => T.gravados());
+    ok(g.length === 3 && g.some((x) => x.tipo === 'estorno' && x.refId === idEst && x.litros === 1234.5 && x.motivo === 'lançado por engano'), 'o estorno é um registro novo, com motivo; o recebimento original continua gravado');
+    const t = await page.evaluate(() => T.txt());
+    ok(/estornado/.test(t) && /Estorno de recebimento/.test(t), 'o histórico mostra o recebimento como estornado e o estorno');
+    const k = await page.evaluate(() => T.kpi('Estoque atual'));
+    ok(/5\.000 L/.test(k.v), `o estoque volta a 5.000 L (${k.v})`);
+    ok((await page.evaluate(() => T.kpi('Total recebido'))).v.includes('5.000'), 'o total recebido no mês não conta o recebimento estornado');
+    semErros(erros); }
+
+  console.log('4. Extração: o consumo sai do tanque, sem digitar o estoque duas vezes');
+  let e1;
+  { const { page, erros } = A;
+    await page.evaluate(() => T.ir('#/barroExt/nova'));
+    ok(await page.locator('#xDslSlot').count() === 1, 'o formulário da extração tem o espaço da autorização de saldo');
+    await lancarExt(page, { data: D2, litros: 800 });
+    const x = await page.evaluate(() => T.extGravadas());
+    e1 = x[0];
+    ok(x.length === 1 && x[0].maquinas[0].tanque === true && x[0].maquinas[0].litros === 800 && x[0].maquinas[0].litrosAuto === false, 'a extração grava a máquina marcada "do tanque do barro" com 800 L');
+    const g = await page.evaluate(() => T.gravados().filter((y) => y.tipo === 'saida'));
+    ok(g.length === 1 && g[0].id === 'sx-' + e1.id && g[0].litros === 800 && g[0].data === D2 && g[0].extId === e1.id && !g[0].anulada, 'nasce uma saída no histórico do diesel (sx-<extração>, 800 L, na data da extração)');
+    await page.evaluate(() => T.ir('#/barroExtracao'));
+    const kd = await page.evaluate(() => { const k = T.kpis(); return { rot: Object.keys(k), d: T.kpi('Diesel S10') }; });
+    ok(kd.rot[1].startsWith('Diesel S10') && kd.rot[0].startsWith('Extraído hoje'), `o diesel do tanque é o 2º indicador da Extração (${kd.rot.slice(0, 3).map((r) => r.split(' ·')[0]).join(' | ')})`);
+    ok(/4\.200 L/.test(kd.d.v), `indicador 2 da Extração: 4.200 L = 5.000 recebidos − 800 consumidos (${kd.d.v})`);
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    const kc = await page.evaluate(() => ({ est: T.kpi('Estoque atual'), cons: T.kpi('Consumo registrado'), sal: T.kpi('Saldo do mês') }));
+    ok(kc.est.v === kd.d.v, `o MESMO saldo nos dois setores (Combustível ${kc.est.v} = Extração ${kd.d.v})`);
+    ok(/800 L/.test(kc.cons.v) && /4\.200 L/.test(kc.sal.v), 'consumo registrado 800 L e saldo do mês 4.200 L');
+    const t = await page.evaluate(() => T.txt());
+    ok(/Consumo na extração/.test(t) && /Escavadeira Teste 800 L/.test(t), 'o histórico mostra o consumo da extração, com a máquina');
+    semErros(erros); }
+
+  console.log('5. Alterar a extração atualiza a mesma saída (sem duplicar)');
+  { const { page, erros } = A;
+    await lancarExt(page, { id: e1.id, litros: 1000 });
+    const g = await page.evaluate(() => T.gravados().filter((y) => y.tipo === 'saida'));
+    ok(g.length === 1 && g[0].litros === 1000 && g[0].id === 'sx-' + e1.id, 'continua uma saída só, agora com 1.000 L');
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    await esp(page, 900);
+    ok(/4\.000 L/.test((await page.evaluate(() => T.kpi('Estoque atual'))).v), 'estoque 4.000 L');
+    /* salvar de novo sem mexer em nada não cria outra saída */
+    await lancarExt(page, { id: e1.id, litros: 1000 });
+    ok((await page.evaluate(() => T.gravados().filter((y) => y.tipo === 'saida'))).length === 1, 'salvar de novo sem mudar nada: nenhuma saída nova');
+    semErros(erros); }
+
+  console.log('6. Mais um recebimento e a conferência do saldo');
+  { const { page, erros } = A;
+    await receber(page, { data: D3, hora: '09:30', litros: 3000, resp: 'Maria Teste' });
+    const k = await page.evaluate(() => ({ est: T.kpi('Estoque atual'), ult: T.kpi('Última quantidade'), dt: T.kpi('Último recebimento') }));
+    ok(/7\.000 L/.test(k.est.v), `estoque 7.000 L (${k.est.v})`);
+    ok(/3\.000 L/.test(k.ult.v) && k.dt.v.includes('09:30'), 'última quantidade e último recebimento passam a ser o mais novo (3.000 L às 09:30)');
+    semErros(erros); }
+
+  console.log('7. Saldo negativo: bloqueado, e só administrador ou gerente autoriza');
+  let e2;
+  { const { page, erros } = A;
+    /* 9.000 L com 7.000 no tanque: falta 2.000 */
+    await page.evaluate(() => T.ir('#/barroExt/nova'));
+    await page.fill('#xData', D3); await page.selectOption('#xJaz', 'jz1'); await page.selectOption('#xCar select[data-cc="motoristaId"]', 'mt1'); await page.fill('#xCar input[data-cc="qtd"]', '8');
+    await page.click('button[data-madd="l_esc"]'); await esp(page, 400); await page.click('#xMaq a[data-mtanque="0"]'); await esp(page, 400);
+    await page.fill('#xMaq input[data-mm="litros"]', '9000'); await esp(page, 400);
+    const box = await page.evaluate(() => ({ tem: !!document.getElementById('xDslBox'), txt: (document.getElementById('xDslBox') || {}).textContent || '', chk: !!document.querySelector('#xDslBox input[data-xaut="ok"]') }));
+    ok(box.tem && /Faltam 2\.000 L/.test(box.txt.replace(/\s+/g, ' ')) && box.chk, 'aviso na hora: faltam 2.000 L, com a opção de autorizar para o administrador');
+    await page.click('#xOk'); await esp(page, 700); await sim(page); await esp(page, 500);
+    ok((await page.evaluate(() => T.extGravadas())).length === 1, 'sem autorização, a extração NÃO é salva');
+    await page.check('#xDslBox input[data-xaut="ok"]'); await page.click('#xOk'); await esp(page, 700); await sim(page); await esp(page, 500);
+    ok((await page.evaluate(() => T.extGravadas())).length === 1, 'autorizar sem escrever o motivo também não salva');
+    await page.fill('#xAutMot', 'a carrada de diesel chega amanhã'); await esp(page, 300);
+    await page.click('#xOk'); await esp(page, 800); await sim(page); await esp(page, 700);
+    const x = await page.evaluate(() => T.extGravadas()); e2 = x.find((y) => y.id !== e1.id);
+    ok(x.length === 2 && e2 && e2.dslAut && e2.dslAut.ok === true && e2.dslAut.motivo === 'a carrada de diesel chega amanhã' && e2.dslAut.falta === 2000, 'com autorização e motivo, salva — e a autorização fica gravada na extração (falta 2.000 L)');
+    await page.evaluate(() => T.ir('#/barroExtracao'));
+    const d = await page.evaluate(() => T.kpi('Diesel S10'));
+    ok(/-2\.000 L/.test(d.v) && /c6/.test(d.cls), `o indicador mostra −2.000 L em alerta (${d.v})`);
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    ok(/saldo negativo autorizado/.test(await page.evaluate(() => T.txt())), 'o histórico marca o consumo com "saldo negativo autorizado"');
+    /* quem não é administrador nem gerente não autoriza */
+    await page.evaluate(() => { APP.papel = 'estoquista'; BARRO_V57.setRX(null); });
+    await page.evaluate(async () => { await T.ir('#/barroLanc'); await T.ir('#/barroExt/nova'); });
+    await page.fill('#xData', D3); await page.selectOption('#xJaz', 'jz1'); await page.selectOption('#xCar select[data-cc="motoristaId"]', 'mt1'); await page.fill('#xCar input[data-cc="qtd"]', '5');
+    await page.click('button[data-madd="l_esc"]'); await esp(page, 400); await page.click('#xMaq a[data-mtanque="0"]'); await esp(page, 400);
+    await page.fill('#xMaq input[data-mm="litros"]', '100'); await esp(page, 400);
+    const b2 = await page.evaluate(() => ({ chk: !!document.querySelector('#xDslBox input[data-xaut]'), txt: (document.getElementById('xDslBox') || {}).textContent || '' }));
+    ok(!b2.chk && /administrador ou gerente/.test(b2.txt), 'estoquista: vê o aviso, mas sem a caixa de autorizar');
+    await page.click('#xOk'); await esp(page, 700); await sim(page);
+    ok((await page.evaluate(() => T.extGravadas())).length === 2, 'estoquista não consegue salvar sem saldo');
+    await page.evaluate(() => { APP.papel = 'admin'; });
+    semErros(erros); }
+
+  console.log('8. Recebimento cobre a falta; exclusão devolve o diesel e guarda o histórico');
+  { const { page, erros } = A;
+    await receber(page, { data: hoje, hora: '00:10', litros: 4000, resp: 'Maria Teste' });
+    ok(/2\.000 L/.test((await page.evaluate(() => T.kpi('Estoque atual'))).v), 'estoque 2.000 L (−2.000 + 4.000)');
+    await page.evaluate((id) => T.ir('#/barroExt/' + id), e2.id);
+    await page.click('#xExc'); await esp(page, 500); await sim(page); await esp(page, 1000);
+    const g = await page.evaluate(() => T.gravados());
+    const s = g.find((y) => y.id === 'sx-' + e2.id);
+    ok(!!s && s.anulada === true && s.litros === 9000 && /excluída/.test(s.motivoAnulada), 'a extração excluída anula a saída, que continua no histórico (9.000 L, anulada)');
+    ok((await page.evaluate(() => T.extGravadas())).length === 1, 'a extração saiu (a exclusão já era assim)');
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    ok(/11\.000 L/.test((await page.evaluate(() => T.kpi('Estoque atual'))).v), 'o diesel volta ao tanque: 5.000 − 1.000 + 3.000 + 4.000 = 11.000 L');
+    ok(/Consumo anulado/.test(await page.evaluate(() => T.txt())), 'o histórico mostra "Consumo anulado"');
+    semErros(erros); }
+
+  console.log('9. Extração que não usa o tanque, e extração anterior ao controle');
+  { const { page, erros } = A;
+    const antes = await page.evaluate(() => T.gravados().length);
+    /* máquina com o diesel dos abastecimentos (sem tanque): não mexe no estoque do tanque */
+    await page.evaluate(async () => { BARRO_V57.setRX(null); await T.ir('#/barroLanc'); await T.ir('#/barroExt/nova'); });
+    await page.fill('#xData', hoje); await page.selectOption('#xJaz', 'jz1'); await page.selectOption('#xCar select[data-cc="motoristaId"]', 'mt1'); await page.fill('#xCar input[data-cc="qtd"]', '6');
+    await page.click('button[data-madd="l_esc"]'); await esp(page, 400);
+    await page.click('#xOk'); await esp(page, 800); await sim(page); await esp(page, 700);
+    ok((await page.evaluate(() => T.extGravadas())).length === 2 && await page.evaluate(() => T.gravados().length) === antes, 'extração com o diesel dos abastecimentos não cria nenhuma saída do tanque');
+    if (ANTES) {
+      await lancarExt(page, { data: ANTES, litros: 300 });
+      const x = await page.evaluate((d) => T.extGravadas().find((y) => y.data === d), ANTES);
+      ok(!!x && x.maquinas[0].tanque === true, 'extração de data anterior ao início do controle salva (com aviso)');
+      ok(!(await page.evaluate((id) => T.gravados().some((y) => y.extId === id), x && x.id)), 'e NÃO baixa o tanque: o controle começa na data do primeiro recebimento');
+    } else ok(true, '(início do mês: extração anterior ao controle não testada hoje)');
+    semErros(erros); }
+
+  console.log('10. Ajuste de estoque (só administrador ou gerente)');
+  { const { page, erros } = A;
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    await page.click('#rbAj'); await esp(page, 500);
+    await page.selectOption('#ajS', '-'); await page.fill('#ajL', '200'); await page.fill('#ajM', 'medição na régua');
+    await page.locator('.veu button.pri').last().click(); await esp(page, 800);
+    const g = await page.evaluate(() => T.gravados().find((y) => y.tipo === 'ajuste'));
+    ok(g && g.sinal === '-' && g.litros === 200 && g.motivo === 'medição na régua' && g.estAnt === 11000 && g.estNovo === 10800, 'ajuste para menos de 200 L, com motivo, fica no histórico (11.000 → 10.800)');
+    ok(/10\.800 L/.test((await page.evaluate(() => T.kpi('Estoque atual'))).v), 'estoque 10.800 L');
+    await page.evaluate(() => { APP.papel = 'estoquista'; renderTela(); }); await esp(page, 600);
+    ok(await page.locator('#rbAj').count() === 0 && await page.locator('#rbForm').count() === 1, 'estoquista lança recebimento, mas não vê o ajuste de estoque');
+    await page.evaluate(() => { APP.papel = 'financeiro'; renderTela(); }); await esp(page, 600);
+    ok(await page.locator('#rbForm').count() === 0 && /só consulta/.test(await page.evaluate(() => T.txt())), 'perfil só de consulta (financeiro): vê o estoque e o histórico, sem formulário');
+    await page.evaluate(() => { APP.papel = 'admin'; renderTela(); }); await esp(page, 500);
+    semErros(erros); }
+
+  console.log('11. Conferência: o que não bate é apontado e corrigido sem duplicar');
+  { const { page, erros } = A;
+    const antes = await page.evaluate(() => T.gravados().filter((y) => y.tipo === 'saida').length);
+    /* adultera a saída da extração 1 (como se outra pessoa tivesse mexido) */
+    await page.evaluate(async (id) => { const r = DATA.barroDsl.find((x) => x.id === 'sx-' + id); await gravar('barroDsl', { ...r, litros: 1 }, r); }, e1.id);
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    ok(/Conferir o consumo/.test(await page.evaluate(() => T.txt())) && await page.locator('#rbCorr').count() === 1, 'aponta que um lançamento não bate com o estoque');
+    await page.evaluate(() => T.ir('#/barroExtracao'));
+    ok(await page.locator('#xDslCorr').count() === 1, 'o aviso também aparece no painel da Extração');
+    await page.click('#xDslCorr'); await esp(page, 1200);
+    const s = await page.evaluate(() => T.gravados().filter((y) => y.tipo === 'saida'));
+    ok(s.length === antes && s.find((y) => y.extId === e1.id).litros === 1000, 'corrigir devolve 1.000 L na MESMA saída (sem criar outra)');
+    await page.evaluate(() => T.ir('#/rebBarro'));
+    ok(!/Conferir o consumo/.test(await page.evaluate(() => T.txt())), 'depois de corrigir, o aviso some');
+    semErros(erros); }
+
+  console.log('12. Nada se apaga e o saldo é só a soma do histórico');
+  { const { page, erros } = A;
+    const g = await page.evaluate(() => T.gravados());
+    const tipos = g.reduce((o, x) => (o[x.tipo] = (o[x.tipo] || 0) + 1, o), {});
+    ok(tipos.entrada === 4 && tipos.estorno === 1 && tipos.ajuste === 1 && tipos.saida >= 2, `histórico completo preservado (${JSON.stringify(tipos)})`);
+    ok(new Set(g.map((x) => x.id)).size === g.length, 'nenhum código repetido no histórico');
+    ok(g.every((x) => x.criadoEm && x.criadoPor), 'todo registro tem quem fez e quando');
+    const soma = g.reduce((s, x) => s + (x.tipo === 'entrada' ? x.litros : x.tipo === 'estorno' ? -x.litros : x.tipo === 'ajuste' ? (x.sinal === '-' ? -x.litros : x.litros) : x.tipo === 'saida' && !x.anulada ? -x.litros : 0), 0);
+    const k = await page.evaluate(() => { JBNAV.ir('#/rebBarro'); return null; }); await esp(page, 900);
+    ok(Math.abs((await page.evaluate(() => T.num(T.kpi('Estoque atual').v))) - soma) < 0.001, `o estoque mostrado (${await page.evaluate(() => T.kpi('Estoque atual').v)}) é a soma do histórico (${L(soma)})`);
+    const hist = await page.evaluate(() => [...document.querySelectorAll('#svCorpo table.rb-tbl tbody tr')].length);
+    ok(hist >= 8, `o histórico lista todos os movimentos (${hist} linhas)`);
+    semErros(erros); }
+
+  console.log('13. Celular (390 px): as duas telas sem rolagem para o lado');
+  { const M = await abrir(docs.concat([]), 390);
+    const a = await M.page.evaluate(async () => { const larg = () => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+      const cabe = () => [...document.querySelectorAll('#svCorpo .hero .kpi')].every((k) => { const v = k.querySelector('.v'); return !v || v.scrollWidth <= k.clientWidth; });
+      await T.ir('#/rebBarro'); const r = { l1: larg(), c1: cabe(), n1: Object.keys(T.kpis()).length, form: !!document.querySelector('#rbForm') };
+      await T.ir('#/barroExtracao'); Object.assign(r, { l2: larg(), c2: cabe(), n2: Object.keys(T.kpis()).length }); return r; });
+    ok(a.form && a.n1 === 6 && a.n2 === 7, `no celular: ${a.n1} indicadores no Reabastecimento e ${a.n2} na Extração`);
+    ok(a.l1 <= 392 && a.l2 <= 392, `sem rolagem lateral (Reabastecimento ${a.l1}px, Extração ${a.l2}px)`);
+    ok(a.c1 && a.c2, 'os valores cabem dentro dos cartões');
+    await M.page.evaluate(() => T.ir('#/rebBarro'));
+    await M.page.screenshot({ path: '/tmp/diesel-celular-reabastecimento.png', fullPage: false });
+    await M.ctx.close(); }
+
+  console.log('14. Telas no computador (imagens para conferir o visual)');
+  { const { page } = A;
+    await page.evaluate(() => T.ir('#/rebBarro')); await page.screenshot({ path: '/tmp/diesel-pc-reabastecimento.png', fullPage: true });
+    await page.evaluate(() => T.ir('#/barroExtracao')); await page.screenshot({ path: '/tmp/diesel-pc-extracao.png', fullPage: false });
+    const larg = await page.evaluate(() => [...document.querySelectorAll('.hero.br-hero>.kpi')].map((k) => Math.round(k.getBoundingClientRect().width)));
+    console.log('  (largura dos cartões da Extração no PC: ' + larg.join(', ') + ')');
+    ok(larg.length === 7 && larg.slice(1).every((w) => Math.abs(w - larg[larg.length - 1]) <= 3), 'no PC o último cartão da Extração não estica (todos os cartões comuns têm a mesma largura)');
+    await page.evaluate((id) => T.ir('#/barroExt/' + id + '/editar'), e1.id); await page.screenshot({ path: '/tmp/diesel-pc-formulario.png', fullPage: true });
+    /* a linha do tanque não alarga a tabela de máquinas mais do que as outras origens do diesel */
+    await page.evaluate((id) => T.ir('#/barroExt/' + id + '/editar'), e1.id);
+    const sobra = () => page.evaluate(() => { const t = document.querySelector('#xMaq').closest('.tabwrap'); return t.scrollWidth - t.clientWidth; });
+    const wTanque = await sobra();
+    await page.click('#xMaq a[data-mauto="0"]'); await esp(page, 400); const wAuto = await sobra();
+    await page.click('#xMaq a[data-mdig="0"]'); await esp(page, 400); const wDigit = await sobra();
+    console.log(`  (estouro lateral da tabela de máquinas: tanque ${wTanque}px · abastecimentos ${wAuto}px · digitado ${wDigit}px)`);
+    ok(wTanque <= Math.max(wAuto, wDigit) + 12, 'a linha "do tanque do barro" não alarga a tabela de máquinas além das outras origens');
+    ok(true, 'imagens salvas em /tmp/diesel-*.png'); }
+  await A.ctx.close();
+} catch (e) {
+  console.log('  ✘ o teste parou: ' + (e && e.stack || e)); falhas++;
+}
+await browser.close(); http.close();
+console.log(`\nReabastecimento barro × Extração (V210): ${passou} aprovados, ${falhas} falharam.`);
+process.exit(falhas ? 1 : 0);
