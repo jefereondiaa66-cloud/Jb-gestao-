@@ -497,6 +497,56 @@ try {
     await M.page.evaluate(() => T.ir('#/barroExtracao')); await M.page.screenshot({ path: '/tmp/diesel-celular-extracao-v211.png', fullPage: false });
     await M.ctx.close(); }
 
+
+  console.log('16. Tela inicial do Setor de Combustível (como está em produção: modelo 3, barra de telas desligada): indicador e botões do diesel do barro');
+  { const cfgProd = [
+      ['config', 'empresa', { id: 'empresa', abasTopo: false }],
+      ['config', 'aparencia', { id: 'aparencia', tema: JSON.stringify({ m: 'claro', p: 'azulclaro', v: 'cc' }), versao: { menu: 'simples', modelo: 'm3', visual3: 'cc', compacto: false } }],
+    ];
+    const C = await abrir(docs.concat(cfgProd)); const { page, erros } = C;
+    const ler = () => page.evaluate(() => ({
+      barra: [...document.querySelectorAll('#conteudo .sv-abas')].every((n) => n.getBoundingClientRect().height === 0),
+      botoes: [...document.querySelectorAll('#svCorpo .c2-acoes-dest a.btn, #svCorpo .c2-acoes-dest button.btn, #svCorpo .sec-cab .acoes a.btn, #svCorpo .sec-cab .acoes button.btn')].map((x) => x.textContent.trim()).filter(Boolean),
+      kpi: T.kpi('Diesel S10'), kpis: Object.keys(T.kpis()),
+      tiles: [...document.querySelectorAll('.c2-tile')].map((t) => t.textContent.trim().replace(/\s+/g, ' ')),
+    }));
+    await page.evaluate(() => T.ir('#/setor-combustivel')); await esp(page, 800);
+    let r = await ler();
+    ok(r.barra, 'a barra de telas do alto está desligada, como no sistema de verdade (o caminho é a tela inicial)');
+    ok(['Novo abastecimento barro', 'Nova compra barro', 'Lançar consumo do barro'].every((t) => r.botoes.includes(t)), `a tela inicial do Combustível tem os botões Novo abastecimento barro, Nova compra barro e Lançar consumo do barro (${r.botoes.join(' | ')})`);
+    ok(r.botoes.includes('Novo abastecimento') && r.botoes.includes('Nova compra'), 'os botões dos outros combustíveis continuam lá, sem mudar');
+    ok(r.kpi && /^0 L$/.test(String(r.kpi.v).trim()) && /zerado/.test(r.kpi.s), `nos indicadores principais do Combustível o diesel do barro aparece zerado (${r.kpi && r.kpi.v} · ${r.kpi && r.kpi.s})`);
+    ok(r.kpis.some((n) => /^Estoque atual/.test(n)) && r.kpis.some((n) => /^Abastecido hoje/.test(n)), 'os indicadores de antes continuam (Estoque atual, Abastecido hoje…)');
+    ok(r.tiles.includes('Reabastecimento barro') && r.tiles.includes('Compra barro'), 'Reabastecimento barro e Compra barro estão nos módulos da tela inicial');
+    await page.screenshot({ path: '/tmp/diesel-pc-combustivel-inicio.png', fullPage: false });
+    /* os botões levam às telas certas */
+    await page.locator('#svCorpo a.btn', { hasText: 'Nova compra barro' }).first().click(); await esp(page, 900);
+    ok(/compraBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#cbForm').count() === 1, 'Nova compra barro abre a compra do barro');
+    await page.evaluate(() => T.ir('#/setor-combustivel'));
+    await page.locator('#svCorpo a.btn', { hasText: 'Novo abastecimento barro' }).first().click(); await esp(page, 900);
+    ok(/rebBarro/.test(await page.evaluate(() => location.hash)) && await page.locator('#rbForm').count() === 1, 'Novo abastecimento barro abre o recebimento do diesel');
+    await page.evaluate(() => T.ir('#/setor-combustivel'));
+    await page.locator('#svCorpo a.btn', { hasText: 'Lançar consumo do barro' }).first().click(); await esp(page, 900);
+    ok(/barroExt\/nova/.test(await page.evaluate(() => location.hash)) && await page.locator('#xOk').count() === 1, 'Lançar consumo do barro abre o lançamento da extração (onde o consumo é lançado)');
+    /* o indicador acompanha o estoque (um saldo só) */
+    await receber(page, { data: hoje, hora: '07:30', litros: 3000, resp: 'Carlos Teste' });
+    await page.evaluate(() => T.ir('#/setor-combustivel')); await esp(page, 700);
+    r = await ler();
+    ok(/^3\.000 L$/.test(String(r.kpi.v).trim()) && /último recebimento/.test(r.kpi.s), `depois do recebimento o indicador do Combustível mostra 3.000 L (${r.kpi.v})`);
+    await page.evaluate(() => T.ir('#/barroExtracao'));
+    ok(/^3\.000 L$/.test(String(await page.evaluate(() => T.kpi('Diesel S10').v)).trim()), 'e a Extração mostra o mesmo saldo');
+    await page.evaluate(() => T.ir('#/setor-combustivel')); await page.click('a.kpi[href="#/rebBarro"]'); await esp(page, 800);
+    ok(/rebBarro/.test(await page.evaluate(() => location.hash)), 'clicar no indicador leva ao Reabastecimento barro');
+    semErros(erros);
+    await C.ctx.close();
+    const M = await abrir(docs.concat(cfgProd), 390);
+    const mm = await M.page.evaluate(async () => { const larg = () => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+      await T.ir('#/setor-combustivel'); await T.dorme(500);
+      return { l: larg(), b: [...document.querySelectorAll('#svCorpo a.btn')].map((x) => x.textContent.trim()), k: (T.kpi('Diesel S10') || {}).v }; });
+    ok(mm.l <= 392 && ['Novo abastecimento barro', 'Nova compra barro', 'Lançar consumo do barro'].every((t) => mm.b.includes(t)) && /^0 L$/.test(String(mm.k).trim()), `celular: os botões e o indicador aparecem, sem rolagem lateral (${mm.l}px)`);
+    await M.page.screenshot({ path: '/tmp/diesel-celular-combustivel-inicio.png', fullPage: false });
+    await M.ctx.close(); }
+
   await A.ctx.close();
 } catch (e) {
   console.log('  ✘ o teste parou: ' + (e && e.stack || e)); falhas++;

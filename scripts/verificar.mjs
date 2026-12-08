@@ -2171,6 +2171,9 @@ teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra �
   assert.ok(app.includes("acoesDslBarro('reb')") && app.includes("acoesDslBarro('ext')") && bloco.includes("acoesDslBarro('compra')"), 'botões nas três telas (Reabastecimento, Extração e Compra)');
   /* o estoque aparece zerado antes da primeira compra: sem traço, e a opção "do tanque do barro" sempre disponível */
   assert.ok(app.includes("'zerado · aguardando a compra do diesel'"), 'cartão da Extração mostra 0 L com explicação');
+  /* tela inicial do Combustível: indicador do diesel do barro (0 L até a primeira chegada) e os botões, acrescentados sem mexer na tela de antes */
+  assert.ok(bloco.includes('function inicioDslBarro(') && bloco.includes("if(s==='combustivel')inicioDslBarro(c)") && bloco.includes('const ini0=inicioConsumoV'), 'início do Combustível ganha o indicador e os botões do diesel do barro');
+  assert.ok(bloco.includes("'Diesel S10 · tanque do barro'") && bloco.includes("acoesDslBarro('ini')"), 'indicador e botões na tela inicial do Combustível');
   /* sem navegação direta no bloco novo */
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V215 não pode usar ' + proibido);
 });
