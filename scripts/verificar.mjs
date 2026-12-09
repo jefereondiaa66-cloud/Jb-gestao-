@@ -2650,8 +2650,8 @@ teste('almox', 'Valor da requisição de saída (V239): saída gravada sem valor
 teste('embalagem-vendas', 'V240: o custo de filme, fita PET e selos acontece na venda (milheiros vendidos × 2 paletes × valores por palete das Premissas → Insumos); requisições de embalagem no almoxarifado ficam fora da Controladoria', () => {
   const app = ler('app/jb-gestao.html');
   assert.ok(app.includes('embFilmePal:3.95,embFitaPal:4.67,embSeloPal:0.56,'), 'padrões do Relatório de Papel Filme e Fita PET 2026: R$ 3,95 + R$ 4,67 + R$ 0,56 por palete');
-  assert.ok(app.includes("add('insumos',r2(milv*2*embP),o,"), 'o custo da embalagem entra em Insumos pelos milheiros vendidos × 2 paletes');
-  assert.ok(app.includes("'Embalagem das vendas (filme, fita PET e selos)'"), 'subgrupo próprio na DRE detalhada');
+  assert.ok(app.includes("add('insumos',r2(milv*2*v),o,"), 'o custo da embalagem entra em Insumos pelos milheiros vendidos × 2 paletes');
+  assert.ok(app.includes("emb(CE.embFilmePal,'Papel filme');emb(CE.embFitaPal,'Fita PET');emb(CE.embSeloPal,'Selos')"), 'V241: uma linha separada por material na DRE detalhada, com texto curto');
   assert.ok(app.includes("const ehEmb=it=>/stretch|arquear|fita\\s*pet|selo\\s*pet/i.test(it.nome||'')&&(CAT_ALM[it.categoria]||'')==='insumos';"), 'a Controladoria reconhece os itens de embalagem do almoxarifado');
   assert.ok(app.includes('não pela requisição'), 'a requisição de embalagem vai para a lista "fora" com explicação');
   assert.ok(app.includes("if(ehEmb(it))return;") , 'devolução de embalagem também fica fora');

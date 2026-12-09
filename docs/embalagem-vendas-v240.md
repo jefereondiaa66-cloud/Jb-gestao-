@@ -1,4 +1,9 @@
-# V240 · Embalagem das vendas: filme, fita PET e selos viram custo na venda (09/12/2026)
+# V240–V241 · Embalagem das vendas: filme, fita PET e selos viram custo na venda (09/12/2026)
+
+**V241 (mesmo dia):** o Jeferson achou a linha única comprida e pouco profissional. Agora a DRE
+detalhada mostra, dentro de Insumos, uma linha separada por material — **Papel filme**, **Fita PET**
+e **Selos**, cada uma com o próprio valor — e o grupo dos paletes passou a se chamar só **Paletes**.
+A composição de cada linha ficou curta: "474,00 milheiro(s) vendido(s) × 2 paletes × R$ 3,95".
 
 **Pedido do Jeferson:** o custo da embalagem só acontece quando o tijolo está pronto para a venda;
 quando o milheiro é vendido, acontece o custo desses insumos, e isso vai direto para a DRE.
