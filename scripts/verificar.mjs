@@ -2530,6 +2530,24 @@ teste('lenha-continuo', 'V224: forno contínuo baixa 0,65 m³ por milheiro enfor
   }
 });
 
+teste('diesel-central', 'V235: estoque central de diesel S10 (Barro e Fábrica): saldo do item soma o histórico do Barro, sem copiar lançamento; tela nos dois setores; aviso de entrada repetida; ponte relê o documento em conflito', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes('JB_DIESEL.noEstoque()') && app.includes('MEMO_EST.b===DATA.barro'), 'saldos() soma o diesel do Barro no item Diesel S10');
+  assert.ok(app.includes('JB_DIESEL.linhasParaFab()'), 'movimentações e relatórios do Combustível com as linhas do Barro');
+  for (const p of ['function movsCentral(', 'function resumoDslC(', 'function origemDslC(', 'function telaDslC(', 'function conferirDslC(', 'function antesCompraDsl(']) assert.ok(app.includes(p), 'tem ' + p);
+  assert.ok(!/litrosCentral\s*=|saldoCentral\s*=/.test(app), 'o saldo central não é gravado, só calculado');
+  assert.ok(app.includes('faltaDsl(movsCentral(),AB.data)') && app.includes('faltaDsl(movsCentral(),desde)'), 'saldo negativo do Barro conferido no estoque central');
+  assert.ok(app.includes('JB_DIESEL.antesCompra(d)') && app.includes("entradaParecidaD('fabrica',RB.data,lit)"), 'entrada repetida entre os setores pergunta antes');
+  assert.ok(app.includes('TELAS_V.dieselCentral=') && app.includes("TELAS_V.barroDiesel=") && app.includes("'Estoque central de diesel'"), 'tela nos dois setores');
+  assert.ok(app.includes("var VERSAO = 'jbcore-ponte-4'") && app.includes("if (op.tipo === 'atualizar') recarregarDoc(op.colecao, op.id);"), 'ponte relê o documento depois de gravação em conflito');
+  const i = app.indexOf('function telaDslC('); const bloco = app.slice(i, i + 12000);
+  for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'tela V235 não pode usar ' + proibido);
+  if (existsSync(join(RAIZ, 'docs/diesel-central-v235.md'))) assert.ok(ler('docs/diesel-central-v235.md').includes('Como desfazer'), 'documento da V235');
+  if (existsSync(join(RAIZ, 'scripts/testar-diesel-central.mjs'))) assert.ok(ler('scripts/testar-diesel-central.mjs').includes('TESTE 6'), 'teste no navegador com os 6 testes do pedido');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) assert.ok(ci.includes('node scripts/testar-diesel-central.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('barro-lancamento', 'V227: Setor do Barro: Central de lançamentos, carrada por carrada com ticket, outras despesas, abastecimento com ticket e telas do diesel DENTRO do setor; só caçambas do setor', () => {
   const app = ler('app/jb-gestao.html');
   const i = app.indexOf('/* ================= V227 (09/12/2026)'), j = app.indexOf('Object.assign(TELAS_V,{\n barroCentral:naB(', i);
