@@ -2118,6 +2118,17 @@ teste('excluir-combustivel', 'V200: Estoque do Combustível: cada entrada e movi
   if (ci) assert.ok(ci.includes('node scripts/testar-excluir-combustivel.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+/* ---------- Janela do estoque que rola (09/12/2026) ---------- */
+teste('janela-estoque-rola', 'Janela do estoque (Completar a entrada, Ajuste, Usar...): tem a altura da tela, rola por dentro e deixa o aviso de erro e os botões Cancelar/Salvar sempre à vista no rodapé; só aparência, nenhum campo mudou', () => {
+  const app = ler('app/jb-gestao.html');
+  const css = /\.ei-modal\{max-height:calc\(100vh - 24px\);max-height:calc\(100dvh - 24px\);overflow-y:auto[^}]*\}/.exec(app);
+  assert.ok(css, 'a janela do estoque tem altura máxima da tela e rolagem');
+  assert.ok(/\.ei-modal \.ei-pe\{position:sticky;bottom:/.test(app), 'o rodapé da janela fica fixo embaixo');
+  const i = app.indexOf('function janela(titulo,corpo,{ok=\'Confirmar\',depois}={})'); assert.ok(i >= 0, 'janela do estoque');
+  const f = app.slice(i, app.indexOf('function escolha(titulo,texto,ops)', i));
+  assert.ok(f.includes('<div class="ei-pe"><p class="ei-erro" data-eierro></p><div class="acoes">') && f.includes('data-r="0">Cancelar') && f.includes('data-r="1">${esc(ok)}'), 'erro e botões dentro do rodapé');
+});
+
 /* ---------- V210: Reabastecimento Barro × Extração do barro (08/12/2026) ---------- */
 teste('diesel-barro', 'V210: Reabastecimento do diesel S10 do barro no Combustível e saldo único na Extração: estoque calculado do histórico, sem segundo lançamento, saída espelhada sem duplicar, regra do servidor só para esse item, com reversão', () => {
   const app = ler('app/jb-gestao.html');
