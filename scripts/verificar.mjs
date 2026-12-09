@@ -2324,7 +2324,7 @@ teste('extracao-barro', 'V221: Extração do barro com controle por motorista e 
   assert.ok(app.includes("maqs:[]};\n const ops=new Set();let semNome=0;"), 'custoExt devolve a lista por máquina');
   /* rotas, permissões, abas, painel */
   assert.ok(/barroMotCtl:\{v:BV,e:\[\]\},barroMaq:\{v:BV,e:\[\]\}/.test(app), 'permissões das duas telas');
-  assert.ok(app.includes("'barroPagar','barroJaz','barroMot','barroCac','barroMotCtl','barroMaq'];"), 'as duas telas ficam dentro da Extração');
+  assert.ok(app.includes("'barroPagar','barroJaz','barroMot','barroCac','barroOp','barroMotCtl','barroMaq'];"), 'as duas telas ficam dentro da Extração');
   assert.ok(app.includes("barroMotCtl:el=>{const r=lerRota();shellB(el,'barroMotCtl'") && app.includes("barroMaq:el=>{const r=lerRota();shellB(el,'barroMaq'"), 'rotas com a ficha por id');
   assert.ok(app.includes("{r:'#/barroMotCtl',m:'barroMotCtl'") && app.includes("{r:'#/barroMaq',m:'barroMaq'"), 'abas do setor');
   assert.ok(app.includes('${kpiHoraMaqC(xm,m)}') && app.includes("href:'#/barroMotCtl',ic:'pessoas',t:'Controle dos motoristas'") && app.includes("href:'#/barroMaq',ic:'frota',t:'Máquinas e hora-máquina'"), 'painel da Extração: cartão da hora-máquina e atalhos');
@@ -2559,6 +2559,26 @@ teste('barro-lancamento', 'V227: Setor do Barro: Central de lançamentos, carrad
     assert.ok(ler('scripts/testar-barro-lancamento-v227.mjs').includes('V227'), 'teste no navegador da V227');
     assert.ok(ci.includes('node scripts/testar-barro-lancamento-v227.mjs'), 'teste no navegador roda na conferência automática');
   }
+});
+
+teste('operadores-barro', 'V234: cadastro de Operadores das máquinas da extração (a retro), igual ao de Motoristas: aba, painel, lançamento escolhe o operador cadastrado e guarda o id, sem mexer no custo', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes("barroOp:'operador'"), 'o operador é mais um tipo dentro da coleção barro (sem tabela nova)');
+  assert.ok(app.includes('barroOp:{v:BV,e:BE}') && app.includes("'barroCac','barroOp','barroMov'"), 'permissão e rota do cadastro');
+  assert.ok(app.includes("{r:'#/barroOp',m:'barroOp',ext:1,dentro:1,ic:'ferramenta',l:'Operadores',at:['barroOp']}"), 'aba Operadores dentro da Extração');
+  assert.ok(app.includes("{href:'#/barroOp',ic:'ferramenta',t:'Operadores',s:nAt(DATA.barroOp)+' ativo(s)'}"), 'painel: Operadores em Cadastros da extração');
+  assert.ok(app.includes("barroOp:naB('barroOp',c=>telaLista(c,'barroOp'))"), 'tela de lista do cadastro');
+  assert.ok(app.includes("barroOp:'Ficha do operador de máquina'") && app.includes("'barroCac','barroOp','barroResp','formasPag'"), 'ficha e cadastros do setor');
+  for (const c of ['nome', 'cpf', 'tel', 'pix', 'tipo', 'maquinaId', 'ativo']) assert.ok(app.includes("{k:'" + c + "',l:") , 'campo ' + c);
+  assert.ok(app.includes("Já existe operador com este nome.") && app.includes("Já existe operador com este CPF: "), 'recusa operador repetido (nome e CPF)');
+  assert.ok(app.includes('<select data-mo="operadorId"') && app.includes("t.dataset.mo==='operadorId'"), 'no lançamento o operador é escolhido entre os cadastrados');
+  assert.ok(app.includes('operador:operNomeX(m),operadorId:operIdX(m)'), 'o lançamento guarda o nome (como sempre) e o id do operador');
+  assert.ok(app.includes('value="__txt" selected'), 'nome digitado em lançamento antigo continua aparecendo');
+  assert.ok(app.includes('function operPadrao(m)') && app.includes('operPadrao(m);renderTela()') && app.includes('operPadrao(m);d.maquinas.push(m)'), 'a máquina escolhida traz o operador dela');
+  assert.ok(app.includes("operador:m.operador,operadorId:m.operadorId||''"), 'Repetir o último copia o id do operador');
+  assert.ok(app.includes('const opsDaMaq=id=>'), 'lista de máquinas mostra o operador cadastrado');
+  /* o cálculo do custo não muda: continua lendo o nome do operador da linha */
+  assert.ok(app.includes("if(mo.modo==='diaria'){const n=normT(m.operador);"), 'custoExt segue contando operadores pelo nome da linha');
 });
 
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
