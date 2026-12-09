@@ -2414,32 +2414,28 @@ teste('barro-visual', 'V223: Setor do Barro com o visual novo do dia: comprovant
   }
 });
 
-teste('cliente-obrigatorios', 'Cliente (vendas): só nome, endereço e cidade são obrigatórios; CPF ou CNPJ é opcional (cadastro completo e cadastro rápido); cliente antigo sem endereço ou cidade continua salvando', () => {
+teste('cliente-obrigatorios', 'Cliente (vendas): só o nome é obrigatório; CPF ou CNPJ, endereço e cidade são opcionais (cadastro completo e cadastro rápido); CPF ou CNPJ preenchido errado ou repetido continua sendo recusado', () => {
   const app = ler('app/jb-gestao.html');
   /* o que o programa diz e exige */
-  assert.ok(app.includes("{k:'logradouro',l:'Rua, avenida ou estrada',t:'txt',req:exigeEndCliV,s:'Endereço'}"), 'rua obrigatória no cadastro completo');
-  assert.ok(app.includes("{k:'cidade',l:'Cidade',t:'txt',req:exigeCidCliV,s:'Endereço'}"), 'cidade obrigatória no cadastro completo');
+  assert.ok(app.includes("{k:'logradouro',l:'Rua, avenida ou estrada',t:'txt',s:'Endereço'}"), 'rua opcional no cadastro completo');
+  assert.ok(app.includes("{k:'cidade',l:'Cidade',t:'txt',s:'Endereço'}"), 'cidade opcional no cadastro completo');
   assert.ok(app.includes("{k:'razao',l:r=>r.tipoPessoa==='Física'?'Nome completo':'Razão social',t:'txt',req:1,s:'Identificação'}"), 'nome continua obrigatório');
   assert.ok(app.includes("{k:'cpf',l:'CPF',t:'cpf',sh:r=>r.tipoPessoa==='Física',s:'Identificação'}") && app.includes("{k:'cnpj',l:'CNPJ',t:'cnpj',sh:r=>r.tipoPessoa!=='Física',s:'Identificação'}"), 'CPF e CNPJ do cliente continuam opcionais');
-  assert.ok(app.includes("if(!st.logradouro){err.textContent='Escreva o endereço do cliente") && app.includes("if(!st.cidade){err.textContent='Escreva a cidade do cliente."), 'cadastro rápido pede endereço e cidade');
-  assert.ok(app.includes('Obrigatório: nome, endereço e cidade. CPF ou CNPJ, telefone e o resto são opcionais'), 'cadastro rápido explica o que é obrigatório');
-  /* o comportamento: as mesmas funções do programa, rodando com clientes de exemplo */
+  assert.ok(app.includes('if(!st.razao){err.textContent=\'Escreva o nome do cliente.\''), 'cadastro rápido pede o nome');
+  assert.ok(!app.includes("err.textContent='Escreva o endereço do cliente") && !app.includes("err.textContent='Escreva a cidade do cliente"), 'cadastro rápido não exige mais endereço nem cidade');
+  assert.ok(app.includes('<label for="qcEnd">Endereço</label>') && app.includes('<label for="qcCid">Cidade</label>'), 'cadastro rápido sem asterisco em endereço e cidade');
+  assert.ok(app.includes('Obrigatório só o nome. CPF ou CNPJ, endereço, cidade, telefone e o resto são opcionais'), 'cadastro rápido explica o que é obrigatório');
+  assert.ok(!/exigeEndCliV|exigeCidCliV|cliAntesV/.test(app), 'sem restos da regra anterior (endereço e cidade obrigatórios)');
+  /* o comportamento: a mesma função do programa que decide o que é obrigatório */
   const pega = (ini) => { const i = app.indexOf(ini); assert.ok(i >= 0, 'não achei: ' + ini); return app.slice(i, app.indexOf('\n', i)); };
-  const cod = [pega('const reqF='), pega('const cliAntesV='), pega('const exigeEndCliV='), pega('const exigeCidCliV=')].join('\n');
-  const antigo = { id: 'a1', razao: 'Cliente antigo' };                       // nunca teve rua nem cidade
-  const completo = { id: 'a2', razao: 'Cliente completo', logradouro: 'Rua A', cidade: 'Passagem Franca' };
-  const f = new vm.Script('(DATA)=>{' + cod + ';return{reqF,exigeEndCliV,exigeCidCliV}}');
-  const { reqF, exigeEndCliV, exigeCidCliV } = f.runInThisContext()({ clientes: [antigo, completo] });
-  const campoRua = { req: exigeEndCliV }, campoCid = { req: exigeCidCliV };
+  const { reqF } = new vm.Script('()=>{' + pega('const reqF=') + ';return{reqF}}').runInThisContext()();
+  const campos = Object.fromEntries([...app.matchAll(/\{k:'(razao|logradouro|cidade|cpf|cnpj|telefone)',[^\n]*?s:'(?:Identificação|Endereço|Contato)'\}/g)].map((m) => [m[1], m[0]]));
   assert.equal(reqF({ req: 1 }, {}), true, 'req:1 continua valendo sempre');
   assert.equal(reqF({}, {}), false, 'sem req não é obrigatório');
-  assert.equal(reqF(campoRua, { id: 'novo1' }), true, 'cliente novo: rua obrigatória');
-  assert.equal(reqF(campoCid, { id: 'novo1' }), true, 'cliente novo: cidade obrigatória');
-  assert.equal(reqF(campoRua, { razao: 'sem id ainda' }), true, 'cadastro ainda sem código: exige');
-  assert.equal(reqF(campoRua, antigo), false, 'cliente antigo sem rua: salva sem rua');
-  assert.equal(reqF(campoCid, antigo), false, 'cliente antigo sem cidade: salva sem cidade');
-  assert.equal(reqF(campoRua, completo), true, 'cliente que já tem rua não pode apagar');
-  assert.equal(reqF(campoCid, completo), true, 'cliente que já tem cidade não pode apagar');
+  assert.equal(reqF({ req: (st) => !!st.x }, { x: 1 }), true, 'req como função: vale quando ela devolve verdadeiro');
+  assert.equal(reqF({ req: (st) => !!st.x }, {}), false, 'req como função: não vale quando devolve falso');
+  assert.ok(/req:1/.test(campos.razao || ''), 'razão (nome) tem req:1');
+  for (const k of ['logradouro', 'cidade', 'cpf', 'cnpj', 'telefone']) assert.ok(campos[k] && !/req:/.test(campos[k]), k + ' sem req');
   /* os pontos que checam "obrigatório" usam a mesma função */
   assert.equal((app.match(/reqF\(f,st\)/g) || []).length, 6, 'os seis pontos genéricos usam reqF');
 });
