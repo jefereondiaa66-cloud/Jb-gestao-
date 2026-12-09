@@ -106,11 +106,18 @@ async function abrir(docs, mobile) {
         if (window.__recusaFid && vb.funcionarioId === window.__recusaFid) throw erroSrv('22023', 'Funcionário não encontrado no Setor Pessoal.');
         meses.add(String(vb.data).slice(0, 7));
         const simAnt = ea ? (va.sim === undefined ? null : va.sim) : undefined;
-        let valor = 0;
-        if (vb.sim === true) { valor = ea && va.sim === true ? +va.valor || 0 : precoSrv(vb.data, ref); if (valor == null) throw erroSrv('JB422', 'O valor ' + REFS[ref][1] + ' ainda não foi definido para ' + vb.data + '.'); }
+        /* 09/12/2026: quantidade de refeições (1 a 10; sem "qtd" é a que já tinha, ou 1); o valor é quantidade × o valor de UMA refeição do dia */
+        const qAnt = ea && va.sim === true ? Math.max(1, Math.min(10, Math.round(+va.qtd || 1))) : null;
+        let valor = 0, qtd = null;
+        if (vb.sim === true) {
+          if (vb.qtd == null) qtd = qAnt || 1;
+          else { if (typeof vb.qtd !== 'number' || !Number.isInteger(vb.qtd) || vb.qtd < 1 || vb.qtd > 10) throw erroSrv('22023', 'A quantidade de refeições deve ser um número inteiro de 1 a 10.'); qtd = vb.qtd; }
+          if (ea && va.sim === true && typeof va.valor === 'number') valor = Math.round(va.valor / qAnt * qtd * 100) / 100;
+          else { const un = precoSrv(vb.data, ref); if (un == null) throw erroSrv('JB422', 'O valor ' + REFS[ref][1] + ' ainda não foi definido para ' + vb.data + '.'); valor = Math.round(un * qtd * 100) / 100; }
+        }
         const hist = ea && Array.isArray(va.hist) ? va.hist.slice() : [];
-        if (!ea || simAnt !== vb.sim) hist.push([vb.sim === true ? 1 : vb.sim === false ? 0 : null, 'u_DONO', new Date().toISOString()]);
-        b[k] = { id: k, funcionarioId: vb.funcionarioId, data: vb.data, ref, sim: vb.sim, valor, hist };
+        if (!ea || simAnt !== vb.sim || (vb.sim === true && qtd !== qAnt)) hist.push([vb.sim === true ? 1 : vb.sim === false ? 0 : null, 'u_DONO', new Date().toISOString(), ...(vb.sim === true ? [qtd] : [])]);
+        b[k] = { id: k, funcionarioId: vb.funcionarioId, data: vb.data, ref, sim: vb.sim, valor, hist, ...(vb.sim === true ? { qtd } : {}) };
       }
       for (const m of meses) if (travaSrv(m)) throw erroSrv('JB423', 'A folha de ' + m.slice(5, 7) + '/' + m.slice(0, 4) + ' já foi fechada no Setor Pessoal. As refeições desse mês não mudam mais: para corrigir, o Pessoal precisa reabrir a folha.');
       if (depois) depois.items = b;
@@ -275,9 +282,9 @@ try {
     return { campos, e1, e2, e3, e4, fechou: !v(), f, sens: f && window.__srv.estado.docs.get('sensivel/' + f.id), log: f && DATA.log.some((l) => l.recId === f.id && l.acao === 'criou'),
       naLista: f && !!T.linha(f.id), novo: f && T.linha(f.id) && T.linha(f.id).classList.contains('novo'), n: DATA.funcionarios.length };
   }, { CPF_ANA, CPF_NOVO });
-  ok(cr.campos.join() === 'Nome completo,CPF (opcional),Função,Data de admissão', 'formulário curto: nome, CPF (opcional), função e data de admissão');
+  ok(cr.campos.join() === 'Nome completo,CPF (opcional),Função', 'formulário curto: nome, CPF (opcional) e função (o cadastro das refeições não é admissão, não pede data)');
   ok(/nome completo/.test(cr.e1) && /CPF inválido/.test(cr.e2) && /já está cadastrado no Setor Pessoal: Ana Teste Ativa/.test(cr.e3), 'confere nome completo, CPF válido e CPF que já existe no Setor Pessoal' + (/nome completo/.test(cr.e1) && /CPF inválido/.test(cr.e2) && /já está cadastrado/.test(cr.e3) ? '' : ': ' + JSON.stringify([cr.e1, cr.e2, cr.e3, cr.e4])));
-  ok(cr.e4 === '' && cr.fechou && cr.f && cr.f.situacao === 'Ativo' && cr.f.cargo === 'Forneiro' && cr.f.admissao === HOJE && cr.f.cadastroRapido && cr.f.cadastroRapido.origem === 'Cozinha' && /^\d{4}$/.test(cr.f.matricula || ''), 'salva no cadastro do Setor Pessoal (não numa lista da cozinha), ativo, com matrícula e a marca de cadastro rápido');
+  ok(cr.e4 === '' && cr.fechou && cr.f && cr.f.situacao === 'Ativo' && cr.f.cargo === 'Forneiro' && !cr.f.admissao && cr.f.cadastroRapido && cr.f.cadastroRapido.origem === 'Cozinha' && /^\d{4}$/.test(cr.f.matricula || ''), 'salva no cadastro do Setor Pessoal (não numa lista da cozinha), ativo, com matrícula e a marca de cadastro rápido');
   ok(cr.sens && cr.sens.dados.cpf === CPF_NOVO && Object.keys(cr.sens.dados).sort().join() === 'cpf,id', 'o CPF vai para a parte protegida do Setor Pessoal (só números)');
   ok(cr.log && cr.naLista && cr.novo && cr.n === 7, 'fica no histórico do Pessoal e já aparece (destacado) na lista do dia');
 
@@ -292,6 +299,17 @@ try {
     return { erro, f: !!f, cpf: sens ? sens.dados.cpf || '' : '', naLista: f && !!T.linha(f.id) };
   });
   ok(semCpf.erro === '' && semCpf.f && semCpf.cpf === '' && semCpf.naLista, 'cadastra sem CPF (opcional) e já aparece na lista' + (semCpf.erro ? ': ' + semCpf.erro : ''));
+
+  /* 09/12/2026: o cadastro das refeições não é admissão; a pessoa aparece nas refeições de todos os dias, também nos anteriores ao cadastro */
+  const adm = await avaliar(async ({ ONTEM, ANTES }) => {
+    const nomesDia = async (d) => { const di = document.querySelector('#almData'); di.value = d; di.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(300); return T.nomes(); };
+    const r = { ontem: await nomesDia(ONTEM), antes: await nomesDia(ANTES) };
+    document.querySelector('[data-alm-hoje]') && document.querySelector('[data-alm-hoje]').click(); await T.dorme(250);
+    const sem = DATA.funcionarios.find((x) => x.nome === 'Helena Sem Cpf');
+    return { ...r, semAdm: !!sem && !sem.admissao, pend: (window.LEMBRETES_V61 ? window.LEMBRETES_V61() : []).filter((l) => /Helena Sem Cpf/.test(l.titulo || '')).map((l) => l.det) };
+  }, { ONTEM, ANTES: dia(-40) });
+  ok(adm.semAdm && adm.ontem.includes('Helena Sem Cpf') && adm.antes.includes('Helena Sem Cpf') && adm.ontem.includes('Gabriel Teste Novo') && adm.antes.includes('Gabriel Teste Novo'), 'cadastro rápido sem data de admissão: a pessoa aparece nas refeições de ontem e de 40 dias atrás, não só a partir do cadastro', adm);
+  ok(adm.pend.length === 1 && /data de admissão/.test(adm.pend[0]), 'o Setor Pessoal recebe a pendência "falta data de admissão" para completar o cadastro', adm);
 
   console.log('Valor das refeições: só daqui pra frente');
   await ir('#/almocoValor', '#almVOk');
@@ -402,6 +420,7 @@ try {
   const re = await avaliar(async () => {
     const lin = () => [...document.querySelectorAll('.alm-tb tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
     const pf = lin(), pfT = document.querySelector('.alm-tb tfoot').textContent.replace(/\s+/g, ' ');
+    const datasHtml = [...document.querySelectorAll('.alm-tb tbody tr')].map((tr) => (tr.querySelector('td[data-l="Datas"]') || {}).innerHTML), thTodas = [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim());
     document.querySelector('[data-alm-aba="dia"]').click(); await T.dorme(250); const pd = lin();
     window.__exp.length = 0; document.querySelector('#almRx').click(); await T.dorme(150);
     const itens = [...document.querySelectorAll('.dc-pop button')].map((b) => b.childNodes[0].textContent.trim());
@@ -411,22 +430,84 @@ try {
     const R = JB_ALMOCO.dadosRel({ de: hoje(), ate: hoje(), fid: '' });
     document.querySelector('[data-alm-aba="func"]').click(); await T.dorme(250);
     const s = document.querySelector('[data-alm-p="ref"]'); s.value = 'almoco'; s.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(300);
-    const so = { th: [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim()), pf: lin(), foot: document.querySelector('.alm-tb tfoot').textContent.replace(/\s+/g, ' ') };
+    const so = { th: [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim()), pf: lin(), foot: document.querySelector('.alm-tb tfoot').textContent.replace(/\s+/g, ' '), datas: [...document.querySelectorAll('.alm-tb tbody tr')].map((tr) => tr.querySelector('td[data-l="Datas"]').textContent.trim()) };
     document.querySelector('[data-alm-aba="lanc"]').click(); await T.dorme(250);
     const la = { th: [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim()), n: lin().length };
     const s2 = document.querySelector('[data-alm-p="ref"]'); s2.value = ''; s2.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(300);
     la.todas = lin().map((r) => r[1]);
-    return { pf, pfT, pd, itens, ex, tot: R.tot, so, la };
+    return { pf, pfT, pd, itens, ex, tot: R.tot, so, la, datasHtml, thTodas };
   });
-  ok(re.pf.length === 2 && re.pf[0][0] === 'Ana Teste Ativa' && re.pf[0].slice(3).join() === '1,1,0,2,R$ 8,00' && re.pf[1].slice(3).join() === '0,1,0,1,R$ 6,00' && /Total de 2 pessoas\s*1\s*2\s*0\s*3\s*R\$ 14,00/.test(re.pfT), 'resumo por funcionário: cafés, almoços, jantas, total de refeições e valor a descontar, com o total', [re.pf, re.pfT]);
+  ok(re.pf.length === 2 && re.pf[0][0] === 'Ana Teste Ativa' && re.pf[0].slice(3, 8).join() === '1,1,0,2,R$ 8,00' && re.pf[1].slice(3, 8).join() === '0,1,0,1,R$ 6,00' && /Total de 2 pessoas\s*1\s*2\s*0\s*3\s*R\$ 14,00/.test(re.pfT), 'resumo por funcionário: cafés, almoços, jantas, total de refeições e valor a descontar, com o total', [re.pf, re.pfT]);
+  const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+  ok(re.thTodas.slice(-1)[0] === 'Datas' && re.datasHtml[0] === 'Café: ' + dm(HOJE) + '<br>Almoço: ' + dm(HOJE) && re.datasHtml[1] === 'Almoço: ' + dm(HOJE), 'no relatório por funcionário, a coluna "Datas" mostra os dias em que cada um comeu, uma refeição em cada linha', [re.thTodas, re.datasHtml]);
+  ok(re.so.datas.join() === dm(HOJE) + ',' + dm(HOJE), 'com uma refeição só no filtro, a coluna Datas mostra só os dias (sem repetir o nome da refeição)', re.so.datas);
   ok(re.pd.length === 1 && re.pd[0].slice(2).join() === '1,2,0,3,R$ 14,00', 'resumo por dia: quantos comeram em cada refeição e o valor do dia', re.pd);
-  ok(re.so.th.join() === 'Funcionário,Matrícula,Função,Almoços,Valor a descontar' && re.so.pf.length === 2 && /Total de 2 pessoas\s*2\s*R\$ 11,00/.test(re.so.foot), 'o filtro "Refeição" mostra só uma refeição (aqui o almoço)', re.so);
+  ok(re.so.th.join() === 'Funcionário,Matrícula,Função,Almoços,Valor a descontar,Datas' && re.so.pf.length === 2 && /Total de 2 pessoas\s*2\s*R\$ 11,00/.test(re.so.foot), 'o filtro "Refeição" mostra só uma refeição (aqui o almoço)', re.so);
   ok(re.la.th.includes('Refeição') && re.la.n === 2 && re.la.todas.join() === 'Café,Almoço,Almoço', 'as refeições lançadas mostram de qual refeição é cada uma (só os SIM)', re.la);
   ok(['Visualizar', 'Imprimir', 'Exportar PDF', 'Exportar Excel'].every((x) => re.itens.includes(x)), 'exporta em PDF e Excel (e visualiza e imprime)');
   ok(re.ex[0].f === 'xlsx' && re.ex[0].cols.join() === 'Data,Dia da semana,Cafés,Almoços,Jantas,Refeições,Valor do dia' && /Período:/.test(re.ex[0].opc.filtros) && re.ex[1].f === 'pdf' && re.ex[1].opc.extras.length === 1, 'o Excel leva a tabela e os filtros; o relatório completo leva por funcionário e por dia', re.ex.map((x) => x.cols));
+  /* vários dias: cada data em que a pessoa comeu, em ordem, por refeição (registros só na memória da tela, tirados no fim) */
+  const D3 = dia(-3);
+  const vd = await avaliar(({ HOJE, ONTEM, D3 }) => {
+    const col = DATA[JB_ALMOCO.COL]; const mk = (n, d, ref) => ({ id: 'tmp_' + n, funcionarioId: 'f_ana', data: d, ref, sim: true, valor: 5, hist: [] });
+    const extra = [mk(1, D3, 'almoco'), mk(2, ONTEM, 'almoco'), mk(3, ONTEM, 'cafe')]; col.push(...extra);
+    try {
+      const U = { de: D3, ate: HOJE, fid: 'f_ana' };
+      const todas = JB_ALMOCO.dadosRel(U).FS[0].datas, so = JB_ALMOCO.dadosRel({ ...U, ref: 'almoco' }).FS[0].datas;
+      const cols = [...document.querySelectorAll('.alm-tb thead th')].length;
+      return { todas, so, cols };
+    } finally { extra.forEach((e) => col.splice(col.indexOf(e), 1)); }
+  }, { HOJE, ONTEM, D3 });
+  const fd = (d) => (D3.slice(0, 4) !== HOJE.slice(0, 4) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : dm(d));
+  ok(vd.todas === 'Café: ' + fd(ONTEM) + ', ' + fd(HOJE) + ' · Almoço: ' + fd(D3) + ', ' + fd(ONTEM) + ', ' + fd(HOJE) && vd.so === fd(D3) + ', ' + fd(ONTEM) + ', ' + fd(HOJE), 'cada data em que comeu aparece em ordem, separada por refeição (ex.: Almoço: 06/12, 08/12, 09/12)', vd);
+  ok(re.ex[1].cols.slice(-1)[0] === 'Datas', 'o relatório completo (PDF) e o por funcionário no Excel levam a coluna das datas em que comeu', re.ex[1].cols);
   await ir('#/almocoHist', '.alm-hl');
   const hi = await avaliar(() => ({ n: document.querySelectorAll('.alm-hl>div').length, txt: document.querySelector('.alm-hl').textContent, valores: document.querySelectorAll('.alm-tb tbody tr').length }));
   ok(hi.n === 10 && /Café de/.test(hi.txt) && /Almoço de/.test(hi.txt) && /Carla Teste Ativa/.test(hi.txt) && !/Desmarcado/.test(hi.txt) && hi.valores === 4, 'o histórico lista cada marcação, com a refeição, e as mudanças nos valores', { n: hi.n, valores: hi.valores });
+
+  console.log('Quantidade de refeições (ex.: 2 jantas)');
+  await ir('#/almoco', '.alm-tela .alm-lin');
+  const qt = await avaliar(async ({ HOJE, MES }) => {
+    const q = () => { const l = T.linha('f_car'); const e = l && l.querySelector('.alm-qt'); return e ? { n: e.querySelector('.qn').textContent.trim(), v: e.querySelector('.qv').textContent.trim(), menosOff: e.querySelector('.qm').disabled, maisOff: e.querySelector('.qp').disabled } : null; };
+    const c0 = { sem: q(), rod: T.rod() };
+    await T.tocar('f_car', 'sim'); await T.sincronizado();
+    const c1 = { q: q(), it: T.item(HOJE, 'f_car'), rod: T.rod() };
+    T.linha('f_car').querySelector('.qp').click(); await T.dorme(200); await T.sincronizado();
+    const c2 = { q: q(), it: T.item(HOJE, 'f_car'), rod: T.rod(), refs: T.refs() };
+    const mes2 = JB_ALMOCO.doMes('f_car', MES); const fol = itemFolha(F('f_car'), MES, {}); const R = JB_ALMOCO.dadosRel({ de: HOJE, ate: HOJE, fid: 'f_car' }); const RT = JB_ALMOCO.dadosRel({ de: HOJE, ate: HOJE, fid: '' });
+    const c2b = { mes: [mes2.qtd, mes2.valor, mes2.por.almoco.qtd], txt: JB_ALMOCO.txtRefs(mes2.por), fol: [fol.descRefeicao, fol.qtdRefeicao], rel: [R.FS[0].almoco, R.FS[0].total, R.FS[0].valor, R.FS[0].datas], tot: [RT.tot.almoco, RT.tot.total, RT.tot.valor, RT.DS[0].almoco], lanc: R.LS.map((x) => [x.qtd, x.valor]) };
+    /* modal das marcações da pessoa e histórico */
+    document.querySelector('[data-alm-ver="f_car"]').click(); await T.dorme(250);
+    const modal = document.querySelector('.alm-modal').textContent.replace(/\s+/g, ' '); document.querySelector('.veu [data-x]').click(); await T.dorme(200);
+    /* o limite é 10 por pessoa no dia */
+    await JB_ALMOCO.mudarQtd(F('f_car'), HOJE, 'almoco', 20); await T.sincronizado();
+    const c4 = { q: q(), it: T.item(HOJE, 'f_car') };
+    await JB_ALMOCO.mudarQtd(F('f_car'), HOJE, 'almoco', 1); await T.dorme(200);
+    const aviso = T.toasts().slice(-1)[0] || '';
+    await JB_ALMOCO.mudarQtd(F('f_car'), HOJE, 'almoco', -8); await T.sincronizado();
+    const c5 = { q: q(), it: T.item(HOJE, 'f_car') };
+    /* um SIM que já existia sem "qtd" (os de antes) vale 1 */
+    const antigo = { qtd: JB_ALMOCO.qtdDe({ sim: true, valor: 5 }), dois: JB_ALMOCO.itemNovo('f_ana', HOJE, true, { sim: true, valor: 5, hist: [] }, 'almoco', 2) };
+    /* volta para NÃO: sem quantidade e sem valor */
+    await T.tocar('f_car', 'nao'); await T.sincronizado();
+    const c6 = { q: q(), it: T.item(HOJE, 'f_car'), rod: T.rod() };
+    return { c0, c1, c2, c2b, modal, c4, aviso, c5, antigo, c6 };
+  }, { HOJE, MES });
+  ok(qt.c0.sem === null && qt.c1.q && qt.c1.q.n === '1' && qt.c1.q.v === 'R$ 6,00' && qt.c1.q.menosOff && !qt.c1.q.maisOff && qt.c1.it.qtd === 1 && qt.c1.it.valor === 6, 'ao marcar SIM aparece "Quantas?" com 1 refeição e o valor de uma (o − fica travado em 1); no NÃO não aparece', qt.c1);
+  ok(qt.c2.q.n === '2' && qt.c2.q.v === 'R$ 12,00' && qt.c2.it.qtd === 2 && qt.c2.it.valor === 12 && qt.c2.it.hist.slice(-1)[0][3] === 2, 'tocar em + muda para 2: o valor vira 2 × R$ 6,00 = R$ 12,00 e a quantidade vai para o histórico', qt.c2);
+  ok(qt.c2.rod.join() === '4,R$ 23,00,R$ 26,00' && qt.c2.refs.almoco === '4', 'o rodapé e o selo do almoço contam as refeições (quem pegou 2 conta 2) e somam o valor', qt.c2);
+  ok(qt.c2b.mes.join() === '2,12,2' && qt.c2b.txt === '2 almoços' && qt.c2b.fol.join() === '12,2', 'a folha desconta 2 almoços = R$ 12,00 (o texto do desconto fala "2 almoços")', qt.c2b);
+  ok(qt.c2b.rel[0] === 2 && qt.c2b.rel[1] === 2 && qt.c2b.rel[2] === 12 && qt.c2b.rel[3] === 'Almoço: ' + dm(HOJE) + ' (2×)', 'o relatório por funcionário conta 2 almoços (R$ 12,00) e a coluna Datas mostra o dia com "(2×)": ' + qt.c2b.rel[3], qt.c2b);
+  ok(qt.c2b.tot.join() === '4,5,26,4' && qt.c2b.lanc.join('|') === '2,12', 'o resumo do dia e as refeições lançadas somam as quantidades (4 almoços + 1 café = 5 refeições, R$ 26,00; a lista mostra Qtd 2 e R$ 12,00)', qt.c2b);
+  ok(/2 almoços/.test(qt.modal) && /Quantidade: 2/.test(qt.modal), 'a janela da pessoa mostra "2 almoços" e a troca de quantidade no histórico', qt.modal);
+  ok(qt.c4.q.n === '10' && qt.c4.it.valor === 60 && qt.c4.q.maisOff && /No máximo 10 almoços/.test(qt.aviso), 'o máximo é 10 refeições por pessoa no dia (o + trava e avisa)', { c4: qt.c4, aviso: qt.aviso });
+  ok(qt.c5.q.n === '2' && qt.c5.it.valor === 12, 'reduzir a quantidade volta o valor (2 × R$ 6,00)', qt.c5);
+  ok(qt.antigo.qtd === 1 && qt.antigo.dois.qtd === 2 && qt.antigo.dois.valor === 10, 'o SIM de antes (sem quantidade guardada) vale 1 refeição; passando para 2, o valor de uma (R$ 5,00) é mantido e multiplicado', qt.antigo);
+  ok(qt.c6.q === null && qt.c6.it.sim === false && qt.c6.it.valor === 0 && qt.c6.it.qtd === undefined && qt.c6.rod.join() === '2,R$ 11,00,R$ 14,00', 'voltar para NÃO tira a quantidade e o valor, e o dia volta ao que era', qt.c6);
+  await ir('#/almocoRel', '.alm-tb');
+  const ql = await avaliar(async () => { document.querySelector('[data-alm-aba="lanc"]').click(); await T.dorme(250);
+    return { th: [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim()) }; });
+  ok(ql.th.join() === 'Data,Refeição,Funcionário,Função,Qtd,Valor,Marcado por,Quando', 'na aba "Refeições lançadas" entra a coluna Qtd', ql);
 
   console.log('Nada fora do controle e da folha');
   const depois = await avaliar(() => T.fora());
@@ -492,7 +573,7 @@ try {
     const s = m().querySelectorAll('.alm-fr select')[2]; s.value = 'f_bru'; s.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(100);
     const res2 = m().querySelector('#almFRes').textContent, bt2 = m().querySelector('#almFOk').textContent;
     await T.dorme(750); m().querySelector('#almFOk').click(); await T.esperar(() => !m(), 8000); await T.sincronizado();
-    const r = { lerOff, fotos, pr: { n: pr.n, tipos: pr.tipos, temLista: /1: Ana Teste Ativa · Cozinheira/.test(pr.prompt) && /3: Carla Teste Ativa/.test(pr.prompt), semCpf: !/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/.test(pr.prompt), almoco: /considere que é do ALMOÇO/.test(pr.prompt) },
+    const r = { lerOff, fotos, pr: { n: pr.n, tipos: pr.tipos, temLista: /1: Ana Teste Ativa · Cozinheira/.test(pr.prompt) && /3: Carla Teste Ativa/.test(pr.prompt), semCpf: !/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/.test(pr.prompt), almoco: /considere que (a marca )?é do ALMOÇO/.test(pr.prompt), msg: /MENSAGEM DE QUEM ESTÁ LANÇANDO/.test(pr.prompt) && /somente os funcionários que estão marcados/.test(pr.prompt), soMarc: /Nome SEM marca não fez nenhuma refeição/.test(pr.prompt) },
       linhas, res1, bt1, avisoJ, res2, bt2, antes,
       carA: T.item(HOJE, 'f_car'), carC: T.item(HOJE, 'f_car', 'cafe'), carJ: T.item(HOJE, 'f_car', 'janta'), bruC: T.item(HOJE, 'f_bru', 'cafe'), anaA: T.item(HOJE, 'f_ana'),
       toast: T.toasts().slice(-1)[0] || '', log: DATA.log.some((l) => l.recId === HOJE && l.acao === 'lançou por foto'), sts: ['f_ana', 'f_bru', 'f_car'].map(T.st) };
@@ -505,6 +586,34 @@ try {
   ok(/Vai marcar SIM: 2 cafés, 1 almoço\./.test(lf.res2) && lf.bt2 === 'Lançar SIM (3)', 'escolhendo quem é o nome, ele entra na conta: ' + lf.res2);
   ok(lf.carA.sim === true && lf.carA.valor === 6 && lf.carC.sim === true && lf.carC.valor === 3 && lf.carC.ref === 'cafe' && !lf.carJ && lf.bruC.sim === true && lf.anaA.valor === 5 && lf.anaA.hist.length === 3, 'salva SIM com o valor de cada refeição; quem já estava SIM fica como estava; a janta sem valor não entra', lf);
   ok(lf.sts.join() === 'sim,sim,sim' && /Lista de .+ lançada: 2 cafés, 1 almoço com SIM/.test(lf.toast) && lf.log, 'a tela mostra na hora, avisa o que foi lançado e fica no histórico: ' + lf.toast);
+  ok(lf.pr.msg && lf.pr.soMarc, 'a mensagem de quem lança (já escrita: lançar só os marcados) e a regra "nome sem marca não desconta" vão para a IA', lf.pr);
+
+  console.log('Lançar por foto: só os marcados e a mensagem escrita por quem lança (09/12/2026)');
+  const lm = await avaliar(async ({ HOJE }) => {
+    window.__prompts = [];
+    const l0 = window.ALM_IA_LER;
+    /* a folha tem os três nomes; só a Bruna está marcada no almoço; a Ana e a Carla estão sem marca */
+    window.ALM_IA_LER = { motor: async () => ({ tipo: 'teste', maxImgs: 4, ler: async (prompt, imgs) => { window.__prompts.push({ prompt }); await T.dorme(100);
+      return JSON.stringify({ data: HOJE, pessoas: [{ lido: 'Ana', n: 1, cafe: false, almoco: false, janta: false }, { lido: 'Bruna', n: 2, cafe: null, almoco: true, janta: null }, { lido: 'Carla', n: 3, cafe: false, almoco: false, janta: false }], obs: '' }); } }) };
+    JBNAV.ir('#/almoco'); await T.esperar(() => document.querySelector('[data-alm-foto]'));
+    document.querySelector('[data-alm-foto]').click(); await T.esperar(() => document.querySelector('.veu:not(.saindo) .alm-foto #almFF'));
+    const m = () => document.querySelector('.veu:not(.saindo) .alm-foto');
+    const msgPad = m().querySelector('#almFM').value, marc = m().querySelector('#almFSM').checked;
+    const t = m().querySelector('#almFM'); t.value = 'Lançar só quem tem X na coluna do almoço'; t.dispatchEvent(new Event('input', { bubbles: true }));
+    const cv = document.createElement('canvas'); cv.width = 300; cv.height = 300; const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+    const dt = new DataTransfer(); dt.items.add(new File([blob], 'lista.png', { type: 'image/png' }));
+    const inp = m().querySelector('#almFF'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(150);
+    m().querySelector('#almFL').click(); await T.esperar(() => m() && m().querySelector('.alm-fr'), 8000);
+    const pr = window.__prompts[0].prompt;
+    const nomes = [...m().querySelectorAll('.alm-fr small')].map((x) => x.textContent);
+    const aviso = [...m().querySelectorAll('.alm-aviso')].map((x) => x.textContent).join(' | ');
+    m().querySelector('[data-x]') ? m().querySelector('[data-x]').click() : null;
+    const r = { msgPad, marc, minha: /Lançar só quem tem X na coluna do almoço/.test(pr), nomes, aviso };
+    window.ALM_IA_LER = l0; return r;
+  }, { HOJE });
+  ok(/somente os funcionários que estão marcados/.test(lm.msgPad) && lm.marc, 'antes de ler: a mensagem já vem escrita (lançar só os marcados) e "Lançar só os nomes marcados" vem ligado', lm);
+  ok(lm.minha, 'a mensagem que a pessoa escreveu vai para a IA', lm);
+  ok(lm.nomes.length === 1 && /Bruna/.test(lm.nomes[0]) && /2 nomes sem marca ficaram de fora/.test(lm.aviso), 'só o nome marcado vai para a conferência; os sem marca ficam de fora e não descontam: ' + lm.aviso, lm);
   ok(erros.length === 0, 'computador: nenhum erro de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));
 
   console.log('Celular');
