@@ -2285,7 +2285,7 @@ teste('diesel-barro', 'V219: Consumo do barro dentro do Combustível (máquina, 
   assert.ok(app.includes("nome:'Abastecimento de máquina'") && app.includes('ehAbastDsl(x)?\'Abastecimento anulado\''), 'o histórico do tanque mostra o abastecimento e o anulado');
   assert.ok(app.includes('${blocoAbastExt()}'), 'a Extração mostra os últimos abastecimentos com o custo');
   /* preço do litro do tanque (média das compras) também vale para a linha digitada "do tanque do barro" */
-  assert.ok(app.includes('(m.tanque===true?precoTanqueL(m.localId).preco:precoDiesel(m.localId))'), 'a linha do tanque usa o preço do tanque, não o da bomba');
+  assert.ok(app.includes('if(m.tanque===true)return precoTanqueL(m.localId).preco;return m.precoLitro!=null&&!rasc?0:precoDiesel(m.localId)'), 'a linha do tanque usa o preço do tanque, não o da bomba (V237: o preço gravado vale)');
   /* nada se apaga: anular com motivo; saldo negativo só com autorização */
   assert.ok(bloco.includes('anulada:true,motivoAnulada:mot') && bloco.includes('podeAut()') && bloco.includes("pedirMotivoV('Saldo negativo'"), 'anula em vez de apagar e saldo negativo só com autorização e motivo');
   /* tela, rota, permissão, menu, central e botões nos três lugares */
@@ -2444,7 +2444,7 @@ teste('barro-visual', 'V223: Setor do Barro com o visual novo do dia: comprovant
   /* tocar abre o comprovante; Ver lançamento e Editar embaixo; a extração abre a página, que mostra o comprovante primeiro */
   assert.ok(app.includes('detalheX(c,e);compAoEntrarB(e)'), 'a página da extração abre o comprovante primeiro');
   assert.ok(app.includes('PULAR_COMP_B=rec.id;JBNAV.ir(\'#/barroExt/\'+rec.id)'), 'depois de salvar, a página da extração aparece sem comprovante por cima');
-  assert.ok(bloco.includes("o.aoFechar=()=>JBNAV.fechar(opc.rota)") && bloco.includes("'#/barroLanc'"), 'fechar o comprovante volta para a lista pelo JBNAV');
+  assert.ok(bloco.includes("JBNAV.voltar();else JBNAV.fechar(opc.rota)") && bloco.includes("'#/barroLanc'"), 'fechar o comprovante volta para a lista pelo JBNAV');
   assert.ok(bloco.includes('window.JB_SEM_COMP1') && bloco.includes("localStorage.getItem('jb_sem_comp1')"), 'dá para desligar o comprovante (mesma chave da V214)');
   /* botões da linha: o menu ⋯ aceita o gancho do Barro; linhas sem comprovante não ganham os quatro botões */
   assert.ok(app.includes("window.JB_MENU_LINHA(tr,it)") && bloco.includes('window.JB_MENU_LINHA=function(tr,it)'), 'gancho do menu da linha');
@@ -2594,6 +2594,21 @@ teste('barro-lancamento', 'V227: Setor do Barro: Central de lançamentos, carrad
   }
 });
 
+teste('barro-v237', 'V237: auditoria do Setor de Extração de Barro: diária uma por dia, preço do diesel do tanque, início do estoque, lançamento só de máquinas, avisos de repetição, nomes, relatório do setor e voltar', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes('function diariasDia()') && app.includes('function diariaEmOutro(e,motId)'), 'a diária do motorista por diária conta uma vez por dia');
+  assert.ok(app.includes("Object.keys(dia).forEach(m=>{if(diariaEmOutro(e,m))return;"), 'o frete não soma a diária duas vezes no mesmo dia');
+  assert.ok(app.includes('if(o&&!fch.has(d.k)){junta.push(') && app.includes('i.carradas=r2(i.carradas+j.d.carradas)'), 'Motoristas a pagar: uma diária por dia (fechamento já feito continua)');
+  assert.ok(app.includes('med=sb>0&&med>0?r4((sb*med+q*p)/(sb+q)):p;'), 'litros sem preço não puxam a média do diesel do tanque para baixo');
+  assert.ok(app.includes("DATA.barroExt.filter(e=>!e.soDespesa&&(totTon(e)>0||totCarradas(e)>0))"), 'despesa não adianta o começo do estoque');
+  assert.ok(app.includes('function ultHorFim(localId,data,excetoId)'), 'aviso do horímetro menor que o anterior');
+  assert.ok(app.includes('lançadas uma a uma (Lançar carrada)'), 'aviso de carrada repetida no lançamento do dia');
+  assert.ok(app.includes('function tipoLancX(e)') && app.includes("tit:'Outra despesa do barro'"), 'cada lançamento com o nome do que ele é');
+  assert.ok(app.includes('linhasLanc:linhasLancB'), 'relatório Lançamentos do setor com as linhas do barro');
+  assert.ok(app.includes("'.veu,.ms-veu,.cpv-veu:not([data-rota])'"), 'Voltar fecha o comprovante solto primeiro');
+  assert.ok(app.includes('if(h===\'#/\'+v.mod)JBNAV.fechar(v.de)'), 'cadastro rápido volta para o formulário do lançamento');
+  assert.ok(app.includes('Lance o recebimento em Barro › Receber diesel') && !/["'][^"'\n]*Combustível › Reabastecimento do barro/.test(app), 'a chegada do diesel do barro é lançada dentro do Barro');
+});
 teste('operadores-barro', 'V234: cadastro de Operadores das máquinas da extração (a retro), igual ao de Motoristas: aba, painel, lançamento escolhe o operador cadastrado e guarda o id, sem mexer no custo', () => {
   const app = ler('app/jb-gestao.html');
   assert.ok(app.includes("barroOp:'operador'"), 'o operador é mais um tipo dentro da coleção barro (sem tabela nova)');
