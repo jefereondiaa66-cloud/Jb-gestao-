@@ -14253,6 +14253,10 @@ function inicioVendasV(c,s){
  if(sr.val.some(x=>x>0))grafV('gSv1',{type:'line',data:{labels:sr.lab,datasets:[{data:sr.val,borderColor:'#A3461F',backgroundColor:'rgba(163,70,31,.08)',fill:true,tension:.3,pointRadius:2,pointBackgroundColor:'#A3461F'}]},options:{scales:{y:{beginAtZero:true,ticks:{callback:v=>fMoedaCurta(v)}},x:{grid:{display:false},ticks:{maxTicksLimit:8}}}}});
  else if(typeof vaziaCv==='function')vaziaCv('gSv1','Sem vendas nos últimos 30 dias.');
 }
+/* V232 (09/12/2026, pedido do Jeferson): o diesel do tanque do barro é despesa do Setor do Barro, não do Setor de Combustível.
+   A compra dele gera uma conta a pagar no Financeiro (código tbc-<compra>, campo compraBarroId); essa conta NÃO entra em
+   "Despesa com combustível" do Combustível (painel, tela, resumo do dia e movimentações). Nada é apagado nem alterado no banco. */
+window.ehTitDslBarro=t=>!!t&&(!!t.compraBarroId||/^tbc-/.test(String(t.id||'')));
 function inicioConsumoV(c,s){
  const S=SETORES_V[s];const cb=s==='combustivel';const m=JB_MES.de(s);const N=numerosOp(OP.compra,s,m);const h=hoje();
  const cs=DATA.consumos.filter(x=>x.setor===s);const csMes=cs.filter(x=>String(x.data||'').startsWith(m));const csDia=cs.filter(x=>x.data===h);
@@ -14266,7 +14270,7 @@ function inicioConsumoV(c,s){
   const e=Object.entries(g).sort((a,b)=>a[0].localeCompare(b[0],'pt-BR'));return e.length?e.map(([n,v])=>esc(n.replace(/^Diesel\s+/i,''))+' '+fMoeda(v)).join(' · '):'nenhum abastecimento'};
  /* Combustível para entrega: abastecimento fora (posto da cidade), lançado no Financeiro com motorista e valor.
     É despesa de entrega, separada do diesel da bomba e do custo da produção. */
- const ent=cb?(DATA.fTitulos||[]).filter(t=>!t.cancelado&&(/combust/i.test(String(t.categoria||''))||!!(t.enc&&t.enc.setor==='combustivel'))):[];   /* V119: toda despesa com combustível do Financeiro, não só a de entrega */
+ const ent=cb?(DATA.fTitulos||[]).filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&(/combust/i.test(String(t.categoria||''))||!!(t.enc&&t.enc.setor==='combustivel'))):[];   /* V119: toda despesa com combustível do Financeiro, não só a de entrega */
  const tipoEnt=t=>t.categoria==='Combustível para entrega'?'Entrega':(t.categoria||'Despesa');
  const entMes=ent.filter(t=>String(t.data||'').startsWith(m)),entDia=ent.filter(t=>t.data===h);
  const podeEnt=cb&&typeof pode==='function'&&pode('fTitulos','e');
@@ -21255,7 +21259,7 @@ TELAS_V.responsaveis=el=>{if(typeof marcarSetor==='function')marcarSetor('combus
    Financeiro (categoria "Combustível para entrega" e as demais de combustível). Nenhum dado muda: a categoria de cada
    lançamento continua a mesma (a de entrega segue como despesa de entrega nos índices) e vira o "Tipo" na lista.
    A lista mostra todos os lançamentos salvos, com a situação e quem lançou; tocar abre o lançamento. */
-const ehDespComb=t=>!!t&&!t.cancelado&&(/combust/i.test(String(t.categoria||''))||!!(t.enc&&t.enc.setor==='combustivel'));   /* V130: e o que a Central de Pagamentos encaminhou ao setor */
+const ehDespComb=t=>!!t&&!t.cancelado&&!ehTitDslBarro(t)&&(/combust/i.test(String(t.categoria||''))||!!(t.enc&&t.enc.setor==='combustivel'));   /* V130: e o que a Central de Pagamentos encaminhou ao setor */
 const tipoDespComb=t=>t.categoria==='Combustível para entrega'?'Entrega (posto fora)':(t.categoria||'Outra despesa');
 let DC_TIPO='',DC_MES='';
 PERM.combEntrega={get v(){return [...new Set([...((PERM['setor-combustivel']||{}).v||[]),...((PERM.fTitulos||{}).v||[])])]},get e(){return ((PERM.fTitulos||{}).e||[]).slice()}};
@@ -31039,6 +31043,9 @@ function painelExtB(c){
   <div class="hero almp-hero br-hero">
    ${kpiV('c1','barro','Extraído hoje',esc(fTt(kh.ton)),esc(fC(kh.carradas)+' carradas'+(kh.total>0?' · '+fMoeda(kh.total):'')),'#/barroLanc')}
    ${(()=>{const ed2=estoqueDsl();return kpiV(ed2.litros<0?'c6':'c5','bomba','Diesel S10 · tanque do barro',esc(fL(ed2.litros)),ed2.n>0?esc(ed2.ult?'último recebimento '+fData(ed2.ult.data)+' · '+fL(ed2.ult.litros):'sem recebimento lançado'):'zerado · aguardando a compra do diesel',pode('rebBarro')?'#/rebBarro':'javascript:void 0')})()}
+   ${(()=>{/* V232: igual ao "Abastecido hoje" do Combustível: o que saiu do tanque para as máquinas hoje (mesma conta do bloco Abastecimentos do tanque do barro) */
+    const R=resumoAbast(m).dia;const rec=r3(soma(movsDsl().filter(x=>x.tipo==='entrada'&&!x.estornada&&x.data===h),x=>x.delta));
+    return kpiV('c2','chama','Abastecido hoje',esc(fL(R.l)),esc(R.n+' lançamento(s) · custo '+fMoeda(R.c)+(rec>0?' · recebido no tanque hoje '+fL(rec):'')),pode('abastBarro')?'#/abastBarro':'javascript:void 0')})()}
    ${kpiV('c3','cacamba','Extraído em '+fMes(m),esc(fTt(km.ton)),esc(fC(km.carradas)+' carradas · '+xm.length+' lançamento(s)'),'#/barroLanc')}
    ${(()=>{const x=custoTonB(km,m+'-01',fimM(m));return kpiV('c4','moeda','Custo por tonelada · '+fMes(m),esc(x.txt),esc(x.sub),x.real?'#/barroCusto':'#/barroCfg')})()}
    ${(()=>{const x=custoCarB(km,m+'-01',fimM(m));return kpiV('c2','moeda','Custo por carrada · '+fMes(m),esc(x.txt),esc(x.sub),'#/barroCusto')})()}
@@ -43322,7 +43329,7 @@ parte('combustivel',d=>{
  const abL=cs.map(c=>it(quem(c),juntar(nomeProd(c.produtoId),c.hora,c.responsavelNome||c.operador,fQtd(c.quantidade)+' '+(c.unidade||'L')),fM(c.custoTotal),'#/consumos/'+c.id,'bomba',c.terceiroId?'a-at':'a-ok'));
  const cp=L('compras').filter(v=>v.tipoOp==='compra'&&v.setor==='combustivel'&&!cancV(v)&&v.data===d);
  const cpL=cp.map(v=>it(parteSnap(v).nome||'Fornecedor',juntar('Compra nº '+fNumV(v.numero),(v.itens||[]).map(i=>fQtd(i.qtd)+' '+(i.unidade||'')+' '+(i.nome||'')).join(', ')),fM(v.total),'#/compra/'+v.id,'carrinho'));
- const ent=L('fTitulos').filter(t=>!t.cancelado&&/combust/i.test(String(t.categoria||''))&&t.data===d);
+ const ent=L('fTitulos').filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&/combust/i.test(String(t.categoria||''))&&t.data===d);
  const entL=ent.map(t=>it(t.motorista||t.beneficiarioNome||t.beneficiario||'Motorista',juntar(t.categoria==='Combustível para entrega'?'Entrega':t.categoria,t.descricao),fM(t.valor),'#/fTitulos/'+t.id,'bomba','a-at'));
  const litros=sm(cs,c=>c.quantidade),custo=sm(cs,c=>c.custoTotal);
  return{id:'combustivel',nome:'Combustível',ic:'bomba',href:'#/setor-combustivel',
@@ -52429,7 +52436,7 @@ function linhasDespComb(){
  const out=[];if(!(podeV('combEntrega')||podeV('fTitulos')))return out;
  const cons=new Set((DATA.consumos||[]).map(c=>c.id));
  const ob=new Map(seguro(()=>window.FINANCEIRO_SETOR.obrigacoes(),[]).map(o=>[o.ref,o]));
- (DATA.fTitulos||[]).forEach(t=>{if(!t||t.cancelado)return;
+ (DATA.fTitulos||[]).forEach(t=>{if(!t||t.cancelado||ehTitDslBarro(t))return;
   if(!(/combust/i.test(String(t.categoria||''))||!!(t.enc&&t.enc.setor==='combustivel')))return;if(t.consumoId&&cons.has(t.consumoId))return;
   const o=ob.get('t:'+t.id);const ent=t.categoria==='Combustível para entrega';
   out.push(L({setor:'combustivel',uid:'t:'+t.id,data:dia(t.data)||dia(t.vencimento)||diaIso(t.criadoEm),reg:t.criadoEm||'',g:'desp',

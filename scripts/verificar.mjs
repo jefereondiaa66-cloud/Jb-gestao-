@@ -2342,6 +2342,30 @@ teste('extracao-barro', 'V221: listas do barro só com as máquinas cadastradas 
 });
 
 
+teste('extracao-barro', 'V232: a compra do diesel do tanque do barro não entra em "Despesa com combustível" do Combustível (fica só no Setor do Barro) e a Extração do barro mostra "Abastecido hoje"', () => {
+  const app = ler('app/jb-gestao.html');
+  /* o critério: conta a pagar da compra do diesel do barro (campo compraBarroId ou código tbc-<compra>) */
+  const linha = app.split('\n').find((l) => l.startsWith('window.ehTitDslBarro='));
+  assert.ok(linha, 'existe o critério ehTitDslBarro');
+  const ehTitDslBarro = new Function('window', linha + '; return window.ehTitDslBarro;')({});
+  assert.equal(ehTitDslBarro({ id: 'tbc-abc', categoria: 'Combustíveis', compraBarroId: 'abc' }), true, 'compra do diesel do barro');
+  assert.equal(ehTitDslBarro({ id: 'tbc-xyz' }), true, 'código tbc-');
+  assert.equal(ehTitDslBarro({ id: 't1', categoria: 'Combustível para entrega' }), false, 'despesa de entrega continua valendo');
+  assert.equal(ehTitDslBarro({ id: 't2', categoria: 'Combustíveis' }), false, 'outra despesa de combustível continua valendo');
+  assert.equal(ehTitDslBarro(null), false, 'sem registro');
+  /* os quatro lugares do Combustível usam o critério */
+  assert.ok(app.includes("const ent=cb?(DATA.fTitulos||[]).filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&"), 'painel do Combustível');
+  assert.ok(app.includes('const ehDespComb=t=>!!t&&!t.cancelado&&!ehTitDslBarro(t)&&'), 'tela Despesa com combustível');
+  assert.ok(app.includes("const ent=L('fTitulos').filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&"), 'resumo do dia');
+  assert.ok(app.includes('(DATA.fTitulos||[]).forEach(t=>{if(!t||t.cancelado||ehTitDslBarro(t))return;'), 'movimentações do Combustível');
+  /* a conta a pagar da compra continua sendo criada (nada some do Financeiro) */
+  assert.ok(app.includes("compraBarroId:c.id,pagamentos:[]"), 'a compra continua gerando a conta a pagar');
+  /* Extração do barro: cartão "Abastecido hoje" ao lado do estoque do tanque */
+  const painel = app.slice(app.indexOf('function painelExtB('), app.indexOf('function painelExtB(') + 9000);
+  assert.ok(painel.includes("'Abastecido hoje',esc(fL(R.l))") && painel.includes('resumoAbast(m).dia') && painel.indexOf("'Diesel S10 · tanque do barro'") < painel.indexOf("'Abastecido hoje'") && painel.indexOf("'Abastecido hoje'") < painel.indexOf("'Extraído em '"), 'cartão Abastecido hoje logo depois do estoque do tanque');
+});
+
+
 teste('requisicao-combustivel', 'V217: requisição do Almoxarifado para o Combustível já é uso: sai direto do estoque do setor, um registro só (a requisição), sem consumo duplicado e sem nada parado no estoque do setor', () => {
   const app = ler('app/jb-gestao.html');
   const i = app.indexOf('/* ---------------- 8b. V217'); assert.ok(i >= 0, 'bloco V217 na V165');
