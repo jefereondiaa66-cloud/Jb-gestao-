@@ -54,6 +54,18 @@ Reverter o commit da V237 (`git revert`). Como nenhum registro foi regravado, o 
 - O consumo de diesel exporta valores em R$. O custo por hora usa só as linhas com horas.
 - O comprovante da compra de diesel mostra o vencimento. Uma compra feita à noite conta no dia certo (fuso).
 
+### Auditoria independente (agente 10)
+Um revisor que não fez as mudanças conferiu o código. Ele achou 8 pontos, e 7 foram corrigidos:
+- Diária que já estava num fechamento feito antes desta versão continua no seu lançamento. Assim o lançamento continua podendo ser editado e o custo bate com o pagamento.
+- "Corrigir agora" compara com o estoque de agora: uma correção que diminui a baixa nunca fica pendente.
+- O horímetro de dois lançamentos no mesmo dia (manhã e tarde) não dá aviso falso.
+- A coluna "A pagar" mostra em que lançamento está a diária.
+- O vencimento não sai repetido no comprovante da compra.
+- Um lançamento só de máquinas precisa ter horas ou diesel. A mensagem ao salvar diz "Máquinas do dia lançadas".
+- Com a extração oculta, o relatório do setor não mostra extrações (como o Resumo do dia).
+
+O ponto que ficou sem mudança: o retorno ao formulário depois do cadastro rápido. Ele só acontece quando a pessoa sai do cadastro direto para a lista, e isso foi aceito como está.
+
 ## Pendências da empresa (não implementadas: precisam de decisão do dono)
 1. Mão de obra por hora somada à máquina de terceiro paga por hora: o valor da hora já inclui o operador?
 2. Compra de diesel "Parcial": pode ser encerrada com o que chegou? Quem pode?
@@ -72,5 +84,5 @@ Reverter o commit da V237 (`git revert`). Como nenhum registro foi regravado, o 
    - quem assina os relatórios.
 
 ## Testes
-- `scripts/testar-barro-v237.mjs` (novo, 25 verificações, dados fictícios). Também roda em `verificar.mjs` e no GitHub.
+- `scripts/testar-barro-v237.mjs` (novo, 31 verificações, dados fictícios). Também roda em `verificar.mjs` e no GitHub.
 - Os testes do Barro, do diesel e da navegação continuam passando.

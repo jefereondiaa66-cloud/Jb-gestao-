@@ -33,6 +33,13 @@ const docs = [
     /* o motorista por diária em DOIS lançamentos no mesmo dia (manhã numa jazida, tarde na outra): uma diária só */
     e1: { id: 'e1', jbt: 'ext', data: D2, jazidaId: 'jz1', ...BASE, carradas: [{ lid: 'c11', motoristaId: 'mt2', qtd: 3, valor: 0, ton: 19, forma: 'Por diária' }, { lid: 'c12', motoristaId: 'mt1', qtd: 2, valor: 150, ton: 19 }], maquinas: [{ ...MAQ, mid: 'm1' }], ...R(2) },
     e2: { id: 'e2', jbt: 'ext', data: D2, jazidaId: 'jz2', ...BASE, carradas: [{ lid: 'c21', motoristaId: 'mt2', qtd: 2, valor: 0, ton: 19, forma: 'Por diária' }], ...R(3) },
+    /* outro motorista por diária: a diária do lançamento MAIS NOVO já está num fechamento (feito antes da V237) */
+    mt3: { id: 'mt3', jbt: 'motorista', data: D1, nome: 'Motorista Fechado', tipo: 'Terceirizado', formaPag: 'Por diária', valorDiaria: 200, ativo: true, ...R(0) },
+    e3: { id: 'e3', jbt: 'ext', data: D2, jazidaId: 'jz1', ...BASE, carradas: [{ lid: 'c31', motoristaId: 'mt3', qtd: 1, valor: 0, ton: 19, forma: 'Por diária', motTipo: 'Terceirizado' }], ...R(7) },
+    e4: { id: 'e4', jbt: 'ext', data: D2, jazidaId: 'jz2', ...BASE, carradas: [{ lid: 'c41', motoristaId: 'mt3', qtd: 1, valor: 0, ton: 19, forma: 'Por diária', motTipo: 'Terceirizado' }], ...R(8) },
+    f1: { id: 'f1', jbt: 'fech', data: D2, motoristaId: 'mt3', itens: [{ k: 'd:e4:mt3', extId: 'e4', motoristaId: 'mt3', carradas: 1, ton: 19, valor: 200, diaria: true }], bruto: 200, descontos: 0, liquido: 200, ...R(9) },
+    /* a mesma máquina à tarde, noutra jazida, depois do lançamento da manhã (e1: 100 a 106) */
+    e5: { id: 'e5', jbt: 'ext', data: D2, jazidaId: 'jz2', ...BASE, carradas: [], maquinas: [{ ...MAQ, mid: 'm5', horIni: 106, horFim: 110, horas: 4 }], ...R(10) },
     /* diesel do tanque: saldo inicial SEM preço e depois uma compra a R$ 6,00 */
     d0: { id: 'd0', jbt: 'dsl', tipo: 'entrada', data: D1, hora: '07:00', litros: 1000, obs: 'Saldo inicial', ...R(4) },
     cp1: { id: 'cp1', jbt: 'dsl', tipo: 'compra', data: D1, litros: 1000, precoL: 6, total: 6000, ...R(5) },
@@ -99,6 +106,18 @@ try {
     ok(a.c[0] === 5, 'o item da diária mostra as 5 carradas do dia (3 + 2, das duas jazidas) (' + a.c[0] + ')');
     const c = await page.evaluate(() => BARRO_V57.conferirX(BARRO_V57.rascunhoX(T.ext('e2'))).avisos.join(' | '));
     ok(/já está no lançamento da jazida Jazida Um/.test(c), 'ao conferir o segundo, avisa que a diária já está no outro lançamento'); }
+
+  console.log('1b. Diária que já está num fechamento');
+  { const a = await page.evaluate(() => { const B = BARRO_V57; const it = B.itensPagar().filter((i) => i.motoristaId === 'mt3');
+      const c = B.conferirX(B.rascunhoX(T.ext('e4')));
+      return { f3: B.freteDe(T.ext('e3')), f4: B.freteDe(T.ext('e4')), k: it.map((i) => i.k), err: c.erros.join(' | ') }; });
+    ok(a.f4 === 200 && a.f3 === 0, 'a diária fica no lançamento que já foi para o fechamento, e o outro do mesmo dia não conta de novo (' + a.f3 + ' / ' + a.f4 + ')');
+    ok(a.k.length === 1 && a.k[0] === 'd:e4:mt3', 'Motoristas a pagar continua com o item do fechamento (' + a.k.join(',') + ')');
+    ok(!/não pode sair deste lançamento/.test(a.err), 'o lançamento com a diária fechada continua podendo ser editado (' + (a.err || 'sem erros') + ')'); }
+
+  console.log('1c. Horímetro de dois lançamentos no mesmo dia');
+  { const a = await page.evaluate(() => BARRO_V57.conferirX(BARRO_V57.rascunhoX(T.ext('e1'))).avisos.filter((x) => /horímetro inicial/.test(x)).join(' | '));
+    ok(a === '', 'editar o lançamento da manhã não avisa do horímetro da tarde (' + (a || 'sem aviso') + ')'); }
 
   console.log('2. Preço do diesel do tanque');
   { const p = await page.evaluate(() => { const m = { localId: 'l_esc', tanque: true, litrosAuto: false, litros: 10 };

@@ -29945,7 +29945,8 @@ const optsOpe=m=>ord(DATA.barroOp.filter(j=>ativo(j)||j.id===m),'nome').map(j=>[
 const opDaLinha=m=>{if(!m)return null;if(m.operadorId&&OPE(m.operadorId))return OPE(m.operadorId);const n=normT(m.operador);return n?(DATA.barroOp.find(o=>normT(o.nome)===n)||null):null};
 /* operador que vem escolhido quando a máquina é escolhida: o cadastrado para ela; sem cadastro, o responsável do cadastro da máquina (como era) */
 /* V237: o último horímetro final lançado desta máquina até a data (para conferir a continuidade e sugerir o inicial) */
-function ultHorFim(localId,data,excetoId){let u=null;DATA.barroExt.forEach(e=>{if(e.id===excetoId||!e.data||e.data>data)return;(e.maquinas||[]).forEach(m=>{if(m.localId!==localId||m.horFim==null||vazio(m.horFim))return;
+function ultHorFim(localId,data,excetoId){let u=null;const eu=excetoId&&EXT(excetoId);const ke=eu?ordX(eu):null;
+ DATA.barroExt.forEach(e=>{if(e.id===excetoId||!e.data||e.data>data)return;if(e.data===data&&ke&&ordX(e)>ke)return;   /* mesmo dia: só o que foi lançado antes (manhã numa jazida, tarde na outra) */(e.maquinas||[]).forEach(m=>{if(m.localId!==localId||m.horFim==null||vazio(m.horFim))return;
  if(!u||e.data>u.data||(e.data===u.data&&+m.horFim>u.v))u={data:e.data,v:+m.horFim}})});return u}
 function operPadrao(m){if(m.operador||m.operadorId)return;const o=ord(DATA.barroOp.filter(x=>ativo(x)&&x.maquinaId===m.localId),'nome')[0];
  if(o){m.operadorId=o.id;m.operador=o.nome;return}const L=LOCAL(m.localId);if(L&&L.responsavel){m.operador=String(L.responsavel);const c=opDaLinha(m);if(c)m.operadorId=c.id}}
@@ -30018,12 +30019,15 @@ function freteDe(e){
 const ehDiaristaL=l=>!!l&&!!l.motoristaId&&n0(l.qtd)>0&&(l.forma||formaMot(MOT(l.motoristaId)))==='Por diária';
 const ordX=x=>String((x&&x.criadoEm)||'')+'|'+String((x&&x.id)||'');
 let MEMO_DD={b:null,v:null};
-function diariasDia(){if(MEMO_DD.b===DATA[CB]&&MEMO_DD.v)return MEMO_DD.v;const v=new Map();
+function diariasDia(){if(MEMO_DD.b===DATA[CB]&&MEMO_DD.v)return MEMO_DD.v;const v=new Map();const fk=new Set(chavesFechadas().keys());
  DATA.barroExt.forEach(x=>{const vis=new Set();(x.carradas||[]).forEach(l=>{if(!ehDiaristaL(l)||vis.has(l.motoristaId))return;vis.add(l.motoristaId);
   const k=x.data+'|'+l.motoristaId;if(!v.has(k))v.set(k,[]);v.get(k).push(x)})});
- v.forEach(L=>L.sort((a,b)=>ordX(a).localeCompare(ordX(b))));MEMO_DD={b:DATA[CB],v};return v}
+ v.forEach(L=>L.sort((a,b)=>ordX(a).localeCompare(ordX(b))));MEMO_DD={b:DATA[CB],v,fk};return v}
 /* o lançamento que já leva a diária deste motorista nesta data (ou null, se a diária é deste) */
-function diariaEmOutro(e,motId){if(!e||!e.data||!motId)return null;const L=(diariasDia().get(e.data+'|'+motId)||[]).filter(x=>x.id!==e.id);if(!L.length)return null;
+function diariaEmOutro(e,motId){if(!e||!e.data||!motId)return null;const v=diariasDia(),fk=MEMO_DD.fk||new Set();
+ if(e.id&&fk.has('d:'+e.id+':'+motId))return null;   /* a diária deste lançamento já está num fechamento: continua contando aqui */
+ const L=(v.get(e.data+'|'+motId)||[]).filter(x=>x.id!==e.id);if(!L.length)return null;
+ const pago=L.find(x=>fk.has('d:'+x.id+':'+motId));if(pago)return pago;   /* a diária do dia já foi paga noutro lançamento */
  const eu0=e.id&&EXT(e.id);if(!eu0)return L[0];const k=ordX(eu0);return L.find(x=>ordX(x)<k)||null}
 let MEMO_TJ={b:null,v:null};
 function tonMesJaz(mes,jazId){if(MEMO_TJ.b!==DATA[CB]){MEMO_TJ={b:DATA[CB],v:{}}}const k=mes+'|'+jazId;
@@ -30433,7 +30437,7 @@ function conferirX(d){
  if(!d.data)e.push('Informe a data.');else if(d.data>hoje())e.push('A data não pode ser futura.');else if(dataAbsurda(d.data))e.push('Confira o ano da data.');
  if(!d.jazidaId)e.push('Escolha a jazida.');else if(!JAZ(d.jazidaId))e.push('Jazida não encontrada.');else if(!ativo(JAZ(d.jazidaId)))a.push('A jazida está inativa no cadastro.');
  const cs=d.carradas.filter(l=>l.motoristaId||!vazio(l.qtd)||l.cacambaId);
- const soMaq=(d.maquinas||[]).some(m=>m.localId&&(horasLinha(m)>0||m.litrosAuto!==false||n0(m.litros)>0));   /* V237: só as máquinas do dia (as carradas já foram lançadas uma a uma) */
+ const soMaq=(d.maquinas||[]).some(m=>m.localId&&(horasLinha(m)>0||(m.litrosAuto!==false?abastDe(m.localId,d.data).litros>0:n0(m.litros)>0)));   /* V237: só as máquinas do dia (as carradas já foram lançadas uma a uma) */
  if(!cs.some(l=>l.motoristaId&&n0(l.qtd)>0)&&!soMaq&&!(d.soDespesa&&(d.outros||[]).some(o=>o.tipo&&n0(o.valor)>0)))e.push('Lance pelo menos uma linha de carradas com motorista e quantidade (ou as máquinas que trabalharam no dia).');
  cs.forEach((l,k)=>{const n='Carradas, linha '+(d.carradas.indexOf(l)+1)+(l.motoristaId?' ('+nomeMot(l.motoristaId)+')':'');
   if(!l.motoristaId)e.push(n+': escolha o motorista.');else if(!MOT(l.motoristaId))e.push(n+': motorista não encontrado.');
@@ -30629,7 +30633,7 @@ async function salvarX(btn){
  catch(err){btn.disabled=false;toast(msgFalhaSalvar(err),'erro');return}
  RX=null;const ap=itensDeRascunho({...rec,carradas:rec.carradas});const vp=r2(soma(ap,i=>i.valor));
  let avDsl='';try{await sincSaidaDsl(rec)}catch(err){avDsl=' Atenção: o consumo de diesel do tanque do barro não foi atualizado ('+motivoErro(err)+'). Em Barro › Receber diesel, toque em Corrigir agora.'}
- toast((ant?'Lançamento alterado.':'Extração lançada: '+fTt(rec.totTon)+' entraram no estoque de barro.')+(vp>0?' A pagar aos terceirizados: '+fMoeda(vp)+'.':'')+(litrosTanque(rec)>0?' Saiu do tanque do barro: '+fL(litrosTanque(rec))+'.':'')+avDsl,avDsl?'erro':'ok');
+ toast((ant?'Lançamento alterado.':rec.totTon>0?'Extração lançada: '+fTt(rec.totTon)+' entraram no estoque de barro.':'Máquinas do dia lançadas (sem barro no estoque).')+(vp>0?' A pagar aos terceirizados: '+fMoeda(vp)+'.':'')+(litrosTanque(rec)>0?' Saiu do tanque do barro: '+fL(litrosTanque(rec))+'.':'')+avDsl,avDsl?'erro':'ok');
  PULAR_COMP_B=rec.id;JBNAV.ir('#/barroExt/'+rec.id);   /* V223: acabou de salvar: mostra a página, o comprovante fica a um toque (linha da lista) */
 }
 function detalheX(c,e){
@@ -30648,7 +30652,7 @@ function detalheX(c,e){
      return `<tr>${td('Motorista',esc(nomeMot(l.motoristaId))+'<span class="sub" style="display:block;font-size:11.5px;color:var(--fraco)">'+esc((l.motTipo==='Terceirizado'?'terceirizado':'próprio')+' · '+String(l.forma||'').toLowerCase())+'</span>')}${td('Caçamba',esc(l.cacambaId?placaCac(l.cacambaId):'—'))}
      ${td('Carradas',esc(fC(l.qtd)),1)}${td('Valor da carrada',l.forma==='Por diária'?(diariaEmOutro(e,l.motoristaId)?'diária já contada em '+esc(nomeJaz(diariaEmOutro(e,l.motoristaId).jazidaId)):'diária '+esc(fMoeda(e.diarias&&e.diarias[l.motoristaId]))):esc(fMoeda(l.valor)),1)}${td('t por carrada',esc(fT(l.ton)),1)}
      ${td('Valor total',l.forma==='Por diária'?'—':esc(fMoeda(n0(l.qtd)*n0(l.valor))),1)}${td('Toneladas',esc(fT(n0(l.qtd)*n0(l.ton))),1)}
-     ${td('A pagar',!it?'<span class="ajuda">não gera (próprio ou salário fixo)</span>':f?tagSF(sitFech(f).st)+' <span class="ajuda">fechamento de '+esc(fData(f.data))+'</span>':tag('Pendente','at'))}</tr>`}),
+     ${td('A pagar',!it&&l.forma==='Por diária'&&diariaEmOutro(e,l.motoristaId)?'<span class="ajuda">diária no lançamento da jazida '+esc(nomeJaz(diariaEmOutro(e,l.motoristaId).jazidaId))+'</span>':!it?'<span class="ajuda">não gera (próprio ou salário fixo)</span>':f?tagSF(sitFech(f).st)+' <span class="ajuda">fechamento de '+esc(fData(f.data))+'</span>':tag('Pendente','at'))}</tr>`}),
     ['Total','',esc(fC(k.carradas)),'','',esc(fMoeda(k.frete)),esc(fT(k.ton)),''].map((x,i)=>[x,i>=2&&i<=6]))}</section>`}
    ${(e.maquinas||[]).length?`<section class="bloco w2"><h3>b) Máquinas</h3>${tabela(['Máquina','Operador',['Horímetro',1],['Horas',1],['Diesel (L)',1],['Combustível',1],['Custo-hora',1]],
     (e.maquinas||[]).map(m=>{const ab=m.litrosAuto!==false?abastDe(m.localId,e.data):null;const lt=ab?ab.litros:n0(m.litros);const cc=ab?ab.custo:lt*n0(precoLinhaX(m));const h=horasLinha(m);
@@ -31442,7 +31446,9 @@ const temDiverg=D=>nDiverg(D)>0;
 /* V237: a correção não deixa o estoque negativo sem autorização: a extração cuja baixa faria faltar diesel (e não tem a autorização
    de saldo negativo) fica pendente, para a pessoa lançar o recebimento ou autorizar no próprio lançamento */
 function baixaPioraDsl(e){const q=litrosTanque(e);if(!(q>0)||(e.dslAut&&e.dslAut.ok))return false;
- const A=faltaDsl(movsCentral({semExt:e.id}),e.data);const Ln=movsCentral({semExt:e.id,extras:[{id:'corr',data:e.data,delta:-q,tipo:'saida',ord:1}]});return faltaDsl(Ln,e.data)>A+1e-9}
+ /* compara com o estoque de AGORA (com a baixa gravada, se houver), como na conferência do lançamento: corrigir para menos nunca fica pendente */
+ const s0=dsl().find(x=>x.tipo==='saida'&&x.extId===e.id&&!x.anulada);const desde=s0&&s0.data&&s0.data<e.data?s0.data:e.data;
+ const A=faltaDsl(movsCentral(),desde);const Ln=movsCentral({semExt:e.id,extras:[{id:'corr',data:e.data,delta:-q,tipo:'saida',ord:1}]});return faltaDsl(Ln,desde)>A+1e-9}
 async function corrigirDsl(){const D=divergDsl();let n=0;const pend=[];
  for(const e of [...D.faltam,...D.diferem]){if(baixaPioraDsl(e)){pend.push(e);continue}await sincSaidaDsl(e);n++}
  for(const x of D.sobram){await sincSaidaDsl(null,x.extId);n++}return{n,pend}}
@@ -32248,7 +32254,7 @@ function docDslB(id){
  if(x.tipo==='compra'){const st=statusCB(x);
   return mkDocB({tipo:'Compra de diesel do barro',tit:'Compra de diesel S10 do barro',sub:'Compra nº '+x.numero+' · '+fData(x.data),cod:codB('CD',x.id),data:x.data,sit:st,parte:['Fornecedor',nomeFornCB(x)||'—'],
    ind:[['Quantidade',fL(n0(x.litros))],['Preço por litro',fPL(n0(x.precoL))],['Valor total',fMoeda(n0(x.total))]],
-   blocos:[{rot:'Compra',linhas:[['Número',String(x.numero||'')],['Combustível','Diesel S10'],['Quantidade',fL(n0(x.litros))],['Preço por litro',fPL(n0(x.precoL))],['Valor total',fMoeda(n0(x.total))],['Vencimento do pagamento',(x.vencimento||x.venc)?fData(x.vencimento||x.venc):''],['A receber',st==='Comprado'||st==='Parcial'?fL(restanteCB(x)):''],['Vencimento do pagamento',x.venc?fData(x.venc):''],['Forma de pagamento',x.forma||''],['Validade do orçamento',x.validade?fData(x.validade):''],['Observações',x.obs||'']]}],
+   blocos:[{rot:'Compra',linhas:[['Número',String(x.numero||'')],['Combustível','Diesel S10'],['Quantidade',fL(n0(x.litros))],['Preço por litro',fPL(n0(x.precoL))],['Valor total',fMoeda(n0(x.total))],['Vencimento do pagamento',(x.vencimento||x.venc)?fData(x.vencimento||x.venc):''],['A receber',st==='Comprado'||st==='Parcial'?fL(restanteCB(x)):''],['Forma de pagamento',x.forma||''],['Validade do orçamento',x.validade?fData(x.validade):''],['Observações',x.obs||'']]}],
    total:['VALOR TOTAL',fMoeda(n0(x.total))],quem:x.responsavel||quemB(x),reg:x.criadoEm})}
  const est=dsl().some(y=>y.tipo==='estorno'&&y.refId===x.id);const q=r3(n0(x.litros));const quem=x.responsavel||quemB(x);
  /* V237: o que foi gravado é o estoque NO MOMENTO do lançamento; o saldo do histórico na data vem da conta de hoje (lançamento retroativo muda a ordem) */
@@ -32351,8 +32357,8 @@ function linhasSetorB(){
  return L.filter(r=>r.data).sort((a,b)=>(String(b.data)+'|'+String(b.hora)+'|'+String(b.reg)).localeCompare(String(a.data)+'|'+String(a.hora)+'|'+String(a.reg)))}
 /* V237: o relatório "Lançamentos do setor" (Relatórios) do Barro: tudo o que se lança no setor (extrações, carradas, despesas, estoque,
    pagamentos aos motoristas e diesel), só o que o perfil pode ver, no formato do relatório padrão. Só leitura. */
-function linhasLancB(){
- return linhasSetorB().filter(r=>podeVerRotaB(r.ref)).map(r=>{const [t,...q]=r.uid.split(':');const id=t==='pag'?q.slice(1).join(':'):q.join(':');let valor='',sit='Registrado',cod='',uid='';
+function linhasLancB(){const ext=!!cfgB().mostrarExtracao;   /* extração oculta: fica fora, como no Resumo do dia */
+ return linhasSetorB().filter(r=>podeVerRotaB(r.ref)&&(ext||!/^(ext|pag):/.test(r.uid))).map(r=>{const [t,...q]=r.uid.split(':');const id=t==='pag'?q.slice(1).join(':'):q.join(':');let valor='',sit='Registrado',cod='',uid='';
   if(t==='ext'){const e=EXT(id);if(e){valor=custoExt(e).total;cod=codB('EB',id);uid=e.criadoPor||''}}
   else if(t==='mov'){const m=DATA.barroMov.find(x=>x.id===id);if(m){valor=n0(m.valorVenda)>0?r2(m.valorVenda):'';cod=codB('MB',id);uid=m.criadoPor||''}}
   else if(t==='pag'){const f=DATA.barroFech.find(x=>x.id===id);if(f){valor=r2(f.liquido);sit=sitFech(f).st;uid=f.criadoPor||''}}

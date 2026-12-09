@@ -2602,6 +2602,8 @@ teste('barro-v237', 'V237: auditoria do Setor de Extração de Barro: diária um
   assert.ok(app.includes('med=sb>0&&med>0?r4((sb*med+q*p)/(sb+q)):p;'), 'litros sem preço não puxam a média do diesel do tanque para baixo');
   assert.ok(app.includes("DATA.barroExt.filter(e=>!e.soDespesa&&(totTon(e)>0||totCarradas(e)>0))"), 'despesa não adianta o começo do estoque');
   assert.ok(app.includes('function ultHorFim(localId,data,excetoId)'), 'aviso do horímetro menor que o anterior');
+  assert.ok(app.includes("if(e.id&&fk.has('d:'+e.id+':'+motId))return null;"), 'diária que já está num fechamento continua no seu lançamento (e ele continua editável)');
+  assert.ok(app.includes('const A=faltaDsl(movsCentral(),desde);const Ln=movsCentral({semExt:e.id,'), '"Corrigir agora" compara com o estoque de agora');
   assert.ok(app.includes('lançadas uma a uma (Lançar carrada)'), 'aviso de carrada repetida no lançamento do dia');
   assert.ok(app.includes('function tipoLancX(e)') && app.includes("tit:'Outra despesa do barro'"), 'cada lançamento com o nome do que ele é');
   assert.ok(app.includes('linhasLanc:linhasLancB'), 'relatório Lançamentos do setor com as linhas do barro');
