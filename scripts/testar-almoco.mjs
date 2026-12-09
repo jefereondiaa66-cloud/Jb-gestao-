@@ -492,7 +492,7 @@ try {
     const s = m().querySelectorAll('.alm-fr select')[2]; s.value = 'f_bru'; s.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(100);
     const res2 = m().querySelector('#almFRes').textContent, bt2 = m().querySelector('#almFOk').textContent;
     await T.dorme(750); m().querySelector('#almFOk').click(); await T.esperar(() => !m(), 8000); await T.sincronizado();
-    const r = { lerOff, fotos, pr: { n: pr.n, tipos: pr.tipos, temLista: /1: Ana Teste Ativa · Cozinheira/.test(pr.prompt) && /3: Carla Teste Ativa/.test(pr.prompt), semCpf: !/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/.test(pr.prompt), almoco: /considere que é do ALMOÇO/.test(pr.prompt) },
+    const r = { lerOff, fotos, pr: { n: pr.n, tipos: pr.tipos, temLista: /1: Ana Teste Ativa · Cozinheira/.test(pr.prompt) && /3: Carla Teste Ativa/.test(pr.prompt), semCpf: !/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/.test(pr.prompt), almoco: /considere que (a marca )?é do ALMOÇO/.test(pr.prompt), msg: /MENSAGEM DE QUEM ESTÁ LANÇANDO/.test(pr.prompt) && /somente os funcionários que estão marcados/.test(pr.prompt), soMarc: /Nome SEM marca não fez nenhuma refeição/.test(pr.prompt) },
       linhas, res1, bt1, avisoJ, res2, bt2, antes,
       carA: T.item(HOJE, 'f_car'), carC: T.item(HOJE, 'f_car', 'cafe'), carJ: T.item(HOJE, 'f_car', 'janta'), bruC: T.item(HOJE, 'f_bru', 'cafe'), anaA: T.item(HOJE, 'f_ana'),
       toast: T.toasts().slice(-1)[0] || '', log: DATA.log.some((l) => l.recId === HOJE && l.acao === 'lançou por foto'), sts: ['f_ana', 'f_bru', 'f_car'].map(T.st) };
@@ -505,6 +505,34 @@ try {
   ok(/Vai marcar SIM: 2 cafés, 1 almoço\./.test(lf.res2) && lf.bt2 === 'Lançar SIM (3)', 'escolhendo quem é o nome, ele entra na conta: ' + lf.res2);
   ok(lf.carA.sim === true && lf.carA.valor === 6 && lf.carC.sim === true && lf.carC.valor === 3 && lf.carC.ref === 'cafe' && !lf.carJ && lf.bruC.sim === true && lf.anaA.valor === 5 && lf.anaA.hist.length === 3, 'salva SIM com o valor de cada refeição; quem já estava SIM fica como estava; a janta sem valor não entra', lf);
   ok(lf.sts.join() === 'sim,sim,sim' && /Lista de .+ lançada: 2 cafés, 1 almoço com SIM/.test(lf.toast) && lf.log, 'a tela mostra na hora, avisa o que foi lançado e fica no histórico: ' + lf.toast);
+  ok(lf.pr.msg && lf.pr.soMarc, 'a mensagem de quem lança (já escrita: lançar só os marcados) e a regra "nome sem marca não desconta" vão para a IA', lf.pr);
+
+  console.log('Lançar por foto: só os marcados e a mensagem escrita por quem lança (09/12/2026)');
+  const lm = await avaliar(async ({ HOJE }) => {
+    window.__prompts = [];
+    const l0 = window.ALM_IA_LER;
+    /* a folha tem os três nomes; só a Bruna está marcada no almoço; a Ana e a Carla estão sem marca */
+    window.ALM_IA_LER = { motor: async () => ({ tipo: 'teste', maxImgs: 4, ler: async (prompt, imgs) => { window.__prompts.push({ prompt }); await T.dorme(100);
+      return JSON.stringify({ data: HOJE, pessoas: [{ lido: 'Ana', n: 1, cafe: false, almoco: false, janta: false }, { lido: 'Bruna', n: 2, cafe: null, almoco: true, janta: null }, { lido: 'Carla', n: 3, cafe: false, almoco: false, janta: false }], obs: '' }); } }) };
+    JBNAV.ir('#/almoco'); await T.esperar(() => document.querySelector('[data-alm-foto]'));
+    document.querySelector('[data-alm-foto]').click(); await T.esperar(() => document.querySelector('.veu:not(.saindo) .alm-foto #almFF'));
+    const m = () => document.querySelector('.veu:not(.saindo) .alm-foto');
+    const msgPad = m().querySelector('#almFM').value, marc = m().querySelector('#almFSM').checked;
+    const t = m().querySelector('#almFM'); t.value = 'Lançar só quem tem X na coluna do almoço'; t.dispatchEvent(new Event('input', { bubbles: true }));
+    const cv = document.createElement('canvas'); cv.width = 300; cv.height = 300; const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+    const dt = new DataTransfer(); dt.items.add(new File([blob], 'lista.png', { type: 'image/png' }));
+    const inp = m().querySelector('#almFF'); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(150);
+    m().querySelector('#almFL').click(); await T.esperar(() => m() && m().querySelector('.alm-fr'), 8000);
+    const pr = window.__prompts[0].prompt;
+    const nomes = [...m().querySelectorAll('.alm-fr small')].map((x) => x.textContent);
+    const aviso = [...m().querySelectorAll('.alm-aviso')].map((x) => x.textContent).join(' | ');
+    m().querySelector('[data-x]') ? m().querySelector('[data-x]').click() : null;
+    const r = { msgPad, marc, minha: /Lançar só quem tem X na coluna do almoço/.test(pr), nomes, aviso };
+    window.ALM_IA_LER = l0; return r;
+  }, { HOJE });
+  ok(/somente os funcionários que estão marcados/.test(lm.msgPad) && lm.marc, 'antes de ler: a mensagem já vem escrita (lançar só os marcados) e "Lançar só os nomes marcados" vem ligado', lm);
+  ok(lm.minha, 'a mensagem que a pessoa escreveu vai para a IA', lm);
+  ok(lm.nomes.length === 1 && /Bruna/.test(lm.nomes[0]) && /2 nomes sem marca ficaram de fora/.test(lm.aviso), 'só o nome marcado vai para a conferência; os sem marca ficam de fora e não descontam: ' + lm.aviso, lm);
   ok(erros.length === 0, 'computador: nenhum erro de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));
 
   console.log('Celular');

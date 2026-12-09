@@ -56215,10 +56215,17 @@ async function prepImg(file,max,q){let src=null,w=0,h=0,url='';
  const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(src,0,0,cv.width,cv.height);try{if(src.close)src.close()}catch(e){}
  if(url)URL.revokeObjectURL(url);
  return await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error('Não foi possível preparar a foto.')),'image/jpeg',q||.82))}
-function promptFoto(d,P,refPad){const R=REF[refOk(refPad)];
+/* 09/12/2026 (pedido do Jeferson): antes de ler, quem lança escreve uma mensagem (ex.: "quero lançar somente os que estão
+   marcados") e pode ligar "só os marcados": a folha traz TODOS os funcionários e só quem tem marca comeu. Aí nome sem
+   marca fica com tudo false (não desconta) e a refeição padrão só vale para quem tem marca. */
+const MSG_FOTO_PAD='Quero lançar somente os funcionários que estão marcados na lista, para descontar no café, no almoço ou na janta. Quem está na lista sem marca não comeu.';
+function promptFoto(d,P,refPad,msg,soMarc){const R=REF[refOk(refPad)];const m=String(msg||'').replace(/\s+/g,' ').trim().slice(0,600);
  return ['Você vai ler a foto (ou as fotos) de uma lista feita na cozinha de uma cerâmica, com quem tomou CAFÉ, ALMOÇOU e JANTOU na fábrica no dia '+fData(d)+'.',
+  ...(m?['','MENSAGEM DE QUEM ESTÁ LANÇANDO (siga com atenção): "'+m.replace(/"/g,"'")+'"','']:[]),
+  ...(soMarc?['ATENÇÃO: a folha tem os nomes de TODOS os funcionários, e só fez a refeição quem está MARCADO (X, ✓, risco, círculo, número ou qualquer sinal ao lado do nome ou na coluna da refeição).',
+   'Nome SEM marca não fez nenhuma refeição: devolva cafe, almoco e janta como false para ele. Nunca marque true só porque o nome está escrito.','']:[]),
   'A lista pode ser escrita à mão, ter colunas ou marcas (X, ✓, risco, número) para café, almoço e janta, ou ser só uma lista de nomes.',
-  'Se a lista não disser de qual refeição é, considere que é do '+R.l.toUpperCase()+'.',
+  soMarc?'Se a marca não disser de qual refeição é (folha sem colunas), considere que a marca é do '+R.l.toUpperCase()+'.':'Se a lista não disser de qual refeição é, considere que é do '+R.l.toUpperCase()+'.',
   '',
   'Funcionários ativos neste dia (número: nome · função):',
   ...P.map((f,i)=>(i+1)+': '+String(f.nome||'').replace(/\s+/g,' ')+(funcaoDe(f)?' · '+funcaoDe(f):'')),
@@ -56237,7 +56244,7 @@ function linhasFoto(o,P){const L=[];const pp=o&&Array.isArray(o.pessoas)?o.pesso
  return L}
 function modalFoto(){
  if(!podeLancar()){toast('Seu perfil só consulta as refeições.','erro');return}
- const S={d:dataOk(UD.d)&&UD.d<=hoje()?UD.d:hoje(),ref:refAtual(),fotos:[],linhas:null,dataLida:'',obs:'',ctrl:null,salvando:false};
+ const S={d:dataOk(UD.d)&&UD.d<=hoje()?UD.d:hoje(),ref:refAtual(),fotos:[],linhas:null,dataLida:'',obs:'',ctrl:null,salvando:false,msg:MSG_FOTO_PAD,soMarc:true,semMarca:0};
  const v=veu(`<div class="modal alm-modal alm-foto" role="dialog" aria-modal="true" aria-labelledby="almFT"><div id="almFC"></div></div>`);
  const C=()=>v.querySelector('#almFC');
  const fechar=()=>{if(S.salvando)return;if(S.ctrl)S.ctrl.abort();document.removeEventListener('keydown',esc_);S.fotos.forEach(x=>{try{URL.revokeObjectURL(x.url)}catch(e){}});fecharVeu(v)};
@@ -56252,6 +56259,8 @@ function modalFoto(){
     <div class="cmp"><label for="almFD">Dia da lista</label><input type="date" id="almFD" value="${esc(S.d)}" max="${esc(hoje())}"></div>
     <div class="cmp"><label for="almFR">Se a lista não disser, é do</label><select id="almFR">${REFS.map(r=>`<option value="${r.k}"${r.k===ref?' selected':''}>${esc(r.l)}</option>`).join('')}</select></div>
    </div>
+   <div class="cmp" style="margin-top:4px"><label for="almFM">Mensagem para a leitura</label><textarea id="almFM" rows="3" maxlength="600" placeholder="Ex.: quero lançar somente os que estão marcados para descontar no almoço">${esc(S.msg)}</textarea><span class="ajuda">A IA lê a foto seguindo esta mensagem. Escreva do seu jeito o que é para lançar.</span></div>
+   <label class="inline" style="margin:2px 0 10px"><input type="checkbox" id="almFSM"${S.soMarc?' checked':''}> Lançar só os nomes marcados na lista (nome sem marca não desconta)</label>
    <label class="alm-fz" for="almFF"><input type="file" accept="image/*" capture="environment" id="almFF" multiple hidden>${ic('camera')}<b>${S.fotos.length?'Tirar mais uma foto':'Tirar foto da lista'}</b><small>ou escolher da galeria · pode ser mais de uma folha (até ${MAX_FOTOS})</small></label>
    <div class="alm-fts" id="almFTs">${S.fotos.map((x,i)=>`<span><img src="${x.url}" alt="Foto ${i+1} da lista"><button type="button" data-alm-ftx="${i}" aria-label="Tirar a foto ${i+1}">×</button></span>`).join('')}</div>
    <p class="alm-err" id="almFE" role="alert">${esc(msg||'')}</p>
@@ -56259,6 +56268,7 @@ function modalFoto(){
    <div class="acoes" style="margin-top:10px"><button type="button" class="btn" data-x="">Cancelar</button><button type="button" class="btn pri" id="almFL"${S.fotos.length?'':' disabled'}>${ic('faisca')}Ler com IA</button></div>`;
   const d=C().querySelector('#almFD');d.onchange=()=>{if(dataOk(d.value)&&d.value<=hoje())S.d=d.value;else d.value=S.d};
   C().querySelector('#almFR').onchange=e=>{S.ref=refOk(e.target.value)};
+  C().querySelector('#almFM').oninput=e=>{S.msg=e.target.value};C().querySelector('#almFSM').onchange=e=>{S.soMarc=!!e.target.checked};
   C().querySelector('#almFF').onchange=e=>{const fs=[...(e.target.files||[])].filter(f=>/^image\//.test(f.type||'image/'));
    fs.slice(0,Math.max(0,MAX_FOTOS-S.fotos.length)).forEach(f=>S.fotos.push({f,url:URL.createObjectURL(f)}));
    passo1(fs.length&&S.fotos.length>=MAX_FOTOS&&fs.length>MAX_FOTOS-S.fotos.length?'No máximo '+MAX_FOTOS+' fotos por vez.':'')};
@@ -56277,11 +56287,11 @@ function modalFoto(){
    const imgs=[];for(const x of S.fotos.slice(0,Math.max(1,M.maxImgs)))imgs.push(await prepImg(x.f,1800,.84));
    if(meu.signal.aborted)return;
    st.textContent='Lendo a lista… pode levar alguns segundos.';
-   const txt=await M.ler(promptFoto(d,P,S.ref),imgs,meu.signal,a=>{try{if(a&&a.texto&&st.isConnected)st.textContent='Lendo a lista… a resposta já está chegando.'}catch(e){}});
+   const txt=await M.ler(promptFoto(d,P,S.ref,S.msg,S.soMarc),imgs,meu.signal,a=>{try{if(a&&a.texto&&st.isConnected)st.textContent='Lendo a lista… a resposta já está chegando.'}catch(e){}});
    if(meu.signal.aborted)return;
    const mm=/\{[\s\S]*\}/.exec(String(txt||''));let o=null;try{o=mm?JSON.parse(mm[0]):null}catch(e){}
-   const L2=o?linhasFoto(o,P):[];
-   if(!L2.length){E('A IA não achou nomes nesta foto. Tire outra, com a lista inteira e bem iluminada, ou marque na tela.');return}
+   const L1=o?linhasFoto(o,P):[];const L2=S.soMarc?L1.filter(r=>r.cafe||r.almoco||r.janta):L1;S.semMarca=L1.length-L2.length;
+   if(!L2.length){E(S.soMarc&&L1.length?'A IA leu '+L1.length+' nome(s), mas nenhum com marca. Confira se a foto mostra as marcas, ou desligue “Lançar só os nomes marcados”.':'A IA não achou nomes nesta foto. Tire outra, com a lista inteira e bem iluminada, ou marque na tela.');return}
    S.linhas=L2;S.dataLida=dataOk(o.data)?o.data:'';S.obs=String(o.obs||'').trim().slice(0,200);S.P=P;S.dLido=d;passo2()}
   catch(e){if(meu.signal.aborted)return;E('Não foi possível ler a foto: '+(e&&e.message?e.message:'tente de novo')+'. Você pode marcar na tela, tocando em SIM.')}
   finally{if(S.ctrl===meu)S.ctrl=null;const b=C().querySelector('#almFL');if(b)b.disabled=!S.fotos.length;if(st&&st.isConnected&&!S.linhas)st.textContent=''}}
@@ -56301,6 +56311,7 @@ function modalFoto(){
    <p class="ajuda">Confira cada nome e toque nas refeições para trocar. Só o SIM é lançado; quem não está na foto continua como está (sem marcação conta como NÃO).</p>
    ${S.dataLida&&S.dataLida!==d?`<div class="alm-aviso" role="note">${ic('aviso')}<span>A foto parece ser de <b>${esc(fData(S.dataLida))}</b>, e o lançamento é para ${esc(fData(d))}. Se o dia estiver errado, volte e troque o dia.</span></div>`:''}
    ${semV.length?`<div class="alm-aviso" role="note">${ic('aviso')}<span>${esc(semV.map(r=>r.l).join(' e '))}: o valor ainda não foi definido para este dia, então não entra${semV.length>1?'m':''} agora. ${podeValor()?'Defina em “Valor das refeições”.':'Peça ao Setor Pessoal para definir o valor.'}</span></div>`:''}
+   ${S.soMarc?`<div class="alm-aviso" role="note">${ic('aviso')}<span>Só os nomes <b>marcados</b> na lista aparecem aqui${S.semMarca?' ('+esc(plN(S.semMarca,'nome sem marca ficou','nomes sem marca ficaram'))+' de fora: não descontam)':''}.</span></div>`:''}
    ${S.obs?`<p class="ajuda">Observação da leitura: ${esc(S.obs)}</p>`:''}
    <div class="alm-fl" id="almFLs">${S.linhas.map((r,i)=>`<div class="alm-fr${r.fid?'':' semfunc'}" data-i="${i}">
      <div class="nm"><small>Na foto: “${esc(r.lido)}”</small><select data-alm-ff="${i}" aria-label="Funcionário de “${esc(r.lido)}”">${opts(r.fid)}</select></div>

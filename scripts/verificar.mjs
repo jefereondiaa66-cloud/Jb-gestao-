@@ -2530,6 +2530,14 @@ teste('lenha-continuo', 'V224: forno contínuo baixa 0,65 m³ por milheiro enfor
   }
 });
 
+teste('cozinha-foto-marcados', 'Cozinha › Lançar por foto: mensagem para a leitura (já escrita) e "só os nomes marcados" (nome sem marca não desconta)', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes('const MSG_FOTO_PAD=') && app.includes('id="almFM"') && app.includes('id="almFSM"'), 'campo da mensagem e opção só os marcados');
+  assert.ok(app.includes('promptFoto(d,P,S.ref,S.msg,S.soMarc)') && app.includes('Nome SEM marca não fez nenhuma refeição'), 'a mensagem e a regra vão para a IA');
+  assert.ok(app.includes('const L2=S.soMarc?L1.filter(r=>r.cafe||r.almoco||r.janta):L1;'), 'nomes sem marca ficam fora da conferência');
+  if (existsSync(join(RAIZ, 'scripts/testar-almoco.mjs'))) assert.ok(ler('scripts/testar-almoco.mjs').includes('só os marcados'), 'teste no navegador');
+});
+
 teste('cozinha-cadastro', 'Cozinha: o cadastro rápido de funcionário vale para quem tem no servidor a permissão de criar na Cozinha ou no Setor Pessoal (ex.: gerente), a mesma regra do jb_almoco_cadastrar', () => {
   const app = ler('app/jb-gestao.html');
   assert.ok(app.includes("const podeCadastrar=()=>podeLancar()&&(CADASTRA.includes(APP.papel)||criaNoSrv());"), 'cadastro rápido por perfil OU por permissão do servidor');
