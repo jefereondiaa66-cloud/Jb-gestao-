@@ -59,13 +59,13 @@ try {
       if (rotulo === 'computador' && sel === 'vdCli') await page.screenshot({ path: join(OUT, 'cliente-v228-lista.png') });
       await page.locator('#' + sel + 'L li').first().click();
       await page.waitForTimeout(300);
-      const esc = await page.evaluate((s) => ({ v: document.querySelector('#' + s).value, q: document.querySelector('#' + s + 'Q').value, ro: document.querySelector('#' + s + 'Q').readOnly, x: !document.querySelector('[data-ucw="' + s + '"] [data-ucx]').hidden, info: (document.querySelector(s === 'vdCli' ? '#vdCliInfo' : '#cmCliInfo') || {}).innerText || '' }), sel);
+      const esc = await page.evaluate((s) => ({ v: document.querySelector('#' + s).value, q: document.querySelector('#' + s + 'Q').value, ro: document.querySelector('[data-ucw="' + s + '"]').classList.contains('uc-esc'), x: !document.querySelector('[data-ucw="' + s + '"] [data-ucx]').hidden && document.querySelector('[data-ucw="' + s + '"] [data-ucx]').getBoundingClientRect().width > 40, info: (document.querySelector(s === 'vdCli' ? '#vdCliInfo' : '#cmCliInfo') || {}).innerText || '' }), sel);
       ok(esc.v === 'c1' && esc.q === 'Carlos Exemplo PF' && esc.ro && esc.x, tela + `: escolheu o Carlos e mostra o X (${JSON.stringify(esc)})`);
       ok(/529\.982\.247-25/.test(esc.info), tela + ': dados do cliente aparecem embaixo');
       if (rotulo === 'computador' && sel === 'vdCli') await page.screenshot({ path: join(OUT, 'cliente-v228-escolhido.png') });
       await page.locator('[data-ucw="' + sel + '"] [data-ucx]').click();
       await page.waitForTimeout(300);
-      const apag = await page.evaluate((s) => ({ v: document.querySelector('#' + s).value, q: document.querySelector('#' + s + 'Q').value, ro: document.querySelector('#' + s + 'Q').readOnly, foco: document.activeElement && document.activeElement.id, aberta: !document.querySelector('#' + s + 'L').hidden, n: document.querySelectorAll('#' + s + 'L li').length }), sel);
+      const apag = await page.evaluate((s) => ({ v: document.querySelector('#' + s).value, q: document.querySelector('#' + s + 'Q').value, ro: document.querySelector('[data-ucw="' + s + '"]').classList.contains('uc-esc'), foco: document.activeElement && document.activeElement.id, aberta: !document.querySelector('#' + s + 'L').hidden, n: document.querySelectorAll('#' + s + 'L li').length }), sel);
       ok(apag.v === '' && apag.q === '' && !apag.ro && apag.foco === sel + 'Q' && apag.aberta && apag.n >= 3, tela + `: o X apaga e volta a pesquisar com a lista toda (${JSON.stringify(apag)})`);
       await q.fill('529.982');
       await page.waitForTimeout(200);
@@ -73,7 +73,21 @@ try {
       ok(porCpf.length === 1 && /Carlos/.test(porCpf[0]), tela + ': pesquisa pelo CPF com pontos acha o Carlos');
       await q.press('Enter'); await page.waitForTimeout(300);
       ok(await page.evaluate((s) => document.querySelector('#' + s).value === 'c1', sel), tela + ': Enter escolhe o primeiro da lista');
-      await page.locator('[data-ucw="' + sel + '"] [data-ucx]').click(); await page.waitForTimeout(200);
+      /* apagar pelo teclado: Backspace com cliente escolhido limpa o nome e volta a pesquisar */
+      await q.fill('carl'); await page.waitForTimeout(150); await q.press('Enter'); await page.waitForTimeout(250);
+      await q.click(); await q.press('Backspace'); await page.waitForTimeout(250);
+      const bs = await page.evaluate((s) => ({ v: document.querySelector('#' + s).value, q: document.querySelector('#' + s + 'Q').value, aberta: !document.querySelector('#' + s + 'L').hidden }), sel);
+      ok(bs.v === '' && bs.q === '' && bs.aberta, tela + `: Backspace apaga o cliente escolhido (${JSON.stringify(bs)})`);
+      /* digitar por cima do escolhido começa uma pesquisa nova */
+      await q.fill('carl'); await page.waitForTimeout(150); await q.press('Enter'); await page.waitForTimeout(250);
+      await q.click(); await q.press('m'); await page.waitForTimeout(250);
+      const dg = await page.evaluate((s) => ({ v: document.querySelector('#' + s).value, q: document.querySelector('#' + s + 'Q').value, n: [...document.querySelectorAll('#' + s + 'L li')].map((l) => l.innerText.split('\n')[0]) }), sel);
+      ok(dg.v === '' && dg.q === 'm' && dg.n.some((t) => /Maria/.test(t)), tela + `: digitar por cima começa pesquisa nova (${JSON.stringify(dg)})`);
+      /* selecionar tudo e apagar (como na foto) */
+      await q.fill('maria'); await page.waitForTimeout(150); await q.press('Enter'); await page.waitForTimeout(250);
+      await q.click(); await q.press('Control+a'); await q.press('Delete'); await page.waitForTimeout(250);
+      ok(await page.evaluate((s) => document.querySelector('#' + s).value === '' && document.querySelector('#' + s + 'Q').value === '', sel), tela + ': selecionar tudo e apagar limpa o cliente');
+      await q.fill('');
       await q.fill('zzz'); await page.waitForTimeout(200);
       ok(/Nenhum cliente encontrado/.test(await page.locator('#' + sel + 'L').innerText()), tela + ': nada encontrado avisa e indica o cadastro rápido');
       await q.fill('maria'); await page.waitForTimeout(200);
