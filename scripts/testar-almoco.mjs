@@ -413,6 +413,7 @@ try {
   const re = await avaliar(async () => {
     const lin = () => [...document.querySelectorAll('.alm-tb tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
     const pf = lin(), pfT = document.querySelector('.alm-tb tfoot').textContent.replace(/\s+/g, ' ');
+    const datasHtml = [...document.querySelectorAll('.alm-tb tbody tr')].map((tr) => (tr.querySelector('td[data-l="Datas"]') || {}).innerHTML), thTodas = [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim());
     document.querySelector('[data-alm-aba="dia"]').click(); await T.dorme(250); const pd = lin();
     window.__exp.length = 0; document.querySelector('#almRx').click(); await T.dorme(150);
     const itens = [...document.querySelectorAll('.dc-pop button')].map((b) => b.childNodes[0].textContent.trim());
@@ -422,19 +423,37 @@ try {
     const R = JB_ALMOCO.dadosRel({ de: hoje(), ate: hoje(), fid: '' });
     document.querySelector('[data-alm-aba="func"]').click(); await T.dorme(250);
     const s = document.querySelector('[data-alm-p="ref"]'); s.value = 'almoco'; s.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(300);
-    const so = { th: [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim()), pf: lin(), foot: document.querySelector('.alm-tb tfoot').textContent.replace(/\s+/g, ' ') };
+    const so = { th: [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim()), pf: lin(), foot: document.querySelector('.alm-tb tfoot').textContent.replace(/\s+/g, ' '), datas: [...document.querySelectorAll('.alm-tb tbody tr')].map((tr) => tr.querySelector('td[data-l="Datas"]').textContent.trim()) };
     document.querySelector('[data-alm-aba="lanc"]').click(); await T.dorme(250);
     const la = { th: [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim()), n: lin().length };
     const s2 = document.querySelector('[data-alm-p="ref"]'); s2.value = ''; s2.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(300);
     la.todas = lin().map((r) => r[1]);
-    return { pf, pfT, pd, itens, ex, tot: R.tot, so, la };
+    return { pf, pfT, pd, itens, ex, tot: R.tot, so, la, datasHtml, thTodas };
   });
-  ok(re.pf.length === 2 && re.pf[0][0] === 'Ana Teste Ativa' && re.pf[0].slice(3).join() === '1,1,0,2,R$ 8,00' && re.pf[1].slice(3).join() === '0,1,0,1,R$ 6,00' && /Total de 2 pessoas\s*1\s*2\s*0\s*3\s*R\$ 14,00/.test(re.pfT), 'resumo por funcionário: cafés, almoços, jantas, total de refeições e valor a descontar, com o total', [re.pf, re.pfT]);
+  ok(re.pf.length === 2 && re.pf[0][0] === 'Ana Teste Ativa' && re.pf[0].slice(3, 8).join() === '1,1,0,2,R$ 8,00' && re.pf[1].slice(3, 8).join() === '0,1,0,1,R$ 6,00' && /Total de 2 pessoas\s*1\s*2\s*0\s*3\s*R\$ 14,00/.test(re.pfT), 'resumo por funcionário: cafés, almoços, jantas, total de refeições e valor a descontar, com o total', [re.pf, re.pfT]);
+  const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+  ok(re.thTodas.slice(-1)[0] === 'Datas' && re.datasHtml[0] === 'Café: ' + dm(HOJE) + '<br>Almoço: ' + dm(HOJE) && re.datasHtml[1] === 'Almoço: ' + dm(HOJE), 'no relatório por funcionário, a coluna "Datas" mostra os dias em que cada um comeu, uma refeição em cada linha', [re.thTodas, re.datasHtml]);
+  ok(re.so.datas.join() === dm(HOJE) + ',' + dm(HOJE), 'com uma refeição só no filtro, a coluna Datas mostra só os dias (sem repetir o nome da refeição)', re.so.datas);
   ok(re.pd.length === 1 && re.pd[0].slice(2).join() === '1,2,0,3,R$ 14,00', 'resumo por dia: quantos comeram em cada refeição e o valor do dia', re.pd);
-  ok(re.so.th.join() === 'Funcionário,Matrícula,Função,Almoços,Valor a descontar' && re.so.pf.length === 2 && /Total de 2 pessoas\s*2\s*R\$ 11,00/.test(re.so.foot), 'o filtro "Refeição" mostra só uma refeição (aqui o almoço)', re.so);
+  ok(re.so.th.join() === 'Funcionário,Matrícula,Função,Almoços,Valor a descontar,Datas' && re.so.pf.length === 2 && /Total de 2 pessoas\s*2\s*R\$ 11,00/.test(re.so.foot), 'o filtro "Refeição" mostra só uma refeição (aqui o almoço)', re.so);
   ok(re.la.th.includes('Refeição') && re.la.n === 2 && re.la.todas.join() === 'Café,Almoço,Almoço', 'as refeições lançadas mostram de qual refeição é cada uma (só os SIM)', re.la);
   ok(['Visualizar', 'Imprimir', 'Exportar PDF', 'Exportar Excel'].every((x) => re.itens.includes(x)), 'exporta em PDF e Excel (e visualiza e imprime)');
   ok(re.ex[0].f === 'xlsx' && re.ex[0].cols.join() === 'Data,Dia da semana,Cafés,Almoços,Jantas,Refeições,Valor do dia' && /Período:/.test(re.ex[0].opc.filtros) && re.ex[1].f === 'pdf' && re.ex[1].opc.extras.length === 1, 'o Excel leva a tabela e os filtros; o relatório completo leva por funcionário e por dia', re.ex.map((x) => x.cols));
+  /* vários dias: cada data em que a pessoa comeu, em ordem, por refeição (registros só na memória da tela, tirados no fim) */
+  const D3 = dia(-3);
+  const vd = await avaliar(({ HOJE, ONTEM, D3 }) => {
+    const col = DATA[JB_ALMOCO.COL]; const mk = (n, d, ref) => ({ id: 'tmp_' + n, funcionarioId: 'f_ana', data: d, ref, sim: true, valor: 5, hist: [] });
+    const extra = [mk(1, D3, 'almoco'), mk(2, ONTEM, 'almoco'), mk(3, ONTEM, 'cafe')]; col.push(...extra);
+    try {
+      const U = { de: D3, ate: HOJE, fid: 'f_ana' };
+      const todas = JB_ALMOCO.dadosRel(U).FS[0].datas, so = JB_ALMOCO.dadosRel({ ...U, ref: 'almoco' }).FS[0].datas;
+      const cols = [...document.querySelectorAll('.alm-tb thead th')].length;
+      return { todas, so, cols };
+    } finally { extra.forEach((e) => col.splice(col.indexOf(e), 1)); }
+  }, { HOJE, ONTEM, D3 });
+  const fd = (d) => (D3.slice(0, 4) !== HOJE.slice(0, 4) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : dm(d));
+  ok(vd.todas === 'Café: ' + fd(ONTEM) + ', ' + fd(HOJE) + ' · Almoço: ' + fd(D3) + ', ' + fd(ONTEM) + ', ' + fd(HOJE) && vd.so === fd(D3) + ', ' + fd(ONTEM) + ', ' + fd(HOJE), 'cada data em que comeu aparece em ordem, separada por refeição (ex.: Almoço: 06/12, 08/12, 09/12)', vd);
+  ok(re.ex[1].cols.slice(-1)[0] === 'Datas', 'o relatório completo (PDF) e o por funcionário no Excel levam a coluna das datas em que comeu', re.ex[1].cols);
   await ir('#/almocoHist', '.alm-hl');
   const hi = await avaliar(() => ({ n: document.querySelectorAll('.alm-hl>div').length, txt: document.querySelector('.alm-hl').textContent, valores: document.querySelectorAll('.alm-tb tbody tr').length }));
   ok(hi.n === 10 && /Café de/.test(hi.txt) && /Almoço de/.test(hi.txt) && /Carla Teste Ativa/.test(hi.txt) && !/Desmarcado/.test(hi.txt) && hi.valores === 4, 'o histórico lista cada marcação, com a refeição, e as mudanças nos valores', { n: hi.n, valores: hi.valores });
