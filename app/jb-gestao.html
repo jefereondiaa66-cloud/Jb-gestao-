@@ -22795,8 +22795,8 @@ window.JB_RASC_E={ler:()=>RE,por:v=>{RE=v}};
 function rascunhoE(e){
  if(e)return{id:e.id,data:e.data||hoje(),fornecedorId:e.fornecedorId||'',nota:e.nota||'',itens:clone(e.itens||[]).map(l=>({itemId:l.itemId,qtd:l.qtd,preco:l.preco,...(l.destino?{destino:l.destino}:{})})),frete:e.frete||'',
   forma:e.forma==='vista'?'vista':'prazo',pagoVia:e.pagoVia||'PIX',contaId:'',nParc:Math.max(1,(e.parcelas||[]).length||1),venc1:((e.parcelas||[])[0]||{}).venc||addDias(e.data||hoje(),30),recebedor:e.recebedor||'',obs:e.obs||'',
-  totalNota:e.totalNota==null?'':e.totalNota,anexo:e.anexo||null};
- return{id:null,data:hoje(),fornecedorId:'',nota:'',itens:[{itemId:'',qtd:'',preco:''}],frete:'',forma:'prazo',pagoVia:'PIX',contaId:'',nParc:1,venc1:addDias(hoje(),30),recebedor:respP(ABA_ALM),obs:'',totalNota:'',anexo:null}}
+  totalNota:e.totalNota==null?'':e.totalNota,anexo:e.anexo||null,fotos:{}};
+ return{id:null,data:hoje(),fornecedorId:'',nota:'',itens:[{itemId:'',qtd:'',preco:''}],frete:'',forma:'prazo',pagoVia:'PIX',contaId:'',nParc:1,venc1:addDias(hoje(),30),recebedor:respP(ABA_ALM),obs:'',totalNota:'',anexo:null,fotos:{}}}
 /* V56: o mesmo item em duas linhas vira uma linha só (quantidades somadas, preço médio ponderado) */
 function juntarLinhasE(ls){const m=new Map();const difs=[];
  /* V146: linha sem preço fica sem preço (null); junto com linha de preço, vale o preço das que têm */
@@ -22815,12 +22815,18 @@ function modalNovoItem(nomeIni,depois,opc){
  const comFoto=!!(opc&&opc.foto);let blobN=null,urlN=null;
  const camposN=`${H.campoM('niN','Descrição<i> *</i>',`<input id="niN" value="${esc(nomeIni||'')}" autocomplete="off">`)}
   <div class="duas">${H.campoM('niC','Categoria<i> *</i>',`<select id="niC"><option value="">Selecione…</option>${optH(CAT_NOMES,'')}</select>`)}${H.campoM('niU','Unidade<i> *</i>',`<select id="niU">${optH(UNIDS,'unidade')}</select>`)}</div>
-  ${H.campoM('niM','Marca (se tiver)',`<input id="niM" autocomplete="off" placeholder="Ex.: Tigre, Mobil, SKF"><span class="ajuda">Marca diferente é produto diferente: o saldo de cada marca fica separado.</span>`)}`;
+  ${H.campoM('niM','Marca (se tiver)',`<input id="niM" autocomplete="off" placeholder="Ex.: Tigre, Mobil, SKF"><span class="ajuda">Marca diferente é produto diferente: o saldo de cada marca fica separado.</span>`)}
+  ${comFoto?H.campoM('niG','Grupo',`<input id="niG" list="niGL" autocomplete="off" placeholder="Ex.: Rolamentos"><datalist id="niGL">${[...new Set(DATA.almGrupos.filter(ativo).map(g=>g.nome))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(x=>`<option value="${esc(x)}">`).join('')}</datalist><span class="ajuda">O produto novo entra neste grupo. Se o grupo ainda não existe, ele é criado.</span>`):''}`;
  H.modalF('Novo item do almoxarifado',`<p class="ajuda" style="margin:0 0 10px">O código é gerado pela categoria (PEC-001, EPI-001…). Os outros dados você completa depois em Itens.</p>
   ${comFoto?`<div class="apr-foto"><label class="apr-fz" for="niF"><input type="file" accept="image/*" capture="environment" id="niF" hidden><span id="niP">${ic('camera')}<b>Tirar foto do produto</b><small>obrigatória no almoxarifado · ou da galeria</small></span></label><div>${camposN}</div></div>`:camposN}
   <p class="ajuda" id="niCod" style="margin:6px 0 0"></p>`,'Cadastrar e usar',async v=>{
   const st={...MODS.almItens.padrao(),id:novoId(),nome:String(H.valM(v,'niN')).trim(),categoria:H.valM(v,'niC'),unidade:H.valM(v,'niU'),marca:String(H.valM(v,'niM')||'').trim()};
   if(!st.nome){toast('Informe a descrição.','erro');return false}if(!st.categoria){toast('Escolha a categoria.','erro');return false}
+  /* V226: produto igual (mesmo nome, categoria e marca) não vira cadastro novo: a entrada usa o que já existe */
+  if(comFoto){const ex=DATA.almItens.find(i=>ativo(i)&&normT(i.nome)===normT(st.nome)&&i.categoria===st.categoria&&normT(i.marca||'')===normT(st.marca||''));
+   if(ex){if(itemSemFoto(ex)&&!blobN){toast('Tire a foto do produto: no almoxarifado todo material é cadastrado com foto.','erro');return false}
+    if(itemSemFoto(ex)&&blobN&&APP.assets){try{await guardarFotoItem(ex.id,await subirFotoProduto(blobN))}catch(e){console.warn('foto do produto',e);toast('A foto não foi guardada agora. Tente de novo.','erro');return false}}
+    toast(nomeItem(ex)+' já estava cadastrado: a entrada usa o cadastro que já existe.','ok');if(depois)depois(ex);return}}
   if(comFoto&&escCat(st.categoria)==='alm'&&!blobN){toast('Tire a foto do produto: no almoxarifado todo material é cadastrado com foto.','erro');return false}
   const r=conferirRegistro('almItens',st);const er=Object.values(r.erros);if(er.length){toast(er[0],'erro');return false}
   /* V213: a mesma regra da marca do cadastro por foto: marca diferente é produto novo; produto igual sem marca pergunta antes */
@@ -22828,12 +22834,41 @@ function modalNovoItem(nomeIni,depois,opc){
    if(st.marca&&iguais.some(i=>!i.marca)&&!await confirmar('Já existe este produto sem marca','Já existe “'+nomeItem(iguais.find(i=>!i.marca))+'” sem marca. “'+st.nome+'” da marca '+st.marca+' é outro produto? Marca diferente fica como produto novo, com o saldo separado.',{ok:'É outro produto'}))return false;
    if(!st.marca&&iguais.some(i=>i.marca)&&!await confirmar('Já existe este produto com marca','Já existe “'+nomeItem(iguais.find(i=>i.marca))+'”. Se este é de outra marca, escreva a marca. Se é o mesmo produto, use o que já existe.',{ok:'Cadastrar sem marca'}))return false}
   if(blobN&&APP.assets){try{const pq=await prepFotoPr(blobN,900,.78);const rf=await APP.assets.upload(new File([pq],'produto.jpg',{type:'image/jpeg'}));st.foto={id:rf.id,nome:'produto.jpg',tipo:rf.contentType||'image/jpeg',tam:rf.sizeBytes||pq.size}}catch(e){console.warn('foto do produto',e);toast('A foto não foi guardada (o produto é salvo assim mesmo).','aviso')}}
+  /* V226: o produto novo já nasce dentro de um grupo (o escrito na janela, ou o sugerido pelo nome) */
+  if(comFoto){const gId=await grupoIdPara(String(H.valM(v,'niG')||'').trim()||grupoSugerido(st.nome,st.categoria),st.categoria,st.local);if(gId)st.grupoId=gId}
   const rec=await gravarRegistro('almItens',st,null,true);toast('Item '+rec.codigo+' cadastrado.','ok');if(depois)depois(rec)},
   {depois:v=>{const c=$('#niC',v),o=$('#niCod',v),nn=$('#niN',v);
    {const fi=$('#niF',v),pv=$('#niP',v);if(fi&&pv)fi.onchange=()=>{const f=fi.files&&fi.files[0];if(!f)return;blobN=f;if(urlN)URL.revokeObjectURL(urlN);urlN=URL.createObjectURL(f);pv.innerHTML=`<img src="${urlN}" alt="Foto do produto"><small>Tocar para trocar a foto</small>`}}
 const at=()=>{o.textContent=c.value?'Código: '+proxCodigo(c.value):''};c.onchange=at;
-   const auto=()=>{if(c.dataset.mexeu)return;const k=catAuto(nn.value,'');if(k&&c.value!==k){c.value=k;at()}};c.addEventListener('change',()=>{c.dataset.mexeu='1'});nn.addEventListener('input',auto);auto();at()}});
+   const auto=()=>{if(c.dataset.mexeu)return;const k=catAuto(nn.value,'');if(k&&c.value!==k){c.value=k;at()}};c.addEventListener('change',()=>{c.dataset.mexeu='1'});nn.addEventListener('input',auto);auto();at();
+   {const gi=$('#niG',v);if(gi){const sug=()=>{if(gi.dataset.mexeu)return;gi.value=grupoSugerido(nn.value,c.value)};gi.addEventListener('input',()=>{gi.dataset.mexeu='1'});nn.addEventListener('input',sug);c.addEventListener('change',sug);sug()}}}});
 }
+/* ===== V226 (09/12/2026, pedido do Jeferson): toda entrada de produto do almoxarifado leva a foto do produto (a do cupom ou da nota é opcional);
+   produto igual cai no cadastro que já existe; produto novo nasce já dentro de um grupo. Cozinha e Limpeza: foto opcional, como no cadastro por foto. ===== */
+const itemSemFoto=i=>!!i&&escCat(i.categoria)==='alm'&&!(i.foto&&i.foto.id);
+const fotoItemUrl=i=>{const f=i&&i.foto&&i.foto.id?i.foto.id:'';return f?((window.JB_BLOB_URL&&window.JB_BLOB_URL(f))||'/_blob/'+f):''};
+async function subirFotoProduto(blob){const pq=await prepFotoPr(blob,900,.78);const r=await APP.assets.upload(new File([pq],'produto.jpg',{type:'image/jpeg'}));
+ return{id:r.id,nome:'produto.jpg',tipo:r.contentType||'image/jpeg',tam:r.sizeBytes||pq.size}}
+/* a foto tirada na entrada vira a foto do cadastro do produto (se ele ainda não tinha ou se a pessoa trocou) */
+async function guardarFotoItem(itemId,meta){const it=ITEM(itemId);if(!it||!meta||(it.foto&&it.foto.id===meta.id))return;const ant=clone(it);await gravarRegistro('almItens',{...clone(it),foto:meta},ant,false)}
+function fotoProdH(i,nova,attr){const src=nova&&nova.url?nova.url:fotoItemUrl(i);
+ return `<div class="lia-foto" style="margin-top:6px"><label class="btn min v56-cam" style="cursor:pointer">${ic('camera')}<span>${src?'Trocar a foto do produto':'Tirar foto do produto'}</span><input type="file" accept="image/*" capture="environment" hidden ${attr}></label>${src?`<img src="${esc(src)}" alt="Foto do produto" style="height:44px;border-radius:6px;vertical-align:middle;margin-left:8px">`:'<span class="ajuda" style="margin-left:6px">obrigatória para dar entrada no estoque</span>'}</div>`}
+/* grupo (família) do produto novo: primeiro um grupo que já existe na categoria e combina com a 1ª palavra do nome (Rolamento → Rolamentos); senão a 1ª palavra no plural. A pessoa pode trocar na hora. */
+const mesmaPalavraG=(a,b)=>a===b||a+'s'===b||b+'s'===a||a+'es'===b||b+'es'===a||a.replace(/ao$/,'oes')===b||b.replace(/ao$/,'oes')===a;
+const palavrasG=s=>normT(s).split(' ').filter(w=>w.length>=3&&!/^\d/.test(w));
+function grupoSugerido(nome,cat){
+ const p=palavrasG(nome)[0];if(!p)return '';
+ const g=DATA.almGrupos.filter(x=>ativo(x)&&(!cat||x.categoria===cat)).find(x=>palavrasG(x.nome).some(w=>mesmaPalavraG(w,p)));
+ if(g)return g.nome;
+ const w=(String(nome||'').trim().split(/\s+/).find(x=>normT(x)===p)||p).toLowerCase();const pl=plEmb(w,2);return pl.charAt(0).toUpperCase()+pl.slice(1)}
+async function grupoIdPara(nome,cat,local){
+ const gn=String(nome||'').replace(/\s+/g,' ').trim();if(!gn||!cat)return '';
+ let gr=DATA.almGrupos.find(x=>normT(x.nome)===normT(gn)&&x.categoria===cat);
+ if(!gr){if(!pode('almGrupos','e'))return '';
+  const sg={...MODS.almGrupos.padrao(),id:novoId(),nome:gn,categoria:cat,local:local||''};
+  if(Object.values(conferirRegistro('almGrupos',sg).erros).length)return '';
+  gr=await gravarRegistro('almGrupos',sg,null,true)}
+ return gr&&gr.id||''}
 window.ALM_V56={ITEM,estI,un,rotItem,valorEpi,saidasDe,ativo,ehDiversos,itemDiversos,modalNovoItem,nomeFornA,
  itensSel:()=>DATA.almItens.filter(i=>ativo(i)).map(i=>({id:i.id,cod:i.codigo||'',nome:String(i.nome||''),un:un(i.unidade),saldo:estI(i.id).saldo}))};
 /* V216: cadastro de item novo dentro da Entrada de compra: com foto do produto */
@@ -22850,6 +22885,9 @@ function conferirE(d){
   if(!i){e.push(n+': item não encontrado.');return}if(!(numE(l.qtd)>0))e.push(n+': informe a quantidade.');
   if(semPreco(l)){if(numE(l.qtd)>0)nsv++}else if(isNaN(+l.preco)||+l.preco<0)e.push(n+': preço unitário inválido.');if(!ativo(i))a.push(n+': item inativo no cadastro.')});
  if(nsv)a.push(nsv+(nsv===1?' item fica':' itens ficam')+' “sem valor”: '+(nsv===1?'entra':'entram')+' no estoque e o preço pode ser posto depois (filtro “Sem valor”).');
+ /* V226: no almoxarifado o produto só entra no estoque com a foto do produto (a do cadastro vale; Cozinha e Limpeza: opcional) */
+ if(!d.id){const vistos=new Set();d.itens.forEach((l,k)=>{if(!l.itemId||vistos.has(l.itemId)||!(numE(l.qtd)>0))return;vistos.add(l.itemId);const i=ITEM(l.itemId);
+  if(i&&itemSemFoto(i)&&!((d.fotos||{})[i.id]))e.push('Linha '+(k+1)+' ('+i.nome+'): tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.')})}
  if(d.frete!==''&&(isNaN(+d.frete)||+d.frete<0))e.push('Frete: valor inválido.');
  if(d.forma==='vista'&&!d.pagoVia)e.push('Informe como foi pago.');
  if(d.forma==='prazo'){const n=+d.nParc;if(!(Number.isInteger(n)&&n>=1&&n<=12))e.push('Parcelas: de 1 a 12.');if(!d.venc1)e.push('Informe o 1º vencimento.');else if(d.data&&d.venc1<=d.data&&c.total>0)a.push('O vencimento é '+(d.venc1===d.data?'hoje mesmo':'antes da data da entrada')+'? A conta já vai nascer vencida.')}
@@ -22877,7 +22915,7 @@ function conferirE(d){
 function linhasE(d){
  const opI=sel=>`<option value="">Selecione…</option>`+optsItens(null,sel).map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
  return d.itens.map((l,k)=>{const i=ITEM(l.itemId);const tot=r2(numE(l.qtd)*numE(l.preco));const e=i?estI(i.id):null;
-  return `<tr data-li="${k}"><td data-l="Item"><div class="cmp"><button type="button" class="btn ei-pick" data-eesc="${k}" aria-label="Escolher o produto da linha ${k+1}">${ic('lupa')}<span>${i?esc(rotItem(i)+' ('+un(i.unidade)+')'):'Procurar o produto…'}</span></button><select data-ei="itemId" hidden aria-label="Item da linha ${k+1}">${opI(l.itemId)}</select></div>${i?`<small class="vd-saldo">Saldo ${esc(fQtd(e.saldo)+' '+un(i.unidade))} · custo médio ${esc(fMoeda(e.cm))}</small>`:''}${i&&window.JB_ESTOQUE?JB_ESTOQUE.htmlDestinoLinha(i,l,k):''}${!i&&pode('almItens','e')?`<button type="button" class="btn min v56-novoit" data-enovo="${k}">${ic('mais')}novo item</button>`:''}</td>
+  return `<tr data-li="${k}"><td data-l="Item"><div class="cmp"><button type="button" class="btn ei-pick" data-eesc="${k}" aria-label="Escolher o produto da linha ${k+1}">${ic('lupa')}<span>${i?esc(rotItem(i)+' ('+un(i.unidade)+')'):'Procurar o produto…'}</span></button><select data-ei="itemId" hidden aria-label="Item da linha ${k+1}">${opI(l.itemId)}</select></div>${i?`<small class="vd-saldo">Saldo ${esc(fQtd(e.saldo)+' '+un(i.unidade))} · custo médio ${esc(fMoeda(e.cm))}</small>`:''}${i&&window.JB_ESTOQUE?JB_ESTOQUE.htmlDestinoLinha(i,l,k):''}${i&&!d.id&&(itemSemFoto(i)||(d.fotos||{})[i.id])?fotoProdH(i,(d.fotos||{})[i.id],'data-eprodfoto="'+k+'"'):''}${!i&&pode('almItens','e')?`<button type="button" class="btn min v56-novoit" data-enovo="${k}">${ic('mais')}novo item</button>`:''}</td>
    <td data-l="Quantidade" class="num"><div class="cmp"><input data-ei="qtd" type="number" step="any" min="0" inputmode="decimal" value="${esc(l.qtd)}" aria-label="Quantidade da linha ${k+1}"></div></td>
    <td data-l="Un.">${esc(i?un(i.unidade):'—')}</td>
    <td data-l="Preço unitário" class="num"><div class="cmp"><input data-ei="preco" data-masc="moeda" inputmode="decimal" placeholder="sem valor" value="${esc(l.preco===''||l.preco==null?'':fMoedaCampo(l.preco))}" aria-label="Preço da linha ${k+1}"></div></td>
@@ -22930,6 +22968,7 @@ function formE(c){
  c.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.efoto!==undefined){const f=t.files&&t.files[0];if(!f)return;if(f.size>20*1024*1024){toast('Arquivo maior que 20 MB.','erro');return}
    toast('Enviando o arquivo…');APP.assets.upload(f).then(r=>{d.anexo={id:r.id,nome:f.name,tipo:r.contentType,tam:r.sizeBytes};const w=$('#eFotoW',c);if(w)w.innerHTML=fotoE(d);toast('Arquivo anexado. Ele é gravado quando você confirmar a entrada.','ok')}).catch(err=>toast(err&&err.code==='unsupported_type'?'Tipo de arquivo não aceito. Use PDF ou imagem.':'Não foi possível enviar o arquivo.','erro'));return}
+  if(t.dataset.eprodfoto!==undefined){const l=d.itens[+t.dataset.eprodfoto];const f=t.files&&t.files[0];if(!l||!l.itemId||!f)return;if(!d.fotos)d.fotos={};const ant=d.fotos[l.itemId];if(ant&&ant.url)URL.revokeObjectURL(ant.url);d.fotos[l.itemId]={blob:f,url:URL.createObjectURL(f)};atuItens();return}
   if(t.dataset.ev&&t.tagName==='SELECT'){d[t.dataset.ev]=t.value;if(t.dataset.ev==='forma')vis();atuRes();return}
   if(t.dataset.edest!=null){const l=d.itens[+t.dataset.edest];if(l){l.destino=t.value;atuItens()}return}
   const li=t.closest('[data-li]');if(li&&t.dataset.ei==='itemId'){const k=+li.dataset.li;const id=t.value;
@@ -22954,11 +22993,16 @@ function formE(c){
 }
 async function salvarE(btn){
  const d=RE;if(!d)return;const r=conferirE(d);
- if(r.erros.length){d.tentou=true;const rs=$('#eResumo');if(rs)rs.innerHTML=resumoE(d);toast(r.erros[0],'erro');return}
+ if(r.erros.length){d.tentou=true;const rs=$('#eResumo');if(rs)rs.innerHTML=resumoE(d);toast(r.erros[0],'erro');
+  /* V226: falta a foto do produto: leva a tela até o botão da câmera da linha */
+  if(/foto do produto/.test(r.erros.join(' '))){const pf=document.querySelector('[data-eprodfoto]');const tr=pf&&pf.closest('tr');if(tr&&tr.scrollIntoView)tr.scrollIntoView({behavior:'smooth',block:'center'})}return}
  const c=r.c;const ant=d.id?DATA.almEntradas.find(x=>x.id===d.id):null;const J=juntarLinhasE(c.ls);
  const txt=nomeFornA(d.fornecedorId)+' · '+c.ls.length+' item(ns) · total '+fMoeda(c.total)+(c.total>0?(d.forma==='vista'?' · pago à vista ('+d.pagoVia+')':' · a prazo em '+c.parcelas.length+'x, 1º vencimento '+fData(c.parcelas[0].venc)):'')+'.'+(r.avisos.length?' Atenção: '+r.avisos.join(' '):'');
  if(!await confirmar(ant?'Salvar as alterações da entrada?':'Confirmar a entrada?',txt,{ok:ant?'Salvar':'Confirmar entrada'}))return;
  btn.disabled=true;const agora=agoraIso();
+ /* V226: a foto do produto tirada agora sobe e vai para o cadastro dele antes de qualquer registro; se falhar, nada é gravado */
+ try{for(const id of [...new Set(J.ls.map(l=>l.itemId))]){const f=(d.fotos||{})[id];if(f&&f.blob&&APP.assets)await guardarFotoItem(id,await subirFotoProduto(f.blob))}}
+ catch(err){btn.disabled=false;toast('Não foi possível guardar a foto do produto. Nada foi gravado. Tente de novo.','erro');return}
  /* V165: linhas que vão para o estoque do Combustível: liga o item ao produto do setor (cria se não existir) e guarda o destino */
  let destL=null;if(window.JB_ESTOQUE){try{destL=await JB_ESTOQUE.prepararLinhasEntrada(J.ls)}catch(err){btn.disabled=false;toast(String(err&&err.message||err)+' Nada foi gravado.','erro');return}}
  const rec={...(ant?clone(ant):{id:novoId(),criadoEm:agora,criadoPor:eu(),milheiros:null,precoMilheiro:null}),
@@ -24403,7 +24447,7 @@ function modalLancPr(tipo,pre){
   <div class="duas">${H.campoM('lpData','Data<i> *</i>',`<input id="lpData" type="date" max="${hoje()}" value="${hoje()}">`)}${H.campoM('lpObs',sai?'Para que (opcional)':'Observação (opcional)',`<input id="lpObs" autocomplete="off" placeholder="${sai?(coz?'Ex.: almoço de sexta':sc==='lim'?'Ex.: limpeza do refeitório':'Ex.: troca do rolamento da maromba'):''}">`)}</div>`;
  const linha=i=>{const e=estI(i.id);const m=sel.get(i.id);const semS=sai&&!(e.disp>0);
   return `<div class="apr-pki${m?' on':''}${semS&&!m?' off':''}"><label class="apr-pkc"><input type="checkbox" data-pk="${esc(i.id)}" ${m?'checked':''} ${semS&&!m?'disabled':''}><span class="apr-pkf">${fotoPr(i)||ic(IC_ESC[sc])}</span><span class="apr-pkn"><b>${esc(i.nome)}${sai&&i.categoria==='EPI'?' <i class="apr-epi-t">EPI</i>':''}</b><small>${esc([i.codigo,i.marca,nomeGrupo(i.grupoId)].filter(Boolean).join(' · '))}</small></span><em>${semS?(cmbInfo(i)&&cmbInfo(i).saldo>0?'no Combustível: use Saída no cartão':'sem saldo'):'tem '+esc(qtdUn(sai?e.disp:e.saldo,i))}</em></label>
-   ${m?`<div class="apr-pkq"><button type="button" data-menos="${esc(i.id)}" aria-label="Menos um">−</button><input type="number" step="any" min="0" inputmode="decimal" data-pq="${esc(i.id)}" value="${esc(m.q)}" placeholder="Qtd." aria-label="Quantidade de ${esc(i.nome)}"><button type="button" data-mais="${esc(i.id)}" aria-label="Mais um">+</button><span>${esc(un(i.unidade))}</span>${sai?'':`<input type="number" step="any" min="0" inputmode="decimal" data-pp="${esc(i.id)}" value="${esc(m.p)}" placeholder="Preço un. (opcional)" aria-label="Preço de uma unidade" class="apr-pp">`}</div>`:''}</div>`};
+   ${m?`<div class="apr-pkq"><button type="button" data-menos="${esc(i.id)}" aria-label="Menos um">−</button><input type="number" step="any" min="0" inputmode="decimal" data-pq="${esc(i.id)}" value="${esc(m.q)}" placeholder="Qtd." aria-label="Quantidade de ${esc(i.nome)}"><button type="button" data-mais="${esc(i.id)}" aria-label="Mais um">+</button><span>${esc(un(i.unidade))}</span>${sai?'':`<input type="number" step="any" min="0" inputmode="decimal" data-pp="${esc(i.id)}" value="${esc(m.p)}" placeholder="Preço un. (opcional)" aria-label="Preço de uma unidade" class="apr-pp">`}</div>`:''}${m&&!sai&&itemSemFoto(i)?fotoProdH(i,m.fotoBlob?{url:m.fotoUrl}:null,'data-pkfoto="'+esc(i.id)+'"'):''}</div>`};
  const resumoSel=v=>{const s=$('#lpS',v);const n=sel.size;
   s.innerHTML=n?`<b>${n} produto(s) marcado(s)</b>: ${esc([...sel.entries()].map(([id,m])=>{const i=ITEM(id);return (m.q?fQtd(+m.q)+' '+un(i.unidade)+' ':'')+nomeItem(i)}).join('; '))}`:'<span class="ajuda">Nenhum produto marcado ainda.</span>';
   const ep=$('#lpEpi',v);if(ep)ep.hidden=![...sel.keys()].some(ehEpi)};
@@ -24423,6 +24467,8 @@ function modalLancPr(tipo,pre){
   if(!ls.length){toast('Marque pelo menos um produto.','erro');return false}
   const sq=ls.find(l=>!(l.qtd>0));if(sq){toast('Informe a quantidade de '+nomeItem(ITEM(sq.itemId))+'.','erro');return false}
   const pr=ls.find(l=>l.preco!==''&&!(l.preco>=0));if(pr){toast('Preço inválido em '+nomeItem(ITEM(pr.itemId))+'.','erro');return false}
+  /* V226: entrada de produto do almoxarifado só com a foto do produto (a do cadastro vale) */
+  if(!sai){const sf=ls.map(l=>ITEM(l.itemId)).find(i=>i&&itemSemFoto(i)&&!(sel.get(i.id)||{}).fotoBlob);if(sf){toast('Tire a foto do produto: '+nomeItem(sf)+'. No almoxarifado o produto só entra no estoque com a foto.','erro');return false}}
   const data=H.valM(v,'lpData');if(!data||data>hoje()){toast('Informe uma data até hoje.','erro');return false}
   const quemT=String(H.valM(v,'lpQuem')||'').trim(),obs=String(H.valM(v,'lpObs')||'').trim();
   if(sai){let setor=String(H.valM(v,'lpSet')||'').trim();
@@ -24446,6 +24492,9 @@ function modalLancPr(tipo,pre){
   if(xo.semCompra&&ehCompraPr(mot)){toast('Compra se lança na Entrada de compra: tem fornecedor e gera o boleto.','erro');return false}
   /* V176: o nome diz o conteúdo da embalagem (ex.: 500 ml) e o estoque é em litro ou kg: confirma se a quantidade é de embalagens */
   for(const l of ls){const pc=await porConteudoPr(ITEM(l.itemId),l.qtd);if(!pc)return false;if(pc.f!==1){l.qtd=r3(l.qtd*pc.f);if(l.preco!==''&&+l.preco>0)l.preco=Math.round(+l.preco/pc.f*10000)/10000}}
+  /* V226: a foto tirada agora vira a foto do cadastro do produto antes da entrada */
+  if(APP.assets){try{for(const id of new Set(ls.map(l=>l.itemId))){const m=sel.get(id);if(m&&m.fotoBlob)await guardarFotoItem(id,await subirFotoProduto(m.fotoBlob))}}
+   catch(err){toast('Não foi possível guardar a foto do produto. Nada foi lançado. Tente de novo.','erro');return false}}
   if(ehCompraPr(mot)){const rc=await lancarCompraPr({v,ls,data,quemT,obs});if(rc===false)return false;U.ultMot=mot;return}
   /* V213: saldo inicial de produto que entrou por nota há pouco pode contar duas vezes: avisa antes */
   if(/saldo inicial|contagem/i.test(mot)){const dz=dobroSem(ls.map(l=>l.itemId));if(dz&&!await confirmar('Contagem em dobro?',dz,{ok:'Somar mesmo assim'}))return false}
@@ -24470,7 +24519,8 @@ function modalLancPr(tipo,pre){
    {const d=v.querySelector('[data-dupabre]');if(d)d.onclick=()=>{const ids=[...sel.keys()];if(ids.length!==1){toast('Marque só o produto repetido (um).','erro');return}v.remove();modalDuplicadoPr(ids[0])}}
    $('#lpQ',v).oninput=e=>{q=e.target.value;pinta(v)};
    {const nb=v.querySelector('[data-lpnovo]');if(nb)nb.onclick=()=>novoProd(v)}
-   lst.addEventListener('change',e=>{const b=e.target.closest('[data-pk]');if(!b)return;const id=b.dataset.pk;if(b.checked)sel.set(id,{q:'',p:''});else sel.delete(id);pinta(v);
+   lst.addEventListener('change',e=>{const pf=e.target.closest('[data-pkfoto]');if(pf){const m=sel.get(pf.dataset.pkfoto),f=pf.files&&pf.files[0];if(m&&f){if(m.fotoUrl)URL.revokeObjectURL(m.fotoUrl);m.fotoBlob=f;m.fotoUrl=URL.createObjectURL(f);pinta(v)}return}
+    const b=e.target.closest('[data-pk]');if(!b)return;const id=b.dataset.pk;if(b.checked)sel.set(id,{q:'',p:''});else sel.delete(id);pinta(v);
     if(b.checked){const i=lst.querySelector(`[data-pq="${CSS.escape(id)}"]`);if(i)i.focus()}});
    lst.addEventListener('input',e=>{const t=e.target;const id=t.dataset.pq||t.dataset.pp;if(!id||!sel.has(id))return;if(t.dataset.pq)sel.get(id).q=t.value;else sel.get(id).p=t.value;resumoSel(v)});
    lst.addEventListener('click',e=>{const b=e.target.closest('[data-menos],[data-mais],[data-novo]');if(!b)return;
@@ -24954,6 +25004,7 @@ function modalFotoPr(ini){
   if(ie&&ini.aoCadastrar){ini.aoCadastrar(ie,{});v.remove();toast(nomeItem(ie)+' já estava cadastrado: marcado na entrada.','ok');return false}
   if(ie){
    if(qtd===''){toast('Informe a quantidade.','erro');return false}
+   if(itemSemFoto(ie)&&!blob){toast('Tire a foto do produto: no almoxarifado todo material entra no estoque com foto.','erro');return false}
    const e=estI(ie.id);const tot0=window.JB_ESTOQUE&&JB_ESTOQUE.saldoTotalItem?JB_ESTOQUE.saldoTotalItem(ie):e.saldo;const d=r3(modo==='total'?qtd-tot0:qtd);
    if(d<0&&-d>e.disp+1e-9){toast('O saldo não pode ficar menor que o emprestado ('+qtdUn(e.emp,ie)+').','erro');return false}
    if(d>1e-9&&modo!=='total'){const dz=dobroSem([ie.id]);if(dz&&!await confirmar('Contagem em dobro?',dz,{ok:'Somar mesmo assim'}))return false}
@@ -25122,7 +25173,7 @@ window.ALMOX_V52={escolherItem:escolherItemAlm,abrirProduto:abrirProdutoAlm,ulti
  verMov:id=>{UM2.item=id;UM2.cat='';UM2.tipo='';UM2.de='';UM2.ate='';if(typeof fecharGaveta==='function')fecharGaveta();JBNAV.ir('#/almMov')},
  rascunho:()=>({RE,RS}),setRE:d=>{RE=d},setRS:d=>{RS=d}};
 /* V65: o Lançamento Inteligente por Foto usa estas mesmas rotinas (nada de cópia paralela) */
-window.ALM_IA_BASE={catAuto,ITEM,FORNA,estI,un,rotItem,rotItemM,ativo,CAT_NOMES,UNIDS,normT,proxCodigo,sincFinEntrada,catAlm,juntarLinhasE,conferirE,calcE,finDe,tagFin,TIT,shellS,cab,ABA_ALM,respP,fmtDoc,nomeFornA,SETS};
+window.ALM_IA_BASE={catAuto,ITEM,FORNA,estI,un,rotItem,rotItemM,ativo,CAT_NOMES,UNIDS,normT,proxCodigo,sincFinEntrada,catAlm,juntarLinhasE,conferirE,calcE,finDe,tagFin,TIT,shellS,cab,ABA_ALM,respP,fmtDoc,nomeFornA,SETS,grupoSugerido,grupoIdPara};
 /* ================= V146 (20/11/2026, pedido do Jeferson): valor depois, saída para a pessoa e requisição semanal =================
    · Produto "sem valor" (preço ainda em pesquisa): o valor posto depois vira o custo de referência do produto (vale
      enquanto ele não tiver compra com preço) e completa as saídas que saíram sem valor. A compra lançada sem preço
@@ -25827,9 +25878,9 @@ function montarConf(job){
  const destino=podeAlm()&&(estoque||!podeFin())?'almox':'fin';
  const linhas=L.itens.map((it,k)=>{const qtd=it.qtd!=null&&it.qtd>0?it.qtd:null;
   const total=it.total!=null?it.total:(qtd!=null&&it.unit!=null?r2(qtd*it.unit-(it.desc$||0)):null);
-  const v=vincular(it,F.docOk?F.docLido:'');const un=unSistema(it);
+  const v=vincular(it,F.docOk?F.docLido:'');const un=unSistema(it);const catN=(B.catAuto?B.catAuto(it.desc,it.cat):it.cat)||'';
   return{k,cod:it.cod,desc:it.desc,qtd,un:it.un,total,unit:it.unit,descL:it.desc$,conf:it.conf,alvo:v.id||'novo',como:v.como,score:v.score,
-   nomeNovo:it.desc,catNovo:(B.catAuto?B.catAuto(it.desc,it.cat):it.cat)||'',unNovo:un||'unidade',unLida:un}});
+   nomeNovo:it.desc,catNovo:catN,grupoNovo:B.grupoSugerido&&catN?B.grupoSugerido(it.desc,catN):'',unNovo:un||'unidade',unLida:un}});
  /* forma: o que o documento diz; sem informação, a pergunta única */
  let pag;
  if(L.pag.sit==='pago'&&L.pag.forma)pag={fonte:'documento',sit:'pago',forma:L.pag.forma,data:L.pag.data||'',evid:L.pag.evid};
@@ -26004,7 +26055,8 @@ function telaConf(){
     ${fotoLinhaH(l)}
     ${l.alvo==='novo'?`<div class="lia-novo"><input data-lial-k="nomeNovo" value="${esc(l.nomeNovo)}" aria-label="Descrição do item novo" style="flex:2;min-width:150px">
      <select data-lial-k="catNovo" aria-label="Categoria do item novo"><option value="">Categoria…</option>${B.CAT_NOMES.map(c=>`<option${c===l.catNovo?' selected':''}>${esc(c)}</option>`).join('')}</select>
-     <select data-lial-k="unNovo" aria-label="Unidade do item novo">${B.UNIDS.map(u=>`<option${u===l.unNovo?' selected':''}>${esc(u)}</option>`).join('')}</select></div>`:''}</td>`:''}
+     <select data-lial-k="unNovo" aria-label="Unidade do item novo">${B.UNIDS.map(u=>`<option${u===l.unNovo?' selected':''}>${esc(u)}</option>`).join('')}</select>
+     <input data-lial-k="grupoNovo" list="liaGrpL" value="${esc(l.grupoNovo||'')}" placeholder="Grupo do produto" aria-label="Grupo do item novo" style="flex:1;min-width:130px"></div>`:''}</td>`:''}
    <td class="acs"><button type="button" class="btn min" data-liaign="${l.k}">${l.ignorar?'Incluir':'Não lançar'}</button></td></tr>`).join('');
  const P=al.P;
  const pagH=(()=>{const p=C.pag;const formas=formasF();
@@ -26039,7 +26091,7 @@ function telaConf(){
    ${podeAlm()?`<button type="button" class="btn${almox?' on':''}" data-liadest="almox">${almox?'✓ ':''}Entrada no estoque + conta no Financeiro</button>`:''}
    ${podeFin()?`<button type="button" class="btn${!almox?' on':''}" data-liadest="fin">${!almox?'✓ ':''}Só no Financeiro (despesa sem estoque)</button>`:''}</div></div>
   ${L.itens.length?`<div class="lia-sec"><h3>Itens lidos (${C.linhas.filter(l=>!l.ignorar).length} de ${C.linhas.length})</h3>
-   <div class="tabwrap"><table class="tbl cartao lia-tb"><thead><tr><th>Lido no documento</th><th class="num">Quantidade</th><th class="num">Total do item</th>${almox?'<th>No estoque</th>':''}<th></th></tr></thead><tbody>${linhasH}</tbody></table></div></div>`:''}
+   <div class="tabwrap"><table class="tbl cartao lia-tb"><thead><tr><th>Lido no documento</th><th class="num">Quantidade</th><th class="num">Total do item</th>${almox?'<th>No estoque</th>':''}<th></th></tr></thead><tbody>${linhasH}</tbody></table>${almox?`<datalist id="liaGrpL">${[...new Set(DATA.almGrupos.filter(B.ativo).map(g=>g.nome))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:''}</div></div>`:''}
   <div class="lia-sec"><h3>Valores</h3><div class="lia-kv">
    ${almox?kv('Soma dos itens',esc(fMoeda(K.somaL))):''}${L.val.desconto?kv('Desconto',esc(fMoeda(L.val.desconto))):''}
    ${almox?`<div><span>Frete</span><b><input id="liaFrete" data-masc="moeda" inputmode="decimal" value="${esc(K.frete?fMoedaCampo(K.frete):'')}" placeholder="0,00" style="width:110px"></b></div>`:''}
@@ -26104,7 +26156,7 @@ function ligar(c){
  const conf=()=>{const w=$('#liaAlertas',c);if(w&&J&&J.C)w.innerHTML=htmlAlertas(alertas(J))};
  c.oninput=e=>{if(!J||!J.C)return;const t=e.target;const C=J.C;
   const tr=t.closest('[data-lial]');if(tr&&t.dataset.lialK){const l=C.linhas[+tr.dataset.lial];const k=t.dataset.lialK;if(!l)return;
-   if(k==='qtd')l.qtd=t.value===''?null:+t.value;else if(k==='total')l.total=t.value.trim()===''?null:lerMoeda(t.value);else if(k==='nomeNovo')l.nomeNovo=t.value;conf();return}
+   if(k==='qtd')l.qtd=t.value===''?null:+t.value;else if(k==='total')l.total=t.value.trim()===''?null:lerMoeda(t.value);else if(k==='nomeNovo')l.nomeNovo=t.value;else if(k==='grupoNovo'){l.grupoNovo=t.value;l.grupoMexeu=true}conf();return}
   if(t.id==='liaFrete'){C.frete=lerMoeda(t.value)||0;conf();return}
   if(t.id==='liaValor'){C.valorManual=lerMoeda(t.value)||0;conf();return}
   if(t.id==='liaFNome'){C.forn.nome=t.value;conf();return}
@@ -26113,7 +26165,7 @@ function ligar(c){
   if(t.dataset.lialFoto!=null){const l=C.linhas[+t.dataset.lialFoto];const f=t.files&&t.files[0];if(!l||!f)return;if(l.fotoUrl)URL.revokeObjectURL(l.fotoUrl);l.fotoBlob=f;l.fotoMeta=null;l.fotoUrl=URL.createObjectURL(f);renderTela();return}
   const tr=t.closest('[data-lial]');if(tr&&t.dataset.lialK){const l=C.linhas[+tr.dataset.lial];const k=t.dataset.lialK;if(!l)return;
    if(k==='alvo'){l.alvo=t.value;l.como=t.value==='novo'?'novo':'escolhido';if(C.destino==='almox')C.categoria=catAlmDe(C.linhas);renderTela();return}
-   if(k==='catNovo'){l.catNovo=t.value;if(C.destino==='almox')C.categoria=catAlmDe(C.linhas);conf();return}if(k==='unNovo'){l.unNovo=t.value;return}return}
+   if(k==='catNovo'){l.catNovo=t.value;if(C.destino==='almox')C.categoria=catAlmDe(C.linhas);if(!l.grupoMexeu&&B.grupoSugerido){l.grupoNovo=l.catNovo?B.grupoSugerido(l.nomeNovo||l.desc,l.catNovo):'';renderTela();return}conf();return}if(k==='unNovo'){l.unNovo=t.value;return}return}
   if(t.id==='liaForn'){C.forn.escolha=t.value;renderTela();return}
   if(t.id==='liaData'){C.data=t.value;conf();return}
   if(t.id==='liaCat'){C.categoria=t.value;C.catSugerida=false;conf();return}
@@ -26203,6 +26255,8 @@ async function efetivar(btn){
     const st={...MODS.almItens.padrao(),id:novoId(),nome,categoria:l.catNovo,unidade:l.unNovo,fornecedorId:fornId,apelidos:[{d:docF,c:l.cod||'',n:B.normT(l.desc)}],
      obs:'Cadastrado pelo Lançamento Inteligente por Foto'+(C.nota?' (documento nº '+C.nota+')':'')+'.'};
     if(l.fotoMeta)st.foto=l.fotoMeta;
+    /* V226: o item novo já nasce dentro de um grupo (o da tela de conferência, ou o sugerido pelo nome) */
+    {const gId=await B.grupoIdPara(String(l.grupoNovo||'').trim()||B.grupoSugerido(nome,l.catNovo),l.catNovo,'');if(gId)st.grupoId=gId}
     const v=conferirRegistro('almItens',st);const er=Object.values(v.erros||{});if(er.length)throw erroU('item','Item "'+nome+'": '+er[0]);
     const rec=await gravarRegistro('almItens',st,null,true);await aguardar(()=>B.ITEM(rec.id));mapa.set(l.k,rec.id);criados.set(ch,rec.id);R.passos.push('Item novo cadastrado: <b>'+esc(B.rotItem(B.ITEM(rec.id)||rec))+'</b> ('+esc(rec.unidade)+').')}
    /* V216: produto que já existia e ainda não tinha foto (ou teve a foto trocada) fica com a foto tirada agora */

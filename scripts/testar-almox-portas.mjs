@@ -68,7 +68,7 @@ const barra = () => page.evaluate(() => [...document.querySelectorAll('.alm-hist
 try {
   // 0. dados de exemplo
   await page.evaluate(async () => {
-    const mk = (o) => gravarRegistro('almItens', { ...MODS.almItens.padrao(), id: novoId(), ...o }, null, true);
+    const mk = (o) => gravarRegistro('almItens', { ...MODS.almItens.padrao(), id: novoId(), foto: { id: 'blob-fx', nome: 'produto.jpg', tipo: 'image/jpeg', tam: 1 }, ...o }, null, true);
     await mk({ nome: 'Rolamento 6205 2RS', categoria: 'Peças e manutenção', unidade: 'unidade', marca: 'SKF' });
     await mk({ nome: 'Disjuntor bipolar 32 A', categoria: 'Peças e manutenção', unidade: 'unidade' });
     await mk({ nome: 'Graxa para rolamento', categoria: 'Peças e manutenção', unidade: 'unidade' });

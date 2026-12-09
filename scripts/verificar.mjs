@@ -1614,6 +1614,26 @@ teste('almox-foto-produto', 'V216: foto do produto no cadastro do item novo da E
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-indicadores.mjs'), 'o teste dos indicadores roda na conferência automática');
 });
 
+teste('almox-foto-grupo', 'V226: todo lançamento do almoxarifado exige a foto do produto (a do cupom/nota segue opcional), a compra soma no estoque na hora, produto igual usa o cadastro que já existe e produto novo nasce dentro do grupo', () => {
+  const app = ler('app/jb-gestao.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
+  /* a regra: só o almoxarifado exige; Cozinha e Limpeza seguem opcionais (V216) */
+  assert.ok(app.includes("const itemSemFoto=i=>!!i&&escCat(i.categoria)==='alm'&&!(i.foto&&i.foto.id);"), 'a regra da foto vale só para o almoxarifado e o cadastro que já tem foto vale');
+  /* Entrada de compra digitada: bloqueia sem foto, mostra o botão na linha e envia a foto antes de gravar qualquer registro */
+  assert.ok(app.includes('tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.') && app.includes('data-eprodfoto'), 'a Entrada de compra não confirma sem a foto do produto e mostra o botão da câmera na linha');
+  assert.ok(app.includes('Não foi possível guardar a foto do produto. Nada foi gravado. Tente de novo.'), 'se a foto falhar, nada fica lançado pela metade');
+  /* Entrada de produtos já cadastrados (com e sem compra) e cadastro por foto */
+  assert.ok(app.includes('data-pkfoto') && app.includes("toast('Tire a foto do produto: '+nomeItem(sf)+'."), 'a entrada de produtos já cadastrados pede a foto do produto');
+  assert.ok(app.includes("if(itemSemFoto(ie)&&!blob){toast('Tire a foto do produto: no almoxarifado todo material entra no estoque com foto.','erro');return false}"), 'o cadastro por foto de produto que já existe sem foto também pede a foto');
+  /* produto igual não duplica; produto novo vai para o grupo */
+  assert.ok(app.includes('já estava cadastrado: a entrada usa o cadastro que já existe.'), 'produto igual (mesmo nome, categoria e marca) usa o cadastro que já existe');
+  assert.ok(app.includes('function grupoSugerido(nome,cat)') && app.includes('async function grupoIdPara(nome,cat,local)') && app.includes('const gId=await grupoIdPara('), 'produto novo nasce dentro de um grupo (o que existe, ou um criado pelo nome)');
+  assert.ok(app.includes('id="niG"') && app.includes('data-lial-k="grupoNovo"') && app.includes('B.grupoIdPara('), 'o grupo aparece no item novo da Entrada de compra e da nota por foto');
+  /* o que já existia continua: a exigência da V216 e o formulário clássico de ajustes */
+  assert.ok(app.includes("if(comFoto&&escCat(st.categoria)==='alm'&&!blobN){toast('Tire a foto do produto"), 'a regra da V216 do item novo foi mantida');
+  if (ci) assert.ok(ci.includes('node scripts/testar-almox-foto-grupo-v226.mjs'), 'o teste da V226 roda na conferência automática');
+});
+
 teste('acesso-teste-motorista', 'V191: link de teste do motorista: função própria (não toca o jb-auth), só conta de motorista, código só como hash, sem segredo no repositório', () => {
   const mot = ler('nuvem/motorista.html');
   assert.ok(mot.includes("'/functions/v1/jb-teste/'") && mot.includes('[#&]teste=') && mot.includes('id="faixa-teste"') && mot.includes("sessionStorage.setItem(K_TESTE, '1')"), 'a página lê o link, mostra a faixa MODO TESTE e guarda a marca só na aba');

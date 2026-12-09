@@ -139,6 +139,8 @@ try {
   await page.click('#liaOk'); await confirmarDialogo();
   await fase('pronto');
   ok(await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 500)); const novo = DATA.almItens.filter((i) => /luva de raspa/i.test(i.nome)); const ex = DATA.almItens.find((i) => i.id === 'it1'); return novo.length === 1 && !!(novo[0].foto && novo[0].foto.id) && !!(ex.foto && ex.foto.id); }), 'o item novo nasce com a foto e o item que já existia guarda a foto tirada na nota');
+  /* V226: o item novo da nota nasce dentro de um grupo (luva → Luvas) e o grupo existe no cadastro de grupos */
+  ok(await page.evaluate(() => { const n = DATA.almItens.find((i) => /luva de raspa/i.test(i.nome)); const g = n && DATA.almGrupos.find((x) => x.id === n.grupoId); return !!g && /^luva/i.test(g.nome); }), 'o item novo da nota já nasce dentro de um grupo (Luvas)');
   const r1 = await page.evaluate(async () => {
     await new Promise((r) => setTimeout(r, 400));
     const f = DATA.almFornecedores.find((x) => x.doc === '11222333000181');

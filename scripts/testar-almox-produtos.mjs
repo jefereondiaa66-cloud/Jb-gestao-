@@ -52,6 +52,8 @@ const confirmar = async () => { await page.waitForSelector('.veu .btn.perigo, .v
 /* uma imagem PNG pequena (2×2) para a foto do produto */
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwnwEIGBgYGBgYGAAB/wH/1dEu9QAAAABJRU5ErkJggg==', 'base64');
 try {
+  /* V226: todo produto do almoxarifado entra com foto; este teste simula o envio da foto (o banco simulado não guarda imagens) */
+  await page.evaluate(() => { APP.assets = { upload: async (f) => ({ id: 'blob-prod-' + f.size, contentType: f.type, sizeBytes: f.size }) }; });
   // 1. o início leva para o Estoque / Produtos
   await ir('#/setor-almox', '#svCorpo');
   ok(await page.locator('#svCorpo a[href="#/almProdutos"]').count() >= 1, 'início tem o botão Estoque / Produtos');

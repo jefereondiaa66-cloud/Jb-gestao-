@@ -64,7 +64,7 @@ const marcar = async (busca, qtd) => { await page.fill('#lpQ', busca); await pag
 try {
   // 0. dados de exemplo
   await page.evaluate(async () => {
-    const mk = (o) => gravarRegistro('almItens', { ...MODS.almItens.padrao(), id: novoId(), ...o }, null, true);
+    const mk = (o) => gravarRegistro('almItens', { ...MODS.almItens.padrao(), id: novoId(), foto: { id: 'blob-fx', nome: 'produto.jpg', tipo: 'image/jpeg', tam: 1 }, ...o }, null, true);
     await mk({ nome: 'Rolamento 6205 2RS', categoria: 'Peças e manutenção', unidade: 'unidade' });
     await mk({ nome: 'Arroz tipo 1 5 kg', categoria: 'Cozinha', tipoCoz: 'Mercearia', unidade: 'pacote' });
     await mk({ nome: 'Detergente neutro 500 ml', categoria: 'Limpeza', unidade: 'unidade' });

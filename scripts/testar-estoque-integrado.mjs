@@ -30,10 +30,10 @@ const docs = [
 const hashTxt = (t) => { let h = 0; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
 const almItens = {
     fa1: { id: 'fa1', jbt: 'fornecedor', nome: 'Distribuidora Fictícia', doc: CNPJ, ativo: true, data: hoje, criadoEm: '2026-11-01T09:00:00.000Z' },
-    i_balde: { id: 'i_balde', jbt: 'item', codigo: 'PEC-901', nome: 'BALDE OLEO 10W40 TESTE', categoria: 'Peças e manutenção', unidade: 'unidade', ativo: true, data: hoje, criadoEm: '2026-11-01T09:00:00.000Z' },
-    i_filtro: { id: 'i_filtro', jbt: 'item', codigo: 'PEC-902', nome: 'FILTRO LUBRIFICANTE TESTE', categoria: 'Peças e manutenção', unidade: 'unidade', ativo: true, data: hoje, criadoEm: '2026-11-01T09:00:00.000Z' },
-    i_luva: { id: 'i_luva', jbt: 'item', codigo: 'EPI-901', nome: 'Luva de raspa teste', categoria: 'EPI', unidade: 'par', ativo: true, data: hoje, criadoEm: '2026-11-01T09:00:00.000Z' },
-    i_soja: { id: 'i_soja', jbt: 'item', codigo: 'COZ-901', nome: 'Óleo de soja teste', categoria: 'Cozinha', unidade: 'unidade', ativo: true, data: hoje, criadoEm: '2026-11-01T09:00:00.000Z' } };
+    i_balde: { id: 'i_balde', jbt: 'item', foto: { id: 'blob-fx', nome: 'produto.jpg', tipo: 'image/jpeg', tam: 1 }, codigo: 'PEC-901', nome: 'BALDE OLEO 10W40 TESTE', categoria: 'Peças e manutenção', unidade: 'unidade', ativo: true, data: hoje, criadoEm: '2026-11-01T09:00:00.000Z' },
+    i_filtro: { id: 'i_filtro', jbt: 'item', foto: { id: 'blob-fx', nome: 'produto.jpg', tipo: 'image/jpeg', tam: 1 }, codigo: 'PEC-902', nome: 'FILTRO LUBRIFICANTE TESTE', categoria: 'Peças e manutenção', unidade: 'unidade', ativo: true, data: hoje, criadoEm: '2026-11-01T09:00:00.000Z' },
+    i_luva: { id: 'i_luva', jbt: 'item', foto: { id: 'blob-fx', nome: 'produto.jpg', tipo: 'image/jpeg', tam: 1 }, codigo: 'EPI-901', nome: 'Luva de raspa teste', categoria: 'EPI', unidade: 'par', ativo: true, data: hoje, criadoEm: '2026-11-01T09:00:00.000Z' },
+    i_soja: { id: 'i_soja', jbt: 'item', foto: { id: 'blob-fx', nome: 'produto.jpg', tipo: 'image/jpeg', tam: 1 }, codigo: 'COZ-901', nome: 'Óleo de soja teste', categoria: 'Cozinha', unidade: 'unidade', ativo: true, data: hoje, criadoEm: '2026-11-01T09:00:00.000Z' } };
 const grupos = {};
 Object.values(almItens).forEach((r) => { const k = mes + '-s' + (hashTxt(r.id) % 6); (grupos[k] = grupos[k] || { chave: k, items: {} }).items[r.id] = r; });
 Object.entries(grupos).forEach(([k, d]) => docs.push(['alm', k, d]));
@@ -88,6 +88,8 @@ try {
       total: (pid, iid) => { const i = window.ALMOX_V52.ITEM(iid); const f = +(i && i.fatorSetor) || 1; return Math.round((ALMOX_V52.estI(iid).saldo * f + saldoP(pid)) * 1000) / 1000; },
       mestre: (pid) => DATA.almItens.find((i) => i.produtoSetorId === pid),
       entradaAlm: async (draft) => { const d = { ...ALMOX_V52.rascunhoE(null), fornecedorId: 'fa1', forma: 'prazo', nParc: 1, ...draft }; ALMOX_V52.setRE(d); const antes = DATA.almEntradas.length;
+        /* V226: produto do almoxarifado só entra com foto no cadastro; aqui o cadastro de exemplo já tem a foto */
+        for (const l of (draft.itens || [])) { const it = ALMOX_V52.ITEM(l.itemId); if (it && !(it.foto && it.foto.id)) { const ant = JSON.parse(JSON.stringify(it)); await gravarRegistro('almItens', { ...ant, foto: { id: 'blob-fx', nome: 'produto.jpg', tipo: 'image/jpeg', tam: 1 } }, ant, false); } }
         JBNAV.ir('#/almEntrada/nova'); await T.esperar(() => document.querySelector('#eOk')); await T.dorme(200); document.querySelector('#eOk').click();
         await T.dorme(300); if (DATA.almEntradas.length === antes && document.querySelector('.veu .modal [data-r="1"]')) await T.ultimoOk();
         await T.esperar(() => DATA.almEntradas.length > antes, 8000); await T.sinc(); return DATA.almEntradas.find((e) => !window.__vistas || !window.__vistas.has(e.id)); },

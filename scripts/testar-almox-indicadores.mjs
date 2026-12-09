@@ -86,7 +86,7 @@ const proxN = (a, b) => Math.abs(a - b) < 0.006;
 try {
   // 0. dados de exemplo
   await page.evaluate(async () => {
-    const mk = (o) => gravarRegistro('almItens', { ...MODS.almItens.padrao(), id: novoId(), ...o }, null, true);
+    const mk = (o) => gravarRegistro('almItens', { ...MODS.almItens.padrao(), id: novoId(), foto: { id: 'blob-fx', nome: 'produto.jpg', tipo: 'image/jpeg', tam: 1 }, ...o }, null, true);
     await mk({ nome: 'Parafuso M8', categoria: 'Peças e manutenção', unidade: 'unidade', minimo: 90 });
     await mk({ nome: 'Arroz 5 kg', categoria: 'Cozinha', unidade: 'unidade', minimo: 4 });
     await mk({ nome: 'Detergente 500 ml', categoria: 'Limpeza', unidade: 'unidade', minimo: 20 });
