@@ -2659,6 +2659,20 @@ teste('embalagem-vendas', 'V240: o custo de filme, fita PET e selos acontece na 
   assert.ok(app.includes('Embalagem das vendas → Insumos'), 'a tabela "de onde vêm os números" explica a regra nova');
 });
 
+teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes("'ctlGuia'") && app.includes("{r:'#/ctlGuia',m:'ctlGuia',ic:'livro',l:'Guia do controller'}"), 'rota e aba ctlGuia registradas no setor');
+  assert.ok(app.includes("['Aprendizado',['ctlGuia']]"), 'grupo Aprendizado no menu');
+  assert.ok(app.includes('<script id="guia-controladoria-v242">'), 'bloco aditivo do guia');
+  assert.ok(app.includes('window.GUIA_CTL={tela:telaGuia,pdf:pdfGuia'), 'o guia expõe tela e PDF');
+  assert.ok(app.includes('valInd,mesSel,fechado,') && app.includes('V242: o Guia do controller lê por aqui'), 'CONTROLADORIA exporta valInd/mesSel/fechado para o guia (só leitura)');
+  assert.ok(app.includes("if(aba==='ctlGuia'&&window.GUIA_CTL)"), 'PDF da aba Guia = relatório gerencial');
+  // conteúdo mínimo pedido no prompt do dono
+  ['Guia do controller','DRE linha a linha','Necessidade de capital de giro','efeito tesoura','Liquidez corrente','Retorno sobre o patrimônio líquido','Ciclo financeiro','Margem de contribuição','Guia de conversa com o empresário','Roteiro de investigação','Resumo executivo','Casos práticos completos','Lei 6.404/1976','Fleuriet','Eliseu Martins','Assaf Neto'].forEach(t => assert.ok(app.includes(t), 'conteúdo: ' + t));
+  assert.ok(app.includes('gc-tag fato') && app.includes('gc-tag hip'), 'fato × hipótese etiquetados');
+  assert.ok(app.includes('O sistema ainda não calcula este indicador') || app.includes('O sistema ainda não tem este número'), 'o que falta aparece como falta, nunca inventado');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
