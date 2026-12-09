@@ -2458,6 +2458,37 @@ teste('lenha-continuo', 'V224: forno contínuo baixa 0,65 m³ por milheiro enfor
   }
 });
 
+teste('barro-lancamento', 'V227: Setor do Barro: Central de lançamentos, carrada por carrada com ticket, outras despesas, abastecimento com ticket e telas do diesel DENTRO do setor; só caçambas do setor', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('/* ================= V227 (09/12/2026)'), j = app.indexOf('Object.assign(TELAS_V,{\n barroCentral:naB(', i);
+  assert.ok(i > 0 && j > i, 'bloco V227 do Barro encontrado');
+  const bloco = app.slice(i, j);
+  for (const r of ['barroCentral', 'barroCarrada', 'barroOutras', 'barroReb', 'barroCompra', 'barroAbast']) {
+    assert.ok(app.includes("'" + r + "'"), 'rota ' + r + ' existe');
+  }
+  for (const par of ["barroCentral:naB('barroCentral',telaCentralB)", "barroCarrada:naB('barroCarrada',telaCarrada)", "barroOutras:naB('barroOutras',telaOutras)", "barroReb:naB('barroReb',telaReb)", "barroCompra:naB('barroCompra',telaCompraB)", "barroAbast:naB('barroAbast',telaAbast)"]) assert.ok(app.includes(par), 'a tela abre pelo quadro do Barro (naB): ' + par);
+  assert.ok(app.includes("{r:'#/barroCentral',m:'barroCentral'") && app.includes("{r:'#/barroCarrada'") && app.includes("{r:'#/barroOutras'"), 'abas novas no setor');
+  assert.ok(app.includes("'#/rebBarro'") && bloco.includes('MAPA_B227'), 'os atalhos do Combustível são trocados por telas do Barro');
+  assert.ok(app.includes("return !x?'#/barroReb':x.tipo==='compra'?'#/barroCompra'"), 'o ticket e a lista do diesel voltam para o Barro, não para o Combustível');
+  assert.ok(app.includes('function ticketAB(id)') && app.includes('ticketAB(novo.id)'), 'cada abastecimento abre o seu ticket');
+  assert.ok(bloco.includes("origem:'carrada'") && bloco.includes('qtd:1') && bloco.includes('for(let i=0;i<k.q;i++)'), 'cada carrada vira um lançamento, com uma carrada só');
+  assert.ok(bloco.includes("'Por diária'") || bloco.includes('diária'), 'motorista por diária não lança carrada solta');
+  assert.ok(bloco.includes("origem:'despesa',soDespesa:true"), 'outras despesas viram lançamento próprio');
+  assert.ok(app.includes("d.soDespesa&&(d.outros||[]).some(o=>o.tipo&&n0(o.valor)>0)"), 'a extração aceita lançamento só de despesa');
+  assert.ok(app.includes("const rapidoB=x=>!!x&&(x.origem==='carrada'||x.origem==='despesa')"), 'aviso de duplicado não vale para carrada/despesa lançadas uma a uma');
+  assert.ok(app.includes('if(r.__h!==h){r.innerHTML=h;r.__h=h}'), 'o resumo só é redesenhado quando muda (o toque em Lançar não se perde)');
+  assert.ok(app.includes("optsCacB=m=>ord(DATA.barroCac.filter(k=>ativo(k)||k.id===m)"), 'a caçamba só lista as cadastradas no setor');
+  for (const c of ['tipoVeiculo', 'marca', 'modelo', 'capacidadeM3', 'proprietario']) assert.ok(app.includes("k:'" + c + "'"), 'cadastro da caçamba tem ' + c);
+  for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V227 não pode usar ' + proibido);
+  assert.ok(!/service_role|sb_secret|eyJhbGci/.test(bloco), 'sem chaves no bloco');
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) {
+    const ci = ler('.github/workflows/verificar.yml');
+    assert.ok(existsSync(join(RAIZ, 'docs/barro-lancamento-v227.md')) && ler('docs/barro-lancamento-v227.md').includes('JB_SEM_COMP1'), 'documento da V227 com o jeito de desligar o ticket');
+    assert.ok(ler('scripts/testar-barro-lancamento-v227.mjs').includes('V227'), 'teste no navegador da V227');
+    assert.ok(ci.includes('node scripts/testar-barro-lancamento-v227.mjs'), 'teste no navegador roda na conferência automática');
+  }
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

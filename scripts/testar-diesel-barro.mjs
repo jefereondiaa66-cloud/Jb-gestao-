@@ -590,6 +590,7 @@ try {
     ok(await page.locator('#abUsar').count() === 1, 'existe o botão "Usar" a média das compras do barro, se o dono quiser');
     await page.selectOption('#abMaq', 'l_esc'); await esp(page, 500);
     await page.fill('#abLitros', '100'); await esp(page, 250);
+    await page.evaluate(() => { window.JB_SEM_COMP1 = true; }); /* V227: cada abastecimento agora abre o ticket; aqui o assunto é o diesel, então liga o jeito antigo */
     await page.click('#abOk'); await esp(page, 500); await sim(page);
     ok((await abast()).length === 0, 'sem digitar o preço do litro o abastecimento não é gravado (não usa o preço do diesel da fábrica)');
     await page.fill('#abPreco', '6.2'); await esp(page, 250);
@@ -597,10 +598,12 @@ try {
     ok(/R\$\s*620,00/.test(calc) && /3\.900 L/.test(calc), `mostra o custo (100 L × R$ 6,20 = R$ 620,00) e o estoque depois (3.900 L): ${calc.replace(/\s+/g, ' ').slice(0, 160)}`);
     /* c) validações: nada é gravado se faltar dado */
     await page.selectOption('#abMaq', ''); await esp(page, 400); await page.fill('#abLitros', '100'); await page.fill('#abPreco', '6.2');
+    await page.evaluate(() => { window.JB_SEM_COMP1 = true; }); /* V227: cada abastecimento agora abre o ticket; aqui o assunto é o diesel, então liga o jeito antigo */
     await page.click('#abOk'); await esp(page, 500); await sim(page);
     ok((await abast()).length === 0, 'sem escolher a máquina o abastecimento não é gravado');
     /* d) lançar */
     await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400); await page.fill('#abLitros', '100'); await page.fill('#abPreco', '6.2'); await page.fill('#abOper', 'André'); await esp(page, 200);
+    await page.evaluate(() => { window.JB_SEM_COMP1 = true; }); /* V227: cada abastecimento agora abre o ticket; aqui o assunto é o diesel, então liga o jeito antigo */
     await page.click('#abOk'); await esp(page, 900); await sim(page); await esp(page, 700);
     let ab = await abast();
     ok(ab.length === 1 && ab[0].litros === 100 && ab[0].precoL === 6.2 && ab[0].custo === 620 && ab[0].localId === 'l_esc' && ab[0].operador === 'André' && ab[0].combustivel === 'Diesel S10', 'fica gravado um abastecimento: Escavadeira, 100 L, R$ 6,20 o litro, custo R$ 620,00, operador André');
@@ -644,6 +647,7 @@ try {
     ok(Math.abs(+(await page.inputValue('#abPreco')) - med) < 0.00015, `"Usar" põe a média ponderada das compras do barro (R$ ${med.toLocaleString('pt-BR', { minimumFractionDigits: 4 })}): ${await page.inputValue('#abPreco')}`);
     /* cada lançamento guarda o preço que foi digitado: um novo lançamento com outro preço não muda o primeiro */
     await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400); await page.fill('#abPreco', '7.5'); await page.fill('#abLitros', '10'); await esp(page, 250);
+    await page.evaluate(() => { window.JB_SEM_COMP1 = true; }); /* V227: cada abastecimento agora abre o ticket; aqui o assunto é o diesel, então liga o jeito antigo */
     await page.click('#abOk'); await esp(page, 900); await sim(page); await esp(page, 700);
     ab = await abast();
     const p1 = ab.find((x) => x.litros === 100), p2 = ab.find((x) => x.litros === 10);
@@ -666,7 +670,8 @@ try {
     ok(/0 L/.test((await page.evaluate(() => T.kpi('Consumo hoje'))).v), 'o consumo do dia volta a 0 L');
     /* i) saldo negativo: só com autorização e motivo */
     await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400); await page.fill('#abLitros', '7000'); await page.fill('#abPreco', '6.2'); await esp(page, 200);
-    await page.click('#abOk'); await esp(page, 700);
+    await page.evaluate(() => { window.JB_SEM_COMP1 = true; }); /* V227: cada abastecimento agora abre o ticket; aqui o assunto é o diesel, então liga o jeito antigo */
+    await page.click('#abOk'); await esp(page, 700); await page.evaluate(() => { window.JB_SEM_COMP1 = false; });
     /* 7.000 L é bem mais que um abastecimento comum: primeiro o aviso, depois a autorização do saldo negativo */
     await page.locator('.veu button', { hasText: /^\s*Lançar\s*$/ }).click({ delay: 80 }); await esp(page, 700);
     await page.locator('.veu button', { hasText: 'Autorizar e lançar' }).click({ delay: 80 }); await esp(page, 600);
