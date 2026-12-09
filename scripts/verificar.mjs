@@ -1758,7 +1758,7 @@ teste('almoco', 'Controle de refeições da Cozinha (V160 almoço; V162 café, a
   assert.ok(b.includes('function modalFoto(){') && b.includes('const L=window.ALM_IA_LER;const M=L&&L.motor?await L.motor():null;')
     && b.includes('const xs=k.xs.map(x=>itemNovo(x.fid,d,true,regDe(d,x.fid,x.ref),x.ref));') && !/itemNovo\([^)]*,false,/.test(b.slice(b.indexOf('function modalFoto(){'), b.indexOf('/* ---------- 11.'))), 'lançar por foto: lê, confere e só marca SIM');
   if (existsSync(join(RAIZ, 'supabase/functions/jb-ler-documento/index.ts'))) assert.ok(ler('supabase/functions/jb-ler-documento/index.ts').includes('|| !!(p.cozinha && p.cozinha.criar)'), 'a função de leitura atende a Cozinha');
-  assert.ok(nv.includes('window.JB_MODULO_SRV = function (m) {') && b.includes("const soCozinha=()=>{try{return typeof window.JB_MODULO_SRV==='function'&&!window.JB_MODULO_SRV('almox')&&!!window.JB_MODULO_SRV('cozinha')}"), 'só a Cozinha: direto para as refeições');
+  assert.ok((nv.includes('window.JB_MODULO_SRV = function (m) {') || nv.includes('window.JB_MODULO_SRV = function (m, op) {')) && b.includes("const soCozinha=()=>{try{return typeof window.JB_MODULO_SRV==='function'&&!window.JB_MODULO_SRV('almox')&&!!window.JB_MODULO_SRV('cozinha')}"), 'só a Cozinha: direto para as refeições');
   /* banco: coleções, regras e cadastro rápido, com reversão e sem apagar nada
      (o pacote que vai para o Netlify não leva a pasta supabase/: a migração é conferida só no repositório) */
   if (existsSync(join(RAIZ, 'supabase/migrations'))) {
@@ -2528,6 +2528,13 @@ teste('lenha-continuo', 'V224: forno contínuo baixa 0,65 m³ por milheiro enfor
     assert.ok(ler('scripts/testar-lenha-continuo.mjs').includes('V224'), 'teste no navegador da V224');
     assert.ok(ci.includes('node scripts/testar-lenha-continuo.mjs'), 'teste no navegador roda na conferência automática');
   }
+});
+
+teste('cozinha-cadastro', 'Cozinha: o cadastro rápido de funcionário vale para quem tem no servidor a permissão de criar na Cozinha ou no Setor Pessoal (ex.: gerente), a mesma regra do jb_almoco_cadastrar', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes("const podeCadastrar=()=>podeLancar()&&(CADASTRA.includes(APP.papel)||criaNoSrv());"), 'cadastro rápido por perfil OU por permissão do servidor');
+  assert.ok(app.includes("JB_MODULO_SRV('cozinha','criar')") && app.includes("JB_MODULO_SRV('dp','criar')"), 'confere criar na Cozinha ou no DP');
+  if (existsSync(join(RAIZ, 'nuvem/jb-nuvem.js'))) assert.ok(ler('nuvem/jb-nuvem.js').includes("return !!(p && p[op || 'ler']);"), 'a nuvem responde pela permissão pedida (ler, criar…)');
 });
 
 teste('diesel-central', 'V235: estoque central de diesel S10 (Barro e Fábrica): saldo do item soma o histórico do Barro, sem copiar lançamento; tela nos dois setores; aviso de entrada repetida; ponte relê o documento em conflito', () => {

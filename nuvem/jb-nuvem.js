@@ -407,9 +407,10 @@
   };
   /* 25/11/2026: o programa pergunta se a pessoa tem um módulo no servidor (quem tem só a Cozinha, sem o Almoxarifado,
      usa só as telas das refeições). Administrador tem todos. */
-  window.JB_MODULO_SRV = function (m) {
+  /* 09/12/2026: com o segundo argumento ('criar', 'editar' ou 'excluir'), pergunta por essa permissão; sem ele, por 'ler' */
+  window.JB_MODULO_SRV = function (m, op) {
     if (!eu || eu.admin) return true;
-    var p = eu.permissoes && eu.permissoes[m]; return !!(p && p.ler);
+    var p = eu.permissoes && eu.permissoes[m]; return !!(p && p[op || 'ler']);
   };
   function ligarTempoReal() {
     sb.channel('jb-docs').on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, function (p) {
