@@ -80,6 +80,6 @@ export function sementeDP(agora) {
   docs.push(['contratos', 'co2', { id: 'co2', numero: 'C-002', funcionarioId: 'f11', tipo: 'Contrato de experiência', situacao: 'Vigente', inicio: D(-45), termino: D(45), diasAlerta: 15, objeto: 'Exemplo' }]);
   // folha do mês passado fechada (o mês corrente fica aberto: a tela calcula na hora)
   const mp = mes(-1);
-  docs.push(['folhas', mp, { id: mp, competencia: mp, situacao: 'Fechada', fechadoEm: mp + '-28T18:00:00.000Z', itens: F.filter((x) => x[7] === 'Ativo' || x[7] === 'Em férias').map((x) => ({ funcionarioId: x[0], nome: x[1], forma: x[4], fixo: x[5], diarias: 0, producao: 0, extras: 0, descFaltas: 0, descAtrasos: 0, descVales: 0, jaPago: 0, bruto: x[5], descontos: 0, total: x[5] })), totais: { pessoas: 10, liquido: 21000 } }]);
+  docs.push(['folhas', mp, { id: mp, competencia: mp, situacao: 'Fechada', fechadoEm: mp + '-28T18:00:00.000Z', itens: F.filter((x) => x[7] === 'Ativo' || x[7] === 'Em férias').map((x) => ({ funcionarioId: x[0], nome: x[1], contratacao: x[8], setor: x[2], forma: x[4], fixo: x[5], diarias: 0, producao: 0, extras: 0, descFaltas: 0, descAtrasos: 0, descVales: 0, jaPago: 0, bruto: x[5], descontos: 0, total: x[5] })), totais: { pessoas: 10, liquido: 21000 } }]);
   return docs;
 }

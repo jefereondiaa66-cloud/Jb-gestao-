@@ -1330,6 +1330,36 @@ teste('vidro', 'Produção no visual "Vidro claro", parte 3 (V206): janela de la
   assert.ok(!/\.remove\(\)|removeChild|innerHTML\s*=\s*''/.test(b), 'não tira nada da tela');
 });
 
+teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V236): só com a chave, só nas telas do DP, só aparência e leitura; a única gravação é a de sempre (marcar alerta como lido)', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const somem = { 'vidro-dp': ['.c2-home .c2-ola', '.vdp-faixa::-webkit-scrollbar'], 'vidro-dp-2': ['#resumoMod', '.fx-abas', '.vdp-tab:not(.vdp-semana) thead'] };
+  for (const id of ['vidro-dp', 'vidro-dp-2']) {
+    const m = new RegExp('<style id="' + id + '">([\\s\\S]*?)</style>').exec(app); assert.ok(m, 'aparência do ' + id);
+    const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
+    const regras = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length > 40, 'regras lidas em ' + id);
+    for (const r of regras) for (const sel of partes(r[1])) assert.ok(/^html\.vis-vc body\.vc-dp(\.vc-d-[\w-]+)?(\s|$|:)/.test(sel), 'regra fora da chave e do DP: ' + sel);
+    assert.ok(!/visibility\s*:|pointer-events|opacity\s*:|url\(|@import/.test(css), 'nada travado nem buscado de fora (' + id + ')');
+    const lista = regras.filter((r) => /display\s*:\s*none/.test(r[2])).flatMap((r) => partes(r[1]).map((x) => x.replace(/^html\.vis-vc body\.vc-dp(\.vc-d-[\w-]+)?\s*/, '')));
+    assert.deepEqual([...new Set(lista)].sort(), somem[id].slice().sort(), 'só enfeite ou duplicata exata some da vista (' + id + ')');
+    const j = new RegExp('<script id="' + id + '">([\\s\\S]*?)</script>').exec(app); assert.ok(j, 'bloco ' + id); const b = j[1];
+    assert.ok(!/classList\.(add|toggle|remove)\(\s*['"]vis-vc|className\s*\+?=[^;\n]*vis-vc/.test(b), 'não liga a chave por conta própria');
+    assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
+    assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|gravarVersao|chamar|fetch)\s*\(/.test(b) && !/\.set\(|localStorage|jbcore|execute_sql/.test(b), 'só chama funções que leem (ou a gravação de sempre da tela antiga)');
+  }
+  const b1 = /<script id="vidro-dp">([\s\S]*?)<\/script>/.exec(app)[1], b2 = /<script id="vidro-dp-2">([\s\S]*?)<\/script>/.exec(app)[1];
+  assert.ok(b1.includes("const ligado=()=>document.documentElement.matches('.vis-vc');") && b1.includes("const on=ligado()&&ROTAS.includes(r.mod);") && b1.includes("b.classList.toggle('vc-dp',on);"), 'só com a chave e só nas telas do DP');
+  assert.ok(b1.includes("const ABAS=[['inicio','Início','painel','Início'],['pessoas','Pessoas','pessoas','Pessoas'],['ponto','Ponto','relogio','Ponto e lançamentos'],['lanc','Lançamentos','mais','Ponto e lançamentos'],") && b1.includes("['rel','Relatórios','grafico','Relatórios']"), 'as 10 abas do desenho sobre as áreas do menu (AREAS_MS)');
+  assert.ok(b1.includes('msAbrirAba(x)') && b1.includes('msIrArea(a.g)') && b1.includes("JBNAV.ir('#/pontoFacial')"), 'as abas e os módulos abrem as telas pelas funções de sempre');
+  assert.ok(b1.includes('if(f.parentNode===c){if(ult&&ult.nextElementSibling!==f)ult.insertAdjacentElement') && b1.includes('queueMicrotask(vestir)') && b1.includes('if(obs)obs.disconnect();'), 'um observador só, agendado, desligado enquanto veste; a faixa não briga com a trilha de sempre');
+  assert.ok(b1.includes("if(a!==ligado()&&!window.JB_VIDRO_PROD&&typeof APP!=='undefined'&&APP.pronto&&typeof renderTela==='function')"), 'ligar ou desligar redesenha a tela inteira');
+  assert.ok(b1.includes('const pessoas=()=>seguro(()=>filtroSetor(DATA.funcionarios||[],f=>f.setor),[]);') && b1.includes("const sens=seguro(()=>veSensivel(),false);") && b1.includes("alertasVisiveis().filter(a=>!PREFS.lidas[a.key])"), 'números dos dados que já existem, com o escopo do perfil e o sigilo de sempre');
+  assert.ok(b2.includes("seguro(()=>linhasFiltradas('funcionarios'),[])") && b2.includes("mostraSal=sens();") && b2.includes("marcarLidas([li.dataset.vdpLido],li.dataset.v==='1')"), 'a lista usa as mesmas linhas da lista de sempre, salário só com permissão e "lido" grava como a tela antiga');
+  assert.ok((b2.match(/marcarLidas\(/g) || []).length === 1, 'a única função que grava é a marcarLidas, da tela antiga');
+  assert.ok(b2.includes("det.className='vdp-antigo'") && b2.includes('det.appendChild(painel)'), 'a lista de sempre é movida (o mesmo elemento), não recriada');
+  if (ci) assert.ok(ci.includes('node scripts/testar-vidro-pessoal.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('producao-mes', 'Maromba, Paradas e Desenforna abrem no mês atual e a média por hora usa só os dias com horário (V208); só o filtro inicial e o texto dos cartões mudam', () => {
   const app = ler('app/jb-gestao.html');
   const j = /<script id="prod-mes-v208">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco da V208'); const b = j[1];
