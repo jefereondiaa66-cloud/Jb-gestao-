@@ -26735,6 +26735,7 @@ const BAL=['receber','estoques','imob','fornecedores','obrig','empLP','pl'];
 /* ================= premissas (seção 5) ================= */
 const PADRAO={margem:30,lucroMin:190000,pctEntregues:80,carga:7,km:13504,
  pctPrazo:40,pzCli:15,diasLenha:30,diasProd:7,diasPatio:0,pzForn:20,salPagar:110000,vidaPalete:12,prazosConfirmados:false,
+ embFilmePal:3.95,embFitaPal:4.67,embSeloPal:0.56, /* V240: embalagem por palete de 500 tijolos (Relatório de Papel Filme e Fita PET 2026, 08/10/2026) */
  metas:{lenha:'',sec:'',enf:'',forno:'',des:'',total:''},
  sem:{imc:[40,30],ml:[10,5],lc:[1.5,1],ms:[30,10]}};
 const CFGDOC=()=>DATA[COLC].find(x=>x.id==='config')||null;
@@ -26798,7 +26799,10 @@ function setoresMes(m){
    setQ('receita',r2(soma(xs,x=>x.bruto+x.frete+x.outros)),o,xs.length+' venda(s) faturada(s): produtos '+fMoeda(soma(xs,x=>x.bruto))+(soma(xs,x=>x.frete)?' + frete '+fMoeda(soma(xs,x=>x.frete)):'')+(soma(xs,x=>x.outros)?' + outros '+fMoeda(soma(xs,x=>x.outros)):''));
    const dsc=r2(soma(xs,x=>x.descGeral+x.devolvido));if(dsc>0)add('devolucoes',dsc,o,'Descontos no total da venda e devoluções');
    setQ('vendidos',milheirosV(xs),o,'Milheiros dos produtos vendidos em milheiro');
-   const ent=xs.filter(x=>x.v&&x.v.tipoVenda==='Entrega pela cerâmica');setQ('entregues',milheirosV(ent),o,ent.length+' venda(s) com entrega pela cerâmica')}}}catch(e){console.warn('ctl vendas',e)}
+   const ent=xs.filter(x=>x.v&&x.v.tipoVenda==='Entrega pela cerâmica');setQ('entregues',milheirosV(ent),o,ent.length+' venda(s) com entrega pela cerâmica');
+   /* V240: embalagem das vendas — o custo de filme, fita PET e selos acontece quando o milheiro é vendido (2 paletes de 500 tijolos por milheiro; valores por palete nas Premissas, do Relatório de Papel Filme e Fita PET 2026) */
+   const CE=cfgC();const embP=r2((+CE.embFilmePal||0)+(+CE.embFitaPal||0)+(+CE.embSeloPal||0));const milv=milheirosV(xs);
+   if(embP>0&&milv>0)add('insumos',r2(milv*2*embP),o,fNum(milv,2)+' milheiro(s) vendido(s) × 2 paletes × '+fMoeda(embP)+' por palete (filme '+fMoeda(+CE.embFilmePal||0)+' + fita PET '+fMoeda(+CE.embFitaPal||0)+' + selos '+fMoeda(+CE.embSeloPal||0)+')','Embalagem das vendas (filme, fita PET e selos)')}}}catch(e){console.warn('ctl vendas',e)}
  /* Setor da Lenha (V182): queima × custo médio do momento; estoque no fim × custo médio; lenha queimada e perdida em m³ */
  try{if(window.LENHA_V50&&LENHA_V50.calcLenha){const L=LENHA_V50.calcLenha();const R=L.rows.find(x=>x.m===m);
   if(R){const o='Setor da Lenha';
@@ -26830,9 +26834,13 @@ function setoresMes(m){
   const gAlm=(dc,it)=>dc==='insumos'?(it.nome||'Item sem nome'):(it.categoria||'Outros');   /* V179: insumos abertos por item (filme, fita, EPI…); o resto pela categoria */
   const dest=(cat,st)=>{if(cat==='Cozinha')return'cifOutros';const b=CAT_ALM[cat]||'cifOutros';if(st==='Entrega'&&b==='manut')return'frotaPecas';if(st==='Administrativo')return'adm';return b};
   /* V148: saída para fornecedor de lenha é pagamento da lenha (já está no custo da lenha), não custo do almoxarifado */
+  /* V240: filme stretch, fita de arquear e selos PET não entram pela requisição — o custo deles acontece na venda (embalagem das vendas) */
+  const ehEmb=it=>/stretch|arquear|fita\s*pet|selo\s*pet/i.test(it.nome||'')&&(CAT_ALM[it.categoria]||'')==='insumos';
   DATA.almSaidas.filter(s=>emMes(s.data,m)&&!s.pagLenha).forEach(s=>{const mq=maqDe(s.maquinaId);(s.itens||[]).forEach(l=>{if(!l||!l.itemId)return;const it=IT(l.itemId);
-   const val=window.JB_CUSTO_SAIDA?window.JB_CUSTO_SAIDA(l).t:(l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*cm(l.itemId));const dc=dest(it.categoria,mq.st);add(dc,val,o,'Req. '+String(s.numero||'').padStart(4,'0')+' · '+(it.nome||'item')+' · '+(s.setor||'')+(mq.nome?' · '+mq.nome:''),gAlm(dc,it))})});
-  DATA.almDevolucoes.filter(d=>emMes(d.data,m)).forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId)||{};if(s.pagLenha)return;const mq=maqDe(s.maquinaId);(d.itens||[]).forEach(l=>{if(!l||!l.itemId)return;const it=IT(l.itemId);
+   const val=window.JB_CUSTO_SAIDA?window.JB_CUSTO_SAIDA(l).t:(l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*cm(l.itemId));const dc=dest(it.categoria,mq.st);
+   if(ehEmb(it)){if(val)fora.push({o,t:'Req. '+String(s.numero||'').padStart(4,'0')+' · '+(it.nome||'item')+' ('+fData(s.data)+')',v:val,porque:'embalagem do milheiro: o custo entra pela venda (milheiros vendidos × embalagem por palete das Premissas), não pela requisição'});return}
+   add(dc,val,o,'Req. '+String(s.numero||'').padStart(4,'0')+' · '+(it.nome||'item')+' · '+(s.setor||'')+(mq.nome?' · '+mq.nome:''),gAlm(dc,it))})});
+  DATA.almDevolucoes.filter(d=>emMes(d.data,m)).forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId)||{};if(s.pagLenha)return;const mq=maqDe(s.maquinaId);(d.itens||[]).forEach(l=>{if(!l||!l.itemId)return;const it=IT(l.itemId);if(ehEmb(it))return;
    const dc=dest(it.categoria,mq.st);add(dc,-(+l.qtd||0)*cm(l.itemId),o,'Devolução ao almoxarifado · '+(it.nome||'item'),gAlm(dc,it))})});
   /* compras não entram: só o que saiu por requisição (cozinha incluída) */}}catch(e){console.warn('ctl almoxarifado',e)}
  /* Paletes: compras e consertos */
@@ -27859,7 +27867,7 @@ function telaPrecoC(c){
 async function salvarPrem(mud){const ant=CFGDOC();const p0=(ant&&ant.p)||{};const n={...(ant?clone(ant):{id:'config',tipo:'config',criadoEm:agoraIso(),criadoPor:eu()}),p:{...clone(p0),...mud},alteradoEm:agoraIso(),alteradoPor:eu()};
  await gravar(COLC,n,ant);const pl=o=>Object.fromEntries(Object.entries(o||{}).map(([k,x])=>[k,typeof x==='object'?JSON.stringify(x):x]));
  try{await registrarLog('ctl','config',ant?'alterou':'criou',pl(p0),pl(n.p),ROT_PREM)}catch(e){}}
-const ROT_PREM={margem:'Margem de lucro desejada (%)',lucroMin:'Lucro mínimo desejado',pctEntregues:'% das vendas entregues',carga:'Milheiros por carga',km:'Km por mês',pctPrazo:'% das vendas a prazo',pzCli:'Prazo dos clientes',diasLenha:'Dias de lenha no estoque',diasProd:'Dias em produção',diasPatio:'Dias no pátio',pzForn:'Prazo dos fornecedores',salPagar:'Salários a pagar',vidaPalete:'Vida útil do palete (meses)',prazosConfirmados:'Prazos confirmados',metas:'Metas de perda',sem:'Semáforos'};
+const ROT_PREM={margem:'Margem de lucro desejada (%)',lucroMin:'Lucro mínimo desejado',pctEntregues:'% das vendas entregues',carga:'Milheiros por carga',km:'Km por mês',pctPrazo:'% das vendas a prazo',pzCli:'Prazo dos clientes',diasLenha:'Dias de lenha no estoque',diasProd:'Dias em produção',diasPatio:'Dias no pátio',pzForn:'Prazo dos fornecedores',salPagar:'Salários a pagar',vidaPalete:'Vida útil do palete (meses)',embFilmePal:'Papel filme por palete (R$)',embFitaPal:'Fita PET por palete (R$)',embSeloPal:'Selos por palete (R$)',prazosConfirmados:'Prazos confirmados',metas:'Metas de perda',sem:'Semáforos'};
 
 /* ================= Ponto de equilíbrio ================= */
 function telaPEC(c){
@@ -28200,10 +28208,10 @@ function telaPremC(c){
  const C=cfgC();const ed=podeLancar();const CD=CFGDOC();
  const cmpN=(id,l,v,aj)=>H.campoM(id,l,`<input id="${id}" data-p inputmode="decimal" value="${esc(v===''||v==null?'':String(v).replace('.',','))}" ${ed?'':'readonly'}>`,aj);
  const MAPA=[['Setor de Produção','Produzidos, perdas após o forno, moldados, perdas na secagem, enfornados, desenfornados, perda na desenforna e queimas (só lançamentos confirmados; tijolos ÷ 1.000)'],
-  ['Setor de Vendas','Receita bruta (produtos + frete + outros), devoluções e descontos, milheiros vendidos e entregues pela cerâmica (vendas faturadas, pela data do faturamento)'],
+  ['Setor de Vendas','Receita bruta (produtos + frete + outros), devoluções e descontos, milheiros vendidos e entregues pela cerâmica (vendas faturadas, pela data do faturamento). Embalagem das vendas → Insumos: milheiros vendidos × 2 paletes × (filme + fita PET + selos) das Premissas'],
   ['Setor da Lenha','Lenha (m³ queimados × custo médio do momento, com a perda padrão das compras), estoque de lenha no fim do mês e lenha queimada e perdida (m³)'],
   ['Setor de Combustível','Combustível das máquinas da produção; da frota de entrega vai para Fretes (óleo e graxa para Peças da frota); de máquinas do barro para Barro; administrativo para Despesas administrativas; óleo e graxa das outras máquinas para Manutenção. Abastecimento de veículo de terceiro fica de fora.'],
-  ['Almoxarifado / Cozinha','Requisições pelo custo médio: peças, ferramentas e elétrico → Manutenção; EPI e material de produção → Insumos; limpeza e escritório → Despesas administrativas; o resto → Outros custos indiretos. A cozinha entra na compra, como outros custos indiretos.'],
+  ['Almoxarifado / Cozinha','Requisições pelo custo médio: peças, ferramentas e elétrico → Manutenção; EPI e material de produção → Insumos; limpeza e escritório → Despesas administrativas; o resto → Outros custos indiretos. A cozinha entra na compra, como outros custos indiretos. Filme stretch, fita de arquear e selos PET ficam fora: o custo deles entra pela venda.'],
   ['Setor de Paletes','Compras e consertos de paletes → Insumos'],
   ['Setor Pessoal','Folha fechada do mês: com carteira, (salário + diárias + produção + extras + noturno − faltas − atrasos) × 1,29; sem carteira, pelo bruto. Férias e 13º pagos não entram de novo (o fator já guardou). Rescisões: só o custo novo (aviso indenizado e reflexos, multa do FGTS, férias de antes de 2026, multa por atraso), pelas verbas do TRCT no DP; acerto sem carteira entra inteiro. Administrativo (escritório, vendas, gerência geral) → Folha administrativa (despesa); os demais setores → Mão de obra da produção (custo).'],
   ['Setor Financeiro','Compromissos lançados no próprio Financeiro, pela categoria (energia, arrendamento, manutenção, DAS, juros, IPVA, parcelas, investimentos…). DAS de MEI e categorias sem campo ficam na lista “sem campo” dos lançamentos.'],
@@ -28213,6 +28221,8 @@ function telaPremC(c){
   <fieldset class="sec"><legend>Preço e frota</legend><div class="campos">${cmpN('pmMg','Margem de lucro desejada (%)',C.margem)}${cmpN('pmLm','Lucro mínimo desejado (R$)',fMoedaCampo(C.lucroMin))}${cmpN('pmEn','% das vendas entregues',C.pctEntregues)}${cmpN('pmCg','Milheiros por carga',C.carga)}${cmpN('pmKm','Km por mês',C.km)}</div></fieldset>
   <fieldset class="sec"><legend>Capital de giro</legend><div class="campos">${cmpN('pmPp','% das vendas a prazo',C.pctPrazo)}${cmpN('pmPc','Prazo dos clientes (dias)',C.pzCli)}${cmpN('pmDl','Dias de lenha no estoque',C.diasLenha,'Usado só quando não há estoque de lenha lançado.')}${cmpN('pmDp','Dias em produção',C.diasProd)}${cmpN('pmDt','Dias no pátio',C.diasPatio)}${cmpN('pmPf','Prazo dos fornecedores (dias)',C.pzForn)}${cmpN('pmSp','Salários a pagar (R$)',fMoedaCampo(C.salPagar))}${cmpN('pmVp','Vida útil do palete (meses)',C.vidaPalete,'A compra e o conserto de paletes viram custo aos poucos, nesse número de meses (competência).')}
    <div class="cmp w2"><label class="ctl-chk"><input type="checkbox" id="pmConf" ${C.prazosConfirmados?'checked':''} ${ed?'':'disabled'}> Prazos confirmados (tira o aviso “prazos não confirmados”)</label></div></div></fieldset>
+  <fieldset class="sec"><legend>Embalagem das vendas (por palete de 500 tijolos)</legend><div class="campos">${cmpN('pmEf','Papel filme por palete (R$)',C.embFilmePal,'13,26 m de filme por palete (2 voltas em cima e 1 embaixo), do Relatório de Papel Filme e Fita PET 2026.')}${cmpN('pmEt','Fita PET por palete (R$)',C.embFitaPal,'3 fitas em volta da carga, com emenda e selo.')}${cmpN('pmEs','Selos por palete (R$)',C.embSeloPal,'3 selos, 1 por fita.')}
+   <p class="ajuda w2" style="margin:4px 2px 0">O custo da embalagem acontece quando o milheiro é vendido: milheiros vendidos × 2 paletes × a soma destes três valores vai para Insumos na DRE. As requisições de filme, fita de arquear e selos no almoxarifado ficam fora da Controladoria, para não contar duas vezes.</p></div></fieldset>
   <fieldset class="sec"><legend>Metas de perda por etapa (%, opcionais)</legend><div class="campos">${[['lenha','Lenha'],['sec','Secagem'],['enf','Enforna'],['forno','No forno'],['des','Desenforna'],['total','Total do processo']].map(([k,l])=>cmpN('pmM_'+k,l,C.metas[k])).join('')}</div></fieldset>
   <fieldset class="sec"><legend>Semáforos (verde a partir do 1º limite, amarelo a partir do 2º, vermelho abaixo)</legend><div class="campos">${[['imc','IMC (%)'],['ml','Margem líquida (%)'],['lc','Liquidez corrente'],['ms','Margem de segurança (%)']].map(([k,l])=>cmpN('pmS1_'+k,l+' · verde',C.sem[k][0])+cmpN('pmS2_'+k,l+' · amarelo',C.sem[k][1])).join('')}</div></fieldset>
   ${ed?`<div class="acoes" style="justify-content:flex-end;margin:0 0 18px"><button type="button" class="btn pri" id="pmSalvar">Salvar premissas</button></div>`:''}
@@ -28222,7 +28232,7 @@ function telaPremC(c){
   <fieldset class="sec"><legend>De onde vêm os números dos setores</legend>${tabC(['Setor','O que entra'],MAPA.map(([a,b])=>`<tr>${tdC('Setor','<b>'+esc(a)+'</b>')}${tdC('O que entra',esc(b))}</tr>`))}<p class="ajuda" style="margin:8px 2px 0">Ordem: o lançado à mão vence; depois os setores; depois os automáticos. Em cada mês dá para desligar os setores (Lançamentos › Mês).</p></fieldset>
   </div>`;
  const b=$('#pmSalvar',c);if(b)b.onclick=async()=>{const g=id=>{const x=$('#'+id,c).value.trim();return x===''?'':lerMoeda(x)};const bad=x=>x===''||isNaN(x)||x<0;
-  const n={margem:g('pmMg'),lucroMin:g('pmLm'),pctEntregues:g('pmEn'),carga:g('pmCg'),km:g('pmKm'),pctPrazo:g('pmPp'),pzCli:g('pmPc'),diasLenha:g('pmDl'),diasProd:g('pmDp'),diasPatio:g('pmDt'),pzForn:g('pmPf'),salPagar:g('pmSp'),vidaPalete:g('pmVp')};
+  const n={margem:g('pmMg'),lucroMin:g('pmLm'),pctEntregues:g('pmEn'),carga:g('pmCg'),km:g('pmKm'),pctPrazo:g('pmPp'),pzCli:g('pmPc'),diasLenha:g('pmDl'),diasProd:g('pmDp'),diasPatio:g('pmDt'),pzForn:g('pmPf'),salPagar:g('pmSp'),vidaPalete:g('pmVp'),embFilmePal:g('pmEf'),embFitaPal:g('pmEt'),embSeloPal:g('pmEs')};
   for(const[k,x]of Object.entries(n))if(bad(x)){toast('Confira: '+ROT_PREM[k]+'.','erro');return}
   if(n.margem>=100||n.pctEntregues>100||n.pctPrazo>100){toast('Percentuais de 0 a 100.','erro');return}if(!(n.carga>0)){toast('Milheiros por carga deve ser maior que zero.','erro');return}
   n.prazosConfirmados=$('#pmConf',c).checked;n.metas={};for(const k of ['lenha','sec','enf','forno','des','total']){const x=g('pmM_'+k);if(x!==''&&(isNaN(x)||x<0||x>100)){toast('Metas de perda de 0 a 100%.','erro');return}n.metas[k]=x}
