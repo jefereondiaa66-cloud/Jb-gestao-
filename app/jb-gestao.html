@@ -22719,19 +22719,36 @@ function saidasDe(pred){
 const comprasDia=d=>DATA.almEntradas.filter(e=>e.data===d&&!e.cancelado).sort((a,b)=>quandoR(b).localeCompare(quandoR(a)));
 function contaSaidas(L){const nr=L.filter(x=>x.k==='req').length,ne=L.length-nr;
  return [nr?nr+(nr===1?' requisição':' requisições'):'',ne?ne+(ne===1?' EPI':' EPIs'):''].filter(Boolean).join(' · ')}
+/* V236 (09/12/2026) · "Compras de hoje" e "Saídas de hoje" no visual Vidro claro: faixa azul-marinho com ícone, barra do total,
+   ícone colorido por grupo do produto (a bolinha no canto mostra a situação da conta) e dois botões embaixo.
+   Só aparência: mesmas linhas, mesmos toques, mesmos botões e mesmos endereços. Sem o Vidro claro, a janela é a de antes. */
+const grupoHojeAlm=itens=>{const cs=(itens||[]).filter(l=>l&&l.itemId).map(l=>String((ITEM(l.itemId)||{}).categoria||''));
+ return !cs.length?'mat':cs.every(c=>c==='Cozinha')?'coz':cs.every(c=>c==='Limpeza')?'limp':cs.every(c=>c==='EPI')?'epi':'mat'};
+const ICO_HOJE_ALM={coz:'carrinho',limp:'limpeza',epi:'escudo',mat:'caixa',req:'saida'};
+const SVG_HOJE_ALM={olho:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+ moedas:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><path d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/>'};
+const icHoje=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG_HOJE_ALM[n]||''}</svg>`;
+const linhaHojeAlm=x=>`<li><a href="${esc(x.href)}"><span class="av alh-av g-${esc(x.g||'mat')}${x.cls?' '+x.cls:''}">${ic(ICO_HOJE_ALM[x.g]||x.ic||'recibo')}${x.dot?'<i class="alh-dot" aria-hidden="true"></i>':''}</span><span class="tx"><b>${esc(x.t)}</b><small>${esc(x.s||'')}</small></span><span class="vl">${esc(x.v||'')}</span></a></li>`;
 /* lista do dia por cima da tela (toque no número) */
 function abrirHojeAlm(tipo){
  const h=hoje();const comp=tipo==='compras';
- const L=comp?comprasDia(h).map(e=>{const f=finDe(e);return{href:'#/almEntrada/'+e.id,ic:'entrada',cls:f.st==='Pago'?'a-ok':f.st==='Vencido'?'a-pe':'a-at',t:nomeFornA(e.fornecedorId),
-   s:[e.nota?'nota '+e.nota:'',(e.itens||[]).length+' item(ns)',formaTxt(e)].filter(Boolean).join(' · '),v:fMoeda(e.total)}}):saidasDe(d=>d===h).map(x=>({...x,v:fMoeda(x.v)}));
+ const vc=document.documentElement.matches('.vis-vc');
+ const L=comp?comprasDia(h).map(e=>{const f=finDe(e);return{href:'#/almEntrada/'+e.id,ic:'entrada',cls:f.st==='Pago'?'a-ok':f.st==='Vencido'?'a-pe':'a-at',t:nomeFornA(e.fornecedorId),g:grupoHojeAlm(e.itens),dot:1,
+   s:[e.nota?'nota '+e.nota:'',(e.itens||[]).length+' item(ns)',formaTxt(e)].filter(Boolean).join(' · '),v:fMoeda(e.total)}}):saidasDe(d=>d===h).map(x=>({...x,v:fMoeda(x.v),g:x.k==='epi'?'epi':'req'}));
  const tot=comp?soma(comprasDia(h),e=>e.total):soma(saidasDe(d=>d===h),x=>x.v);
  const sub=comp?(L.length?L.length+(L.length===1?' compra':' compras'):'nenhuma compra'):(L.length?contaSaidas(saidasDe(d=>d===h)):'nenhuma saída');
  const acao=comp?(pode('almEntrada','e')?`<a class="btn pri" href="#/almEntrada/nova">${ic('mais')}Nova entrada</a>`:''):(pode('almSaida','e')?`<a class="btn pri" href="#/almLancSaida">${ic('saida')}Lançar saída</a>`:'');
  const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
- v.innerHTML=`<div class="modal alh-modal" role="dialog" aria-modal="true" aria-labelledby="alhT">
+ const vazioHoje=comp?'Nenhuma compra lançada hoje.':'Nenhuma saída lançada hoje.';
+ v.innerHTML=vc?`<div class="modal alh-modal alh-v236" role="dialog" aria-modal="true" aria-labelledby="alhT">
+  <div class="alh-cab"><span class="alh-ico">${ic(comp?'carrinho':'saida')}</span><div><h3 id="alhT">${comp?'Compras de hoje':'Saídas de hoje'}</h3><span>${esc(fData(h))}${comp?'':' · Valor pelo custo médio'}</span></div><button type="button" class="alh-x" data-x aria-label="Fechar">${ic('fechar')}</button></div>
+  <div class="alh-tot"><span class="alh-moedas">${icHoje('moedas')}</span><b>${esc(fMoeda(tot))}</b><span>${esc(sub)}</span></div>
+  <div class="alh-lst">${L.length?`<ul class="lst alh-ul">${L.map(linhaHojeAlm).join('')}</ul>`:`<div class="ex-vazio">${esc(vazioHoje)}</div>`}</div>
+  <div class="acoes"><a class="btn" href="${comp?'#/almEntradas':'#/almSaidas'}">${comp?icHoje('olho'):ic('doc')}${comp?'Todas as entradas':'Todas as requisições'}</a>${acao}</div></div>`
+ :`<div class="modal alh-modal" role="dialog" aria-modal="true" aria-labelledby="alhT">
   <div class="alh-cab"><div><h3 id="alhT">${comp?'Compras de hoje':'Saídas de hoje'}</h3><span>${esc(fData(h))}${comp?'':' · valor pelo custo médio'}</span></div><button type="button" class="alh-x" data-x aria-label="Fechar">${ic('fechar')}</button></div>
   <div class="alh-tot"><b>${esc(fMoeda(tot))}</b><span>${esc(sub)}</span></div>
-  <div class="alh-lst">${lstV(L,comp?'Nenhuma compra lançada hoje.':'Nenhuma saída lançada hoje.')}</div>
+  <div class="alh-lst">${lstV(L,vazioHoje)}</div>
   <div class="acoes"><a class="btn" href="${comp?'#/almEntradas':'#/almSaidas'}">${comp?'Todas as entradas':'Todas as requisições'}</a>${acao}</div></div>`;
  const fechar=()=>{document.removeEventListener('keydown',esc_);if(typeof animarSaida==='function')animarSaida(v);else v.remove()};
  const esc_=e=>{if(e.key==='Escape')fechar()};
@@ -45907,6 +45924,65 @@ window.RESP_REL_V80={ehRelatorio,doDP,opcoes,aplicar,precisa,preparar};
 })();
 </script>
 
+<style id="alm-hoje-v236-css">
+/* ================= V236 · "Compras de hoje" e "Saídas de hoje" no Vidro claro (09/12/2026) =================
+   Só aparência, e só com html.vis-vc (a janela só ganha a classe alh-v236 com o visual ligado). Faixa azul-marinho com a linha
+   vermelha do programa, barra do total, ícone colorido por grupo do produto e dois botões. Nenhum toque, link ou valor muda. */
+html.vis-vc .modal.alh-v236{width:min(580px,calc(100vw - 24px))!important;max-width:min(580px,calc(100vw - 24px))!important;max-height:min(88vh,780px);padding:0!important;border-radius:24px!important;overflow:hidden;
+ background:rgba(252,252,254,.98)!important;border:1px solid rgba(255,255,255,.9)!important;box-shadow:0 36px 80px -24px rgba(8,24,52,.6)!important}
+html.vis-vc .alh-v236 .alh-cab{align-items:center;gap:14px;padding:18px 20px 17px;background:linear-gradient(135deg,#0a2140 0%,#163b66 100%);position:relative;color:#fff}
+html.vis-vc .alh-v236 .alh-cab::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#a30d19,#ff4651 50%,#c4101d)}
+html.vis-vc .alh-v236 .alh-cab .alh-ico{flex:none;width:40px;height:40px;display:grid;place-items:center;color:#fff;margin:0}
+html.vis-vc .alh-v236 .alh-ico svg{width:34px;height:34px;stroke-width:1.6}
+html.vis-vc .alh-v236 .alh-cab h3{margin:0;font-size:21px;font-weight:700;letter-spacing:-.01em;color:#fff}
+html.vis-vc .alh-v236 .alh-cab>div span{display:block;font-size:13.5px;color:rgba(255,255,255,.82);margin-top:2px}
+html.vis-vc .alh-v236 .alh-x{color:#fff;padding:8px}
+html.vis-vc .alh-v236 .alh-x:hover,html.vis-vc .alh-v236 .alh-x:focus-visible{background:rgba(255,255,255,.16);color:#fff}
+html.vis-vc .alh-v236 .alh-x svg{width:22px;height:22px;stroke-width:2.2}
+html.vis-vc .alh-v236 .alh-tot{display:flex;align-items:center;gap:16px;flex-wrap:nowrap;margin:14px 16px 6px;padding:14px 20px;border:0;border-radius:18px;
+ background:linear-gradient(120deg,#0b2a47 0%,#0d4767 100%);box-shadow:0 14px 28px -18px rgba(8,40,70,.8)}
+html.vis-vc .alh-v236 .alh-tot .alh-moedas{flex:none;display:grid;place-items:center;color:#fff;padding-right:16px;border-right:1px solid rgba(255,255,255,.28)}
+html.vis-vc .alh-v236 .alh-moedas svg{width:32px;height:32px;stroke-width:1.5}
+html.vis-vc .alh-v236 .alh-tot b{font-size:30px;font-weight:750;color:#fff;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+html.vis-vc .alh-v236 .alh-tot>span:not(.alh-moedas){font-size:15px;color:rgba(255,255,255,.88)}
+html.vis-vc .alh-v236 .alh-lst{padding:2px 0 4px}
+html.vis-vc .alh-v236 .alh-ul{padding:0 8px}
+html.vis-vc .alh-v236 .alh-ul li+li{border-top:1px solid rgba(15,42,71,.08)}
+html.vis-vc .alh-v236 .alh-ul a{padding:13px 12px;gap:14px;border-radius:14px}
+html.vis-vc .alh-v236 .alh-ul a:hover,html.vis-vc .alh-v236 .alh-ul a:focus-visible{background:rgba(15,42,71,.05);outline:none}
+html.vis-vc .alh-v236 .alh-av{position:relative;flex:none;width:42px;height:42px;border-radius:50%;color:#fff;box-shadow:0 8px 16px -9px rgba(15,42,71,.55)}
+html.vis-vc .alh-v236 .alh-av svg{width:20px;height:20px;stroke-width:2}
+html.vis-vc .alh-v236 .alh-av.g-coz{background:linear-gradient(145deg,#8b6cff,#5a3fd6)}
+html.vis-vc .alh-v236 .alh-av.g-mat{background:linear-gradient(145deg,#ffb938,#f08400)}
+html.vis-vc .alh-v236 .alh-av.g-limp{background:linear-gradient(145deg,#2dd4bf,#0d9488)}
+html.vis-vc .alh-v236 .alh-av.g-epi{background:linear-gradient(145deg,#34d399,#15803d)}
+html.vis-vc .alh-v236 .alh-av.g-req{background:linear-gradient(145deg,#4f9bff,#1d4ed8)}
+html.vis-vc .alh-v236 .alh-dot{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;border:2.5px solid #fff;background:#f59e0b;box-sizing:border-box}
+html.vis-vc .alh-v236 .alh-av.a-ok .alh-dot{background:#16a34a}
+html.vis-vc .alh-v236 .alh-av.a-pe .alh-dot{background:#dc2626}
+html.vis-vc .alh-v236 .alh-ul b{font-size:16px;font-weight:700;color:#0e2745;white-space:normal;line-height:1.25}
+html.vis-vc .alh-v236 .alh-ul small{font-size:13.5px;color:#586373;margin-top:2px}
+html.vis-vc .alh-v236 .alh-ul .vl{font-size:16.5px;font-weight:700;color:#0e2745}
+html.vis-vc .alh-v236 .alh-lst .ex-vazio{padding:30px 20px;font-size:14px;color:#586373}
+html.vis-vc .alh-v236 .acoes{padding:14px 20px 20px;border:0;gap:12px;justify-content:flex-end}
+html.vis-vc .alh-v236 .acoes .btn{min-height:46px;padding:0 20px;font-size:15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:9px}
+html.vis-vc .alh-v236 .acoes .btn:not(.pri){background:#fff!important;border:1.5px solid rgba(15,42,71,.34)!important;color:#0e2745!important;box-shadow:none!important}
+html.vis-vc .alh-v236 .acoes .btn svg{width:20px;height:20px}
+@media (max-width:560px){
+ html.vis-vc .alh-v236 .alh-cab{padding:15px 14px 14px;gap:11px}
+ html.vis-vc .alh-v236 .alh-cab .alh-ico{width:32px;height:32px}html.vis-vc .alh-v236 .alh-ico svg{width:28px;height:28px}
+ html.vis-vc .alh-v236 .alh-cab h3{font-size:19px}
+ html.vis-vc .alh-v236 .alh-tot{margin:12px 12px 4px;padding:12px 14px;gap:12px}
+ html.vis-vc .alh-v236 .alh-moedas svg{width:26px;height:26px}html.vis-vc .alh-v236 .alh-tot .alh-moedas{padding-right:12px}
+ html.vis-vc .alh-v236 .alh-tot b{font-size:25px}html.vis-vc .alh-v236 .alh-tot>span:not(.alh-moedas){font-size:14px}
+ html.vis-vc .alh-v236 .alh-ul{padding:0 4px}html.vis-vc .alh-v236 .alh-ul a{padding:12px 8px;gap:11px}
+ html.vis-vc .alh-v236 .alh-av{width:38px;height:38px}
+ html.vis-vc .alh-v236 .alh-ul b{font-size:15px}html.vis-vc .alh-v236 .alh-ul .vl{font-size:15px}
+ html.vis-vc .alh-v236 .acoes{padding:12px 14px 16px;gap:10px}
+ html.vis-vc .alh-v236 .acoes .btn{flex:1 1 0;padding:0 12px;font-size:14.5px}
+}
+</style>
+
 <style id="alm-saida-v84-css">
 /* ================= V84 · Almoxarifado: lançar saída e listas do dia ================= */
 .alh-modal{width:min(520px,calc(100vw - 24px));max-height:min(84vh,760px);display:flex;flex-direction:column;padding:0!important;overflow:hidden}
@@ -46292,6 +46368,28 @@ html.casca2 #conteudo:not(.lc-fab) .filtros.lc-f>.lc-x{display:none!important}
 html.casca2 #conteudo.lc-fab .filtros.lc-f>.lc-x{flex:1 1 100%;width:100%;min-width:0}
 }
 </style>
+
+<style id="lista-cartoes-estreito-v236">
+/* V236 · cartão de lista em área estreita (ver apertar() em lista-cartoes-js): mesmas regras do celular, para a tabela marcada com lc-estreito */
+@media screen and (min-width:901px){
+html.casca2 table.lc.lc-estreito>tbody>tr{display:flex!important;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:6px;padding:11px 13px!important}
+html.casca2 table.lc.lc-estreito>tbody>tr::before{content:"";order:3;flex:0 0 100%;height:0;margin-top:-6px}
+html.casca2 table.lc.lc-estreito>tbody>tr>td{flex:0 0 100%;order:7}
+html.casca2 table.lc.lc-estreito td.lc-t{order:1;flex:1 1 0;min-width:45%;font-size:14.5px}
+html.casca2 table.lc.lc-estreito tr.lc-sem-s td.lc-t{flex:1 1 100%}
+html.casca2 table.lc.lc-estreito td.lc-s{order:2;flex:0 0 auto;align-self:flex-start;margin-left:auto}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-d{display:none!important;order:4;color:var(--pn-s,#565A63);font-size:13px}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-d1{display:block!important;flex:0 0 100%;text-align:left!important}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-d::before{content:none!important}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-d1::after{content:attr(data-lc-mais);display:inline}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-d1n::before{content:attr(data-l) " "!important;display:inline!important;font-size:13px;color:inherit;margin:0}
+html.casca2 table.lc.lc-estreito td.lc-v{order:5;flex:1 1 auto;width:auto;text-align:left}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-vz{display:none!important}
+html.casca2 table.lc.lc-estreito td.lc-g{order:6;flex:0 0 auto;text-align:right}
+html.casca2 table.lc.lc-estreito td.lc-g1{margin-left:auto}
+html.casca2 table.lc.lc-estreito td.lc-a{order:8;flex:0 0 100%;text-align:right}
+}
+</style>
 <script id="lista-cartoes-js">
 /* Listas em cartões: marca o papel de cada coluna (título, situação, valor, etiquetas, detalhes).
    Não cria, não apaga e não move nada: só põe classes na tabela que o programa já desenhou. */
@@ -46342,6 +46440,7 @@ html.casca2 #conteudo.lc-fab .filtros.lc-f>.lc-x{flex:1 1 100%;width:100%;min-wi
  const vazio=v=>!v||v==='—'||v==='-';
  function subTxt(l,v){if(/^n[º°o]\.?$/i.test(l))return 'Nº '+v;if(/^(matr\.?|c[oó]digo|req\.?)$/i.test(l))return l+' '+v;if(/^(data|hora|emiss[aã]o|m[eê]s|comp\.?)$/i.test(l))return v;return l.toLowerCase()+' '+v}
  function aplicar(t){
+  t.classList.remove('lc-estreito');   /* V236: as colunas são medidas no desenho normal; apertar(t), no fim, decide de novo */
   const M=mapa(t);const cols=Math.min(M.det.length,5);const R=cols?Math.ceil(M.det.length/cols):1;
   const rows=[...t.tBodies[0].rows];const lin=rows.filter(r=>r.cells.length===M.h.length);
   const larg=i=>{let w=0;lin.forEach(r=>{const e=r.cells[i].firstElementChild||r.cells[i];w=Math.max(w,e.getBoundingClientRect().width)});return Math.ceil(w)||110};
@@ -46387,6 +46486,45 @@ html.casca2 #conteudo.lc-fab .filtros.lc-f>.lc-x{flex:1 1 100%;width:100%;min-wi
   L.forEach(x=>{if(x.prim)x.pv=txt(x.prim)});
   L.forEach(x=>{const prim=x.prim;if(!prim)return;const pv=x.pv;prim.classList.toggle('lc-d1n',/^[\d.,]+( ?[a-zA-Z%/]{0,3})?$|^R\$/.test(pv));const m=x.clic?(pv.length>24?[]:x.mais.slice(0,2)):x.mais;prim.dataset.lcMais=m.length?', '+m.join(', '):''});
   if(t.tFoot&&t.tFoot.rows[0]&&t.tFoot.rows[0].cells.length===M.h.length)[...t.tFoot.rows[0].cells].forEach((td,i)=>{if(i&&td.textContent.trim())td.dataset.lcL=M.h[i]});
+  apertar(t);
+ }
+ /* V236 (09/12/2026) · cartão em área estreita. Em notebook com zoom, ou numa lista dentro de uma janela, as colunas de detalhe do
+    cartão encolhiam a ponto de o texto quebrar letra por letra (SALDO, DOCUMENTO). Agora, se o menor detalhe ficar com menos de
+    84 px, a tabela usa o desenho compacto do celular (classe lc-estreito) e volta ao normal quando há espaço (folga de 16 px para
+    não ficar trocando). Só aparência: mesmos dados, mesmos cliques e mesmos botões. */
+ const LARG_V236=new WeakMap();let roV236=null,roTdV236=null;
+ /* quem mede a largura das colunas (aqui e nos blocos V129/V213) mede no desenho normal e devolve o compacto em seguida */
+ window.JB_LC_MEDIR=(t,fn)=>{const e=t.classList.contains('lc-estreito');if(e)t.classList.remove('lc-estreito');try{return fn()}finally{if(e)t.classList.add('lc-estreito')}};
+ function apertar(t,n){
+  try{
+   const w=t.closest('.lc-wrap')||t.parentElement;
+   /* a largura da área é vigiada desde já: se a lista ainda não está na tela (ou muda de tamanho depois), o aviso chega e a conta é refeita */
+   if(w&&typeof ResizeObserver==='function'&&!w._tbV236){
+    w._tbV236=t;LARG_V236.set(t,-1);
+    if(!roV236)roV236=new ResizeObserver(es=>es.forEach(e=>{const tb=e.target._tbV236;if(!tb||!tb.isConnected)return;
+     const lw=Math.round(e.contentRect.width);if(LARG_V236.get(tb)===lw)return;LARG_V236.set(tb,lw);apertar(tb)}));
+    roV236.observe(w);
+   }
+   /* as colunas mudam sem a área mudar (a coluna dos botões é ajustada depois): a mudança de --lc-cols também refaz a conta */
+   if(!t._moV236&&typeof MutationObserver==='function'){t._moV236=new MutationObserver(()=>{cancelAnimationFrame(t._rfV236);t._rfV236=requestAnimationFrame(()=>apertar(t))});t._moV236.observe(t,{attributes:true,attributeFilter:['style']})}
+   if(!t.isConnected||!t.tBodies[0])return;
+   const estava=t.classList.contains('lc-estreito');t.classList.remove('lc-estreito');
+   let apertado=false,min=1e9,ref=null;
+   if(innerWidth>900){
+    [...t.tBodies[0].rows].filter(r=>r.dataset.lc&&!r.classList.contains('lc-msg')).slice(0,6).forEach(r=>r.querySelectorAll(':scope>td.lc-d').forEach(td=>{
+     if(!td.textContent.trim())return;const x=td.getBoundingClientRect().width;if(x>0&&x<min)min=x;if(x>0&&!ref)ref=td}));
+    apertado=min<(estava?100:84);
+   }
+   /* a coluna de valor e a dos botões crescem quando outros blocos enfeitam as linhas, sem a área nem o --lc-cols mudarem: a célula de referência avisa */
+   if(ref&&typeof ResizeObserver==='function'&&t._tdV236!==ref){
+    t._tdV236=ref;ref._tbV236=t;
+    if(!roTdV236)roTdV236=new ResizeObserver(es=>es.forEach(e=>{const tb=e.target._tbV236;if(!tb||!tb.isConnected||tb.classList.contains('lc-estreito'))return;
+     clearTimeout(tb._tmV236);tb._tmV236=setTimeout(()=>apertar(tb),60)}));
+    roTdV236.observe(ref);
+   }
+   if(apertado)t.classList.add('lc-estreito');
+   else if(min===1e9&&innerWidth>900&&(n||0)<4)requestAnimationFrame(()=>apertar(t,(n||0)+1));   /* ainda sem medida (lista fora da tela): tenta de novo no próximo quadro */
+  }catch(e){console.warn('cartões estreitos',e)}
  }
 
  const CEL=matchMedia('(max-width:900px)');let ultF=null;
@@ -52469,7 +52607,7 @@ html.casca2 .fi-filtros.cl-periodo.jbf>[data-per]{display:none!important}
  /* a coluna de ações passa a ter só o necessário (os ícones foram para o menu) */
  function ajustarColuna(t){
   if(!desk())return;const v=t.style.getPropertyValue('--lc-cols');if(!v||!/\d+(\.\d+)?px\s*$/.test(v))return;
-  let w=0;t.tBodies[0].querySelectorAll(':scope>tr.jbl-tm').forEach(tr=>{const c=[...tr.querySelectorAll(':scope>td.lc-a')].pop();if(c)w=Math.max(w,Math.ceil(c.getBoundingClientRect().width))});
+  let w=0;(window.JB_LC_MEDIR||((x,f)=>f()))(t,()=>{t.tBodies[0].querySelectorAll(':scope>tr.jbl-tm').forEach(tr=>{const c=[...tr.querySelectorAll(':scope>td.lc-a')].pop();if(c)w=Math.max(w,Math.ceil(c.getBoundingClientRect().width))})});
   if(w>0)t.style.setProperty('--lc-cols',v.replace(/\d+(\.\d+)?px\s*$/,w+'px'));
  }
 
@@ -55892,6 +56030,7 @@ if(typeof window.LEMBRETES_V61==='function'){const l0=window.LEMBRETES_V61;windo
 .alm-abas .alm-x{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 .alm-tb td.num,.alm-tb th.num{text-align:right;font-variant-numeric:tabular-nums}
 .alm-tb tfoot td{font-weight:800}
+.alm-tb td[data-l="Datas"]{min-width:190px;line-height:1.55;font-variant-numeric:tabular-nums}
 .alm-tb .s{color:var(--alm-ok2,#15803D);font-weight:700}.alm-tb .n{color:#4B5563;font-weight:700}
 .alm-mais{display:flex;justify-content:center;margin:12px 0 0}
 .alm-hl{display:flex;flex-direction:column;gap:8px}
@@ -56492,11 +56631,11 @@ async function salvarNovo(x){
  /* nuvem: o servidor confere a permissão e o CPF repetido e grava o cadastro e a parte protegida juntos */
  if(window.JB_NUVEM_API&&typeof JB_NUVEM_API.rpc==='function'){
   const r=await JB_NUVEM_API.rpc('jb_almoco_cadastrar',{p:{id,nome:x.nome,cpf:x.cpf,cargo:x.cargo,admissao:x.admissao}});
-  try{await logV('funcionarios',id,'criou (cadastro rápido da Cozinha)',[{c:'Nome completo',de:'',para:x.nome},{c:'Cargo ou função',de:'',para:x.cargo||'—'},{c:'Data de admissão',de:'',para:fData(x.admissao)},...(x.cpf?[{c:'CPF',de:'',para:'•••'}]:[])])}catch(e){}
+  try{await logV('funcionarios',id,'criou (cadastro rápido da Cozinha)',[{c:'Nome completo',de:'',para:x.nome},{c:'Cargo ou função',de:'',para:x.cargo||'—'},{c:'Data de admissão',de:'',para:x.admissao?fData(x.admissao):'não informada (aparece em todos os dias)'},...(x.cpf?[{c:'CPF',de:'',para:'•••'}]:[])])}catch(e){}
   try{if(typeof JB_NUVEM_API.atualizarCompartilhados==='function')await JB_NUVEM_API.atualizarCompartilhados()}catch(e){}
   return{id,matricula:(r&&r.matricula)||''}}
  /* Claude e este navegador: o mesmo caminho do cadastro do Setor Pessoal (cadastro, parte protegida e histórico) */
- const st={id,nome:x.nome,admissao:x.admissao,situacao:'Ativo',matricula:proxMatricula(),cadastroRapido:{origem:'Cozinha',por:eu(),em:agora()}};if(x.cpf)st.cpf=x.cpf;
+ const st={id,nome:x.nome,situacao:'Ativo',matricula:proxMatricula(),cadastroRapido:{origem:'Cozinha',por:eu(),em:agora()}};if(x.admissao)st.admissao=x.admissao;if(x.cpf)st.cpf=x.cpf;
  if(x.cargo)st.cargo=x.cargo;
  const rec=await gravarRegistro('funcionarios',st,null,true);
  return{id,matricula:(rec&&rec.matricula)||st.matricula}}
@@ -56505,12 +56644,11 @@ function modalNovo(nomeIni){
  const cargos=[...new Set([...(CFG.cargos||[]),...(DATA.funcionarios||[]).map(f=>f.cargo)].filter(Boolean).map(s=>String(s).trim()))].sort((a,b)=>a.localeCompare(b,'pt-BR')).slice(0,200);
  const v=veu(`<div class="modal alm-modal" role="dialog" aria-modal="true" aria-labelledby="almNT">
   <h3 id="almNT">Novo funcionário</h3>
-  <p class="ajuda">Cadastro rápido: vai direto para o cadastro do Setor Pessoal e já aparece na lista das refeições. O Pessoal completa os outros dados depois.</p>
+  <p class="ajuda">Cadastro rápido: vai direto para o cadastro do Setor Pessoal e aparece na lista das refeições em todos os dias, inclusive nos dias antes do cadastro. Aqui não é admissão: o Pessoal completa os outros dados depois.</p>
   <div class="campos" style="grid-template-columns:1fr">
    <div class="cmp"><label for="almNN">Nome completo <i>*</i></label><input id="almNN" autocomplete="off" autocapitalize="words" maxlength="120" value="${esc(String(nomeIni||'').trim())}"></div>
    <div class="cmp"><label for="almNC">CPF (opcional)</label><input id="almNC" data-masc="cpf" inputmode="numeric" placeholder="000.000.000-00" maxlength="14" autocomplete="off"></div>
    <div class="cmp"><label for="almNF">Função</label><input id="almNF" list="almNFL" maxlength="80" placeholder="Ex.: Ajudante de produção" autocomplete="off"><datalist id="almNFL">${cargos.map(c=>`<option value="${esc(c)}"></option>`).join('')}</datalist></div>
-   <div class="cmp"><label for="almNA">Data de admissão <i>*</i></label><input id="almNA" type="date" value="${esc(hoje())}"></div>
   </div>
   <p class="alm-err" id="almNE" role="alert"></p>
   <div class="acoes" style="margin-top:12px"><button type="button" class="btn" data-x="">Cancelar</button><button type="button" class="btn pri" id="almNOk">Salvar no Setor Pessoal</button></div></div>`);
@@ -56521,15 +56659,16 @@ function modalNovo(nomeIni){
  const erro=t=>{$('#almNE',v).textContent=t||''};
  setTimeout(()=>{const p=$(nomeIni?'#almNC':'#almNN',v);if(p&&!matchMedia('(pointer:coarse)').matches)p.focus()},60);
  $('#almNOk',v).onclick=async()=>{if(ocupado)return;erro('');
-  const nome=$('#almNN',v).value.replace(/\s+/g,' ').trim(),cpf=soDig($('#almNC',v).value),cargo=$('#almNF',v).value.replace(/\s+/g,' ').trim(),adm=$('#almNA',v).value;
+  const nome=$('#almNN',v).value.replace(/\s+/g,' ').trim(),cpf=soDig($('#almNC',v).value),cargo=$('#almNF',v).value.replace(/\s+/g,' ').trim();
   if(nome.length<5||nome.split(' ').length<2){erro('Escreva o nome completo (nome e sobrenome).');$('#almNN',v).focus();return}
   if(cpf&&!cpfValido(cpf)){erro('CPF inválido. Confira os 11 números ou deixe em branco.');$('#almNC',v).focus();return} /* 04/12/2026, pedido do Jeferson: CPF opcional */
-  if(!dataOk(adm)||dataAbsurda(adm)||adm>addDias(hoje(),366)){erro('Escolha a data de admissão.');$('#almNA',v).focus();return}
+  /* 09/12/2026, pedido do Jeferson: o cadastro das refeições não é admissão. Não pede data: a pessoa fica sem data de admissão
+     e aparece nas refeições de todos os dias, também nos anteriores ao cadastro (antes vinha com o dia de hoje e só aparecia dali em diante) */
   if(cpf&&veSensivel()){const dup=(DATA.sensivel||[]).find(s=>s&&F(s.id)&&soDig(s.cpf)===cpf);if(dup){erro('Este CPF já está cadastrado no Setor Pessoal: '+nomeF(dup.id)+'. Procure o nome na lista.');return}}
   const mesmo=(DATA.funcionarios||[]).find(f=>N(f.nome)===N(nome)&&f.situacao!=='Desligado');
   if(mesmo&&!await confirmar('Já existe '+mesmo.nome+'?','Já tem um funcionário ativo com esse nome'+(mesmo.cargo?' ('+mesmo.cargo+')':'')+'. Só cadastre de novo se for outra pessoa.',{ok:'É outra pessoa: cadastrar'}))return;
   ocupado=true;const b=$('#almNOk',v);b.disabled=true;b.textContent='Salvando…';
-  try{const r=await salvarNovo({nome,cpf,cargo,admissao:adm});
+  try{const r=await salvarNovo({nome,cpf,cargo,admissao:''});
    ocupado=false;fechar();UD.q='';UD.f='todos';UD.novo=r.id;
    toast(nome+' cadastrado no Setor Pessoal'+(r.matricula?' (matrícula '+r.matricula+')':'')+'. Já está na lista das refeições.','ok');
    if(lerRota().mod==='almoco')renderTela()}
@@ -56543,14 +56682,20 @@ const perTxt=U=>fData(U.de)+' a '+fData(U.ate);
 const nomeDe=fid=>{const f=F(fid);return f?f.nome:'(funcionário não encontrado)'};
 const zeroRefs=()=>Object.fromEntries(REFS.map(r=>[r.k,0]));
 /* só o SIM conta (é o que desconta na folha); quem não foi marcado é NÃO */
+/* 09/12/2026: as datas em que a pessoa comeu, por refeição (só os SIM), em ordem. Ex.: "Café: 01/12, 02/12 · Almoço: 01/12, 02/12, 03/12".
+   Com uma refeição só no filtro, sai só a lista das datas. Dia e mês; com o ano só quando o período passa de um ano para outro. */
+function datasTxt(dd,refs,U){const doisAnos=String(U.de||'').slice(0,4)!==String(U.ate||'').slice(0,4);
+ const f=d=>doisAnos?fData(d):d.slice(8,10)+'/'+d.slice(5,7);
+ return refs.filter(k=>dd&&dd[k]&&dd[k].length).map(k=>{const L=[...new Set(dd[k])].sort().map(f).join(', ');return refs.length>1?REF[k].l+': '+L:L}).join(' · ')}
 function dadosRel(U){const refs=U.ref&&REF[U.ref]?[U.ref]:REFS.map(r=>r.k);
  const recs=(DATA[COL]||[]).filter(r=>r&&dataOk(r.data)&&r.data>=U.de&&r.data<=U.ate&&(!U.fid||r.funcionarioId===U.fid)&&r.sim===true&&refs.includes(refDe(r)));
  const pf=new Map(),pd=new Map();
  recs.forEach(r=>{const k=refDe(r),v=+r.valor||0;
-  let x=pf.get(r.funcionarioId);if(!x){const f=F(r.funcionarioId);x={fid:r.funcionarioId,nome:nomeDe(r.funcionarioId),matricula:(f&&f.matricula)||'',funcao:funcaoDe(f),...zeroRefs(),total:0,valor:0};pf.set(r.funcionarioId,x)}
+  let x=pf.get(r.funcionarioId);if(!x){const f=F(r.funcionarioId);x={fid:r.funcionarioId,nome:nomeDe(r.funcionarioId),matricula:(f&&f.matricula)||'',funcao:funcaoDe(f),...zeroRefs(),total:0,valor:0,_d:{}};pf.set(r.funcionarioId,x)}
   let y=pd.get(r.data);if(!y){y={data:r.data,dia:diaSem(r.data),...zeroRefs(),total:0,valor:0};pd.set(r.data,y)}
-  x[k]++;x.total++;x.valor=r2(x.valor+v);y[k]++;y.total++;y.valor=r2(y.valor+v)});
+  x[k]++;(x._d[k]=x._d[k]||[]).push(r.data);x.total++;x.valor=r2(x.valor+v);y[k]++;y.total++;y.valor=r2(y.valor+v)});
  const FS=[...pf.values()].sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
+ FS.forEach(x=>{x.datas=datasTxt(x._d,refs,U)});   /* 09/12/2026: os dias em que cada um comeu */
  const DS=[...pd.values()].sort((a,b)=>a.data.localeCompare(b.data));
  const LS=recs.slice().sort((a,b)=>a.data.localeCompare(b.data)||ordemRef(a)-ordemRef(b)||nomeDe(a.funcionarioId).localeCompare(nomeDe(b.funcionarioId),'pt-BR')).map(r=>{const f=F(r.funcionarioId);const u=ultimo(r);
   return{data:r.data,ref:REF[refDe(r)].l,nome:nomeDe(r.funcionarioId),funcao:funcaoDe(f),valor:r2(+r.valor||0),por:u?quem(u[1]):'',em:u?quando(u[2]):'',_uid:u?u[1]:''}});
@@ -56564,7 +56709,7 @@ function dadosRel(U){const refs=U.ref&&REF[U.ref]?[U.ref]:REFS.map(r=>r.k);
  return{FS,DS,LS,MS,tot,refs}}
 /* colunas: uma para cada refeição escolhida (e o total, com mais de uma) */
 function colsRel(aba,refs){const R=refs.map(k=>REF[k]),porRef=R.map(r=>({k:r.k,l:r.pl,t:'num'})).concat(R.length>1?[{k:'total',l:'Refeições',t:'num'}]:[]);
- if(aba==='func')return [{k:'nome',l:'Funcionário'},{k:'matricula',l:'Matrícula'},{k:'funcao',l:'Função'},...porRef,{k:'valor',l:'Valor a descontar',t:'moeda'}];
+ if(aba==='func')return [{k:'nome',l:'Funcionário'},{k:'matricula',l:'Matrícula'},{k:'funcao',l:'Função'},...porRef,{k:'valor',l:'Valor a descontar',t:'moeda'},{k:'datas',l:'Datas'}];   /* 09/12/2026: datas em que comeu */
  if(aba==='dia')return [{k:'data',l:'Data',t:'data'},{k:'dia',l:'Dia da semana'},...porRef,{k:'valor',l:'Valor do dia',t:'moeda'}];
  if(aba==='mes')return [{k:'mes',l:'Mês'},{k:'dias',l:'Dias',t:'num'},{k:'pessoas',l:'Pessoas',t:'num',semTotal:1},...porRef,{k:'valor',l:'Valor a descontar',t:'moeda'}];   /* V183 */
  return [{k:'data',l:'Data',t:'data'},{k:'ref',l:'Refeição'},{k:'nome',l:'Funcionário'},{k:'funcao',l:'Função'},{k:'valor',l:'Valor',t:'moeda'},{k:'por',l:'Marcado por'},{k:'em',l:'Quando'}]}
@@ -56597,7 +56742,7 @@ function ligarPer(c,U){c.querySelectorAll('[data-alm-p]').forEach(i=>i.onchange=
 function telaRel(c){periodo(UR);const R=dadosRel(UR);const aba=UR.aba;const cols=colsRel(aba,R.refs);
  const tb=(rows,foot)=>`<div class="painel tabwrap"><table class="tbl cartao alm-tb"><thead><tr>${cols.map(k=>`<th class="${['num','moeda'].includes(k.t)?'num':''}">${esc(k.l)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>${foot||''}</table></div>`;
  const td=(k,v)=>`<td data-l="${esc(k.l)}"${['num','moeda'].includes(k.t)?' class="num"':''}>${v}</td>`;
- const fmt=(k,x)=>k.t==='moeda'?esc(fMoeda(x[k.k])):k.t==='num'?esc(fNum(x[k.k])):k.t==='data'?esc(fData(x[k.k])):esc(x[k.k]||'—');
+ const fmt=(k,x)=>k.t==='moeda'?esc(fMoeda(x[k.k])):k.t==='num'?esc(fNum(x[k.k])):k.t==='data'?esc(fData(x[k.k])):k.k==='datas'?esc(x.datas||'—').split(' · ').join('<br>'):esc(x[k.k]||'—');
  /* rodapé com os totais: o rótulo ocupa as colunas de texto do começo */
  const rod=(rot)=>{const i=cols.findIndex(k=>['num','moeda'].includes(k.t));return `<tfoot><tr><td colspan="${i}">${esc(rot)}</td>${cols.slice(i).map(k=>`<td class="num">${k.t==='moeda'?esc(fMoeda(R.tot[k.k]||0)):k.t==='num'?esc(fNum(R.tot[k.k]||0)):''}</td>`).join('')}</tr></tfoot>`};
  const linhas=L=>L.map(x=>`<tr>${cols.map(k=>td(k,fmt(k,x))).join('')}</tr>`).join('');
@@ -56761,7 +56906,7 @@ if(typeof pqEntradas==='function'){const pq0=pqEntradas;pqEntradas=function(){co
 /* PENDÊNCIAS do Setor Pessoal: cadastro rápido da Cozinha que ainda falta completar (some quando o Pessoal completa) */
 if(typeof window.LEMBRETES_V61==='function'){const l0=window.LEMBRETES_V61;window.LEMBRETES_V61=function(){const L=l0.apply(this,arguments)||[];
  try{(DATA.funcionarios||[]).forEach(f=>{const cr=f&&f.cadastroRapido;if(!cr||f.situacao==='Desligado')return;
-  const falta=[!f.setor&&'setor',!f.tipoContratacao&&'tipo de contratação',!f.formaRemuneracao&&'forma de remuneração'].filter(Boolean);if(!falta.length)return;
+  const falta=[!f.admissao&&'data de admissão',!f.setor&&'setor',!f.tipoContratacao&&'tipo de contratação',!f.formaRemuneracao&&'forma de remuneração'].filter(Boolean);if(!falta.length)return;
   L.push({key:'alm-cad-'+f.id,mod:'funcionarios',setor:'Setor Pessoal',prio:'media',titulo:'Cadastro rápido da Cozinha: completar '+f.nome,
    det:'Falta '+falta.join(', ')+'.'+(cr.em?' Cadastrado em '+quando(cr.em)+(cr.por?' por '+quem(cr.por):'')+'.':''),rota:'#/funcionarios/'+f.id})})}catch(e){console.warn('refeições: pendências',e)}
  return L}}
@@ -62249,7 +62394,7 @@ function vestir(){if(!ligado())return;
  if(window.matchMedia&&matchMedia('(min-width:901px)').matches)document.querySelectorAll('#conteudo table.lc').forEach(t=>{
   const cs=[...t.querySelectorAll(':scope>tbody>tr>td.lc-a')].filter(c=>c.querySelector(':scope>.vc-rac'));if(!cs.length)return;
   const v=t.style.getPropertyValue('--lc-cols');const m=/(\d+(?:\.\d+)?)px\s*$/.exec(v||'');if(!m)return;
-  const w=Math.max(...cs.map(c=>Math.ceil(c.scrollWidth)));if(w>+m[1])t.style.setProperty('--lc-cols',v.replace(/\d+(\.\d+)?px\s*$/,w+'px'))})}
+  const w=(window.JB_LC_MEDIR||((x,f)=>f()))(t,()=>Math.max(...cs.map(c=>Math.ceil(c.scrollWidth))));if(w>+m[1])t.style.setProperty('--lc-cols',v.replace(/\d+(\.\d+)?px\s*$/,w+'px'))})}
 let ag=false;const agendar=()=>{if(ag)return;ag=true;setTimeout(()=>{ag=false;try{vestir()}catch(e){console.warn('V213',e)}},30)};
 const ligar=()=>{const c=document.getElementById('conteudo');if(c)new MutationObserver(agendar).observe(c,{childList:true,subtree:true});agendar()};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ligar);else ligar();

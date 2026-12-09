@@ -275,9 +275,9 @@ try {
     return { campos, e1, e2, e3, e4, fechou: !v(), f, sens: f && window.__srv.estado.docs.get('sensivel/' + f.id), log: f && DATA.log.some((l) => l.recId === f.id && l.acao === 'criou'),
       naLista: f && !!T.linha(f.id), novo: f && T.linha(f.id) && T.linha(f.id).classList.contains('novo'), n: DATA.funcionarios.length };
   }, { CPF_ANA, CPF_NOVO });
-  ok(cr.campos.join() === 'Nome completo,CPF (opcional),Função,Data de admissão', 'formulário curto: nome, CPF (opcional), função e data de admissão');
+  ok(cr.campos.join() === 'Nome completo,CPF (opcional),Função', 'formulário curto: nome, CPF (opcional) e função (o cadastro das refeições não é admissão, não pede data)');
   ok(/nome completo/.test(cr.e1) && /CPF inválido/.test(cr.e2) && /já está cadastrado no Setor Pessoal: Ana Teste Ativa/.test(cr.e3), 'confere nome completo, CPF válido e CPF que já existe no Setor Pessoal' + (/nome completo/.test(cr.e1) && /CPF inválido/.test(cr.e2) && /já está cadastrado/.test(cr.e3) ? '' : ': ' + JSON.stringify([cr.e1, cr.e2, cr.e3, cr.e4])));
-  ok(cr.e4 === '' && cr.fechou && cr.f && cr.f.situacao === 'Ativo' && cr.f.cargo === 'Forneiro' && cr.f.admissao === HOJE && cr.f.cadastroRapido && cr.f.cadastroRapido.origem === 'Cozinha' && /^\d{4}$/.test(cr.f.matricula || ''), 'salva no cadastro do Setor Pessoal (não numa lista da cozinha), ativo, com matrícula e a marca de cadastro rápido');
+  ok(cr.e4 === '' && cr.fechou && cr.f && cr.f.situacao === 'Ativo' && cr.f.cargo === 'Forneiro' && !cr.f.admissao && cr.f.cadastroRapido && cr.f.cadastroRapido.origem === 'Cozinha' && /^\d{4}$/.test(cr.f.matricula || ''), 'salva no cadastro do Setor Pessoal (não numa lista da cozinha), ativo, com matrícula e a marca de cadastro rápido');
   ok(cr.sens && cr.sens.dados.cpf === CPF_NOVO && Object.keys(cr.sens.dados).sort().join() === 'cpf,id', 'o CPF vai para a parte protegida do Setor Pessoal (só números)');
   ok(cr.log && cr.naLista && cr.novo && cr.n === 7, 'fica no histórico do Pessoal e já aparece (destacado) na lista do dia');
 
@@ -292,6 +292,17 @@ try {
     return { erro, f: !!f, cpf: sens ? sens.dados.cpf || '' : '', naLista: f && !!T.linha(f.id) };
   });
   ok(semCpf.erro === '' && semCpf.f && semCpf.cpf === '' && semCpf.naLista, 'cadastra sem CPF (opcional) e já aparece na lista' + (semCpf.erro ? ': ' + semCpf.erro : ''));
+
+  /* 09/12/2026: o cadastro das refeições não é admissão; a pessoa aparece nas refeições de todos os dias, também nos anteriores ao cadastro */
+  const adm = await avaliar(async ({ ONTEM, ANTES }) => {
+    const nomesDia = async (d) => { const di = document.querySelector('#almData'); di.value = d; di.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(300); return T.nomes(); };
+    const r = { ontem: await nomesDia(ONTEM), antes: await nomesDia(ANTES) };
+    document.querySelector('[data-alm-hoje]') && document.querySelector('[data-alm-hoje]').click(); await T.dorme(250);
+    const sem = DATA.funcionarios.find((x) => x.nome === 'Helena Sem Cpf');
+    return { ...r, semAdm: !!sem && !sem.admissao, pend: (window.LEMBRETES_V61 ? window.LEMBRETES_V61() : []).filter((l) => /Helena Sem Cpf/.test(l.titulo || '')).map((l) => l.det) };
+  }, { ONTEM, ANTES: dia(-40) });
+  ok(adm.semAdm && adm.ontem.includes('Helena Sem Cpf') && adm.antes.includes('Helena Sem Cpf') && adm.ontem.includes('Gabriel Teste Novo') && adm.antes.includes('Gabriel Teste Novo'), 'cadastro rápido sem data de admissão: a pessoa aparece nas refeições de ontem e de 40 dias atrás, não só a partir do cadastro', adm);
+  ok(adm.pend.length === 1 && /data de admissão/.test(adm.pend[0]), 'o Setor Pessoal recebe a pendência "falta data de admissão" para completar o cadastro', adm);
 
   console.log('Valor das refeições: só daqui pra frente');
   await ir('#/almocoValor', '#almVOk');
@@ -402,6 +413,7 @@ try {
   const re = await avaliar(async () => {
     const lin = () => [...document.querySelectorAll('.alm-tb tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
     const pf = lin(), pfT = document.querySelector('.alm-tb tfoot').textContent.replace(/\s+/g, ' ');
+    const datasHtml = [...document.querySelectorAll('.alm-tb tbody tr')].map((tr) => (tr.querySelector('td[data-l="Datas"]') || {}).innerHTML), thTodas = [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim());
     document.querySelector('[data-alm-aba="dia"]').click(); await T.dorme(250); const pd = lin();
     window.__exp.length = 0; document.querySelector('#almRx').click(); await T.dorme(150);
     const itens = [...document.querySelectorAll('.dc-pop button')].map((b) => b.childNodes[0].textContent.trim());
@@ -411,19 +423,37 @@ try {
     const R = JB_ALMOCO.dadosRel({ de: hoje(), ate: hoje(), fid: '' });
     document.querySelector('[data-alm-aba="func"]').click(); await T.dorme(250);
     const s = document.querySelector('[data-alm-p="ref"]'); s.value = 'almoco'; s.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(300);
-    const so = { th: [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim()), pf: lin(), foot: document.querySelector('.alm-tb tfoot').textContent.replace(/\s+/g, ' ') };
+    const so = { th: [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim()), pf: lin(), foot: document.querySelector('.alm-tb tfoot').textContent.replace(/\s+/g, ' '), datas: [...document.querySelectorAll('.alm-tb tbody tr')].map((tr) => tr.querySelector('td[data-l="Datas"]').textContent.trim()) };
     document.querySelector('[data-alm-aba="lanc"]').click(); await T.dorme(250);
     const la = { th: [...document.querySelectorAll('.alm-tb thead th')].map((x) => x.textContent.trim()), n: lin().length };
     const s2 = document.querySelector('[data-alm-p="ref"]'); s2.value = ''; s2.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(300);
     la.todas = lin().map((r) => r[1]);
-    return { pf, pfT, pd, itens, ex, tot: R.tot, so, la };
+    return { pf, pfT, pd, itens, ex, tot: R.tot, so, la, datasHtml, thTodas };
   });
-  ok(re.pf.length === 2 && re.pf[0][0] === 'Ana Teste Ativa' && re.pf[0].slice(3).join() === '1,1,0,2,R$ 8,00' && re.pf[1].slice(3).join() === '0,1,0,1,R$ 6,00' && /Total de 2 pessoas\s*1\s*2\s*0\s*3\s*R\$ 14,00/.test(re.pfT), 'resumo por funcionário: cafés, almoços, jantas, total de refeições e valor a descontar, com o total', [re.pf, re.pfT]);
+  ok(re.pf.length === 2 && re.pf[0][0] === 'Ana Teste Ativa' && re.pf[0].slice(3, 8).join() === '1,1,0,2,R$ 8,00' && re.pf[1].slice(3, 8).join() === '0,1,0,1,R$ 6,00' && /Total de 2 pessoas\s*1\s*2\s*0\s*3\s*R\$ 14,00/.test(re.pfT), 'resumo por funcionário: cafés, almoços, jantas, total de refeições e valor a descontar, com o total', [re.pf, re.pfT]);
+  const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+  ok(re.thTodas.slice(-1)[0] === 'Datas' && re.datasHtml[0] === 'Café: ' + dm(HOJE) + '<br>Almoço: ' + dm(HOJE) && re.datasHtml[1] === 'Almoço: ' + dm(HOJE), 'no relatório por funcionário, a coluna "Datas" mostra os dias em que cada um comeu, uma refeição em cada linha', [re.thTodas, re.datasHtml]);
+  ok(re.so.datas.join() === dm(HOJE) + ',' + dm(HOJE), 'com uma refeição só no filtro, a coluna Datas mostra só os dias (sem repetir o nome da refeição)', re.so.datas);
   ok(re.pd.length === 1 && re.pd[0].slice(2).join() === '1,2,0,3,R$ 14,00', 'resumo por dia: quantos comeram em cada refeição e o valor do dia', re.pd);
-  ok(re.so.th.join() === 'Funcionário,Matrícula,Função,Almoços,Valor a descontar' && re.so.pf.length === 2 && /Total de 2 pessoas\s*2\s*R\$ 11,00/.test(re.so.foot), 'o filtro "Refeição" mostra só uma refeição (aqui o almoço)', re.so);
+  ok(re.so.th.join() === 'Funcionário,Matrícula,Função,Almoços,Valor a descontar,Datas' && re.so.pf.length === 2 && /Total de 2 pessoas\s*2\s*R\$ 11,00/.test(re.so.foot), 'o filtro "Refeição" mostra só uma refeição (aqui o almoço)', re.so);
   ok(re.la.th.includes('Refeição') && re.la.n === 2 && re.la.todas.join() === 'Café,Almoço,Almoço', 'as refeições lançadas mostram de qual refeição é cada uma (só os SIM)', re.la);
   ok(['Visualizar', 'Imprimir', 'Exportar PDF', 'Exportar Excel'].every((x) => re.itens.includes(x)), 'exporta em PDF e Excel (e visualiza e imprime)');
   ok(re.ex[0].f === 'xlsx' && re.ex[0].cols.join() === 'Data,Dia da semana,Cafés,Almoços,Jantas,Refeições,Valor do dia' && /Período:/.test(re.ex[0].opc.filtros) && re.ex[1].f === 'pdf' && re.ex[1].opc.extras.length === 1, 'o Excel leva a tabela e os filtros; o relatório completo leva por funcionário e por dia', re.ex.map((x) => x.cols));
+  /* vários dias: cada data em que a pessoa comeu, em ordem, por refeição (registros só na memória da tela, tirados no fim) */
+  const D3 = dia(-3);
+  const vd = await avaliar(({ HOJE, ONTEM, D3 }) => {
+    const col = DATA[JB_ALMOCO.COL]; const mk = (n, d, ref) => ({ id: 'tmp_' + n, funcionarioId: 'f_ana', data: d, ref, sim: true, valor: 5, hist: [] });
+    const extra = [mk(1, D3, 'almoco'), mk(2, ONTEM, 'almoco'), mk(3, ONTEM, 'cafe')]; col.push(...extra);
+    try {
+      const U = { de: D3, ate: HOJE, fid: 'f_ana' };
+      const todas = JB_ALMOCO.dadosRel(U).FS[0].datas, so = JB_ALMOCO.dadosRel({ ...U, ref: 'almoco' }).FS[0].datas;
+      const cols = [...document.querySelectorAll('.alm-tb thead th')].length;
+      return { todas, so, cols };
+    } finally { extra.forEach((e) => col.splice(col.indexOf(e), 1)); }
+  }, { HOJE, ONTEM, D3 });
+  const fd = (d) => (D3.slice(0, 4) !== HOJE.slice(0, 4) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : dm(d));
+  ok(vd.todas === 'Café: ' + fd(ONTEM) + ', ' + fd(HOJE) + ' · Almoço: ' + fd(D3) + ', ' + fd(ONTEM) + ', ' + fd(HOJE) && vd.so === fd(D3) + ', ' + fd(ONTEM) + ', ' + fd(HOJE), 'cada data em que comeu aparece em ordem, separada por refeição (ex.: Almoço: 06/12, 08/12, 09/12)', vd);
+  ok(re.ex[1].cols.slice(-1)[0] === 'Datas', 'o relatório completo (PDF) e o por funcionário no Excel levam a coluna das datas em que comeu', re.ex[1].cols);
   await ir('#/almocoHist', '.alm-hl');
   const hi = await avaliar(() => ({ n: document.querySelectorAll('.alm-hl>div').length, txt: document.querySelector('.alm-hl').textContent, valores: document.querySelectorAll('.alm-tb tbody tr').length }));
   ok(hi.n === 10 && /Café de/.test(hi.txt) && /Almoço de/.test(hi.txt) && /Carla Teste Ativa/.test(hi.txt) && !/Desmarcado/.test(hi.txt) && hi.valores === 4, 'o histórico lista cada marcação, com a refeição, e as mudanças nos valores', { n: hi.n, valores: hi.valores });
