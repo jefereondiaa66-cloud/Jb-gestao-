@@ -29884,7 +29884,8 @@ if(window.ROTAS_SETOR_V52)window.ROTAS_SETOR_V52.barro=ROTAS_B.slice();
 
 /* ================= configurações (um registro só: id cfg) ================= */
 const PRECO_PAD=[{desde:'2026-11-01',valorT:6.1663,origem:'Índices jan–set/2026 – taxa fixa'}];
-const CFG_B={valorCarrada:0,tonCarrada:0,moModo:'hora',moHora:0,moDiaria:0,tonPorMilheiro:'',arrendAtivo:false,maquinas:{},
+const CFG_B={valorCarrada:0,tonCarrada:17,   /* V231: peso médio de cada carrada = 17 t (Jeferson, 09/12/2026) */
+ moModo:'hora',moHora:0,moDiaria:0,tonPorMilheiro:'',arrendAtivo:false,maquinas:{},
  pesoCru:2.225,pesoCruMin:2.18,pesoCruMax:2.27,pesoQueimado:1.665,metaMes:3140,consDesde:'2026-11-01',precos:PRECO_PAD,mostrarExtracao:false};
 const cfgRec=()=>DATA.barroCfg.find(x=>x.id==='cfg')||null;
 function cfgB(){const c=cfgRec()||{};return{...CFG_B,...c,maquinas:{...(c.maquinas||{})},arrendAtivo:c.arrendAtivo===true,mostrarExtracao:c.mostrarExtracao===true,precos:clone(Array.isArray(c.precos)&&c.precos.length?c.precos:PRECO_PAD)}}
@@ -29942,6 +29943,8 @@ const COMP=[['frete','Frete das caçambas'],['comb','Combustível das máquinas'
 const totCarradas=e=>r2(soma(e.carradas||[],l=>n0(l.qtd)));
 const totTon=e=>r2(soma(e.carradas||[],l=>n0(l.qtd)*n0(l.ton)));
 function horasLinha(m){if(!vazio(m.horIni)&&!vazio(m.horFim)&&+m.horFim>=+m.horIni)return r2(+m.horFim-+m.horIni);return r2(n0(m.horas))}
+/* V231: "quanto se paga por hora" da máquina. Informado, é ele que conta; senão, manutenção + depreciação (própria) ou aluguel (arrendada) */
+const vHoraL=m=>n0(m.valorHora)>0?n0(m.valorHora):n0(m.manutHora)+(m.propriedade==='Arrendada'?n0(m.aluguelHora):n0(m.deprecHora));
 function freteDe(e){
  let f=0;const dia={};
  (e.carradas||[]).forEach(l=>{const forma=l.forma||formaMot(MOT(l.motoristaId));
@@ -29963,10 +29966,10 @@ function custoExt(e,opc){
   else{lt=n0(m.litros);const p=m.precoLitro!=null&&!opc.rascunho?+m.precoLitro:(m.tanque===true?precoTanqueL(m.localId).preco:precoDiesel(m.localId));cc=lt*n0(p)}
   out.litros+=lt;out.comb+=cc;
   const x0=C.maquinas[m.localId]||{};
-  const cm=m.manutHora!=null&&!opc.rascunho?{m:+m.manutHora||0,d:+m.deprecHora||0,a:+m.aluguelHora||0,p:m.propriedade||propMaq(m.localId)}:{m:+x0.manutHora||0,d:+x0.deprecHora||0,a:+x0.aluguelHora||0,p:propMaq(m.localId)};
+  const cm=m.manutHora!=null&&!opc.rascunho?{m:+m.manutHora||0,d:+m.deprecHora||0,a:+m.aluguelHora||0,v:+m.valorHora||0,p:m.propriedade||propMaq(m.localId)}:{m:+x0.manutHora||0,d:+x0.deprecHora||0,a:+x0.aluguelHora||0,v:+x0.valorHora||0,p:propMaq(m.localId)};
   /* V221: própria = manutenção + depreciação por hora; arrendada = manutenção + aluguel por hora */
-  const chm=h*(cm.m+(cm.p==='Arrendada'?cm.a:cm.d));out.maq+=chm;
-  out.maqs.push({localId:m.localId,operador:m.operador||'',horIni:m.horIni,horFim:m.horFim,h,lt,comb:cc,hora:chm,prop:cm.p});
+  const chm=h*(cm.v>0?cm.v:cm.m+(cm.p==='Arrendada'?cm.a:cm.d));out.maq+=chm;
+  out.maqs.push({localId:m.localId,operador:m.operador||'',servico:m.servico||'',horIni:m.horIni,horFim:m.horFim,h,lt,comb:cc,hora:chm,prop:cm.p});
   if(mo.modo==='diaria'){const n=normT(m.operador);if(n)ops.add(n);else if(h>0)semNome++}else out.mo+=h*(+mo.hora||0)});
  if(mo.modo==='diaria')out.mo+=(ops.size+semNome)*(+mo.diaria||0);
  (e.outros||[]).forEach(o=>{if(o.tipo==='Diária de ajudante')out.mo+=n0(o.valor);else out.outros+=n0(o.valor)});
@@ -30290,7 +30293,7 @@ const iniMes=()=>hoje().slice(0,8)+'01';
 /* ================= lançamento diário da extração (tela própria, com as linhas) ================= */
 let RX=null;
 const linhaC=()=>({lid:novoId(),motoristaId:'',cacambaId:'',qtd:'',valor:'',valorAuto:true,ton:'',tonAuto:true});
-const linhaM=()=>({mid:novoId(),localId:'',operador:'',horIni:'',horFim:'',horas:'',litros:'',litrosAuto:true,tanque:false});
+const linhaM=()=>({mid:novoId(),localId:'',operador:'',servico:'',horIni:'',horFim:'',horas:'',litros:'',litrosAuto:true,tanque:false});
 const linhaO=()=>({oid:novoId(),tipo:'',descricao:'',valor:''});
 function rascunhoX(e){
  if(e)return{id:e.id,soDespesa:e.soDespesa===true,data:e.data,jazidaId:e.jazidaId||'',responsavel:e.responsavel||'',obs:e.obs||'',
@@ -30364,11 +30367,12 @@ function linhasMaq(d){
   return `<tr data-lm="${k}">
    ${td('Máquina',`<select data-mm="localId" aria-label="Máquina da linha ${k+1}"><option value="">Selecione…</option>${optH(optsMaq(m.localId),m.localId)}</select>${L?`<span class="sub">${esc(propMaq(m.localId))}</span>`:''}`)}
    ${td('Operador',`<input data-mm="operador" list="brOps" value="${esc(m.operador)}" aria-label="Operador da linha ${k+1}">`)}
+   ${td('Serviço feito',`<input data-mm="servico" list="brServ" value="${esc(m.servico||'')}" placeholder="Ex.: carregou as caçambas" aria-label="Serviço feito pela máquina da linha ${k+1}">`)}
    ${td('Horímetro inicial',`<input data-mm="horIni" type="number" step="any" inputmode="decimal" value="${esc(m.horIni)}" aria-label="Horímetro inicial da linha ${k+1}">`,1)}
    ${td('Horímetro final',`<input data-mm="horFim" type="number" step="any" inputmode="decimal" value="${esc(m.horFim)}" aria-label="Horímetro final da linha ${k+1}">`,1)}
    ${td('Horas',`<input data-mm="horas" type="number" min="0" step="any" inputmode="decimal" value="${esc(temHor?h:m.horas)}" ${temHor?'readonly':''} aria-label="Horas da linha ${k+1}"><span class="sub">${temHor?'pelo horímetro':'informadas'}</span>`,1)}
    ${td('Diesel (L)',celulaDiesel(m,k,ab),1)}
-   <td><button type="button" class="ib" data-mrm="${k}" aria-label="Tirar a máquina ${k+1}">${ic('fechar')}</button></td></tr>`}).join('')+`<datalist id="brOps">${ops.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`}
+   <td><button type="button" class="ib" data-mrm="${k}" aria-label="Tirar a máquina ${k+1}">${ic('fechar')}</button></td></tr>`}).join('')+`<datalist id="brOps">${ops.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`+`<datalist id="brServ">${[...new Set(DATA.barroExt.flatMap(e=>(e.maquinas||[]).map(m=>m.servico)).filter(Boolean))].sort().map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`}
 function linhasOut(d){return d.outros.map((o,k)=>`<tr data-lo="${k}">
   ${td('Tipo',`<select data-oo="tipo" aria-label="Tipo do custo ${k+1}"><option value="">Selecione…</option>${optH(TIPOS_OUTROS,o.tipo)}</select>`)}
   ${td('Descrição',`<input data-oo="descricao" value="${esc(o.descricao)}" aria-label="Descrição do custo ${k+1}">`)}
@@ -30402,7 +30406,7 @@ function formX(c){
     <div class="tabwrap"><table class="tbl cartao br-tbl"><thead><tr><th>Motorista</th><th>Caçamba</th><th class="num">Carradas</th><th class="num">Valor da carrada</th><th class="num">t por carrada</th><th class="num">Valor total</th><th class="num">Toneladas</th><th></th></tr></thead><tbody id="xCar">${linhasCar(d,trav)}</tbody><tfoot></tfoot></table></div>
     <div class="inline" style="margin-top:8px"><button type="button" class="btn min" id="xAddC">${ic('mais')}Adicionar linha</button>${pode('barroMot','e')?`<a class="btn min" href="#/barroMot/novo" id="xNovoM">${ic('pessoas')}Cadastrar motorista</a>`:''}${pode('barroCac','e')?`<a class="btn min" href="#/barroCac/novo">${ic('cacamba')}Cadastrar caçamba</a>`:''}</div></fieldset>
    <fieldset class="sec"><legend>b) Máquinas que trabalharam</legend>
-    ${d.maquinas.length?`<div class="tabwrap"><table class="tbl cartao br-tbl"><thead><tr><th>Máquina</th><th>Operador</th><th class="num">Horímetro inicial</th><th class="num">Horímetro final</th><th class="num">Horas</th><th class="num">Diesel (L)</th><th></th></tr></thead><tbody id="xMaq">${linhasMaq(d)}</tbody><tfoot></tfoot></table></div>`:'<p class="ajuda" style="margin:0">Nenhuma máquina neste dia. As máquinas são as de Máquinas e veículos do Setor de Combustível; o diesel vem dos abastecimentos daquela máquina nesta data.</p>'}
+    ${d.maquinas.length?`<div class="tabwrap"><table class="tbl cartao br-tbl"><thead><tr><th>Máquina</th><th>Operador</th><th>Serviço feito</th><th class="num">Horímetro inicial</th><th class="num">Horímetro final</th><th class="num">Horas</th><th class="num">Diesel (L)</th><th></th></tr></thead><tbody id="xMaq">${linhasMaq(d)}</tbody><tfoot></tfoot></table></div>`:'<p class="ajuda" style="margin:0">Nenhuma máquina neste dia. As máquinas são as de Máquinas e veículos do Setor de Combustível; o diesel vem dos abastecimentos daquela máquina nesta data.</p>'}
     ${chipsMaq(d)}${avisoSemMaq()}<div class="inline" style="margin-top:8px"><button type="button" class="btn min" id="xAddM">${ic('mais')}Adicionar máquina</button></div></fieldset>
    <div id="xDslSlot">${htmlAutDsl(d)}</div>
    <fieldset class="sec"><legend>c) Outros custos do dia (opcional)</legend>
@@ -30422,7 +30426,7 @@ function formX(c){
    if(f==='valor'){l.valor=t.value.trim()===''?'':lerMoeda(t.value);l.valorAuto=false}else if(f==='ton'){l.ton=t.value===''?'':+t.value;l.tonAuto=false}else l[f]=t.value===''?'':+t.value;
    atuLinhaC(k);atuRes();return}
   const lm=t.closest('[data-lm]');if(lm&&t.dataset.mm&&t.dataset.mm!=='localId'){const k=+lm.dataset.lm;const m=d.maquinas[k];if(!m)return;const f=t.dataset.mm;
-   m[f]=f==='operador'?t.value:(t.value===''?'':+t.value);
+   m[f]=f==='operador'||f==='servico'?t.value:(t.value===''?'':+t.value);
    if(f==='horIni'||f==='horFim'){const hi=$(`[data-lm="${k}"] [data-mm="horas"]`,c);const tem=!vazio(m.horIni)&&!vazio(m.horFim);if(hi){hi.readOnly=tem;if(tem)hi.value=horasLinha(m)}}
    atuRes();return}
   const lo=t.closest('[data-lo]');if(lo&&t.dataset.oo&&t.dataset.oo!=='tipo'){const o=d.outros[+lo.dataset.lo];if(!o)return;o[t.dataset.oo]=t.dataset.oo==='valor'?(t.value.trim()===''?'':lerMoeda(t.value)):t.value;atuRes()}});
@@ -30464,8 +30468,8 @@ async function salvarX(btn){
   return{lid:l.lid||novoId(),motoristaId:l.motoristaId,cacambaId:l.cacambaId||'',qtd:r2(l.qtd),valor:formaMot(m)==='Por diária'?0:r2(n0(l.valor)),ton:r2(n0(l.ton)),motTipo:m.tipo||'',forma:formaMot(m)}});
  const diarias={};carradas.forEach(l=>{if(l.forma==='Por diária')diarias[l.motoristaId]=r2(d.diarias&&d.diarias[l.motoristaId]!=null?d.diarias[l.motoristaId]:n0((MOT(l.motoristaId)||{}).valorDiaria))});
  const maquinas=d.maquinas.filter(m=>m.localId).map(m=>{const x=C.maquinas[m.localId]||{};const h=horasLinha(m);const ab=m.litrosAuto!==false?abastDe(m.localId,d.data):null;
-  return{mid:m.mid||novoId(),localId:m.localId,operador:String(m.operador||'').trim(),horIni:vazio(m.horIni)?null:+m.horIni,horFim:vazio(m.horFim)?null:+m.horFim,horas:h,
-   litrosAuto:m.litrosAuto!==false,tanque:m.tanque===true&&m.litrosAuto===false,litros:ab?ab.litros:r3(n0(m.litros)),precoLitro:ab?ab.preco:(m.tanque===true?precoTanqueL(m.localId).preco:precoDiesel(m.localId)),propriedade:propMaq(m.localId),manutHora:+x.manutHora||0,deprecHora:+x.deprecHora||0,aluguelHora:+x.aluguelHora||0}});
+  return{mid:m.mid||novoId(),localId:m.localId,operador:String(m.operador||'').trim(),servico:String(m.servico||'').trim(),horIni:vazio(m.horIni)?null:+m.horIni,horFim:vazio(m.horFim)?null:+m.horFim,horas:h,
+   litrosAuto:m.litrosAuto!==false,tanque:m.tanque===true&&m.litrosAuto===false,litros:ab?ab.litros:r3(n0(m.litros)),precoLitro:ab?ab.preco:(m.tanque===true?precoTanqueL(m.localId).preco:precoDiesel(m.localId)),propriedade:propMaq(m.localId),manutHora:+x.manutHora||0,deprecHora:+x.deprecHora||0,aluguelHora:+x.aluguelHora||0,valorHora:+x.valorHora||0}});
  const outros=d.outros.filter(o=>o.tipo&&n0(o.valor)>0).map(o=>({oid:o.oid||novoId(),tipo:o.tipo,descricao:String(o.descricao||'').trim(),valor:r2(o.valor)}));
  const rec={...(ant?clone(ant):{id:novoId(),criadoEm:agora,criadoPor:eu()}),data:d.data,jazidaId:d.jazidaId,responsavel:String(d.responsavel||'').trim(),obs:String(d.obs||'').trim(),
   carradas,diarias,maquinas,outros,mo:{modo:C.moModo,hora:+C.moHora||0,diaria:+C.moDiaria||0},alteradoEm:agora,alteradoPor:eu()};
@@ -30499,8 +30503,8 @@ function detalheX(c,e){
     ['Total','',esc(fC(k.carradas)),'','',esc(fMoeda(k.frete)),esc(fT(k.ton)),''].map((x,i)=>[x,i>=2&&i<=6]))}</section>
    ${(e.maquinas||[]).length?`<section class="bloco w2"><h3>b) Máquinas</h3>${tabela(['Máquina','Operador',['Horímetro',1],['Horas',1],['Diesel (L)',1],['Combustível',1],['Custo-hora',1]],
     (e.maquinas||[]).map(m=>{const ab=m.litrosAuto!==false?abastDe(m.localId,e.data):null;const lt=ab?ab.litros:n0(m.litros);const cc=ab?ab.custo:lt*n0(m.precoLitro);const h=horasLinha(m);
-     const ch=h*(n0(m.manutHora)+(m.propriedade==='Arrendada'?n0(m.aluguelHora):n0(m.deprecHora)));
-     return `<tr>${td('Máquina',esc(nomeLocal(LOCAL(m.localId))||'(máquina removida)')+'<span class="sub" style="display:block;font-size:11.5px;color:var(--fraco)">'+esc(m.propriedade||'')+'</span>')}${td('Operador',esc(m.operador||'—'))}
+     const ch=h*vHoraL(m);
+     return `<tr>${td('Máquina',esc(nomeLocal(LOCAL(m.localId))||'(máquina removida)')+'<span class="sub" style="display:block;font-size:11.5px;color:var(--fraco)">'+esc(m.propriedade||'')+'</span>')}${td('Operador',esc(m.operador||'—')+(m.servico?'<span class="sub" style="display:block;font-size:11.5px;color:var(--fraco)">'+esc(m.servico)+'</span>':''))}
       ${td('Horímetro',m.horIni!=null&&m.horFim!=null?esc(fNum(m.horIni,1)+' → '+fNum(m.horFim,1)):'—',1)}${td('Horas',esc(fH(h)),1)}${td('Diesel (L)',esc(fQtd(lt))+(ab?'<span class="sub" style="display:block;font-size:11px;color:var(--fraco)">abastecimentos</span>':m.tanque?'<span class="sub" style="display:block;font-size:11px;color:var(--fraco)">do tanque do barro</span>':''),1)}${td('Combustível',esc(fMoeda(cc)),1)}${td('Custo-hora',esc(fMoeda(ch)),1)}</tr>`}))}${e.dslAut&&e.dslAut.ok?`<p class="ajuda" style="margin:8px 2px 0">Saldo negativo do diesel do tanque do barro autorizado por ${esc(e.dslAut.nome||'—')}${e.dslAut.em?' em '+esc(fData(String(e.dslAut.em).slice(0,10))):''}: ${esc(e.dslAut.motivo||'')}</p>`:''}</section>`:''}
    ${(e.outros||[]).length?`<section class="bloco w2"><h3>c) Outros custos</h3>${tabela(['Tipo','Descrição',['Valor',1]],(e.outros||[]).map(o=>`<tr>${td('Tipo',esc(o.tipo))}${td('Descrição',esc(o.descricao||'—'))}${td('Valor',esc(fMoeda(o.valor)),1)}</tr>`))}</section>`:''}
    <section class="bloco w2"><h3>Histórico de alterações (quem alterou e quando)</h3><div class="vv-hist">${historicoHtml('barroExt',e.id)}</div></section>
@@ -30829,10 +30833,10 @@ function dadosRel(){
   const rows=Object.entries(g).map(([m,x])=>{const mi=its.filter(i=>i.motoristaId===m);let pago=0,ab=0;mi.forEach(i=>{const f=fe.get(i.k);if(!f){ab+=i.valor;return}const s=sitFech(f);const fr=f.bruto>0?i.valor/f.bruto:0;pago+=s.pago*fr;ab+=(s.saldo)*fr});
    const M=MOT(m)||{};return{mot:nomeMot(m),tipo:(M.tipo||'')+(M.formaPag?' · '+M.formaPag.toLowerCase():''),car:r2(x.car),ton:r2(x.ton),frete:r2(x.frete),pago:r2(pago),aberto:r2(ab)}}).sort((a,b)=>b.car-a.car);
   return{cols,rows,tot:{mot:'Total',tipo:'',car:r2(soma(rows,r=>r.car)),ton:r2(soma(rows,r=>r.ton)),frete:r2(soma(rows,r=>r.frete)),pago:r2(soma(rows,r=>r.pago)),aberto:r2(soma(rows,r=>r.aberto))}}}
- if(id==='maquina'){const cols=[{k:'maq',l:'Máquina'},{k:'prop',l:'Propriedade'},{k:'dias',l:'Dias',t:'num'},{k:'horas',l:'Horas',t:'num'},{k:'litros',l:'Diesel (L)',t:'num'},{k:'comb',l:'Combustível',t:'moeda'},{k:'ch',l:'Custo-hora (manut.+deprec. ou aluguel)',t:'moeda'},{k:'total',l:'Total',t:'moeda'},{k:'lh',l:'Litros por hora',t:'num'}];
+ if(id==='maquina'){const cols=[{k:'maq',l:'Máquina'},{k:'prop',l:'Propriedade'},{k:'dias',l:'Dias',t:'num'},{k:'horas',l:'Horas',t:'num'},{k:'litros',l:'Diesel (L)',t:'num'},{k:'comb',l:'Combustível',t:'moeda'},{k:'ch',l:'Custo das horas',t:'moeda'},{k:'total',l:'Total',t:'moeda'},{k:'lh',l:'Litros por hora',t:'num'}];
   const g={};xs.forEach(e=>(e.maquinas||[]).forEach(m=>{const x=g[m.localId]||(g[m.localId]={dias:0,horas:0,litros:0,comb:0,ch:0,prop:m.propriedade||propMaq(m.localId)});const h=horasLinha(m);
    const ab=m.litrosAuto!==false?abastDe(m.localId,e.data):null;const lt=ab?ab.litros:n0(m.litros);x.dias++;x.horas+=h;x.litros+=lt;x.comb+=ab?ab.custo:lt*n0(m.precoLitro);
-   x.ch+=h*(n0(m.manutHora)+((m.propriedade||'')==='Arrendada'?n0(m.aluguelHora):n0(m.deprecHora)))}));
+   x.ch+=h*vHoraL(m)}));
   const rows=Object.entries(g).map(([l,x])=>({maq:nomeLocal(LOCAL(l))||'(máquina removida)',prop:x.prop,dias:x.dias,horas:r2(x.horas),litros:r2(x.litros),comb:r2(x.comb),ch:r2(x.ch),total:r2(x.comb+x.ch),lh:x.horas>0?r2(x.litros/x.horas):''})).sort((a,b)=>b.horas-a.horas);
   return{cols,rows,tot:{maq:'Total',prop:'',dias:soma(rows,r=>r.dias),horas:r2(soma(rows,r=>r.horas)),litros:r2(soma(rows,r=>r.litros)),comb:r2(soma(rows,r=>r.comb)),ch:r2(soma(rows,r=>r.ch)),total:r2(soma(rows,r=>r.total)),lh:''}}}
  if(id==='mensal'){const cols=[{k:'mes',l:'Mês'},{k:'car',l:'Carradas',t:'num'},{k:'ton',l:'Toneladas',t:'num'},{k:'total',l:'Custo total',t:'moeda'},{k:'pc',l:'Custo/carrada',t:'moeda'},{k:'pt',l:'Custo/t',t:'moeda'},{k:'var',l:'Variação do custo/t (%)',t:'num'}];
@@ -30944,7 +30948,7 @@ function telaCfg(c){
   if(pq!==''&&!(pq>0&&pq<pc_)){toast('O peso do tijolo queimado precisa ser menor que o peso cru.','erro');return}
   if(!/^\d{4}-\d{2}-\d{2}$/.test(C.consDesde||'')){toast('Informe a data em que o cálculo começa.','erro');return}
   if(!C.precos.length||C.precos.some(p=>!/^\d{4}-\d{2}-\d{2}$/.test(p.desde||'')||!(+p.valorT>=0))){toast('Confira a tabela do valor do barro.','erro');return}
-  const maq={};Object.entries(C.maquinas).forEach(([id,x])=>{const m=r2(x.manutHora),d=r2(x.deprecHora),a=r2(x.aluguelHora);if(m<0||d<0||a<0)return;const ar=propMaq(id)==='Arrendada';if(m||d||a)maq[id]={manutHora:m,deprecHora:ar?0:d,aluguelHora:ar?a:0}});
+  const maq={};Object.entries(C.maquinas).forEach(([id,x])=>{const m=r2(x.manutHora),d=r2(x.deprecHora),a=r2(x.aluguelHora),vh=r2(x.valorHora);if(m<0||d<0||a<0||vh<0)return;const ar=propMaq(id)==='Arrendada';if(m||d||a||vh)maq[id]={...(vh>0?{valorHora:vh}:{}),manutHora:m,deprecHora:ar?0:d,aluguelHora:ar?a:0}});
   const ant=cfgRec();const n={...(ant?clone(ant):{id:'cfg',data:'2026-01-01',criadoEm:agoraIso(),criadoPor:eu()}),valorCarrada:r2(C.valorCarrada),tonCarrada:r2(C.tonCarrada),tonPorMilheiro:r3(pc_),
    pesoCru:r3(pc_),pesoCruMin:r3(pmn),pesoCruMax:r3(pmx),pesoQueimado:pq===''?'':r3(pq),metaMes:vazio(C.metaMes)?'':r2(C.metaMes),consDesde:C.consDesde,mostrarExtracao:C.mostrarExtracao===true,
    precos:C.precos.map(p=>({desde:p.desde,valorT:Math.round(+p.valorT*10000)/10000,origem:String(p.origem||'').trim()})).sort((a,b)=>a.desde.localeCompare(b.desde)),
@@ -31692,6 +31696,54 @@ TELAS_V.compraBarro=el=>{if(typeof marcarSetor==='function')marcarSetor('combust
 TELAS_V.rebBarro=el=>{if(typeof marcarSetor==='function')marcarSetor('combustivel');SV='combustivel';shellV(el,'rebBarro',telaReb,{setor:'combustivel'})};
 TELAS_V.abastBarro=el=>{if(typeof marcarSetor==='function')marcarSetor('combustivel');SV='combustivel';shellV(el,'abastBarro',telaAbast,{setor:'combustivel'})};
 
+/* V231 (09/12/2026, pedido do Jeferson): cadastro da máquina da extração SIMPLES, sem nada de combustível.
+   Só nome, tipo, setor (Extração), situação, material (Barro) e a revisão (opcional). Fica no mesmo cadastro
+   de Máquinas e veículos (abastecimento e revisões continuam ligados), com o setor Barro.
+   "Novo veículo" usa a mesma tela para os caminhões e outros veículos da extração. */
+const TIPOS_VEIC_EST=['Caminhão','Cavalo mecânico','Caminhonete','Carro','Veículo'];
+const tiposMaqB=()=>{const t=((typeof SETORES_V!=='undefined'&&SETORES_V.combustivel)||{}).tiposLocal;const L=Array.isArray(t)?t.slice():['Máquina','Caminhão','Trator','Outro'];
+ ['Escavadeira','Retroescavadeira'].forEach(x=>{if(Array.isArray(t)&&!t.includes(x))t.push(x);if(!L.includes(x))L.push(x)});return L};
+function cadMaqBarro(id,veiculo){
+ if(!pode('locais','e')){toast('Seu perfil não pode cadastrar máquinas.','erro');return}
+ const ant=id?LOCAL(id):null;if(id&&!ant){toast('Máquina não encontrada.','erro');return}
+ const tipos=tiposMaqB();const tp=ant?ant.tipo:(veiculo?'Caminhão':(tipos.includes('Pá carregadeira')?'Pá carregadeira':'Máquina'));
+ const semSetor=ant?[]:DATA.locais.filter(l=>l.setor==='combustivel'&&!l.setorTrabalho&&l.situacao!=='Inativo').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
+ const fixo=(l,v)=>`<div class="cmp"><label>${esc(l)}</label><input value="${esc(v)}" readonly tabindex="-1"></div>`;
+ const corpo=`<div class="campos" style="padding:0">
+   ${semSetor.length?`<div class="cmp w2"><label for="cmJa">Já está cadastrada? (opcional)</label><select id="cmJa"><option value="">— é uma ${veiculo?'veículo':'máquina'} nova —</option>${semSetor.map(l=>`<option value="${esc(l.id)}">${esc(nomeLocal(l))}</option>`).join('')}</select><span class="ajuda">Escolha aqui para trazer para a extração uma que já existe no sistema e ainda não tem setor.</span></div>`:''}
+   <div class="cmp w2" data-cmn><label for="cmNome">Nome<i> *</i></label><input id="cmNome" value="${esc(ant?ant.nome:'')}" placeholder="${veiculo?'Ex.: Caçamba Mercedes 2423':'Ex.: Pá carregadeira Volvo L60H'}"></div>
+   <div class="cmp" data-cmn><label for="cmTipo">Tipo</label><select id="cmTipo">${tipos.map(t=>`<option${t===tp?' selected':''}>${esc(t)}</option>`).join('')}</select></div>
+   ${fixo('Setor','Extração (Setor do Barro)')}
+   <div class="cmp"><label for="cmSit">Situação</label><select id="cmSit"><option value="Ativo"${!ant||ant.situacao!=='Inativo'?' selected':''}>Ativa</option><option value="Inativo"${ant&&ant.situacao==='Inativo'?' selected':''}>Inativa</option></select></div>
+   ${fixo('Material','Barro')}
+   <div class="cmp w2" data-cmn><label for="cmOp">Operador ou motorista · opcional</label><input id="cmOp" value="${esc(ant&&ant.responsavel||'')}"><span class="ajuda">Vem escolhido quando a máquina é lançada na extração.</span></div>
+   <div class="cmp w2"><label for="cmRev">Revisão a cada (horas) · opcional</label><input id="cmRev" type="number" min="0" step="any" inputmode="decimal" value="${esc(ant&&ant.revIntervalo!=null?ant.revIntervalo:'')}" placeholder="Ex.: 250"><span class="ajuda">Pode deixar em branco.</span></div>
+  </div>`;
+ modalV(ant?'Cadastro da máquina':(veiculo?'Novo veículo da extração':'Nova máquina da extração'),corpo,'Salvar',async v=>{
+  const ja=$('#cmJa',v)?$('#cmJa',v).value:'';const base=ja?LOCAL(ja):ant;
+  const nome=String($('#cmNome',v).value||'').trim();const tipo=$('#cmTipo',v).value;const sit=$('#cmSit',v).value;const op=String($('#cmOp',v).value||'').trim();const rv=String($('#cmRev',v).value||'').trim();
+  if(!ja&&!nome){toast('Informe o nome.','erro');return false}
+  if(rv!==''&&!(+rv>0)){toast('Revisão: informe as horas (maior que zero) ou deixe em branco.','erro');return false}
+  if(!ja&&DATA.locais.some(x=>x.id!==(ant&&ant.id)&&x.setor==='combustivel'&&semAcento(x.nome)===semAcento(nome))){toast('Já existe máquina ou veículo com este nome. Escolha em "Já está cadastrada?" ou use outro nome.','erro');return false}
+  const agora=agoraIso();
+  const n=base?{...clone(base),...(ja?{}:{nome,tipo,responsavel:op}),situacao:sit,setorTrabalho:'Barro',material:'Barro',...(rv!==''?{revIntervalo:+rv}:ja?{}:{revIntervalo:null}),alteradoEm:agora,alteradoPor:eu()}
+   :{id:novoId(),setor:'combustivel',nome,tipo,situacao:sit,setorTrabalho:'Barro',material:'Barro',controleUso:TIPOS_VEIC_EST.includes(tipo)?'Hodômetro (km)':'Horímetro (horas)',propriedade:'Própria',responsavel:op,revIntervalo:rv!==''?+rv:null,obs:'',criadoEm:agora,criadoPor:eu()};
+  await gravar('locais',n,base||undefined);
+  try{await registrarLog('locais',n.id,base?'alterou':'criou',base||{},n,{nome:'Nome',tipo:'Tipo',responsavel:'Operador',situacao:'Situação',setorTrabalho:'Setor onde trabalha',material:'Material',revIntervalo:'Revisão a cada'})}catch(e){console.warn('V231 log',e)}
+  toast(base?(ja?'Pronto: '+nomeLocal(n)+' agora é da extração do barro.':'Cadastro salvo.'):(veiculo?'Veículo cadastrado na extração.':'Máquina cadastrada na extração.'),'ok');renderTela()},
+  {depois:v=>{const s=$('#cmJa',v);if(s)s.onchange=()=>{$$('[data-cmn]',v).forEach(x=>{x.hidden=!!s.value})}}})}
+/* V231: quanto se paga por hora da máquina, direto na tela de Máquinas e hora-máquina */
+function valorHoraMaq(id){
+ if(!pode('barroCfg','e')){toast('Só o administrador ou o gerente informa o valor da hora.','erro');return}
+ const l=LOCAL(id);if(!l)return;const x=cfgB().maquinas[id]||{};
+ modalV('Valor da hora · '+nomeLocal(l),`<div class="campos" style="padding:0"><div class="cmp w2"><label for="vhV">Quanto se paga por hora desta máquina (R$)</label><input id="vhV" data-masc="moeda" inputmode="decimal" placeholder="0,00" value="${esc(+x.valorHora>0?fMoedaCampo(x.valorHora):'')}"><span class="ajuda">O custo da máquina = horas trabalhadas × este valor. Em branco, vale a manutenção + depreciação ou aluguel por hora das Configurações.</span></div></div>`,'Salvar',async v=>{
+  const t=String($('#vhV',v).value||'').trim();const vh=t===''?0:r2(lerMoeda(t));if(!(vh>=0)){toast('Valor inválido.','erro');return false}
+  const ant=cfgRec();const base=ant?clone(ant):{id:'cfg',data:'2026-01-01',criadoEm:agoraIso(),criadoPor:eu()};
+  const maq={...(base.maquinas||{})};const y={...(maq[id]||{})};if(vh>0)y.valorHora=vh;else delete y.valorHora;if(Object.values(y).some(z=>+z>0))maq[id]=y;else delete maq[id];
+  const n={...base,maquinas:maq,alteradoEm:agoraIso(),alteradoPor:eu()};
+  await gravar('barroCfg',n,ant);try{await registrarLog('barroCfg','cfg',ant?'alterou':'criou',ant||{},n,{maquinas:'Valor da hora das máquinas'})}catch(e){console.warn('V231 log',e)}
+  if(typeof RCF!=='undefined')RCF=null;toast('Valor da hora salvo.','ok');renderTela()})}
+
 /* ================= V221 · Extração do barro: controle por motorista e por máquina (hora-máquina) =================
    Pedido do Jeferson (08/12/2026): configurar a Extração do barro para valer: cada carrada que os motoristas trazem fica no
    nome deles (telas e subtelas navegáveis), com quanto puxaram, o que há a pagar, o custo do diesel e quanto custou a hora da máquina.
@@ -31786,13 +31838,11 @@ function maqPeriodoC(de,ate){const g={};
   o.h+=x.h;o.lt+=x.lt;o.comb+=x.comb;o.hora+=x.hora;o.dias.add(e.data);o.rows.push({e,x})})});
  return g}
 const horaCfgMC=l=>{const x=cfgB().maquinas[l.id]||{};const arr=propMaq(l.id)==='Arrendada';
+ if(+x.valorHora>0)return fMoeda(x.valorHora)+' por hora';
  const p=[];if(+x.manutHora>0)p.push('manutenção '+fMoeda(x.manutHora));if(arr?+x.aluguelHora>0:+x.deprecHora>0)p.push((arr?'aluguel ':'depreciação ')+fMoeda(arr?x.aluguelHora:x.deprecHora));
  return p.length?p.join(' + ')+' por hora':''};
-function novaMaquinaBarro(){
- if(!pode('locais','e')){toast('Seu perfil não pode cadastrar máquinas.','erro');return}
- PREFILL={mod:'locais',dados:{setor:'combustivel',situacao:'Ativo',tipo:'Máquina',setorTrabalho:'Barro',controleUso:'Horímetro (horas)',propriedade:'Própria'}};
- SV='combustivel';if(typeof marcarSetor==='function')marcarSetor('combustivel');JBNAV.ir('#/locais/novo')}
-function abrirCadMaqC(id){SV='combustivel';if(typeof marcarSetor==='function')marcarSetor('combustivel');JBNAV.ir('#/locais/'+id)}
+function novaMaquinaBarro(){cadMaqBarro(null,false)}
+function abrirCadMaqC(id){cadMaqBarro(id,false)}
 const fHrs=v=>fNum(r2(v),Number.isInteger(r2(v))?0:1)+' h';
 
 function telaMaqC(c){
@@ -31801,18 +31851,20 @@ function telaMaqC(c){
   return{l,arr:propMaq(l.id)==='Arrendada',h:r2(g.h),lt:r3(g.lt),comb:r2(g.comb),hora:r2(g.hora),total,ph:g.h>0?r2(total/g.h):0,dias:g.dias.size,cfg:horaCfgMC(l)}})
   .sort((a,b)=>b.h-a.h||String(a.l.nome).localeCompare(String(b.l.nome),'pt-BR'));
  const R=f=>r2(soma(rows,f));const H=R(r=>r.h),T=R(r=>r.total);
- c.innerHTML=cab('frota','Máquinas e hora-máquina','Cada hora de máquina na extração: horas trabalhadas (pelo horímetro), diesel gasto, custo da hora (manutenção e depreciação; arrendada: manutenção e aluguel) e quanto custou cada hora.',
-  (pode('barroExt','e')?`<a class="btn pri" href="#/barroExt/nova">${ic('mais')}Lançar extração do dia</a>`:'')+(ed?`<button type="button" class="btn" id="mqNova">${ic('mais')}Nova máquina</button>`:'')+(pode('barroCfg')?`<a class="btn" href="#/barroCfg">${ic('engrenagem')}Valor da hora</a>`:''))+
+ c.innerHTML=cab('frota','Máquinas e hora-máquina','As máquinas e os veículos da extração: quanto se paga por hora, quantas horas cada uma trabalhou, o serviço feito, o diesel e quanto custou cada hora.',
+  (pode('barroExt','e')?`<a class="btn pri" href="#/barroExt/nova">${ic('mais')}Lançar extração do dia</a>`:'')+(ed?`<button type="button" class="btn" id="mqNova">${ic('mais')}Nova máquina</button><button type="button" class="btn" id="mqVeic">${ic('mais')}Novo veículo</button>`:'')+(pode('barroCfg')?`<a class="btn" href="#/barroCfg">${ic('engrenagem')}Valor da hora</a>`:''))+
   JB_MES.barra('barroMaq')+
   (rows.length?`<div class="resumo"><div><b>${esc(fHrs(H))}</b><span>Horas de máquina no mês</span></div><div><b>${esc(fQtd(R(r=>r.lt)))} L</b><span>Diesel das máquinas</span></div><div><b>${esc(fMoeda(R(r=>r.comb)))}</b><span>Custo do diesel</span></div><div><b>${esc(fMoeda(R(r=>r.hora)))}</b><span>Custo da hora (manut., deprec./aluguel)</span></div><div><b>${esc(H>0?fMoeda(T/H):'—')}</b><span>Custo de cada hora</span></div></div>`:'')+
-  (rows.length?tabela(['Máquina','Valor da hora cadastrado',['Horas',1],['Diesel (L)',1],['Diesel (R$)',1],['Custo da hora',1],['Total',1],['R$ por hora',1]],
-   rows.map(r=>`<tr class="clic mc-lin" data-go="#/barroMaq/${esc(r.l.id)}">${td('Máquina','<b>'+esc(nomeLocal(r.l))+'</b>'+subMC((r.arr?'Arrendada':'Própria')+(r.l.situacao==='Inativo'?' · inativa':'')))}${td('Valor da hora cadastrado',r.cfg?esc(r.cfg):'<a href="#/barroCfg" class="ajuda">informar o valor da hora</a>')}${td('Horas',esc(fHrs(r.h)),1)}${td('Diesel (L)',esc(fQtd(r.lt)),1)}${td('Diesel (R$)',esc(fMoeda(r.comb)),1)}${td('Custo da hora',esc(fMoeda(r.hora)),1)}${td('Total','<b>'+esc(fMoeda(r.total))+'</b>',1)}${td('R$ por hora',r.h>0?esc(fMoeda(r.ph)):'—',1)}</tr>`),
+  (rows.length?tabela(['Máquina','Valor da hora',['Horas trabalhadas',1],['Diesel (L)',1],['Diesel (R$)',1],['Custo da hora',1],['Total',1],['R$ por hora',1]],
+   rows.map(r=>`<tr class="clic mc-lin" data-go="#/barroMaq/${esc(r.l.id)}">${td('Máquina','<b>'+esc(nomeLocal(r.l))+'</b>'+subMC((r.arr?'Arrendada':'Própria')+(r.l.situacao==='Inativo'?' · inativa':'')))}${td('Valor da hora',(pode('barroCfg','e')?`<button type="button" class="btn min" data-vh="${esc(r.l.id)}">${r.cfg?esc(r.cfg):'Informar o valor da hora'}</button>`:(r.cfg?esc(r.cfg):'<span class="ajuda">não informado</span>'))+subMC(esc(r.l.tipo||'')))}${td('Horas trabalhadas',esc(fHrs(r.h)),1)}${td('Diesel (L)',esc(fQtd(r.lt)),1)}${td('Diesel (R$)',esc(fMoeda(r.comb)),1)}${td('Custo da hora',esc(fMoeda(r.hora)),1)}${td('Total','<b>'+esc(fMoeda(r.total))+'</b>',1)}${td('R$ por hora',r.h>0?esc(fMoeda(r.ph)):'—',1)}</tr>`),
    ['Total','',[esc(fHrs(H)),1],[esc(fQtd(R(r=>r.lt))),1],[esc(fMoeda(R(r=>r.comb))),1],[esc(fMoeda(R(r=>r.hora))),1],[esc(fMoeda(T)),1],[H>0?esc(fMoeda(T/H)):'—',1]],'mc-tbl')
-   :noNada('Nenhuma máquina da extração',ed?`Cadastre a escavadeira, a pá-carregadeira ou o trator (própria ou arrendada), com o setor Barro.<div class="vazio-acoes"><button type="button" class="btn pri" id="mqNova2">${ic('mais')}Cadastrar a primeira máquina</button></div>`:'Peça ao gerente para cadastrar as máquinas.'))+
+   :noNada('Nenhuma máquina da extração',ed?`Cadastre a escavadeira, a pá-carregadeira ou o trator. Se ela já existe no sistema, escolha em "Já está cadastrada?".<div class="vazio-acoes"><button type="button" class="btn pri" id="mqNova2">${ic('mais')}Cadastrar a primeira máquina</button></div>`:'Peça ao gerente para cadastrar as máquinas.'))+
   `<p class="ajuda" style="margin:10px 2px 0">O diesel vem dos abastecimentos da máquina no dia (ou do tanque do barro, quando a linha é marcada assim). O custo do operador fica na mão de obra do custo total da extração, não aqui.</p>`;
  JB_MES.ligar(c,'barroMaq');
  $$('tr[data-go]',c).forEach(tr=>tr.onclick=ev=>{if(ev.target.closest('a,button'))return;JBNAV.ir(tr.dataset.go)});
- [$('#mqNova',c),$('#mqNova2',c)].forEach(b=>{if(b)b.onclick=novaMaquinaBarro})}
+ [$('#mqNova',c),$('#mqNova2',c)].forEach(b=>{if(b)b.onclick=novaMaquinaBarro});
+ const bv=$('#mqVeic',c);if(bv)bv.onclick=()=>cadMaqBarro(null,true);
+ $$('[data-vh]',c).forEach(b=>b.onclick=ev=>{ev.stopPropagation();valorHoraMaq(b.dataset.vh)})}
 
 function fichaMaqC(c,id){
  const l=LOCAL(id);
@@ -31820,7 +31872,7 @@ function fichaMaqC(c,id){
  const m=JB_MES.de('barroMaq');const de=m+'-01',ate=fimM(m);const g=maqPeriodoC(de,ate)[id]||{h:0,lt:0,comb:0,hora:0,dias:new Set(),rows:[]};
  const arr=propMaq(id)==='Arrendada';const total=r2(g.comb+g.hora);const cfg=horaCfgMC(l);
  c.innerHTML=cab('frota',nomeLocal(l),esc(arr?'Arrendada':'Própria')+' · '+(cfg?esc(cfg):'valor da hora ainda não informado')+(l.situacao==='Inativo'?' · inativa':''),
-  `<a class="btn" href="#/barroMaq">${ic('esquerda')}Voltar</a>`+(pode('barroExt','e')?`<a class="btn pri" href="#/barroExt/nova">${ic('mais')}Lançar extração do dia</a>`:'')+(pode('barroCfg')?`<a class="btn" href="#/barroCfg">${ic('engrenagem')}Valor da hora</a>`:'')+(pode('locais')?`<button type="button" class="btn" id="mqCad">${ic('editar')}Cadastro da máquina</button>`:''))+
+  `<a class="btn" href="#/barroMaq">${ic('esquerda')}Voltar</a>`+(pode('barroExt','e')?`<a class="btn pri" href="#/barroExt/nova">${ic('mais')}Lançar extração do dia</a>`:'')+(pode('barroCfg','e')?`<button type="button" class="btn" id="mqVh">${ic('moeda')}Valor da hora</button>`:'')+(pode('locais')?`<button type="button" class="btn" id="mqCad">${ic('editar')}Cadastro da máquina</button>`:''))+
   JB_MES.barra('barroMaq')+
   `<div class="hero almp-hero br-hero">
    ${kpiV('c1','relogio','Horas · '+fMes(m),esc(fHrs(g.h)),esc(g.dias.size+' dia(s) de trabalho'),'javascript:void 0')}
@@ -31828,13 +31880,14 @@ function fichaMaqC(c,id){
    ${kpiV('c3','moeda','Custo da hora',esc(fMoeda(g.hora)),esc(arr?'manutenção + aluguel':'manutenção + depreciação'),'javascript:void 0')}
    ${kpiV('c2','moeda','Custo de cada hora',esc(g.h>0?fMoeda(total/g.h):'—'),esc('total do mês '+fMoeda(total)),'javascript:void 0')}
   </div>
-  <div class="ex2"><div class="bloco w2" style="grid-column:1/-1"><h3>Dias de ${esc(fMes(m))}</h3>${g.rows.length?tabela(['Data','Operador',['Horímetro',1],['Horas',1],['Diesel (L)',1],['Diesel (R$)',1],['Custo da hora',1],['Total',1]],
-    g.rows.map(({e,x})=>`<tr class="clic mc-lin" data-go="#/barroExt/${esc(e.id)}">${td('Data',esc(fData(e.data)))}${td('Operador',esc(x.operador||'—'))}${td('Horímetro',x.horIni!=null&&x.horFim!=null?esc(fNum(x.horIni,1)+' → '+fNum(x.horFim,1)):'—',1)}${td('Horas',esc(fHrs(x.h)),1)}${td('Diesel (L)',esc(fQtd(r3(x.lt))),1)}${td('Diesel (R$)',esc(fMoeda(x.comb)),1)}${td('Custo da hora',esc(fMoeda(x.hora)),1)}${td('Total','<b>'+esc(fMoeda(x.comb+x.hora))+'</b>',1)}</tr>`),
-    ['Total','',[''],[esc(fHrs(g.h)),1],[esc(fQtd(r3(g.lt))),1],[esc(fMoeda(g.comb)),1],[esc(fMoeda(g.hora)),1],[esc(fMoeda(total)),1]],'mc-tbl')
+  <div class="ex2"><div class="bloco w2" style="grid-column:1/-1"><h3>Dias de ${esc(fMes(m))}</h3>${g.rows.length?tabela(['Data','Operador','Serviço feito',['Horímetro',1],['Horas trabalhadas',1],['Diesel (L)',1],['Diesel (R$)',1],['Custo das horas',1],['Total',1]],
+    g.rows.map(({e,x})=>`<tr class="clic mc-lin" data-go="#/barroExt/${esc(e.id)}">${td('Data',esc(fData(e.data)))}${td('Operador',esc(x.operador||'—'))}${td('Serviço feito',esc(x.servico||'—'))}${td('Horímetro',x.horIni!=null&&x.horFim!=null?esc(fNum(x.horIni,1)+' → '+fNum(x.horFim,1)):'—',1)}${td('Horas',esc(fHrs(x.h)),1)}${td('Diesel (L)',esc(fQtd(r3(x.lt))),1)}${td('Diesel (R$)',esc(fMoeda(x.comb)),1)}${td('Custo da hora',esc(fMoeda(x.hora)),1)}${td('Total','<b>'+esc(fMoeda(x.comb+x.hora))+'</b>',1)}</tr>`),
+    ['Total','','',[''],[esc(fHrs(g.h)),1],[esc(fQtd(r3(g.lt))),1],[esc(fMoeda(g.comb)),1],[esc(fMoeda(g.hora)),1],[esc(fMoeda(total)),1]],'mc-tbl')
    :noNada('Sem horas neste mês','A máquina entra no lançamento diário da extração, na parte b) Máquinas, com o horímetro inicial e final.')}</div></div>`;
  JB_MES.ligar(c,'barroMaq');
  $$('tr[data-go]',c).forEach(tr=>tr.onclick=()=>JBNAV.ir(tr.dataset.go));
- const b=$('#mqCad',c);if(b)b.onclick=()=>abrirCadMaqC(id)}
+ const b=$('#mqCad',c);if(b)b.onclick=()=>abrirCadMaqC(id);
+ const bh=$('#mqVh',c);if(bh)bh.onclick=()=>valorHoraMaq(id)}
 
 /* V221: o painel da Extração mostra a hora-máquina do mês (diesel + custo da hora, por hora trabalhada) */
 function kpiHoraMaqC(xm,m){const k=custoDe(xm);const ph=k.horas>0?(k.comb+k.maq)/k.horas:0;

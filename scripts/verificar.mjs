@@ -2306,10 +2306,13 @@ teste('extracao-barro', 'V221: Extração do barro com controle por motorista e 
   /* a ficha do motorista vem das carradas e dos fechamentos que já existem (mesma conta de Motoristas a pagar) */
   for (const t of ['function linhasMotC', 'function totMotC', 'itensPagar()', 'chavesFechadas()', 'sitFech(', 'function lancarCarradasDe', 'JBNAV.ir(\'#/barroExt/nova\')']) assert.ok(bloco.includes(t), 'ficha do motorista: ' + t);
   /* máquinas: a conta é a do custo do barro (custoExt), uma só */
-  for (const t of ['function maqPeriodoC', 'custoExt(e).maqs', 'function novaMaquinaBarro', "setorTrabalho:'Barro'", 'function fichaMaqC', 'function kpiHoraMaqC']) assert.ok(bloco.includes(t), 'máquinas: ' + t);
+  for (const t of ['function maqPeriodoC', 'custoExt(e).maqs', 'function novaMaquinaBarro', 'function fichaMaqC', 'function kpiHoraMaqC']) assert.ok(bloco.includes(t), 'máquinas: ' + t);
+  /* V231: cadastro simples da máquina (fora do bloco só de leitura), sempre com o setor Barro */
+  const cm = app.slice(app.indexOf('function cadMaqBarro('), app.indexOf('function valorHoraMaq('));
+  assert.ok(cm.includes("setorTrabalho:'Barro'") && cm.includes("material:'Barro'") && !cm.includes('combPadraoId'), 'cadastro simples: setor Barro, material Barro, sem combustível');
   /* aluguel por hora da máquina arrendada: no custo, no lançamento (snapshot), no relatório e nas configurações */
-  assert.ok(app.includes("const chm=h*(cm.m+(cm.p==='Arrendada'?cm.a:cm.d));out.maq+=chm;"), 'custoExt: arrendada = manutenção + aluguel; própria = manutenção + depreciação');
-  assert.ok(app.includes('aluguelHora:+x.aluguelHora||0}});'), 'o lançamento guarda o aluguel por hora do dia');
+  assert.ok(app.includes("const chm=h*(cm.v>0?cm.v:cm.m+(cm.p==='Arrendada'?cm.a:cm.d));out.maq+=chm;"), 'custoExt: valor da hora informado (V231) ou arrendada = manutenção + aluguel; própria = manutenção + depreciação');
+  assert.ok(app.includes('aluguelHora:+x.aluguelHora||0,valorHora:+x.valorHora||0}});'), 'o lançamento guarda o aluguel e o valor por hora do dia');
   assert.ok(app.includes("aluguelHora:ar?a:0}"), 'configurações: aluguel só para a arrendada');
   assert.ok(app.includes('data-ck="aluguelHora"'), 'configurações: campo do aluguel por hora');
   assert.ok(app.includes("maqs:[]};\n const ops=new Set();let semNome=0;"), 'custoExt devolve a lista por máquina');
