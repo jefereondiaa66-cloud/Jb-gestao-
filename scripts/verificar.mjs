@@ -2356,6 +2356,43 @@ teste('veiculo-dono', 'V222: SW4 e Hilux saem de Veículo de terceiro e viram ca
   }
 });
 
+teste('barro-visual', 'V223: Setor do Barro com o visual novo do dia: comprovante primeiro (extração, diesel, estoque, pagamento), botões Ver/Imprimir/Enviar/Editar na linha só onde há comprovante, quadro Lançamentos do setor no início, selo no lançamento; só leitura, navegação só pelo JBNAV', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('/* ================= V223 (08/12/2026)'), j = app.indexOf('/* ================= rotas ================= */\nconst naB=', i);
+  assert.ok(i > 0 && j > i, 'bloco V223 do Barro encontrado');
+  const bloco = app.slice(i, j);
+  /* documentos: um por tipo de lançamento do Barro, no mesmo modelo dos outros setores (A4 e cupom saem do mesmo desenho) */
+  for (const f of ['function mkDocB(', 'function docExtB(', 'function docMovB(', 'function docDslB(', 'function docPagB(', 'function docMotB(', 'function abrirCompB(', 'function linhasSetorB(']) assert.ok(bloco.includes(f), 'falta ' + f);
+  assert.ok(bloco.includes("D.classe='comprovante'") && bloco.includes('D.cupom={kind:\'comprovante\'') && bloco.includes("aviso:'Comprovante interno · não é documento fiscal'"), 'comprovante interno sem valor fiscal, com versão cupom');
+  /* tocar abre o comprovante; Ver lançamento e Editar embaixo; a extração abre a página, que mostra o comprovante primeiro */
+  assert.ok(app.includes('detalheX(c,e);compAoEntrarB(e)'), 'a página da extração abre o comprovante primeiro');
+  assert.ok(app.includes('PULAR_COMP_B=rec.id;JBNAV.ir(\'#/barroExt/\'+rec.id)'), 'depois de salvar, a página da extração aparece sem comprovante por cima');
+  assert.ok(bloco.includes("o.aoFechar=()=>JBNAV.fechar(opc.rota)") && bloco.includes("'#/barroLanc'"), 'fechar o comprovante volta para a lista pelo JBNAV');
+  assert.ok(bloco.includes('window.JB_SEM_COMP1') && bloco.includes("localStorage.getItem('jb_sem_comp1')"), 'dá para desligar o comprovante (mesma chave da V214)');
+  /* botões da linha: o menu ⋯ aceita o gancho do Barro; linhas sem comprovante não ganham os quatro botões */
+  assert.ok(app.includes("window.JB_MENU_LINHA(tr,it)") && bloco.includes('window.JB_MENU_LINHA=function(tr,it)'), 'gancho do menu da linha');
+  assert.ok(app.includes("window.JB_SEM_RAC(tr)") && bloco.includes('window.JB_SEM_RAC=function(tr)'), 'linha sem comprovante não ganha os quatro botões');
+  assert.ok(bloco.includes('const edB=podeEditarB(ref);'), 'o menu da linha só troca o Editar de sempre quando o Barro tem um Editar próprio (compra de diesel mantém o seu)');
+  assert.ok(app.includes('[data-bdoc]'), 'a lista em cartões reconhece a linha com comprovante do Barro');
+  for (const t of ["data-bdoc=\"${r.tipo==='aberto'?'pag:a:'", 'data-bdoc="dsl:${esc(x.id)}"']) assert.ok(app.includes(t), 'linha com comprovante: ' + t);
+  /* quadro Lançamentos do setor no início, só no visual novo */
+  assert.ok(app.includes('<script id="v223-barro-visual">') && app.includes('<style id="v223-barro-visual-css">'), 'script e estilo da V223');
+  assert.ok(app.includes("r.mod!=='setor-barro'||r.id||!window.JB_BARRO_V223") && app.includes("document.documentElement.matches('.vis-vc')"), 'quadro só no início do Barro e só no Vidro claro');
+  assert.ok(app.includes('window.JB_BARRO_V223=Object.freeze({linhasSetor:linhasSetorB'), 'o bloco do Barro entrega os lançamentos ao quadro');
+  /* só leitura e sem navegação direta */
+  for (const proibido of ['location.hash', 'location.replace(', 'history.back(', 'gravar(', 'apagar(', 'registrarLog(']) assert.ok(!bloco.includes(proibido), 'bloco V223 não pode usar ' + proibido);
+  const g = app.slice(app.indexOf('<script id="v223-barro-visual">'), app.indexOf('<style id="v223-barro-visual-css">'));
+  for (const proibido of ['location.hash', 'location.replace(', 'history.back(', 'gravar(', 'apagar(']) assert.ok(!g.includes(proibido), 'script V223 não pode usar ' + proibido);
+  /* selo do lançamento e documentação */
+  assert.ok(app.includes('class="bx-selo" data-modo="${novo?\'novo\':\'editar\'}"'), 'selo Novo lançamento / Editando registro na extração');
+  assert.ok(existsSync(join(RAIZ, 'docs/barro-visual-v223.md')) && ler('docs/barro-visual-v223.md').includes('JB_SEM_COMP1'), 'documento da V223 com o jeito de desligar');
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) {
+    const ci = ler('.github/workflows/verificar.yml');
+    assert.ok(ler('scripts/testar-barro-visual-v223.mjs').includes('V223'), 'teste no navegador da V223');
+    assert.ok(ci.includes('node scripts/testar-barro-visual-v223.mjs'), 'teste no navegador roda na conferência automática');
+  }
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

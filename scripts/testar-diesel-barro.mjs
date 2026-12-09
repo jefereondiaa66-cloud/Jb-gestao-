@@ -274,8 +274,9 @@ try {
   { const { page, erros } = A;
     await receber(page, { data: hoje, hora: '00:10', litros: 4000, resp: 'Maria Teste' });
     ok(/2\.000 L/.test((await page.evaluate(() => T.kpi('Estoque atual'))).v), 'estoque 2.000 L (−2.000 + 4.000)');
-    await page.evaluate((id) => T.ir('#/barroExt/' + id), e2.id);
-    await page.click('#xExc'); await esp(page, 500); await sim(page); await esp(page, 1000);
+    /* V223: a extração agora abre o comprovante primeiro (por cima da página); aqui o assunto é a exclusão, então liga o jeito antigo (JB_SEM_COMP1) só neste passo */
+    await page.evaluate((id) => { window.JB_SEM_COMP1 = true; return T.ir('#/barroExt/' + id); }, e2.id);
+    await page.click('#xExc'); await page.evaluate(() => { window.JB_SEM_COMP1 = false; }); await esp(page, 500); await sim(page); await esp(page, 1000);
     const g = await page.evaluate(() => T.gravados());
     const s = g.find((y) => y.id === 'sx-' + e2.id);
     ok(!!s && s.anulada === true && s.litros === 9000 && /excluída/.test(s.motivoAnulada), 'a extração excluída anula a saída, que continua no histórico (9.000 L, anulada)');
