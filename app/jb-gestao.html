@@ -22689,7 +22689,21 @@ MODS.almEntradas={titulo:'Entradas (compras)',sing:'entrada',ic:'entrada',
  resumo(rows){const b=(v,l)=>`<div><b>${v}</b><span>${l}</span></div>`;const fs=rows.map(finDe);
   return `<div class="resumo">${b(rows.length,'Entradas no filtro')}${b(esc(fMoeda(soma(rows,r=>r.total))),'Total comprado')}${b(esc(fMoeda(soma(fs,f=>f.pago))),'Pago')}${b(esc(fMoeda(soma(fs,f=>f.saldo))),'Em aberto')}${b(esc(fMoeda(soma(fs.filter(f=>f.st==='Vencido'),f=>f.saldo))),'Vencido')}</div>`}};
 const fReq=n=>'Req. '+String(+n||0).padStart(4,'0');
-const valorSaida=s=>r2(soma(s.itens||[],l=>l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm));
+/* V239 (09/12/2026, pedido do Jeferson): requisição gravada SEM valor (custo 0) passa a valer pelo custo atual do produto.
+   Caso real: o aditivo saiu (4 un.) em 03/12, quando ainda não tinha preço, e a linha ficou com custo 0. O preço de referência
+   (R$ 15) entrou em 06/12 por fora da tela "Pôr o valor", que é quem completa as saídas antigas, e a requisição continuou em
+   R$ 0,00: só aparecia a quantidade. Agora a leitura completa sozinha: custo gravado > 0 manda; sem custo gravado, vale o custo
+   médio/de referência de hoje. Nada é gravado: só muda como se lê. auto=true quando o valor veio do custo atual. */
+function custoLinhaSaida(l){
+ if(!l)return{u:0,t:0,auto:false};
+ const q=+l.qtd||0,cu=+l.custoUnit||0,ct=l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:null;
+ if(ct>0)return{u:cu>0?cu:(q>0?ct/q:0),t:ct,auto:false};
+ if(cu>0)return{u:cu,t:r2(q*cu),auto:false};
+ const cm=estI(l.itemId).cm;
+ if(cm>0&&!(+l.qtdSetor>0))return{u:cm,t:r2(q*cm),auto:true};
+ return{u:0,t:0,auto:false}}
+window.JB_CUSTO_SAIDA=custoLinhaSaida;
+const valorSaida=s=>r2(soma(s.itens||[],l=>custoLinhaSaida(l).t));
 const devDe=sid=>DATA.almDevolucoes.filter(d=>d.saidaId===sid);
 const LOCAIS_MAQ=()=>(DATA.locais||[]).filter(l=>l.setor==='combustivel'||l.setor==='lenha').slice().sort((a,b)=>String(a.setor).localeCompare(String(b.setor))||String(a.nome).localeCompare(String(b.nome),'pt-BR'));
 const nomeMaq=id=>{if(!id)return '';const l=typeof LOCAL==='function'?LOCAL(id):null;return l?nomeLocal(l):'(máquina removida)'};
@@ -23406,7 +23420,7 @@ async function salvarS(btn){
    if(velho&&velho.qtdSetorUn>0)return{itemId:l.itemId,qtd:q,custoUnit:velho.custoUnit,custoTotal:velho.custoTotal,qtdSetor:r.s,qtdSetorUn:velho.qtdSetorUn,produtoSetorId:velho.produtoSetorId,custoSetor:velho.custoSetor};
    const cl=custoLinhaS(l.itemId,r);const pid=JE.produtoDoItemSetor(l.itemId);
    return{itemId:l.itemId,qtd:q,custoUnit:q>0?Math.round(cl.total/q*10000)/10000:0,custoTotal:cl.total,qtdSetor:r.s,qtdSetorUn:r3(r.s*JE.fatorItemSetor(l.itemId)),produtoSetorId:pid,custoSetor:cl.set}}
-  const cu=velho&&velho.custoUnit!=null?+velho.custoUnit:Math.round(estI(l.itemId).cm*10000)/10000;return{itemId:l.itemId,qtd:q,custoUnit:cu,custoTotal:r2(q*cu)}});
+  const cu=velho&&+velho.custoUnit>0?+velho.custoUnit:Math.round(estI(l.itemId).cm*10000)/10000;return{itemId:l.itemId,qtd:q,custoUnit:cu,custoTotal:r2(q*cu)}});
  const pidsS=[...new Set(itens.filter(l=>l.qtdSetor>0).map(l=>l.produtoSetorId).filter(Boolean))];
  if(pidsS.length){let rv={ok:true};try{rv=await JE.reservarProdutos(pidsS,d._vers)}catch(err){rv={ok:false,erro:err}}
   if(!rv||!rv.ok){btn.disabled=false;d._vers=null;d._vp=null;toast('Outra pessoa mexeu no estoque do Combustível agora mesmo. O saldo foi atualizado: confira e confirme de novo. Nada foi gravado.','erro');renderTela();return}}
@@ -23425,8 +23439,8 @@ function detalheS(c,s){
   `<div class="vv-grade">
    <section class="bloco"><h3>Dados da requisição</h3>${kvV([['Número',esc(fReq(s.numero))],['Data',esc(fData(s.data))],['Setor',esc(s.setor||'—')],['Máquina',esc(nomeMaq(s.maquinaId)||'—')],['Finalidade',esc(s.finalidade||'—'),1],
     ['Entregue para',esc(s.solicitante||'—')],['Autorizado por',esc(s.autorizado||'—')],['Entregue por',esc(s.entregador||'—')],['Lançado por',esc(quem(s)||'—')],s.obs?['Observações',esc(s.obs),1]:null])}</section>
-   <section class="bloco"><h3>Valor</h3>${kvV([['Valor pelo custo médio',esc(fMoeda(valorSaida(s)))],['Devoluções',esc(String(devs.length))],['Valor devolvido',esc(fMoeda(r2(soma(devs,x=>soma(x.itens||[],l=>{const o=(s.itens||[]).find(i=>i.itemId===l.itemId);return(+l.qtd||0)*(o&&o.custoUnit!=null?+o.custoUnit:estI(l.itemId).cm)})))))]])}</section>
-   <section class="bloco w2"><h3>Itens</h3>${tabela(['Item',['Saiu',1],['Voltou',1],'Un.',['Custo unit.',1],['Valor',1]],(s.itens||[]).map(l=>{const i=ITEM(l.itemId);return `<tr>${td('Item',esc(rotItem(i)))}${td('Saiu',esc(fQtd(l.qtd))+(+l.qtdSetor>0?'<br><small>'+esc(fQtd(l.qtdSetor))+' do estoque do Combustível (uso)</small>':''),1)}${td('Voltou',esc(dv[l.itemId]?fQtd(dv[l.itemId]):'—'),1)}${td('Un.',esc(un((i||{}).unidade)))}${td('Custo unit.',esc(fMoeda(l.custoUnit!=null?l.custoUnit:estI(l.itemId).cm)),1)}${td('Valor',esc(fMoeda(l.custoTotal!=null?l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm)),1)}</tr>`}))}</section>
+   <section class="bloco"><h3>Valor</h3>${kvV([['Valor pelo custo médio',esc(fMoeda(valorSaida(s)))],['Devoluções',esc(String(devs.length))],['Valor devolvido',esc(fMoeda(r2(soma(devs,x=>soma(x.itens||[],l=>{const o=(s.itens||[]).find(i=>i.itemId===l.itemId);return(+l.qtd||0)*(o?custoLinhaSaida(o).u:estI(l.itemId).cm)})))))]])}</section>
+   <section class="bloco w2"><h3>Itens</h3>${tabela(['Item',['Saiu',1],['Voltou',1],'Un.',['Custo unit.',1],['Valor',1]],(s.itens||[]).map(l=>{const i=ITEM(l.itemId);return `<tr>${td('Item',esc(rotItem(i)))}${td('Saiu',esc(fQtd(l.qtd))+(+l.qtdSetor>0?'<br><small>'+esc(fQtd(l.qtdSetor))+' do estoque do Combustível (uso)</small>':''),1)}${td('Voltou',esc(dv[l.itemId]?fQtd(dv[l.itemId]):'—'),1)}${td('Un.',esc(un((i||{}).unidade)))}${td('Custo unit.',esc(fMoeda(custoLinhaSaida(l).u)),1)}${td('Valor',esc(fMoeda(custoLinhaSaida(l).t))+(custoLinhaSaida(l).auto?'<br><small>pelo custo atual do produto</small>':''),1)}</tr>`}))}</section>
    ${devs.length?`<section class="bloco w2"><h3>Devoluções</h3>${tabela(['Data','Itens','Observação',''],devs.slice().sort((a,b)=>String(b.data).localeCompare(String(a.data))).map(x=>`<tr>${td('Data',esc(fData(x.data)))}${td('Itens',esc((x.itens||[]).map(l=>fQtd(l.qtd)+' '+un((ITEM(l.itemId)||{}).unidade)+' '+nomeItem(ITEM(l.itemId))).join('; ')))}${td('Observação',esc(x.obs||'—'))}<td class="acs">${ed?`<button type="button" class="btn min perigo" data-devx="${esc(x.id)}">Excluir</button>`:''}</td></tr>`))}</section>`:''}
    <section class="bloco w2"><h3>Histórico de alterações</h3><div class="vv-hist">${historicoHtml('almSaidas',s.id)}</div></section></div>`;
  $('#sdDoc',c).onclick=()=>verDoc(docSaida(s),{voltar:'#/almSaida/'+s.id});
@@ -23461,7 +23475,7 @@ function docSaida(s){
  D.meta=[['Requisição',fReq(s.numero)],['Data',fData(s.data)],['Setor',s.setor||'—']];
  D.quadros=[{rot:'DESTINO',campos:[['Entregue para',s.solicitante||'—'],['Setor',s.setor||'—'],['Máquina, veículo ou forno',nomeMaq(s.maquinaId)||'—'],['Finalidade',s.finalidade||'—',1]]},quadroEmpresaDoc('ALMOXARIFADO / COZINHA')];
  D.parteNome=s.solicitante||s.setor||'';D.arquivo='Requisicao_'+String(+s.numero||0).padStart(4,'0')+'_'+nomeArq(s.setor||'setor');D.rodape='Requisição de materiais '+fReq(s.numero)+' · '+(s.setor||'');
- D.blocos.push({tipo:'tabela',head:['Item','Quantidade','Unidade','Custo unitário','Valor'],dir:[1,3,4],body:(s.itens||[]).map(l=>{const i=ITEM(l.itemId)||{};return[rotItem(i),fQtd(l.qtd)+(+l.qtdSetor>0?' ('+fQtd(l.qtdSetor)+' do estoque do Combustível)':''),un(i.unidade),fMoeda(l.custoUnit!=null?l.custoUnit:estI(l.itemId).cm),fMoeda(l.custoTotal!=null?l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm)]}),foot:['Total','','','',fMoeda(valorSaida(s))]});
+ D.blocos.push({tipo:'tabela',head:['Item','Quantidade','Unidade','Custo unitário','Valor'],dir:[1,3,4],body:(s.itens||[]).map(l=>{const i=ITEM(l.itemId)||{};return[rotItem(i),fQtd(l.qtd)+(+l.qtdSetor>0?' ('+fQtd(l.qtdSetor)+' do estoque do Combustível)':''),un(i.unidade),fMoeda(custoLinhaSaida(l).u),fMoeda(custoLinhaSaida(l).t)]}),foot:['Total','','','',fMoeda(valorSaida(s))]});
  if(s.obs)D.blocos.push({tipo:'p',texto:'Observações: '+s.obs});
  D.blocos.push({tipo:'aviso',texto:'Valores pelo custo médio das compras. Documento de controle interno do almoxarifado.'});
  const emp=CFG.empresa||{};D.local=(emp.cidade?emp.cidade+', ':'')+dataExtenso(s.data)+'.';
@@ -23513,9 +23527,9 @@ function movsAlm(){
  const L=[];const add=x=>L.push(x);
  const JE=window.JB_ESTOQUE;
  DATA.almEntradas.forEach(e=>fretesDe(e).forEach((x,k)=>JE&&JE.destinoLinha(e,x.l)!=='almox'?add({k:'e'+e.id+k,data:e.data,tipo:'Entrada',rot:'Entrada direto para o Combustível',itemId:x.l.itemId,q:0,valor:0,sv:semPreco(x.l),doc:'Entrada · '+nomeFornA(e.fornecedorId)+(e.nota?' · nota '+e.nota:'')+' · '+fQtd(x.q)+' '+un((ITEM(x.l.itemId)||{}).unidade)+' foram para o estoque do Setor de Combustível',href:'#/almEntrada/'+e.id,ord:e.createdAt||e.criadoEm||''}):add({k:'e'+e.id+k,data:e.data,tipo:'Entrada',rot:'Entrada (compra)',itemId:x.l.itemId,q:x.q,valor:r2(x.v+x.fr),sv:semPreco(x.l),doc:'Entrada · '+nomeFornA(e.fornecedorId)+(e.nota?' · nota '+e.nota:''),href:'#/almEntrada/'+e.id,ord:e.createdAt||e.criadoEm||''})));
- DATA.almSaidas.forEach(s=>(s.itens||[]).forEach((l,k)=>add({k:'s'+s.id+k,data:s.data,tipo:'Saída',rot:'Saída (requisição)',itemId:l.itemId,q:-((+l.qtd||0)-(+l.qtdSetor||0)),valor:-((l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm)-(+l.custoSetor||0)),doc:fReq(s.numero)+' · '+([s.solicitante?'para '+s.solicitante:'',s.setor||'',s.maquinaId?nomeMaq(s.maquinaId):''].filter(Boolean).join(' · ')||'—')+(+l.qtdSetor>0?' · '+fQtd(l.qtdSetor)+' saíram do estoque do Combustível (uso)':''),href:'#/almSaida/'+s.id,ord:s.criadoEm||''})));
+ DATA.almSaidas.forEach(s=>(s.itens||[]).forEach((l,k)=>add({k:'s'+s.id+k,data:s.data,tipo:'Saída',rot:'Saída (requisição)',itemId:l.itemId,q:-((+l.qtd||0)-(+l.qtdSetor||0)),valor:-(custoLinhaSaida(l).t-(+l.custoSetor||0)),doc:fReq(s.numero)+' · '+([s.solicitante?'para '+s.solicitante:'',s.setor||'',s.maquinaId?nomeMaq(s.maquinaId):''].filter(Boolean).join(' · ')||'—')+(+l.qtdSetor>0?' · '+fQtd(l.qtdSetor)+' saíram do estoque do Combustível (uso)':''),href:'#/almSaida/'+s.id,ord:s.criadoEm||''})));
  DATA.almDevolucoes.forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId);(d.itens||[]).forEach((l,k)=>{const o=s&&(s.itens||[]).find(i=>i.itemId===l.itemId);
-  add({k:'d'+d.id+k,data:d.data,tipo:'Devolução',rot:'Devolução',itemId:l.itemId,q:+l.qtd||0,valor:(+l.qtd||0)*(o&&o.custoUnit!=null?+o.custoUnit:estI(l.itemId).cm),doc:'Devolução '+(s?fReq(s.numero)+(s.solicitante||s.setor?' · de '+(s.solicitante||s.setor):''):''),href:s?'#/almSaida/'+s.id:'',ord:d.criadoEm||''})})});
+  add({k:'d'+d.id+k,data:d.data,tipo:'Devolução',rot:'Devolução',itemId:l.itemId,q:+l.qtd||0,valor:(+l.qtd||0)*(o?custoLinhaSaida(o).u:estI(l.itemId).cm),doc:'Devolução '+(s?fReq(s.numero)+(s.solicitante||s.setor?' · de '+(s.solicitante||s.setor):''):''),href:s?'#/almSaida/'+s.id:'',ord:d.criadoEm||''})})});
  DATA.almAjustes.forEach(a=>{const ent=a.tipo!=='saida';const cont=!!a.inventarioId;const cu=ent&&+a.precoUnit>0?+a.precoUnit:estI(a.itemId).cm;
   if(ajFora(a)){add({k:'a'+a.id,data:a.data,tipo:'Ajuste',rot:'Entrada direto para o Combustível',itemId:a.itemId,q:0,valor:0,doc:[a.motivo||'',a.embalagem||'',fQtd(+a.qtd||0)+' '+un((ITEM(a.itemId)||{}).unidade)+' foram para o estoque do Setor de Combustível'].filter(Boolean).join(' · '),href:'#/almAjustes/'+a.id,ord:a.criadoEm||''});return}
   add({k:'a'+a.id,data:a.data,tipo:'Ajuste',rot:cont?'Acerto de contagem':ent?'Entrada sem compra':'Saída por ajuste',itemId:a.itemId,q:(ent?1:-1)*(+a.qtd||0),valor:(ent?1:-1)*(+a.qtd||0)*cu,
@@ -23635,8 +23649,8 @@ const URA={id:'setor',de:'',ate:''};
 function dadosRelAlm(){
  const de=URA.de||'0000',ate=URA.ate||'9999';const noP=d=>!!d&&d>=de&&d<=ate;
  const saidas=DATA.almSaidas.filter(s=>noP(s.data));const devs=DATA.almDevolucoes.filter(d=>noP(d.data));const ents=DATA.almEntradas.filter(e=>noP(e.data));
- const consumo=[];saidas.forEach(s=>(s.itens||[]).forEach(l=>consumo.push({s,dt:s.data,itemId:l.itemId,q:+l.qtd||0,v:l.custoTotal!=null?+l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm})));
- devs.forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId);if(!s)return;(d.itens||[]).forEach(l=>{const o=(s.itens||[]).find(i=>i.itemId===l.itemId);consumo.push({s,dt:d.data,itemId:l.itemId,q:-(+l.qtd||0),v:-(+l.qtd||0)*(o&&o.custoUnit!=null?+o.custoUnit:estI(l.itemId).cm)})})});   /* V183: dt = data da requisição ou da devolução (para o mês) */
+ const consumo=[];saidas.forEach(s=>(s.itens||[]).forEach(l=>consumo.push({s,dt:s.data,itemId:l.itemId,q:+l.qtd||0,v:custoLinhaSaida(l).t})));
+ devs.forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId);if(!s)return;(d.itens||[]).forEach(l=>{const o=(s.itens||[]).find(i=>i.itemId===l.itemId);consumo.push({s,dt:d.data,itemId:l.itemId,q:-(+l.qtd||0),v:-(+l.qtd||0)*(o?custoLinhaSaida(o).u:estI(l.itemId).cm)})})});   /* V183: dt = data da requisição ou da devolução (para o mês) */
  const grupo=(xs,k,rot)=>{const m=new Map();xs.forEach(x=>{const kk=k(x);const g=m.get(kk)||{k:kk,rot:rot(x),n:new Set(),q:0,v:0};g.q+=x.q;g.v+=x.v;if(x.s)g.n.add(x.s.id);m.set(kk,g)});return [...m.values()].map(g=>({...g,n:g.n.size,v:r2(g.v),q:r3(g.q)})).sort((a,b)=>b.v-a.v)};
  const id=URA.id;
  /* V183: consumo e compras de cada mês, com o consumo de cada setor no mês. Mesmas contas dos relatórios ao lado:
@@ -24328,7 +24342,7 @@ function lancamentosPr(sc){
  const noE=id=>!sc||doEsc(ITEM(id),sc);
  const svI=id=>{const i=ITEM(id);return !!i&&ativo(i)&&semValorI(i)};
  DATA.almSaidas.forEach(s=>{const ls=(s.itens||[]).filter(l=>l&&l.itemId&&noE(l.itemId));if(!ls.length)return;
-  const vl=l=>l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm;const sv=ls.some(l=>!(vl(l)>0)&&svI(l.itemId));
+  const vl=l=>custoLinhaSaida(l).t;const sv=ls.some(l=>!(vl(l)>0)&&svI(l.itemId));
   L.push({k:'s'+s.id,data:s.data,ord:s.criadoEm||'',tipo:'Saída',setor:s.setor||'',por:s.criadoPor||'',cls:'sai',sinal:-1,titulo:fReq(s.numero)+' · '+(s.setor||nomeMaq(s.maquinaId)||s.solicitante||''),
    quem:s.solicitante||'',para:[s.solicitante?'entregue a '+s.solicitante:'',s.setor||''].filter(Boolean).join(' · '),itens:ls,itensTxt:textoItensPr(ls),valor:r2(soma(ls,vl)),
    semValor:sv,porValor:sv?()=>modalValorPr(ls.map(l=>l.itemId).filter(svI)):null,href:'#/almSaida/'+s.id,doc:()=>docSaida(DATA.almSaidas.find(x=>x.id===s.id)||s),
@@ -25445,7 +25459,7 @@ function saidasSemana(seg){
  const fim=addDias(seg,6);const den=d=>{d=String(d||'').slice(0,10);return d>=seg&&d<=fim};const L=[];const svI=id=>{const i=ITEM(id);return !!i&&semValorI(i)};
  DATA.almSaidas.filter(s=>!s.cancelado&&den(s.data)).forEach(s=>{const ls=(s.itens||[]).filter(l=>l&&l.itemId);
   L.push({k:'s'+s.id,data:s.data,ord:quandoR(s),dest:String(s.setor||nomeMaq(s.maquinaId)||'').trim()||'Sem setor',doc:fReq(s.numero),para:s.solicitante||'',fin:[s.maquinaId&&s.setor?nomeMaq(s.maquinaId):'',s.finalidade].filter(Boolean).join(' · '),
-   itens:ls,valor:valorSaida(s),href:'#/almSaida/'+s.id,sv:ls.some(l=>!(+l.custoTotal>0)&&svI(l.itemId))})});
+   itens:ls,valor:valorSaida(s),href:'#/almSaida/'+s.id,sv:ls.some(l=>!(custoLinhaSaida(l).t>0)&&svI(l.itemId))})});
  DATA.almEpis.filter(x=>!x.cancelado&&den(x.data)).forEach(x=>L.push({k:'p'+x.id,data:x.data,ord:quandoR(x),dest:'Entrega de EPI',doc:'EPI',para:nomeF(x.funcId)||'—',fin:x.motivo||'',itens:[x],valor:valorEpi(x),href:'#/almEpis/'+x.id,sv:svI(x.itemId)}));
  DATA.almAjustes.filter(a=>a.tipo==='saida'&&!a.inventarioId&&den(a.data)).forEach(a=>L.push({k:'a'+a.id,data:a.data,ord:quandoR(a),dest:'Saída por ajuste',doc:codAj(a),para:a.responsavel||'',fin:a.motivo||'',itens:[a],valor:r2((+a.qtd||0)*estI(a.itemId).cm),href:'#/almAjustes/'+a.id,sv:svI(a.itemId)}));
  pagLenhaAlm().filter(x=>den(x.data)).forEach(x=>L.push({k:'l'+x.id,data:x.data,ord:x.em||'',dest:'Pagamento de lenha',doc:'Lenha',para:x.fornecedorNome||'',fin:'',itens:[{itemId:x.itemId,qtd:x.qtd}],valor:r2(x.custoTotal!=null&&x.custoTotal!==''?+x.custoTotal:x.qtd*estI(x.itemId).cm),href:x.href||'',sv:false}));
@@ -26817,7 +26831,7 @@ function setoresMes(m){
   const dest=(cat,st)=>{if(cat==='Cozinha')return'cifOutros';const b=CAT_ALM[cat]||'cifOutros';if(st==='Entrega'&&b==='manut')return'frotaPecas';if(st==='Administrativo')return'adm';return b};
   /* V148: saída para fornecedor de lenha é pagamento da lenha (já está no custo da lenha), não custo do almoxarifado */
   DATA.almSaidas.filter(s=>emMes(s.data,m)&&!s.pagLenha).forEach(s=>{const mq=maqDe(s.maquinaId);(s.itens||[]).forEach(l=>{if(!l||!l.itemId)return;const it=IT(l.itemId);
-   const val=l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*cm(l.itemId);const dc=dest(it.categoria,mq.st);add(dc,val,o,'Req. '+String(s.numero||'').padStart(4,'0')+' · '+(it.nome||'item')+' · '+(s.setor||'')+(mq.nome?' · '+mq.nome:''),gAlm(dc,it))})});
+   const val=window.JB_CUSTO_SAIDA?window.JB_CUSTO_SAIDA(l).t:(l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*cm(l.itemId));const dc=dest(it.categoria,mq.st);add(dc,val,o,'Req. '+String(s.numero||'').padStart(4,'0')+' · '+(it.nome||'item')+' · '+(s.setor||'')+(mq.nome?' · '+mq.nome:''),gAlm(dc,it))})});
   DATA.almDevolucoes.filter(d=>emMes(d.data,m)).forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId)||{};if(s.pagLenha)return;const mq=maqDe(s.maquinaId);(d.itens||[]).forEach(l=>{if(!l||!l.itemId)return;const it=IT(l.itemId);
    const dc=dest(it.categoria,mq.st);add(dc,-(+l.qtd||0)*cm(l.itemId),o,'Devolução ao almoxarifado · '+(it.nome||'item'),gAlm(dc,it))})});
   /* compras não entram: só o que saiu por requisição (cozinha incluída) */}}catch(e){console.warn('ctl almoxarifado',e)}
@@ -36785,7 +36799,7 @@ function pecasDaMaquina(id){
  (DATA.almSaidas||[]).filter(s=>s.maquinaId===id&&String(s.data||'')>=de).forEach(s=>(s.itens||[]).forEach(l=>{
   const dev=soma((DATA.almDevolucoes||[]).filter(d=>d.saidaId===s.id),d=>soma((d.itens||[]).filter(x=>x.itemId===l.itemId),x=>+x.qtd||0));
   const q=(+l.qtd||0)-dev;if(q<=1e-9)return;
-  const cu=l.custoUnit!=null?+l.custoUnit:l.custoTotal!=null&&+l.qtd?(+l.custoTotal)/(+l.qtd):(AL&&AL.estI?AL.estI(l.itemId).cm:0)||0;
+  const cu=window.JB_CUSTO_SAIDA?window.JB_CUSTO_SAIDA(l).u:l.custoUnit!=null?+l.custoUnit:l.custoTotal!=null&&+l.qtd?(+l.custoTotal)/(+l.qtd):(AL&&AL.estI?AL.estI(l.itemId).cm:0)||0;
   L.push({s,itemId:l.itemId,q,v:r2v(q*cu)})}));
  return L.sort((a,b)=>String(b.s.data).localeCompare(String(a.s.data)));
 }

@@ -2631,6 +2631,22 @@ teste('operadores-barro', 'V234: cadastro de Operadores das máquinas da extraç
   assert.ok(app.includes("if(mo.modo==='diaria'){const n=normT(m.operador);"), 'custoExt segue contando operadores pelo nome da linha');
 });
 
+teste('almox', 'Valor da requisição de saída (V239): saída gravada sem valor (custo 0) vale pelo custo atual; o custo gravado não muda', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  // uma regra só para o custo de uma linha da requisição, usada por todas as telas e relatórios
+  assert.ok(app.includes('function custoLinhaSaida(l){') && app.includes('window.JB_CUSTO_SAIDA=custoLinhaSaida;'), 'regra única do custo da linha da requisição');
+  assert.ok(app.includes('const valorSaida=s=>r2(soma(s.itens||[],l=>custoLinhaSaida(l).t));'), 'valor da requisição soma pela regra única');
+  // custo gravado manda; sem custo gravado, vale o custo médio/de referência de hoje (nunca na parte do estoque do Combustível)
+  assert.ok(app.includes('if(ct>0)return{u:cu>0?cu:(q>0?ct/q:0),t:ct,auto:false};') && app.includes('if(cm>0&&!(+l.qtdSetor>0))return{u:cm,t:r2(q*cm),auto:true};'), 'gravado manda; sem gravado vale o custo atual');
+  // nenhuma leitura volta a ler o custo zero gravado
+  assert.ok(!app.includes("l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*estI(l.itemId).cm"), 'nenhuma tela lê direto o custo gravado da linha');
+  assert.ok(app.includes('window.JB_CUSTO_SAIDA?window.JB_CUSTO_SAIDA(l).t:') && app.includes('window.JB_CUSTO_SAIDA?window.JB_CUSTO_SAIDA(l).u:'), 'Controladoria e peças da máquina usam a mesma regra');
+  // editar e salvar não congela o custo zero de novo
+  assert.ok(app.includes('const cu=velho&&+velho.custoUnit>0?+velho.custoUnit:Math.round(estI(l.itemId).cm*10000)/10000;'), 'editar a requisição grava o custo atual quando o gravado era zero');
+  assert.ok(app.includes('pelo custo atual do produto'), 'a tela avisa quando o valor vem do custo atual');
+  if (ci) assert.ok(ci.includes('node scripts/testar-almox-saida-valor.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
