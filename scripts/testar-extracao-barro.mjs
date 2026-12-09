@@ -203,7 +203,7 @@ try {
     await page.click('tr[data-go="#/barroMaq/l_arr"] td:first-child'); await esp(page, 900);
     const f = await page.evaluate((fn) => { const g = (0, eval)('(' + fn + ')'); return { h: location.hash, k: T.kpis(), rows: g(), tit: (document.querySelector('#svCorpo h1') || {}).textContent }; }, linhas.toString());
     ok(f.h === '#/barroMaq/l_arr' && /Arrendada/.test(f.tit), 'tocar na máquina abre a ficha dela');
-    ok(f.rows.length === 1 && f.rows[0][1] === 'Op Arr' && f.rows[0][3] === '4 h' && /480,00/.test(f.rows[0][6]) && /600,00/.test(f.rows[0][7]), `ficha: o dia, o operador, as horas e o custo (${f.rows[0] && f.rows[0].join(' | ')})`);
+    ok(f.rows.length === 1 && f.rows[0][1] === 'Op Arr' && f.rows[0][4] === '4 h' && /480,00/.test(f.rows[0][7]) && /600,00/.test(f.rows[0][8]), `ficha: o dia, o operador, as horas e o custo (${f.rows[0] && f.rows[0].join(' | ')})`);
     ok(/150,00/.test(Object.entries(f.k).find(([l]) => l.startsWith('Custo de cada hora'))[1].v), 'cartão "Custo de cada hora": R$ 150,00');
     await page.evaluate(() => JBNAV.voltar()); await esp(page, 700);
     ok(await page.evaluate(hash) === '#/barroMaq', 'Voltar da ficha volta para as máquinas');
@@ -213,10 +213,12 @@ try {
   { const { page, erros } = A;
     await page.evaluate(() => T.ir('#/barroMaq'));
     await page.click('#mqNova'); await esp(page, 1000);
-    ok(await page.evaluate(hash) === '#/locais/novo', 'Nova máquina abre o cadastro de Máquinas e veículos');
-    const v = await page.evaluate(() => ({ st: (document.querySelector('#camada [data-k="setorTrabalho"]') || document.querySelector('[data-k="setorTrabalho"]') || {}).value, tipo: (document.querySelector('[data-k="tipo"]') || {}).value }));
-    ok(v.st === 'Barro', `já vem com o setor Barro (${v.st})`);
-    await page.evaluate(() => JBNAV.voltar()); await esp(page, 700);
+    /* V231: o cadastro abre numa janela dentro da própria tela de máquinas (não troca de tela) */
+    const v = await page.evaluate(() => ({ hash: location.hash, titulo: (document.querySelector('.veu .modal h3') || {}).textContent, setor: [...document.querySelectorAll('.veu .modal .cmp')].filter((x) => /^Setor/.test((x.querySelector('label') || {}).textContent || '')).map((x) => (x.querySelector('input') || {}).value)[0], nome: !!document.querySelector('.veu #cmNome') }));
+    ok(v.hash === '#/barroMaq' && v.nome && /Nova máquina da extração/.test(v.titulo), `Nova máquina abre o cadastro numa janela, sem sair da tela de máquinas (${v.hash} · ${v.titulo})`);
+    ok(/Barro/.test(v.setor || ''), `já vem com o setor Barro, fixo (${v.setor})`);
+    await page.click('.veu [data-r="0"]'); await esp(page, 500);
+    ok(await page.evaluate(() => !document.querySelector('.veu')), 'Voltar fecha a janela do cadastro');
     await page.evaluate(() => T.ir('#/barroCfg')); await esp(page, 500);
     const n = await page.evaluate(() => ({ aluguel: document.querySelectorAll('[data-ck="aluguelHora"]').length, manut: document.querySelectorAll('[data-ck="manutHora"]').length, depr: document.querySelectorAll('[data-ck="deprecHora"]').length }));
     ok(n.aluguel === 1 && n.manut === 2 && n.depr === 1, `Configurações: aluguel por hora só para a arrendada, depreciação só para a própria (${JSON.stringify(n)})`);
