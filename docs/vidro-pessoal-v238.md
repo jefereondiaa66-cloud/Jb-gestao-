@@ -1,4 +1,4 @@
-# V236 · Setor Pessoal no visual "Vidro claro" · parte 1: alicerce, início e pessoas (09/12/2026)
+# V238 · Setor Pessoal no visual "Vidro claro" · parte 1: alicerce, início e pessoas (09/12/2026)
 
 Pedido do dono: as telas do Setor Pessoal (DP) iguais às do redesenho aprovado (PDF "Vidro claro", páginas 227 a 306),
 **funcionando de verdade** ("eu não quero só algo visual, eu quero algo funcional"): cada botão, cartão, aba, filtro e

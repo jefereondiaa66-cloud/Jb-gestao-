@@ -1330,7 +1330,7 @@ teste('vidro', 'Produção no visual "Vidro claro", parte 3 (V206): janela de la
   assert.ok(!/\.remove\(\)|removeChild|innerHTML\s*=\s*''/.test(b), 'não tira nada da tela');
 });
 
-teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V236): só com a chave, só nas telas do DP, só aparência e leitura; a única gravação é a de sempre (marcar alerta como lido)', () => {
+teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, só nas telas do DP, só aparência e leitura; a única gravação é a de sempre (marcar alerta como lido)', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
   const somem = { 'vidro-dp': ['.c2-home .c2-ola', '.vdp-faixa::-webkit-scrollbar'], 'vidro-dp-2': ['#resumoMod', '.fx-abas', '.vdp-tab:not(.vdp-semana) thead'] };

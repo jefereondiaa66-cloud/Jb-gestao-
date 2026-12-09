@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Teste do Setor Pessoal (DP) no visual "Vidro claro" (V236, parte 1), no programa REAL (saida/claude.html) num Chromium com o
+// Teste do Setor Pessoal (DP) no visual "Vidro claro" (V238, parte 1), no programa REAL (saida/claude.html) num Chromium com o
 // banco central simulado e dados FICTÍCIOS do DP (scripts/lib/semente-dp.mjs). Nada sai para a internet. Confere:
 //   1. chave desligada: nenhuma peça nova e a classe vc-dp não existe (as telas do DP são as de sempre)
 //   2. chave ligada, em todas as telas do DP: nenhum título, botão, aba, coluna ou campo de antes some (o que fica dentro de
