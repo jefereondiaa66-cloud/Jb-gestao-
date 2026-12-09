@@ -55839,6 +55839,14 @@ if(typeof window.LEMBRETES_V61==='function'){const l0=window.LEMBRETES_V61;windo
 .alm-lin.sim .alm-nm small .mc{color:var(--alm-ok2)}
 .alm-lin.env .alm-nm small .mc{color:#B54708}
 .alm-bts{display:flex;gap:8px}
+/* 09/12/2026: "Quantas?" aparece embaixo da linha de quem está com SIM */
+.alm-qt{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:0;padding:8px 0 0;border-top:1px dashed rgba(22,163,74,.4)}
+.alm-qt .ql{font-size:13.5px;font-weight:700;color:var(--alm-ok2,#15803D)}
+.alm-qt button{all:unset;box-sizing:border-box;cursor:pointer;width:48px;height:44px;display:inline-grid;place-items:center;border-radius:12px;border:2px solid var(--alm-ok,#16A34A);background:var(--pn-b,#fff);color:var(--alm-ok2,#15803D);font-size:26px;font-weight:800;line-height:1;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.alm-qt button:active:not(:disabled){transform:scale(.96)}
+.alm-qt button:disabled{opacity:.35;cursor:not-allowed}
+.alm-qt .qn{min-width:34px;text-align:center;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--pn-t,#17181B)}
+.alm-qt .qv{margin-left:auto;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--alm-ok2,#15803D)}
 .alm-bts button{all:unset;box-sizing:border-box;cursor:pointer;min-width:78px;height:54px;padding:0 12px;display:inline-grid;place-items:center;border-radius:12px;border:2px solid;background:var(--pn-b,#fff);font-size:17px;font-weight:800;letter-spacing:.03em;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .alm-bts .bs{border-color:var(--alm-ok);color:var(--alm-ok2)}
 .alm-bts .bn{border-color:#9CA3AF;color:#4B5563}
@@ -56113,17 +56121,23 @@ function idx(){const arr=DATA[COL];if(IX.arr===arr)return IX;
  (arr||[]).forEach(r=>{if(!r||!r.id||!r.funcionarioId||!dataOk(r.data))return;porId.set(r.id,r);
   let L=porDia.get(r.data);if(!L){L=[];porDia.set(r.data,L)}L.push(r);
   if(r.sim===true){const k=r.funcionarioId+'|'+r.data.slice(0,7);let x=porFM.get(k);if(!x){x={qtd:0,valor:0,itens:[],por:novoPor()};porFM.set(k,x)}
-   const v=+r.valor||0,p=x.por[refDe(r)];x.qtd++;x.valor=r2(x.valor+v);p.qtd++;p.valor=r2(p.valor+v);x.itens.push(r)}});
+   const v=+r.valor||0,q=qtdDe(r),p=x.por[refDe(r)];x.qtd+=q;x.valor=r2(x.valor+v);p.qtd+=q;p.valor=r2(p.valor+v);x.itens.push(r)}});
  porFM.forEach(x=>x.itens.sort((a,b)=>a.data.localeCompare(b.data)||ordemRef(a)-ordemRef(b)));
  /* a marcação que já voltou do banco sai da lista das que estão subindo */
- OK.forEach(id=>{const p=PEND.get(id),r=porId.get(id);if(!p){OK.delete(id);return}if(r&&r.sim===p.sim){PEND.delete(id);OK.delete(id)}});
+ OK.forEach(id=>{const p=PEND.get(id),r=porId.get(id);if(!p){OK.delete(id);return}if(r&&r.sim===p.sim&&qtdDe(r)===qtdDe(p)){PEND.delete(id);OK.delete(id)}});
  IX={arr,porId,porDia,porFM};return IX}
 const salvo=(d,fid,ref)=>idx().porId.get(ID(d,fid,ref))||null;
 const regDe=(d,fid,ref)=>PEND.get(ID(d,fid,ref))||salvo(d,fid,ref);
 /* V162: quem não foi marcado conta como NÃO (só o SIM desconta) */
 const estado=r=>r&&r.sim===true?'sim':'nao';
+/* 09/12/2026 (pedido do Jeferson): quantas refeições a pessoa pegou naquele dia (ex.: 2 jantas = 2 × o valor da janta). Sem "qtd" no
+   lançamento é 1 (os de antes). O "valor" do lançamento é sempre quantidade × valor de uma refeição no dia em que foi marcada. */
+const MAXQ=10;
+const qtdDe=r=>r&&r.sim===true?Math.min(MAXQ,Math.max(1,Math.round(+r.qtd||1))):0;
 const ultimo=r=>r&&Array.isArray(r.hist)&&r.hist.length?r.hist[r.hist.length-1]:null;
 const marcaTxt=a=>a===1?'SIM':a===0?'NÃO':'Desmarcado';
+/* o histórico guarda a quantidade como 4º item do SIM: "SIM (2)"; SIM depois de SIM é troca de quantidade */
+const marcaH=(h,p)=>{const q=h[0]===1?Math.max(1,+h[3]||1):0;if(h[0]===1&&p&&p[0]===1)return 'Quantidade: '+q;return marcaTxt(h[0])+(q>1?' ('+q+')':'')};
 /* o que a folha do Setor Pessoal desconta no mês: as refeições com SIM e o valor guardado em cada uma */
 function doMes(fid,mes){const x=idx().porFM.get(fid+'|'+mes);
  return x?{qtd:x.qtd,valor:x.valor,itens:x.itens.slice(),por:JSON.parse(JSON.stringify(x.por))}:{qtd:0,valor:0,itens:[],por:novoPor()}}
@@ -56160,11 +56174,14 @@ function pessoasDia(d){const vistos=new Set(),L=[];
 const funcaoDe=f=>String((f&&(f.cargo||f.setor))||'').trim();
 
 /* ---------- 8. gravação ---------- */
-function itemNovo(fid,d,sim,ant,ref){const k=refOk(ref);
- const valor=sim===true?(ant&&ant.sim===true?r2(+ant.valor||0):precoDe(d,k)):0;
+function itemNovo(fid,d,sim,ant,ref,qtd){const k=refOk(ref);const antSim=!!(ant&&ant.sim===true);
+ /* quantidade: a pedida; sem pedido, a que já estava (ou 1). O valor de UMA refeição fica o do dia em que foi marcada. */
+ const q=sim===true?Math.min(MAXQ,Math.max(1,Math.round(+qtd||(antSim?qtdDe(ant):1)))):0;
+ const un=sim===true?(antSim?r2((+ant.valor||0)/qtdDe(ant)):precoDe(d,k)):0;
+ const valor=sim===true?r2((+un||0)*q):0;
  const hist=Array.isArray(ant&&ant.hist)?ant.hist.slice():[];
- if(!ant||ant.sim!==sim)hist.push([sim===true?1:sim===false?0:null,eu(),agora()]);
- return{id:ID(d,fid,k),funcionarioId:fid,data:d,ref:k,sim,valor:r2(valor||0),hist}}
+ if(!ant||ant.sim!==sim||(sim===true&&qtdDe(ant)!==q))hist.push(sim===true?[1,eu(),agora(),q]:[sim===false?0:null,eu(),agora()]);
+ const o={id:ID(d,fid,k),funcionarioId:fid,data:d,ref:k,sim,valor,hist};if(sim===true)o.qtd=q;return o}
 /* por que não dá para marcar agora ('' quando dá) */
 function motivo(d,ref,precisaValor){const R=REF[refOk(ref)];
  if(!podeLancar())return 'Seu perfil só consulta as refeições.';
@@ -56200,6 +56217,15 @@ async function marcar(f,d,sim,ref){const k=refOk(ref);
  const it=itemNovo(f.id,d,sim,ant,k);pendentes([it]);
  try{await gravarItens([it]);confirmados([it])}
  catch(e){desfeitos([it]);toast('Não foi possível marcar '+(f.nome||'o funcionário')+': '+msgE(e),'erro')}}
+/* 09/12/2026: tocar em − ou + na linha de quem está com SIM muda quantas refeições a pessoa pegou (de 1 a 10) */
+async function mudarQtd(f,d,ref,delta){const k=refOk(ref);
+ const ant=regDe(d,f.id,k);if(!ant||ant.sim!==true)return;
+ const at=qtdDe(ant),q=Math.min(MAXQ,Math.max(1,at+delta));
+ if(q===at){if(delta>0)toast('No máximo '+MAXQ+' '+REF[k].mins+' por pessoa no dia.');return}
+ const m=motivo(d,k,false);if(m){toast(m,'erro');return}
+ const it=itemNovo(f.id,d,true,ant,k,q);pendentes([it]);
+ try{await gravarItens([it]);confirmados([it])}
+ catch(e){desfeitos([it]);toast('Não foi possível mudar a quantidade de '+(f.nome||'o funcionário')+': '+msgE(e),'erro')}}
 /* "Marcar todos como SIM": todos da lista que estão como NÃO naquela refeição ficam SIM (depois é só tocar em NÃO
    para quem não comeu); "Desfazer" logo depois volta esses para NÃO */
 async function marcarTodos(d,ref){const R=REF[refOk(ref)];
@@ -56237,10 +56263,10 @@ const veu=html=>{const v=document.createElement('div');v.className='veu';v.style
 const UD={d:'',q:'',f:'todos',novo:'',ref:'',refEm:0};
 const FILTROS=[['todos','Todos'],['sim','SIM'],['nao','NÃO']];
 const refAtual=()=>REF[UD.ref]?UD.ref:refPadrao();
-function contas(d,P,ref){let sim=0,nao=0,val=0,total=0,tdia=0;const dia=Object.fromEntries(REFS.map(r=>[r.k,0]));
- P.forEach(f=>{const r=regDe(d,f.id,ref);if(!f._sem)total++;if(estado(r)==='sim'){sim++;val=r2(val+(+r.valor||0))}else if(!f._sem)nao++;
-  REFS.forEach(q=>{const x=regDe(d,f.id,q.k);if(estado(x)==='sim'){dia[q.k]++;tdia=r2(tdia+(+x.valor||0))}})});
- return{sim,nao,val,total,dia,tdia}}
+function contas(d,P,ref){let sim=0,nao=0,val=0,total=0,tdia=0,qtd=0;const dia=Object.fromEntries(REFS.map(r=>[r.k,0]));
+ P.forEach(f=>{const r=regDe(d,f.id,ref);if(!f._sem)total++;if(estado(r)==='sim'){sim++;qtd+=qtdDe(r);val=r2(val+(+r.valor||0))}else if(!f._sem)nao++;
+  REFS.forEach(q=>{const x=regDe(d,f.id,q.k);if(estado(x)==='sim'){dia[q.k]+=qtdDe(x);tdia=r2(tdia+(+x.valor||0))}})});
+ return{sim,nao,val,total,dia,tdia,qtd}}
 function linhaHtml(f,d,ctx){const R=REF[ctx.ref];const r=regDe(d,f.id,R.k);const s=estado(r);const u=ultimo(r);
  const env=!!(r&&PEND.get(r.id)===r&&!OK.has(r.id));
  const sub=f._sem?'Não está mais no cadastro do Setor Pessoal':(funcaoDe(f)||'Função não informada');
@@ -56251,10 +56277,17 @@ function linhaHtml(f,d,ctx){const R=REF[ctx.ref];const r=regDe(d,f.id,R.k);const
   <div class="alm-bts" role="group" aria-label="${esc(f.nome)} comeu no ${esc(R.min)}?">
    <button type="button" class="bs" data-alm-sim="${esc(f.id)}" aria-pressed="${s==='sim'}"${okSim?'':' disabled'}>SIM</button>
    <button type="button" class="bn" data-alm-nao="${esc(f.id)}" aria-pressed="${s==='nao'}"${okNao?'':' disabled'}>NÃO</button>
-  </div></div>`}
-const rodapeHtml=(C,R)=>`<div><span>${esc(R.pl)} do dia</span><b>${fNum(C.sim)}</b></div><div><span>Valor ${esc(R.do)}</span><b>${esc(fMoeda(C.val))}</b></div><div><span>Total do dia</span><b>${esc(fMoeda(C.tdia))}</b></div>`;
+  </div>${s==='sim'?qtHtml(f,r,R,ctx.lanca&&!f._sem):''}</div>`}
+/* 09/12/2026: com SIM, a linha ganha "Quantas?" com − e + e o valor (quantidade × valor da refeição) */
+function qtHtml(f,r,R,pode){const q=qtdDe(r);
+ return `<div class="alm-qt" role="group" aria-label="Quantas ${esc(R.mins)} ${esc(f.nome)} pegou"><span class="ql">Quantas?</span>
+  <button type="button" class="qm" data-alm-qm="${esc(f.id)}" aria-label="Menos uma ${esc(R.min)}"${pode&&q>1?'':' disabled'}>−</button>
+  <b class="qn" aria-live="polite">${fNum(q)}</b>
+  <button type="button" class="qp" data-alm-qp="${esc(f.id)}" aria-label="Mais uma ${esc(R.min)}"${pode&&q<MAXQ?'':' disabled'}>+</button>
+  <span class="qv">${esc(fMoeda(+r.valor||0))}</span></div>`}
+const rodapeHtml=(C,R)=>`<div><span>${esc(R.pl)} do dia</span><b>${fNum(C.qtd)}</b></div><div><span>Valor ${esc(R.do)}</span><b>${esc(fMoeda(C.val))}</b></div><div><span>Total do dia</span><b>${esc(fMoeda(C.tdia))}</b></div>`;
 const nChip=(k,C)=>k==='todos'?C.total:k==='sim'?C.sim:C.nao;
-const refsHtml=(C,ref)=>`<div class="alm-refs" role="group" aria-label="Refeição">${REFS.map(r=>`<button type="button" data-alm-ref="${r.k}" aria-pressed="${r.k===ref}">${ic(r.ic)}<span>${esc(r.l)}</span><em data-alm-rn="${r.k}" aria-label="${esc(plN(C.dia[r.k],'pessoa com SIM','pessoas com SIM'))}">${fNum(C.dia[r.k])}</em></button>`).join('')}</div>`;
+const refsHtml=(C,ref)=>`<div class="alm-refs" role="group" aria-label="Refeição">${REFS.map(r=>`<button type="button" data-alm-ref="${r.k}" aria-pressed="${r.k===ref}">${ic(r.ic)}<span>${esc(r.l)}</span><em data-alm-rn="${r.k}" aria-label="${esc(plN(C.dia[r.k],r.min,r.mins))}">${fNum(C.dia[r.k])}</em></button>`).join('')}</div>`;
 function telaDia(c){
  if(!dataOk(UD.d)||UD.d>hoje())UD.d=hoje();
  const d=UD.d,m=d.slice(0,7),ref=refAtual(),R=REF[ref],trava=travado(m),preco=precoDe(d,ref),lanca=podeLancar()&&!trava;
@@ -56303,10 +56336,12 @@ function pintar(ex,d,P,ctx){const t=document.createElement('div');
   t.innerHTML=linhaHtml(f,d,ctx);const nv=t.firstElementChild;
   if(el.className!==nv.className)el.className=nv.className;el.dataset.st=nv.dataset.st;
   const a=el.querySelector('.alm-nm small'),b=nv.querySelector('.alm-nm small');if(a&&b&&a.innerHTML!==b.innerHTML)a.innerHTML=b.innerHTML;
-  ['bs','bn'].forEach(k=>{const x=el.querySelector('.'+k),y=nv.querySelector('.'+k);if(x&&y){if(x.getAttribute('aria-pressed')!==y.getAttribute('aria-pressed'))x.setAttribute('aria-pressed',y.getAttribute('aria-pressed'));x.disabled=y.disabled}})});
+  ['bs','bn'].forEach(k=>{const x=el.querySelector('.'+k),y=nv.querySelector('.'+k);if(x&&y){if(x.getAttribute('aria-pressed')!==y.getAttribute('aria-pressed'))x.setAttribute('aria-pressed',y.getAttribute('aria-pressed'));x.disabled=y.disabled}});
+  const qa=el.querySelector('.alm-qt'),qb=nv.querySelector('.alm-qt');   /* o "Quantas?" só existe com SIM */
+  if(qa&&qb){if(qa.innerHTML!==qb.innerHTML)qa.innerHTML=qb.innerHTML}else if(qa&&!qb)qa.remove();else if(!qa&&qb)el.appendChild(qb)});
  const C=contas(d,P,ctx.ref);const rod=ex.querySelector('#almRod');if(rod){const h=rodapeHtml(C,REF[ctx.ref]);if(rod.innerHTML!==h)rod.innerHTML=h}
  FILTROS.forEach(([k])=>{const e=ex.querySelector('[data-alm-n="'+k+'"]');if(e)e.textContent=String(nChip(k,C))});
- REFS.forEach(r=>{const e=ex.querySelector('[data-alm-rn="'+r.k+'"]');if(e){e.textContent=fNum(C.dia[r.k]);e.setAttribute('aria-label',plN(C.dia[r.k],'pessoa com SIM','pessoas com SIM'))}});
+ REFS.forEach(r=>{const e=ex.querySelector('[data-alm-rn="'+r.k+'"]');if(e){e.textContent=fNum(C.dia[r.k]);e.setAttribute('aria-label',plN(C.dia[r.k],r.min,r.mins))}});
  const bt=ex.querySelector('[data-alm-todos]');if(bt)bt.hidden=!C.nao}
 function filtrarBusca(c){const q=N(UD.q);let n=0;
  c.querySelectorAll('.alm-lin').forEach(el=>{const ok=!q||String(el.dataset.n||'').includes(q);el.hidden=!ok;if(ok)n++});
@@ -56315,6 +56350,7 @@ function ligarDia(c){const T=c.querySelector('.alm-tela');if(!T)return;
  T.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!T.contains(b)||b.disabled)return;const d=UD.d;const ds=b.dataset;const ref=REF[T.dataset.ref]?T.dataset.ref:refAtual();
   if(ds.almSim){marcar(F(ds.almSim)||{id:ds.almSim,nome:''},d,true,ref);return}
   if(ds.almNao){marcar(F(ds.almNao)||{id:ds.almNao,nome:''},d,false,ref);return}
+  if(ds.almQp||ds.almQm){const id=ds.almQp||ds.almQm;mudarQtd(F(id)||{id,nome:''},d,ref,ds.almQp?1:-1);return}
   if(ds.almVer){verMarcacoes(ds.almVer,d);return}
   if(ds.almRef){if(REF[ds.almRef]&&ds.almRef!==ref){UD.ref=ds.almRef;UD.refEm=Date.now();renderTela()}return}
   if(ds.almIr){const n=addDias(d,+ds.almIr);UD.d=n>hoje()?hoje():n;renderTela();return}
@@ -56332,8 +56368,8 @@ function verMarcacoes(fid,d){const f=F(fid)||{nome:'(funcionário)'};
  const todos=BL.flatMap(x=>x.H);
  const v=veu(`<div class="modal alm-modal" role="dialog" aria-modal="true" aria-labelledby="almVT"><h3 id="almVT">${esc(f.nome)}</h3>
   <p class="ajuda">Refeições de ${esc(fData(d))} (${esc(diaSem(d))})${funcaoDe(f)?' · '+esc(funcaoDe(f)):''}</p>
-  ${BL.map(({R,r,H})=>{const s=estado(r);return `<div class="alm-vref" data-ref="${R.k}"><div class="alm-vref-t">${ic(R.ic)}<b>${esc(R.l)}</b><span class="${s==='sim'?'s':'n'}">${s==='sim'?'SIM':'NÃO'}</span>${r&&r.sim===true?`<em>${esc(fMoeda(+r.valor||0))}</em>`:''}</div>
-   ${H.length?`<ol class="alm-hist">${H.map(h=>`<li><b class="${h[0]===1?'s':h[0]===0?'n':''}">${marcaTxt(h[0])}</b><span>${esc(quem(h[1])||'—')} · ${esc(quando(h[2]))}</span></li>`).join('')}</ol>`:'<p class="ajuda" style="margin:4px 0 0">Sem marcação: conta como NÃO.</p>'}</div>`}).join('')}
+  ${BL.map(({R,r,H})=>{const s=estado(r);return `<div class="alm-vref" data-ref="${R.k}"><div class="alm-vref-t">${ic(R.ic)}<b>${esc(R.l)}</b><span class="${s==='sim'?'s':'n'}">${s==='sim'?'SIM':'NÃO'}</span>${qtdDe(r)>1?`<span class="s">${esc(plN(qtdDe(r),R.min,R.mins))}</span>`:''}${r&&r.sim===true?`<em>${esc(fMoeda(+r.valor||0))}</em>`:''}</div>
+   ${H.length?`<ol class="alm-hist">${H.map((h,i)=>`<li><b class="${h[0]===1?'s':h[0]===0?'n':''}">${esc(marcaH(h,H[i-1]))}</b><span>${esc(quem(h[1])||'—')} · ${esc(quando(h[2]))}</span></li>`).join('')}</ol>`:'<p class="ajuda" style="margin:4px 0 0">Sem marcação: conta como NÃO.</p>'}</div>`}).join('')}
   <p class="ajuda" style="margin-top:10px">O histórico não se apaga: cada troca de SIM e NÃO fica guardada com quem marcou.</p>
   <div class="acoes" style="margin-top:12px"><button type="button" class="btn pri" data-x="">Fechar</button></div></div>`);
  const esc_=e=>{if(e.key==='Escape')fechar()};const fechar=()=>{document.removeEventListener('keydown',esc_);fecharVeu(v)};
@@ -56538,25 +56574,27 @@ const zeroRefs=()=>Object.fromEntries(REFS.map(r=>[r.k,0]));
 /* 09/12/2026: as datas em que a pessoa comeu, por refeição (só os SIM), em ordem. Ex.: "Café: 01/12, 02/12 · Almoço: 01/12, 02/12, 03/12".
    Com uma refeição só no filtro, sai só a lista das datas. Dia e mês; com o ano só quando o período passa de um ano para outro. */
 function datasTxt(dd,refs,U){const doisAnos=String(U.de||'').slice(0,4)!==String(U.ate||'').slice(0,4);
- const f=d=>doisAnos?fData(d):d.slice(8,10)+'/'+d.slice(5,7);
- return refs.filter(k=>dd&&dd[k]&&dd[k].length).map(k=>{const L=[...new Set(dd[k])].sort().map(f).join(', ');return refs.length>1?REF[k].l+': '+L:L}).join(' · ')}
+ /* 09/12/2026: dia com mais de uma refeição leva a quantidade: "03/12 (2×)" */
+ const f=e=>(doisAnos?fData(e.d):e.d.slice(8,10)+'/'+e.d.slice(5,7))+(e.q>1?' ('+e.q+'×)':'');
+ return refs.filter(k=>dd&&dd[k]&&dd[k].length).map(k=>{const L=dd[k].slice().sort((a,b)=>a.d.localeCompare(b.d)).map(f).join(', ');return refs.length>1?REF[k].l+': '+L:L}).join(' · ')}
 function dadosRel(U){const refs=U.ref&&REF[U.ref]?[U.ref]:REFS.map(r=>r.k);
  const recs=(DATA[COL]||[]).filter(r=>r&&dataOk(r.data)&&r.data>=U.de&&r.data<=U.ate&&(!U.fid||r.funcionarioId===U.fid)&&r.sim===true&&refs.includes(refDe(r)));
  const pf=new Map(),pd=new Map();
- recs.forEach(r=>{const k=refDe(r),v=+r.valor||0;
+ recs.forEach(r=>{const k=refDe(r),v=+r.valor||0,q=qtdDe(r);
   let x=pf.get(r.funcionarioId);if(!x){const f=F(r.funcionarioId);x={fid:r.funcionarioId,nome:nomeDe(r.funcionarioId),matricula:(f&&f.matricula)||'',funcao:funcaoDe(f),...zeroRefs(),total:0,valor:0,_d:{}};pf.set(r.funcionarioId,x)}
   let y=pd.get(r.data);if(!y){y={data:r.data,dia:diaSem(r.data),...zeroRefs(),total:0,valor:0};pd.set(r.data,y)}
-  x[k]++;(x._d[k]=x._d[k]||[]).push(r.data);x.total++;x.valor=r2(x.valor+v);y[k]++;y.total++;y.valor=r2(y.valor+v)});
+  x[k]+=q;(x._d[k]=x._d[k]||[]).push({d:r.data,q});x.total+=q;x.valor=r2(x.valor+v);y[k]+=q;y.total+=q;y.valor=r2(y.valor+v)});
  const FS=[...pf.values()].sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
  FS.forEach(x=>{x.datas=datasTxt(x._d,refs,U)});   /* 09/12/2026: os dias em que cada um comeu */
  const DS=[...pd.values()].sort((a,b)=>a.data.localeCompare(b.data));
  const LS=recs.slice().sort((a,b)=>a.data.localeCompare(b.data)||ordemRef(a)-ordemRef(b)||nomeDe(a.funcionarioId).localeCompare(nomeDe(b.funcionarioId),'pt-BR')).map(r=>{const f=F(r.funcionarioId);const u=ultimo(r);
-  return{data:r.data,ref:REF[refDe(r)].l,nome:nomeDe(r.funcionarioId),funcao:funcaoDe(f),valor:r2(+r.valor||0),por:u?quem(u[1]):'',em:u?quando(u[2]):'',_uid:u?u[1]:''}});
- const tot={...zeroRefs(),total:recs.length,sim:recs.length,valor:r2(recs.reduce((a,r)=>a+(+r.valor||0),0)),pessoas:FS.length,dias:DS.length};
- recs.forEach(r=>{tot[refDe(r)]++});
+  return{data:r.data,ref:REF[refDe(r)].l,nome:nomeDe(r.funcionarioId),funcao:funcaoDe(f),qtd:qtdDe(r),valor:r2(+r.valor||0),por:u?quem(u[1]):'',em:u?quando(u[2]):'',_uid:u?u[1]:''}});
+ const qT=recs.reduce((a,r)=>a+qtdDe(r),0);
+ const tot={...zeroRefs(),total:qT,sim:qT,qtd:qT,valor:r2(recs.reduce((a,r)=>a+(+r.valor||0),0)),pessoas:FS.length,dias:DS.length};
+ recs.forEach(r=>{tot[refDe(r)]+=qtdDe(r)});
  /* V183: o total de cada mês (refeições de cada tipo, dias com refeição, pessoas e valor a descontar) */
  const pm=new Map(),zM=()=>({...zeroRefs(),total:0,valor:0,_d:new Set(),_p:new Set()});
- recs.forEach(r=>{const m=r.data.slice(0,7);let z=pm.get(m);if(!z){z=zM();pm.set(m,z)}z[refDe(r)]++;z.total++;z.valor=r2(z.valor+(+r.valor||0));z._d.add(r.data);z._p.add(r.funcionarioId)});
+ recs.forEach(r=>{const m=r.data.slice(0,7);let z=pm.get(m);if(!z){z=zM();pm.set(m,z)}z[refDe(r)]+=qtdDe(r);z.total+=qtdDe(r);z.valor=r2(z.valor+(+r.valor||0));z._d.add(r.data);z._p.add(r.funcionarioId)});
  const P={ini:U.de,fim:U.ate};
  const MS=mesesDoPeriodoV(P,recs.map(r=>r.data)).map(m=>{const z=pm.get(m)||zM();const o={mes:rotMesV(m,P),dias:z._d.size,pessoas:z._p.size,total:z.total,valor:z.valor};REFS.forEach(x=>{o[x.k]=z[x.k]});return o});
  return{FS,DS,LS,MS,tot,refs}}
@@ -56565,7 +56603,7 @@ function colsRel(aba,refs){const R=refs.map(k=>REF[k]),porRef=R.map(r=>({k:r.k,l
  if(aba==='func')return [{k:'nome',l:'Funcionário'},{k:'matricula',l:'Matrícula'},{k:'funcao',l:'Função'},...porRef,{k:'valor',l:'Valor a descontar',t:'moeda'},{k:'datas',l:'Datas'}];   /* 09/12/2026: datas em que comeu */
  if(aba==='dia')return [{k:'data',l:'Data',t:'data'},{k:'dia',l:'Dia da semana'},...porRef,{k:'valor',l:'Valor do dia',t:'moeda'}];
  if(aba==='mes')return [{k:'mes',l:'Mês'},{k:'dias',l:'Dias',t:'num'},{k:'pessoas',l:'Pessoas',t:'num',semTotal:1},...porRef,{k:'valor',l:'Valor a descontar',t:'moeda'}];   /* V183 */
- return [{k:'data',l:'Data',t:'data'},{k:'ref',l:'Refeição'},{k:'nome',l:'Funcionário'},{k:'funcao',l:'Função'},{k:'valor',l:'Valor',t:'moeda'},{k:'por',l:'Marcado por'},{k:'em',l:'Quando'}]}
+ return [{k:'data',l:'Data',t:'data'},{k:'ref',l:'Refeição'},{k:'nome',l:'Funcionário'},{k:'funcao',l:'Função'},{k:'qtd',l:'Qtd',t:'num'},{k:'valor',l:'Valor',t:'moeda'},{k:'por',l:'Marcado por'},{k:'em',l:'Quando'}]}
 const TIT_R={func:'Refeições por funcionário',dia:'Refeições por dia',mes:'Refeições por mês',lanc:'Refeições lançadas'};
 function linhasExp(aba,R){
  if(aba==='func')return R.FS.map(x=>({...x})).concat(R.FS.length?[{nome:'TOTAL ('+plN(R.tot.pessoas,'pessoa')+')',matricula:'',funcao:'',...R.tot}]:[]);
@@ -56603,7 +56641,7 @@ function telaRel(c){periodo(UR);const R=dadosRel(UR);const aba=UR.aba;const cols
  if(aba==='func')corpo=R.FS.length?tb(linhas(R.FS),rod('Total de '+plN(R.tot.pessoas,'pessoa'))):'<div class="vazio"><b>Nenhuma refeição no período</b>Escolha outro período, outra refeição ou outro funcionário.</div>';
  else if(aba==='dia')corpo=R.DS.length?tb(linhas(R.DS),rod('Total de '+plN(R.tot.dias,'dia'))):'<div class="vazio"><b>Nenhuma refeição no período</b>Escolha outro período ou outra refeição.</div>';
  else if(aba==='mes')corpo=R.MS.length?tb(linhas(R.MS),rod('Total de '+plN(R.MS.length,'mês','meses'))):'<div class="vazio"><b>Nenhuma refeição no período</b>Escolha outro período ou outra refeição.</div>';   /* V183 */
- else{const L=R.LS.slice(0,UR.n);corpo=R.LS.length?tb(linhas(L),rod('Total de '+plN(R.LS.length,'refeição','refeições')))+(R.LS.length>L.length?`<div class="alm-mais"><button type="button" class="btn" data-alm-mais="">Mostrar mais (${fNum(R.LS.length-L.length)})</button></div>`:''):'<div class="vazio"><b>Nenhuma refeição lançada no período</b>Escolha outro período.</div>';
+ else{const L=R.LS.slice(0,UR.n);corpo=R.LS.length?tb(linhas(L),rod('Total de '+plN(R.tot.total,'refeição','refeições')))+(R.LS.length>L.length?`<div class="alm-mais"><button type="button" class="btn" data-alm-mais="">Mostrar mais (${fNum(R.LS.length-L.length)})</button></div>`:''):'<div class="vazio"><b>Nenhuma refeição lançada no período</b>Escolha outro período.</div>';
   resolverNomes(L.map(x=>x._uid).filter(u=>u&&u!=='sistema'))}
  const kp=R.refs.map(k=>[REF[k].pl,fNum(R.tot[k])]).concat([['Valor a descontar',fMoeda(R.tot.valor)],['Pessoas',fNum(R.tot.pessoas)]]);
  c.innerHTML=`${cabA('grafico','Relatórios das refeições','Quem comeu na fábrica (café, almoço e janta) e quanto vai ser descontado na folha. Escolha o período e exporte em PDF ou Excel.','')}
@@ -56629,7 +56667,7 @@ function linhasHist(U){const out=[];
  (DATA[COL]||[]).forEach(r=>{if(!r||!dataOk(r.data)||r.data<U.de||r.data>U.ate||(U.fid&&r.funcionarioId!==U.fid)||(U.ref&&refDe(r)!==U.ref))return;
   const H=Array.isArray(r.hist)?r.hist.filter(Array.isArray):[];const R=REF[refDe(r)];
   H.forEach((h,i)=>{if(U.por&&h[1]!==U.por)return;const a=i>0?H[i-1][0]:undefined;
-   out.push({em:h[2]||'',quando:quando(h[2]),ref:R.l,dia:r.data,diaTxt:fData(r.data)+' ('+diaSem(r.data).slice(0,3)+')',nome:nomeDe(r.funcionarioId),marc:marcaTxt(h[0]),a:h[0],antes:a===undefined?'':marcaTxt(a),por:quem(h[1]),_uid:h[1]})})});
+   out.push({em:h[2]||'',quando:quando(h[2]),ref:R.l,dia:r.data,diaTxt:fData(r.data)+' ('+diaSem(r.data).slice(0,3)+')',nome:nomeDe(r.funcionarioId),marc:marcaH(h,H[i-1]),a:h[0],antes:i>0?marcaH(H[i-1],H[i-2]):'',por:quem(h[1]),_uid:h[1]})})});
  return out.sort((a,b)=>String(b.em).localeCompare(String(a.em)))}
 const COLS_H=[{k:'quando',l:'Quando'},{k:'ref',l:'Refeição'},{k:'diaTxt',l:'Dia da refeição'},{k:'nome',l:'Funcionário'},{k:'marc',l:'Marcação'},{k:'antes',l:'Antes'},{k:'por',l:'Quem marcou'}];
 const tabValores=L=>`<div class="painel tabwrap"><table class="tbl cartao alm-tb"><thead><tr><th>Vale a partir de</th><th>Refeição</th><th class="num">Valor</th><th>Situação</th><th>Quem salvou</th><th>Quando</th><th>Observação</th></tr></thead><tbody>
@@ -56764,7 +56802,7 @@ if(typeof window.LEMBRETES_V61==='function'){const l0=window.LEMBRETES_V61;windo
    det:'Falta '+falta.join(', ')+'.'+(cr.em?' Cadastrado em '+quando(cr.em)+(cr.por?' por '+quem(cr.por):'')+'.':''),rota:'#/funcionarios/'+f.id})})}catch(e){console.warn('refeições: pendências',e)}
  return L}}
 
-window.JB_ALMOCO=Object.freeze({COL,COL_CFG,COL_FL,REFS:Object.freeze(REFS.map(r=>Object.freeze({...r}))),ID,doMes,txtRefs,refPadrao,precoDe,vigente,temValor,travado,pessoasDia,regDe,estado,itemNovo,dadosRel,linhasHist,marcar,marcarTodos,salvarNovo,
+window.JB_ALMOCO=Object.freeze({COL,COL_CFG,COL_FL,REFS:Object.freeze(REFS.map(r=>Object.freeze({...r}))),ID,doMes,txtRefs,refPadrao,precoDe,vigente,temValor,travado,pessoasDia,regDe,estado,itemNovo,dadosRel,linhasHist,marcar,mudarQtd,qtdDe,marcarTodos,salvarNovo,
  lancarPorFoto:()=>modalFoto(),promptFoto,linhasFoto,estadoTela:()=>({...UD,ref:refAtual()}),irPara:(d,ref)=>{if(REF[ref]){UD.ref=ref;UD.refEm=Date.now()}if(dataOk(d)){UD.d=d>hoje()?hoje():d;if(lerRota().mod==='almoco')renderTela();else JBNAV.ir('#/almoco')}}});
 })();
 </script>
