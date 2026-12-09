@@ -90,15 +90,15 @@ try {
     const campos = await page.evaluate(() => [...document.querySelectorAll('.veu label, .modal label, form label')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean));
     ok(['Nome', 'CPF', 'Telefone', 'Chave PIX', 'Tipo', 'Máquina padrão', 'Situação'].every((c) => campos.some((x) => x.startsWith(c))), 'campos do cadastro: ' + campos.slice(0, 9).join(' | '));
     const nome = page.locator('input[id$="nome"], input[name="nome"], [data-k="nome"]').first();
-    if (await nome.count()) await nome.fill('Júlio César'); else await page.getByLabel(/^Nome/).first().fill('Júlio César');
+    if (await nome.count()) await nome.fill('Operador Retro Teste'); else await page.getByLabel(/^Nome/).first().fill('Operador Retro Teste');
     const maq = page.getByLabel(/Máquina padrão/).first(); await maq.selectOption({ label: 'Retro Teste · arrendada' }).catch(async () => { await maq.selectOption({ index: 1 }); });
     const salvar = page.getByRole('button', { name: /^Salvar/ }).first(); await salvar.click(); await esp(page, 900);
     const g = await page.evaluate(() => T.gravados('operador'));
-    ok(g.length === 1 && g[0].nome === 'Júlio César' && g[0].maquinaId === 'l_retro' && g[0].tipo === 'Terceirizado' && g[0].ativo === true, 'gravou 1 operador Terceirizado, ativo, ligado à retro: ' + JSON.stringify(g.map((x) => [x.nome, x.tipo, x.maquinaId]))); }
+    ok(g.length === 1 && g[0].nome === 'Operador Retro Teste' && g[0].maquinaId === 'l_retro' && g[0].tipo === 'Terceirizado' && g[0].ativo === true, 'gravou 1 operador Terceirizado, ativo, ligado à retro: ' + JSON.stringify(g.map((x) => [x.nome, x.tipo, x.maquinaId]))); }
 
   console.log('3. Repetido é recusado');
   { await page.evaluate(() => T.ir('#/barroOp/novo')); await esp(page, 700);
-    await page.getByLabel(/^Nome/).first().fill('julio cesar'); await page.getByRole('button', { name: /^Salvar/ }).first().click(); await esp(page, 700);
+    await page.getByLabel(/^Nome/).first().fill('operador retro teste'); await page.getByRole('button', { name: /^Salvar/ }).first().click(); await esp(page, 700);
     const g = await page.evaluate(() => T.gravados('operador').length);
     ok(g === 1, 'nome repetido (sem acento e minúsculo) não cria outro operador (' + g + ')');
     const erroTela = await page.evaluate(() => (document.querySelector('.veu') || document.body).textContent.replace(/\s+/g, ' '));
@@ -112,9 +112,9 @@ try {
 
   console.log('4. Lista, painel e máquinas');
   { const a = await page.evaluate(async () => { await T.ir('#/barroOp'); const lista = T.txt(); await T.ir('#/barroExtracao'); const painel = T.txt(); await T.ir('#/barroMaq'); return { lista, painel, maq: T.txt() }; });
-    ok(/Júlio César/.test(a.lista) && /Retro Teste/.test(a.lista) && /Terceirizado/.test(a.lista), 'a lista mostra nome, tipo e máquina');
+    ok(/Operador Retro Teste/.test(a.lista) && /Retro Teste/.test(a.lista) && /Terceirizado/.test(a.lista), 'a lista mostra nome, tipo e máquina');
     ok(/Operadores\s*1 ativo/.test(a.painel), 'o painel diz 1 ativo(s)');
-    ok(/operador Júlio César/.test(a.maq), 'Máquinas e hora-máquina mostra o operador embaixo da retro'); }
+    ok(/operador Operador Retro Teste/.test(a.maq), 'Máquinas e hora-máquina mostra o operador embaixo da retro'); }
 
   console.log('5. Lançamento da extração escolhe o operador cadastrado');
   { await page.evaluate(() => T.ir('#/barroExt/nova')); await esp(page, 700);
@@ -123,7 +123,7 @@ try {
     const sel = page.locator('select[data-mo="operadorId"]').first();
     ok(await sel.count() === 1, 'a coluna Operador virou uma lista de cadastrados');
     const v = await sel.inputValue(); const nomeSel = await sel.evaluate((s) => s.options[s.selectedIndex].textContent);
-    ok(nomeSel === 'Júlio César', 'ao escolher a retro, o operador dela já vem escolhido (' + nomeSel + ')');
+    ok(nomeSel === 'Operador Retro Teste', 'ao escolher a retro, o operador dela já vem escolhido (' + nomeSel + ')');
     ok(await page.locator('a#xNovoOp').count() === 1, 'botão Cadastrar operador ao lado de Adicionar máquina');
     await page.locator('input[data-mm="horIni"]').first().fill('20'); await page.locator('input[data-mm="horFim"]').first().fill('25');
     await page.locator('#xJaz').selectOption('jz1');
@@ -132,7 +132,7 @@ try {
     await page.locator('#xOk').click(); await esp(page, 600); await sim(page); await esp(page, 900);
     const e = await page.evaluate(() => T.gravados('ext').filter((x) => x.id !== 'e0'));
     const m = e[0] && e[0].maquinas && e[0].maquinas[0];
-    ok(!!m && m.operador === 'Júlio César' && m.operadorId === v, 'gravou a linha da máquina com o nome e o id do operador: ' + JSON.stringify(m && [m.operador, m.operadorId === v])); }
+    ok(!!m && m.operador === 'Operador Retro Teste' && m.operadorId === v, 'gravou a linha da máquina com o nome e o id do operador: ' + JSON.stringify(m && [m.operador, m.operadorId === v])); }
 
   console.log('6. Lançamento antigo (só o nome digitado) continua aparecendo e conta as horas');
   { const a = await page.evaluate(async () => { await T.ir('#/barroExt/e0'); const t = T.txt(); return t; });
@@ -141,7 +141,7 @@ try {
 
   console.log('7. Horas do operador na ficha');
   { await page.evaluate(() => T.ir('#/barroOp')); await esp(page, 500);
-    await page.getByText('Júlio César').first().click(); await esp(page, 700);
+    await page.getByText('Operador Retro Teste').first().click(); await esp(page, 700);
     const t = await page.evaluate(() => (document.querySelector('.veu') || document.body).textContent.replace(/\s+/g, ' '));
     ok(/Horas lançadas/.test(t) && /5 h/.test(t), 'a ficha do operador mostra as horas lançadas (5 h)'); }
 
