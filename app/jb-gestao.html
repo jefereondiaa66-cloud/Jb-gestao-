@@ -22718,19 +22718,36 @@ function saidasDe(pred){
 const comprasDia=d=>DATA.almEntradas.filter(e=>e.data===d&&!e.cancelado).sort((a,b)=>quandoR(b).localeCompare(quandoR(a)));
 function contaSaidas(L){const nr=L.filter(x=>x.k==='req').length,ne=L.length-nr;
  return [nr?nr+(nr===1?' requisição':' requisições'):'',ne?ne+(ne===1?' EPI':' EPIs'):''].filter(Boolean).join(' · ')}
+/* V236 (09/12/2026) · "Compras de hoje" e "Saídas de hoje" no visual Vidro claro: faixa azul-marinho com ícone, barra do total,
+   ícone colorido por grupo do produto (a bolinha no canto mostra a situação da conta) e dois botões embaixo.
+   Só aparência: mesmas linhas, mesmos toques, mesmos botões e mesmos endereços. Sem o Vidro claro, a janela é a de antes. */
+const grupoHojeAlm=itens=>{const cs=(itens||[]).filter(l=>l&&l.itemId).map(l=>String((ITEM(l.itemId)||{}).categoria||''));
+ return !cs.length?'mat':cs.every(c=>c==='Cozinha')?'coz':cs.every(c=>c==='Limpeza')?'limp':cs.every(c=>c==='EPI')?'epi':'mat'};
+const ICO_HOJE_ALM={coz:'carrinho',limp:'limpeza',epi:'escudo',mat:'caixa',req:'saida'};
+const SVG_HOJE_ALM={olho:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+ moedas:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><path d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/>'};
+const icHoje=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG_HOJE_ALM[n]||''}</svg>`;
+const linhaHojeAlm=x=>`<li><a href="${esc(x.href)}"><span class="av alh-av g-${esc(x.g||'mat')}${x.cls?' '+x.cls:''}">${ic(ICO_HOJE_ALM[x.g]||x.ic||'recibo')}${x.dot?'<i class="alh-dot" aria-hidden="true"></i>':''}</span><span class="tx"><b>${esc(x.t)}</b><small>${esc(x.s||'')}</small></span><span class="vl">${esc(x.v||'')}</span></a></li>`;
 /* lista do dia por cima da tela (toque no número) */
 function abrirHojeAlm(tipo){
  const h=hoje();const comp=tipo==='compras';
- const L=comp?comprasDia(h).map(e=>{const f=finDe(e);return{href:'#/almEntrada/'+e.id,ic:'entrada',cls:f.st==='Pago'?'a-ok':f.st==='Vencido'?'a-pe':'a-at',t:nomeFornA(e.fornecedorId),
-   s:[e.nota?'nota '+e.nota:'',(e.itens||[]).length+' item(ns)',formaTxt(e)].filter(Boolean).join(' · '),v:fMoeda(e.total)}}):saidasDe(d=>d===h).map(x=>({...x,v:fMoeda(x.v)}));
+ const vc=document.documentElement.matches('.vis-vc');
+ const L=comp?comprasDia(h).map(e=>{const f=finDe(e);return{href:'#/almEntrada/'+e.id,ic:'entrada',cls:f.st==='Pago'?'a-ok':f.st==='Vencido'?'a-pe':'a-at',t:nomeFornA(e.fornecedorId),g:grupoHojeAlm(e.itens),dot:1,
+   s:[e.nota?'nota '+e.nota:'',(e.itens||[]).length+' item(ns)',formaTxt(e)].filter(Boolean).join(' · '),v:fMoeda(e.total)}}):saidasDe(d=>d===h).map(x=>({...x,v:fMoeda(x.v),g:x.k==='epi'?'epi':'req'}));
  const tot=comp?soma(comprasDia(h),e=>e.total):soma(saidasDe(d=>d===h),x=>x.v);
  const sub=comp?(L.length?L.length+(L.length===1?' compra':' compras'):'nenhuma compra'):(L.length?contaSaidas(saidasDe(d=>d===h)):'nenhuma saída');
  const acao=comp?(pode('almEntrada','e')?`<a class="btn pri" href="#/almEntrada/nova">${ic('mais')}Nova entrada</a>`:''):(pode('almSaida','e')?`<a class="btn pri" href="#/almLancSaida">${ic('saida')}Lançar saída</a>`:'');
  const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
- v.innerHTML=`<div class="modal alh-modal" role="dialog" aria-modal="true" aria-labelledby="alhT">
+ const vazioHoje=comp?'Nenhuma compra lançada hoje.':'Nenhuma saída lançada hoje.';
+ v.innerHTML=vc?`<div class="modal alh-modal alh-v236" role="dialog" aria-modal="true" aria-labelledby="alhT">
+  <div class="alh-cab"><span class="alh-ico">${ic(comp?'carrinho':'saida')}</span><div><h3 id="alhT">${comp?'Compras de hoje':'Saídas de hoje'}</h3><span>${esc(fData(h))}${comp?'':' · Valor pelo custo médio'}</span></div><button type="button" class="alh-x" data-x aria-label="Fechar">${ic('fechar')}</button></div>
+  <div class="alh-tot"><span class="alh-moedas">${icHoje('moedas')}</span><b>${esc(fMoeda(tot))}</b><span>${esc(sub)}</span></div>
+  <div class="alh-lst">${L.length?`<ul class="lst alh-ul">${L.map(linhaHojeAlm).join('')}</ul>`:`<div class="ex-vazio">${esc(vazioHoje)}</div>`}</div>
+  <div class="acoes"><a class="btn" href="${comp?'#/almEntradas':'#/almSaidas'}">${comp?icHoje('olho'):ic('doc')}${comp?'Todas as entradas':'Todas as requisições'}</a>${acao}</div></div>`
+ :`<div class="modal alh-modal" role="dialog" aria-modal="true" aria-labelledby="alhT">
   <div class="alh-cab"><div><h3 id="alhT">${comp?'Compras de hoje':'Saídas de hoje'}</h3><span>${esc(fData(h))}${comp?'':' · valor pelo custo médio'}</span></div><button type="button" class="alh-x" data-x aria-label="Fechar">${ic('fechar')}</button></div>
   <div class="alh-tot"><b>${esc(fMoeda(tot))}</b><span>${esc(sub)}</span></div>
-  <div class="alh-lst">${lstV(L,comp?'Nenhuma compra lançada hoje.':'Nenhuma saída lançada hoje.')}</div>
+  <div class="alh-lst">${lstV(L,vazioHoje)}</div>
   <div class="acoes"><a class="btn" href="${comp?'#/almEntradas':'#/almSaidas'}">${comp?'Todas as entradas':'Todas as requisições'}</a>${acao}</div></div>`;
  const fechar=()=>{document.removeEventListener('keydown',esc_);if(typeof animarSaida==='function')animarSaida(v);else v.remove()};
  const esc_=e=>{if(e.key==='Escape')fechar()};
@@ -45760,6 +45777,65 @@ window.RESP_REL_V80={ehRelatorio,doDP,opcoes,aplicar,precisa,preparar};
 })();
 </script>
 
+<style id="alm-hoje-v236-css">
+/* ================= V236 · "Compras de hoje" e "Saídas de hoje" no Vidro claro (09/12/2026) =================
+   Só aparência, e só com html.vis-vc (a janela só ganha a classe alh-v236 com o visual ligado). Faixa azul-marinho com a linha
+   vermelha do programa, barra do total, ícone colorido por grupo do produto e dois botões. Nenhum toque, link ou valor muda. */
+html.vis-vc .modal.alh-v236{width:min(580px,calc(100vw - 24px))!important;max-width:min(580px,calc(100vw - 24px))!important;max-height:min(88vh,780px);padding:0!important;border-radius:24px!important;overflow:hidden;
+ background:rgba(252,252,254,.98)!important;border:1px solid rgba(255,255,255,.9)!important;box-shadow:0 36px 80px -24px rgba(8,24,52,.6)!important}
+html.vis-vc .alh-v236 .alh-cab{align-items:center;gap:14px;padding:18px 20px 17px;background:linear-gradient(135deg,#0a2140 0%,#163b66 100%);position:relative;color:#fff}
+html.vis-vc .alh-v236 .alh-cab::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#a30d19,#ff4651 50%,#c4101d)}
+html.vis-vc .alh-v236 .alh-cab .alh-ico{flex:none;width:40px;height:40px;display:grid;place-items:center;color:#fff;margin:0}
+html.vis-vc .alh-v236 .alh-ico svg{width:34px;height:34px;stroke-width:1.6}
+html.vis-vc .alh-v236 .alh-cab h3{margin:0;font-size:21px;font-weight:700;letter-spacing:-.01em;color:#fff}
+html.vis-vc .alh-v236 .alh-cab>div span{display:block;font-size:13.5px;color:rgba(255,255,255,.82);margin-top:2px}
+html.vis-vc .alh-v236 .alh-x{color:#fff;padding:8px}
+html.vis-vc .alh-v236 .alh-x:hover,html.vis-vc .alh-v236 .alh-x:focus-visible{background:rgba(255,255,255,.16);color:#fff}
+html.vis-vc .alh-v236 .alh-x svg{width:22px;height:22px;stroke-width:2.2}
+html.vis-vc .alh-v236 .alh-tot{display:flex;align-items:center;gap:16px;flex-wrap:nowrap;margin:14px 16px 6px;padding:14px 20px;border:0;border-radius:18px;
+ background:linear-gradient(120deg,#0b2a47 0%,#0d4767 100%);box-shadow:0 14px 28px -18px rgba(8,40,70,.8)}
+html.vis-vc .alh-v236 .alh-tot .alh-moedas{flex:none;display:grid;place-items:center;color:#fff;padding-right:16px;border-right:1px solid rgba(255,255,255,.28)}
+html.vis-vc .alh-v236 .alh-moedas svg{width:32px;height:32px;stroke-width:1.5}
+html.vis-vc .alh-v236 .alh-tot b{font-size:30px;font-weight:750;color:#fff;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+html.vis-vc .alh-v236 .alh-tot>span:not(.alh-moedas){font-size:15px;color:rgba(255,255,255,.88)}
+html.vis-vc .alh-v236 .alh-lst{padding:2px 0 4px}
+html.vis-vc .alh-v236 .alh-ul{padding:0 8px}
+html.vis-vc .alh-v236 .alh-ul li+li{border-top:1px solid rgba(15,42,71,.08)}
+html.vis-vc .alh-v236 .alh-ul a{padding:13px 12px;gap:14px;border-radius:14px}
+html.vis-vc .alh-v236 .alh-ul a:hover,html.vis-vc .alh-v236 .alh-ul a:focus-visible{background:rgba(15,42,71,.05);outline:none}
+html.vis-vc .alh-v236 .alh-av{position:relative;flex:none;width:42px;height:42px;border-radius:50%;color:#fff;box-shadow:0 8px 16px -9px rgba(15,42,71,.55)}
+html.vis-vc .alh-v236 .alh-av svg{width:20px;height:20px;stroke-width:2}
+html.vis-vc .alh-v236 .alh-av.g-coz{background:linear-gradient(145deg,#8b6cff,#5a3fd6)}
+html.vis-vc .alh-v236 .alh-av.g-mat{background:linear-gradient(145deg,#ffb938,#f08400)}
+html.vis-vc .alh-v236 .alh-av.g-limp{background:linear-gradient(145deg,#2dd4bf,#0d9488)}
+html.vis-vc .alh-v236 .alh-av.g-epi{background:linear-gradient(145deg,#34d399,#15803d)}
+html.vis-vc .alh-v236 .alh-av.g-req{background:linear-gradient(145deg,#4f9bff,#1d4ed8)}
+html.vis-vc .alh-v236 .alh-dot{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;border:2.5px solid #fff;background:#f59e0b;box-sizing:border-box}
+html.vis-vc .alh-v236 .alh-av.a-ok .alh-dot{background:#16a34a}
+html.vis-vc .alh-v236 .alh-av.a-pe .alh-dot{background:#dc2626}
+html.vis-vc .alh-v236 .alh-ul b{font-size:16px;font-weight:700;color:#0e2745;white-space:normal;line-height:1.25}
+html.vis-vc .alh-v236 .alh-ul small{font-size:13.5px;color:#586373;margin-top:2px}
+html.vis-vc .alh-v236 .alh-ul .vl{font-size:16.5px;font-weight:700;color:#0e2745}
+html.vis-vc .alh-v236 .alh-lst .ex-vazio{padding:30px 20px;font-size:14px;color:#586373}
+html.vis-vc .alh-v236 .acoes{padding:14px 20px 20px;border:0;gap:12px;justify-content:flex-end}
+html.vis-vc .alh-v236 .acoes .btn{min-height:46px;padding:0 20px;font-size:15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:9px}
+html.vis-vc .alh-v236 .acoes .btn:not(.pri){background:#fff!important;border:1.5px solid rgba(15,42,71,.34)!important;color:#0e2745!important;box-shadow:none!important}
+html.vis-vc .alh-v236 .acoes .btn svg{width:20px;height:20px}
+@media (max-width:560px){
+ html.vis-vc .alh-v236 .alh-cab{padding:15px 14px 14px;gap:11px}
+ html.vis-vc .alh-v236 .alh-cab .alh-ico{width:32px;height:32px}html.vis-vc .alh-v236 .alh-ico svg{width:28px;height:28px}
+ html.vis-vc .alh-v236 .alh-cab h3{font-size:19px}
+ html.vis-vc .alh-v236 .alh-tot{margin:12px 12px 4px;padding:12px 14px;gap:12px}
+ html.vis-vc .alh-v236 .alh-moedas svg{width:26px;height:26px}html.vis-vc .alh-v236 .alh-tot .alh-moedas{padding-right:12px}
+ html.vis-vc .alh-v236 .alh-tot b{font-size:25px}html.vis-vc .alh-v236 .alh-tot>span:not(.alh-moedas){font-size:14px}
+ html.vis-vc .alh-v236 .alh-ul{padding:0 4px}html.vis-vc .alh-v236 .alh-ul a{padding:12px 8px;gap:11px}
+ html.vis-vc .alh-v236 .alh-av{width:38px;height:38px}
+ html.vis-vc .alh-v236 .alh-ul b{font-size:15px}html.vis-vc .alh-v236 .alh-ul .vl{font-size:15px}
+ html.vis-vc .alh-v236 .acoes{padding:12px 14px 16px;gap:10px}
+ html.vis-vc .alh-v236 .acoes .btn{flex:1 1 0;padding:0 12px;font-size:14.5px}
+}
+</style>
+
 <style id="alm-saida-v84-css">
 /* ================= V84 · Almoxarifado: lançar saída e listas do dia ================= */
 .alh-modal{width:min(520px,calc(100vw - 24px));max-height:min(84vh,760px);display:flex;flex-direction:column;padding:0!important;overflow:hidden}
@@ -46145,6 +46221,28 @@ html.casca2 #conteudo:not(.lc-fab) .filtros.lc-f>.lc-x{display:none!important}
 html.casca2 #conteudo.lc-fab .filtros.lc-f>.lc-x{flex:1 1 100%;width:100%;min-width:0}
 }
 </style>
+
+<style id="lista-cartoes-estreito-v236">
+/* V236 · cartão de lista em área estreita (ver apertar() em lista-cartoes-js): mesmas regras do celular, para a tabela marcada com lc-estreito */
+@media screen and (min-width:901px){
+html.casca2 table.lc.lc-estreito>tbody>tr{display:flex!important;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:6px;padding:11px 13px!important}
+html.casca2 table.lc.lc-estreito>tbody>tr::before{content:"";order:3;flex:0 0 100%;height:0;margin-top:-6px}
+html.casca2 table.lc.lc-estreito>tbody>tr>td{flex:0 0 100%;order:7}
+html.casca2 table.lc.lc-estreito td.lc-t{order:1;flex:1 1 0;min-width:45%;font-size:14.5px}
+html.casca2 table.lc.lc-estreito tr.lc-sem-s td.lc-t{flex:1 1 100%}
+html.casca2 table.lc.lc-estreito td.lc-s{order:2;flex:0 0 auto;align-self:flex-start;margin-left:auto}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-d{display:none!important;order:4;color:var(--pn-s,#565A63);font-size:13px}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-d1{display:block!important;flex:0 0 100%;text-align:left!important}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-d::before{content:none!important}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-d1::after{content:attr(data-lc-mais);display:inline}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-d1n::before{content:attr(data-l) " "!important;display:inline!important;font-size:13px;color:inherit;margin:0}
+html.casca2 table.lc.lc-estreito td.lc-v{order:5;flex:1 1 auto;width:auto;text-align:left}
+html.casca2 table.lc.lc-estreito>tbody>tr>td.lc-vz{display:none!important}
+html.casca2 table.lc.lc-estreito td.lc-g{order:6;flex:0 0 auto;text-align:right}
+html.casca2 table.lc.lc-estreito td.lc-g1{margin-left:auto}
+html.casca2 table.lc.lc-estreito td.lc-a{order:8;flex:0 0 100%;text-align:right}
+}
+</style>
 <script id="lista-cartoes-js">
 /* Listas em cartões: marca o papel de cada coluna (título, situação, valor, etiquetas, detalhes).
    Não cria, não apaga e não move nada: só põe classes na tabela que o programa já desenhou. */
@@ -46195,6 +46293,7 @@ html.casca2 #conteudo.lc-fab .filtros.lc-f>.lc-x{flex:1 1 100%;width:100%;min-wi
  const vazio=v=>!v||v==='—'||v==='-';
  function subTxt(l,v){if(/^n[º°o]\.?$/i.test(l))return 'Nº '+v;if(/^(matr\.?|c[oó]digo|req\.?)$/i.test(l))return l+' '+v;if(/^(data|hora|emiss[aã]o|m[eê]s|comp\.?)$/i.test(l))return v;return l.toLowerCase()+' '+v}
  function aplicar(t){
+  t.classList.remove('lc-estreito');   /* V236: as colunas são medidas no desenho normal; apertar(t), no fim, decide de novo */
   const M=mapa(t);const cols=Math.min(M.det.length,5);const R=cols?Math.ceil(M.det.length/cols):1;
   const rows=[...t.tBodies[0].rows];const lin=rows.filter(r=>r.cells.length===M.h.length);
   const larg=i=>{let w=0;lin.forEach(r=>{const e=r.cells[i].firstElementChild||r.cells[i];w=Math.max(w,e.getBoundingClientRect().width)});return Math.ceil(w)||110};
@@ -46240,6 +46339,45 @@ html.casca2 #conteudo.lc-fab .filtros.lc-f>.lc-x{flex:1 1 100%;width:100%;min-wi
   L.forEach(x=>{if(x.prim)x.pv=txt(x.prim)});
   L.forEach(x=>{const prim=x.prim;if(!prim)return;const pv=x.pv;prim.classList.toggle('lc-d1n',/^[\d.,]+( ?[a-zA-Z%/]{0,3})?$|^R\$/.test(pv));const m=x.clic?(pv.length>24?[]:x.mais.slice(0,2)):x.mais;prim.dataset.lcMais=m.length?', '+m.join(', '):''});
   if(t.tFoot&&t.tFoot.rows[0]&&t.tFoot.rows[0].cells.length===M.h.length)[...t.tFoot.rows[0].cells].forEach((td,i)=>{if(i&&td.textContent.trim())td.dataset.lcL=M.h[i]});
+  apertar(t);
+ }
+ /* V236 (09/12/2026) · cartão em área estreita. Em notebook com zoom, ou numa lista dentro de uma janela, as colunas de detalhe do
+    cartão encolhiam a ponto de o texto quebrar letra por letra (SALDO, DOCUMENTO). Agora, se o menor detalhe ficar com menos de
+    84 px, a tabela usa o desenho compacto do celular (classe lc-estreito) e volta ao normal quando há espaço (folga de 16 px para
+    não ficar trocando). Só aparência: mesmos dados, mesmos cliques e mesmos botões. */
+ const LARG_V236=new WeakMap();let roV236=null,roTdV236=null;
+ /* quem mede a largura das colunas (aqui e nos blocos V129/V213) mede no desenho normal e devolve o compacto em seguida */
+ window.JB_LC_MEDIR=(t,fn)=>{const e=t.classList.contains('lc-estreito');if(e)t.classList.remove('lc-estreito');try{return fn()}finally{if(e)t.classList.add('lc-estreito')}};
+ function apertar(t,n){
+  try{
+   const w=t.closest('.lc-wrap')||t.parentElement;
+   /* a largura da área é vigiada desde já: se a lista ainda não está na tela (ou muda de tamanho depois), o aviso chega e a conta é refeita */
+   if(w&&typeof ResizeObserver==='function'&&!w._tbV236){
+    w._tbV236=t;LARG_V236.set(t,-1);
+    if(!roV236)roV236=new ResizeObserver(es=>es.forEach(e=>{const tb=e.target._tbV236;if(!tb||!tb.isConnected)return;
+     const lw=Math.round(e.contentRect.width);if(LARG_V236.get(tb)===lw)return;LARG_V236.set(tb,lw);apertar(tb)}));
+    roV236.observe(w);
+   }
+   /* as colunas mudam sem a área mudar (a coluna dos botões é ajustada depois): a mudança de --lc-cols também refaz a conta */
+   if(!t._moV236&&typeof MutationObserver==='function'){t._moV236=new MutationObserver(()=>{cancelAnimationFrame(t._rfV236);t._rfV236=requestAnimationFrame(()=>apertar(t))});t._moV236.observe(t,{attributes:true,attributeFilter:['style']})}
+   if(!t.isConnected||!t.tBodies[0])return;
+   const estava=t.classList.contains('lc-estreito');t.classList.remove('lc-estreito');
+   let apertado=false,min=1e9,ref=null;
+   if(innerWidth>900){
+    [...t.tBodies[0].rows].filter(r=>r.dataset.lc&&!r.classList.contains('lc-msg')).slice(0,6).forEach(r=>r.querySelectorAll(':scope>td.lc-d').forEach(td=>{
+     if(!td.textContent.trim())return;const x=td.getBoundingClientRect().width;if(x>0&&x<min)min=x;if(x>0&&!ref)ref=td}));
+    apertado=min<(estava?100:84);
+   }
+   /* a coluna de valor e a dos botões crescem quando outros blocos enfeitam as linhas, sem a área nem o --lc-cols mudarem: a célula de referência avisa */
+   if(ref&&typeof ResizeObserver==='function'&&t._tdV236!==ref){
+    t._tdV236=ref;ref._tbV236=t;
+    if(!roTdV236)roTdV236=new ResizeObserver(es=>es.forEach(e=>{const tb=e.target._tbV236;if(!tb||!tb.isConnected||tb.classList.contains('lc-estreito'))return;
+     clearTimeout(tb._tmV236);tb._tmV236=setTimeout(()=>apertar(tb),60)}));
+    roTdV236.observe(ref);
+   }
+   if(apertado)t.classList.add('lc-estreito');
+   else if(min===1e9&&innerWidth>900&&(n||0)<4)requestAnimationFrame(()=>apertar(t,(n||0)+1));   /* ainda sem medida (lista fora da tela): tenta de novo no próximo quadro */
+  }catch(e){console.warn('cartões estreitos',e)}
  }
 
  const CEL=matchMedia('(max-width:900px)');let ultF=null;
@@ -52322,7 +52460,7 @@ html.casca2 .fi-filtros.cl-periodo.jbf>[data-per]{display:none!important}
  /* a coluna de ações passa a ter só o necessário (os ícones foram para o menu) */
  function ajustarColuna(t){
   if(!desk())return;const v=t.style.getPropertyValue('--lc-cols');if(!v||!/\d+(\.\d+)?px\s*$/.test(v))return;
-  let w=0;t.tBodies[0].querySelectorAll(':scope>tr.jbl-tm').forEach(tr=>{const c=[...tr.querySelectorAll(':scope>td.lc-a')].pop();if(c)w=Math.max(w,Math.ceil(c.getBoundingClientRect().width))});
+  let w=0;(window.JB_LC_MEDIR||((x,f)=>f()))(t,()=>{t.tBodies[0].querySelectorAll(':scope>tr.jbl-tm').forEach(tr=>{const c=[...tr.querySelectorAll(':scope>td.lc-a')].pop();if(c)w=Math.max(w,Math.ceil(c.getBoundingClientRect().width))})});
   if(w>0)t.style.setProperty('--lc-cols',v.replace(/\d+(\.\d+)?px\s*$/,w+'px'));
  }
 
@@ -62109,7 +62247,7 @@ function vestir(){if(!ligado())return;
  if(window.matchMedia&&matchMedia('(min-width:901px)').matches)document.querySelectorAll('#conteudo table.lc').forEach(t=>{
   const cs=[...t.querySelectorAll(':scope>tbody>tr>td.lc-a')].filter(c=>c.querySelector(':scope>.vc-rac'));if(!cs.length)return;
   const v=t.style.getPropertyValue('--lc-cols');const m=/(\d+(?:\.\d+)?)px\s*$/.exec(v||'');if(!m)return;
-  const w=Math.max(...cs.map(c=>Math.ceil(c.scrollWidth)));if(w>+m[1])t.style.setProperty('--lc-cols',v.replace(/\d+(\.\d+)?px\s*$/,w+'px'))})}
+  const w=(window.JB_LC_MEDIR||((x,f)=>f()))(t,()=>Math.max(...cs.map(c=>Math.ceil(c.scrollWidth))));if(w>+m[1])t.style.setProperty('--lc-cols',v.replace(/\d+(\.\d+)?px\s*$/,w+'px'))})}
 let ag=false;const agendar=()=>{if(ag)return;ag=true;setTimeout(()=>{ag=false;try{vestir()}catch(e){console.warn('V213',e)}},30)};
 const ligar=()=>{const c=document.getElementById('conteudo');if(c)new MutationObserver(agendar).observe(c,{childList:true,subtree:true});agendar()};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ligar);else ligar();
