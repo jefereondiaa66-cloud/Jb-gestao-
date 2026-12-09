@@ -80,7 +80,10 @@ const nb = (s) => String(s).replace(/\s+/g, ' ');
 
   console.log('\n1. chave desligada: o de sempre');
   const antes = {};
-  for (const r of ROTAS) { await ir(r, 800); antes[r] = await page.evaluate(ver); }
+  for (const r of ROTAS) {
+    await ir(r, 800); const s1 = await page.evaluate(ver); await page.waitForTimeout(900); const s2 = await page.evaluate(ver);
+    antes[r] = Object.fromEntries(Object.keys(s1).map((k) => [k, s1[k].filter((x) => s2[k].includes(x))]));   /* só o que ficou na tela depois que a lista terminou de se arrumar */
+  }
   await ir('painel');
   ok(await page.evaluate(() => !document.body.classList.contains('vc-dp') && !document.querySelector('[class*="vdp-"]')), 'nenhuma peça nova e sem a classe vc-dp');
   const banco0 = await escritas(page);
@@ -91,8 +94,10 @@ const nb = (s) => String(s).replace(/\s+/g, ' ');
   const falta = [], semFaixa = [], semTrilha = [];
   for (const r of ROTAS) {
     await ir(r, 1000);
-    const d = await page.evaluate(ver);
-    for (const k of Object.keys(antes[r])) antes[r][k].forEach((x) => { if (!d[k].includes(x) && !TROCADAS.has(x) && !x.startsWith('olá,')) falta.push(r + ' › ' + x); });
+    const faltou = (d) => Object.keys(antes[r]).flatMap((k) => antes[r][k].filter((x) => !d[k].includes(x) && !TROCADAS.has(x) && !x.startsWith('olá,')));
+    let perdido = faltou(await page.evaluate(ver));
+    if (perdido.length) { await page.waitForTimeout(1800); perdido = faltou(await page.evaluate(ver)); }   /* tela que ainda estava carregando */
+    perdido.forEach((x) => falta.push(r + ' › ' + x));
     if (!(await page.evaluate(() => document.body.classList.contains('vc-dp') && !!document.querySelector('#conteudo>.vdp-faixa a.on, #conteudo>.vdp-faixa a')))) semFaixa.push(r);
     if (await q('#conteudo>.sec-cab') && !(await q('#conteudo>.sec-cab .vdp-trilha')) && r !== 'ficha/f01') semTrilha.push(r);
   }

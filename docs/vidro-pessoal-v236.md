@@ -29,7 +29,7 @@ fictícios de `scripts/lib/semente-dp.mjs`) e a conferência `[vidro]` do `scrip
   (diaristas), Em experiência, Em férias, Afastados, Desligados), tabela com avatar, selo de contrato, jornada, ponto de hoje e
   salário (só para quem pode ver), pesquisa, ordem pelo cabeçalho e "Mostrar mais". Tocar numa linha abre a ficha. Botões
   novos no cabeçalho: Importar planilha e Nova admissão (o formulário de sempre). A lista de sempre, com todas as colunas,
-  filtros e ações, fica logo abaixo em "Lista completa de sempre" (o mesmo elemento, movido).
+  filtros e ações, fica logo abaixo, aberta, em "Lista completa de sempre" (o mesmo elemento, movido; dá para recolher).
 - **Ficha** (`#/ficha/ID`): subabas do desenho (Resumo, Dados pessoais, Contrato e salário, Ponto, Lançamentos, Folha e
   holerites, Férias, Afastamentos e exames, EPI e ferramentas, Documentos, Histórico, Direitos, Histórico disciplinar; cada uma
   abre a aba ou a tela de verdade, já com a pessoa escolhida), cinco indicadores, **Ponto desta semana** e **Linha do tempo**;
@@ -53,7 +53,7 @@ fictícios de `scripts/lib/semente-dp.mjs`) e a conferência `[vidro]` do `scrip
 ## 3. O que não muda
 
 Nenhum título, botão, aba, coluna, campo, filtro, cálculo, permissão, rota ou gravação de sempre sai ou muda: o que o desenho
-não mostra continua na mesma tela (por exemplo dentro de "Lista completa de sempre"); só as duplicatas exatas ficam
+não mostra continua na mesma tela, depois das peças do desenho (por exemplo dentro de "Lista completa de sempre", que abre aberta); só as duplicatas exatas ficam
 escondidas (a saudação antiga do início, os contadores Ativos/Afastados/… que as subabas novas já mostram, a barra de abas da
 ficha que as subabas novas substituem). Salário e valores em reais só aparecem para quem `veSensivel()` deixa ver.
 O bloco só **lê**: a única gravação que ele aciona é "marcar como lido" dos alertas, que chama a função de sempre (`marcarLidas`).
@@ -77,3 +77,15 @@ gancho `window.JB_VIDRO_DP.reg(rota, função)`.
 
 Desmarcar a chave (volta na hora). No código: apagar os blocos `vidro-dp` e `vidro-dp-2`, o teste, a conferência `[vidro]` e o
 passo do CI. Nenhum dado depende deles.
+
+## 7. Variações mês a mês (p-230)
+
+A tela `#/dpvariacoes` só abre para quem o programa libera (V73). Para essas pessoas entra no alto a tabela "mês × mês anterior"
+(Salários, Horas extras, Faltas descontadas, Produção, Diaristas, Total, com "Por quê"), somando o extrato de cada pessoa
+nos dois meses; a tela de variações de sempre continua logo abaixo.
+
+## 8. Desempenho
+
+Um observador só, agendado por microtarefa. Medido com 12 funcionários fictícios: o redesenho do Início passa de ~23 para ~37 ms e o
+da lista de Funcionários de ~55 para ~77 ms. Os números mais pesados do Início (folha estimada e custo por mês) são calculados
+depois do desenho, em tempo ocioso, e guardados por 30 segundos.
