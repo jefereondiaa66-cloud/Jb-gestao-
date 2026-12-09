@@ -2414,6 +2414,21 @@ teste('barro-visual', 'V223: Setor do Barro com o visual novo do dia: comprovant
   }
 });
 
+teste('vendas-cliente-um-campo-v228', 'Nova venda e Orçamento: cliente num campo só (pesquisa, X para apagar e pesquisar de novo) e nome com iniciais maiúsculas só na tela', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes("clienteUmCampo(c,{busca:'vdBusca',sel:'vdCli'})") && app.includes("clienteUmCampo(c,{busca:'cmBusca',sel:'cmCli'})"), 'campo único na Nova venda e no Orçamento/Pedido');
+  assert.ok(app.includes('aria-label="Apagar o cliente e pesquisar de novo"'), 'botão X para apagar');
+  assert.ok(!/MODS\.clientes\.preparar/.test(app), 'o cadastro gravado não é reformatado');
+  const i = app.indexOf('const MINUSC_NOME'), j = app.indexOf('window.nomeProprio=nomeProprio;');
+  const { nomeProprio } = new vm.Script('(()=>{' + app.slice(i, j) + ';return{nomeProprio}})').runInThisContext()();
+  assert.equal(nomeProprio('kalio pf'), 'Kalio PF');
+  assert.equal(nomeProprio('PASSAGEM FRANCA'), 'Passagem Franca');
+  assert.equal(nomeProprio('são joão dos patos'), 'São João dos Patos');
+  assert.equal(nomeProprio('Profa. Zezé'), 'Profa. Zezé');
+  assert.equal(nomeProprio('JB materiais ltda'), 'JB Materiais LTDA');
+  assert.equal(nomeProprio(''), '');
+});
+
 teste('cliente-obrigatorios', 'Cliente (vendas): só o nome é obrigatório; CPF ou CNPJ, endereço e cidade são opcionais (cadastro completo e cadastro rápido); CPF ou CNPJ preenchido errado ou repetido continua sendo recusado', () => {
   const app = ler('app/jb-gestao.html');
   /* o que o programa diz e exige */

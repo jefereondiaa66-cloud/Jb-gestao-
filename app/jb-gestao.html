@@ -14397,7 +14397,7 @@ function infoParteV(O,d){
  const p=d.parteId&&d.parteId!==SEM_CLIENTE?O.achar(d.parteId):null;
  if(d.parteId===SEM_CLIENTE)return '<p class="ajuda" style="margin:8px 0 0">Venda sem cadastro do cliente: só à vista, e o comprovante sai como “Consumidor final”.</p>';
  if(!p)return '';const ab=emAbertoParte(O,p.id);
- return `<div class="vd-cli"><span>${esc(O.docP(p)||'Sem CPF/CNPJ')}</span>${p.cidade?`<span>${esc([p.cidade,p.uf].filter(Boolean).join(' – '))}</span>`:''}${p.condicaoPagamento?`<span>Condição combinada: <b>${esc(p.condicaoPagamento)}</b></span>`:''}
+ return `<div class="vd-cli"><span>${esc(O.docP(p)||'Sem CPF/CNPJ')}</span>${p.cidade?`<span>${esc([O.K==='venda'&&window.nomeProprio?window.nomeProprio(p.cidade):p.cidade,p.uf].filter(Boolean).join(' – '))}</span>`:''}${p.condicaoPagamento?`<span>Condição combinada: <b>${esc(p.condicaoPagamento)}</b></span>`:''}
   ${p.limiteCredito!==''&&p.limiteCredito!=null?`<span>Limite: <b>${esc(fMoeda(p.limiteCredito))}</b></span>`:''}<span>${O.K==='venda'?'Em aberto':'A pagar a ele'}: <b>${esc(fMoeda(ab))}</b></span>${p.pix?`<span>PIX: <b>${esc(p.pix)}</b></span>`:''}</div>`;
 }
 function itensOpV(O,d){
@@ -15802,7 +15802,7 @@ function opcoesClienteC(d){const q=semAcento(d.busca||'');
   .sort((a,b)=>nomeCliente(a).localeCompare(nomeCliente(b),'pt-BR'));
  return `<option value="">${q&&!l.length?'Nada encontrado':'Selecione…'}</option>`+l.map(x=>`<option value="${esc(x.id)}" ${d.clienteId===x.id?'selected':''}>${esc((x.codigo?x.codigo+' · ':'')+nomeCliente(x)+(docCliente(x)?' · '+docCliente(x):'')+(x.cidade?' · '+x.cidade:'')+(x.situacao==='Bloqueado'?' · BLOQUEADO':''))}</option>`).join('')}
 function infoClienteC(d){const c=CLI(d.clienteId);if(!c)return '';const s=situacaoCli(c);
- return `<div class="vd-cli"><span>${esc(docCliente(c)||'Sem CPF/CNPJ')}</span>${c.cidade?`<span>${esc([c.cidade,c.uf].filter(Boolean).join(' – '))}</span>`:''}<span>Tabela: <b>${esc(c.tabela||TABELA_GERAL)}</b></span>
+ return `<div class="vd-cli"><span>${esc(docCliente(c)||'Sem CPF/CNPJ')}</span>${c.cidade?`<span>${esc([window.nomeProprio?window.nomeProprio(c.cidade):c.cidade,c.uf].filter(Boolean).join(' – '))}</span>`:''}<span>Tabela: <b>${esc(c.tabela||TABELA_GERAL)}</b></span>
   ${c.condicaoPagamento?`<span>Condição: <b>${esc(c.condicaoPagamento)}</b></span>`:''}${c.prazoDias!==''&&c.prazoDias!=null?`<span>Prazo máx.: <b>${esc(c.prazoDias)} dias</b></span>`:''}${c.descontoMax!==''&&c.descontoMax!=null?`<span>Desconto máx.: <b>${esc(fNum(c.descontoMax,2))}%</b></span>`:''}
   <span>Em aberto: <b>${esc(fMoeda(s.aberto))}</b></span>${s.venc>0?`<span style="color:var(--pe)">Vencido: <b>${esc(fMoeda(s.venc))}</b></span>`:''}${s.lim!=null?`<span>Crédito disponível: <b>${esc(fMoeda(s.disp))}</b></span>`:''}
   ${c.situacao==='Bloqueado'?`<span style="color:var(--pe)"><b>Bloqueado</b>${c.motivoBloqueio?': '+esc(c.motivoBloqueio):''}</span>`:''}</div>`}
@@ -48152,6 +48152,70 @@ formOpV=function(c,O,s){
 const resumoOpV0=resumoOpV;
 resumoOpV=function(O){const h=resumoOpV0.apply(this,arguments);return O&&O.K==='venda'?h.replace('Confirmar venda</button>','Finalizar venda</button>'):h};
 
+/* ===== V228 (09/12/2026, pedido do Jeferson): cliente num campo só, com nome padronizado =====
+   Na Nova venda e no Pedido/Orçamento, "Pesquisar cliente" e a lista "Cliente" viram UM campo:
+   digita nome, CPF, CNPJ, código ou cidade e a lista filtra na hora; toca no cliente para escolher;
+   o X apaga o cliente e volta a pesquisar. Por baixo continua o mesmo <select> (escondido) e a mesma
+   busca, então nada do cálculo da venda muda. Na lista, os nomes aparecem com iniciais maiúsculas
+   (só na tela: o cadastro gravado não é alterado). */
+const MINUSC_NOME=new Set(['de','da','do','das','dos','e','di','du','del','van','von']);
+const MAIUSC_NOME=new Set(['ltda','me','mei','epp','eireli','ii','iii','iv']);
+const COMUM_NOME=new Set(['km','sr','srs','dr','drs','dra','sra','pr','st','pç']);
+function nomeProprio(s){
+ const t=String(s??'').replace(/\s+/g,' ').trim();if(!t)return '';let i=0;
+ return t.toLocaleLowerCase('pt-BR').replace(/[\p{L}\p{N}]+/gu,w=>{const k=i++;
+  if(/^\d/.test(w))return w;
+  if(MAIUSC_NOME.has(w)||(w.length>1&&!COMUM_NOME.has(w)&&!/[aeiouyáéíóúâêôãõàü]/.test(w)))return w.toLocaleUpperCase('pt-BR');
+  if(k>0&&MINUSC_NOME.has(w))return w;
+  return w.charAt(0).toLocaleUpperCase('pt-BR')+w.slice(1)});
+}
+window.nomeProprio=nomeProprio;
+function clienteUmCampo(c,cfg){
+ const bu=c.querySelector('#'+cfg.busca),sel=c.querySelector('#'+cfg.sel);if(!bu||!sel||c.querySelector('[data-ucw="'+cfg.sel+'"]'))return;
+ const cbu=bu.closest('.cmp'),csel=sel.closest('.cmp');if(!cbu||!csel)return;
+ const obrig=!!csel.querySelector('label i');
+ const w=document.createElement('div');w.className='cmp w2 uc-cmp';w.dataset.ucw=cfg.sel;
+ w.innerHTML=`<label for="${cfg.sel}Q">Cliente${obrig?'<i> *</i>':''}</label><div class="uc-box"><span class="uc-lupa" aria-hidden="true">${ic('lupa')}</span>`+
+  `<input id="${cfg.sel}Q" type="text" autocomplete="off" spellcheck="false" placeholder="Pesquisar por nome, CPF, CNPJ ou cidade" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${cfg.sel}L">`+
+  `<button type="button" class="uc-x" data-ucx aria-label="Apagar o cliente e pesquisar de novo" data-tip="Apagar e pesquisar outro" hidden>${ic('fechar')}</button></div>`+
+  `<ul class="uc-lista" id="${cfg.sel}L" role="listbox" hidden></ul>`;
+ cbu.parentNode.insertBefore(w,cbu);cbu.hidden=true;csel.hidden=true;
+ const q=w.querySelector('input'),x=w.querySelector('[data-ucx]'),ul=w.querySelector('ul');let at=-1,itens=[];
+ const busca=v=>{const t=String(v||'').trim();bu.value=/^[\d.\-\/\s]+$/.test(t)&&/\d/.test(t)?t.replace(/\D/g,''):t;bu.dispatchEvent(new Event('input',{bubbles:true}))};
+ const rot=o=>{if(o.value===SEM_CLIENTE)return {t:o.textContent,s:''};const k=CLI(o.value);if(!k)return {t:o.textContent,s:''};
+  return {t:nomeProprio(nomeCliente(k)),s:[k.codigo||'',docCliente(k)||'',k.cidade?nomeProprio(k.cidade)+(k.uf?' – '+String(k.uf).toUpperCase():''):'',k.situacao==='Bloqueado'?'BLOQUEADO':''].filter(Boolean).join(' · ')}};
+ const fechar=()=>{ul.hidden=true;q.setAttribute('aria-expanded','false');at=-1};
+ const marcar=k=>{at=k;[...ul.children].forEach((li,j)=>li.classList.toggle('at',j===k));const li=ul.children[k];if(li&&li.scrollIntoView)li.scrollIntoView({block:'nearest'})};
+ const abrir=()=>{const tq=semAcento(q.value.trim());itens=[...sel.options].filter(o=>o.value&&(o.value!==SEM_CLIENTE||!tq||semAcento(o.textContent).includes(tq)));
+  ul.innerHTML=itens.length?itens.map((o,j)=>{const r=rot(o);return `<li role="option" data-uci="${j}"><b>${esc(r.t)}</b>${r.s?`<small>${esc(r.s)}</small>`:''}</li>`}).join('')
+   :`<li class="uc-vazio">Nenhum cliente encontrado${q.value.trim()?' para “'+esc(q.value.trim())+'”':''}. Use o Cadastro rápido de cliente.</li>`;
+  ul.hidden=false;q.setAttribute('aria-expanded','true');at=-1;if(itens.length&&q.value.trim())marcar(0)};
+ const sync=()=>{const o=sel.value?sel.selectedOptions[0]:null;
+  if(o){q.value=rot(o).t;q.readOnly=true;x.hidden=false;w.classList.add('uc-esc')}else{if(q.readOnly)q.value='';q.readOnly=false;x.hidden=true;w.classList.remove('uc-esc')}};
+ const escolher=o=>{if(!o)return;sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));fechar();
+  const s2=c.querySelector('#'+cfg.sel),b2=c.querySelector('#'+cfg.busca);if(s2===sel&&b2===bu&&bu.value){busca('')}sync()};
+ q.addEventListener('input',()=>{if(q.readOnly)return;busca(q.value);abrir()});
+ q.addEventListener('focus',()=>{if(!q.readOnly)abrir()});
+ q.addEventListener('click',()=>{if(!q.readOnly&&ul.hidden)abrir()});
+ q.addEventListener('keydown',e=>{if(q.readOnly)return;
+  if(e.key==='ArrowDown'){e.preventDefault();if(ul.hidden)abrir();if(itens.length)marcar(Math.min(at+1,itens.length-1))}
+  else if(e.key==='ArrowUp'){e.preventDefault();if(itens.length)marcar(Math.max(at-1,0))}
+  else if(e.key==='Enter'){e.preventDefault();if(!ul.hidden&&at>=0)escolher(itens[at])}
+  else if(e.key==='Escape'){fechar()}});
+ ul.addEventListener('mousedown',e=>e.preventDefault());
+ ul.addEventListener('click',e=>{const li=e.target.closest('[data-uci]');if(li)escolher(itens[+li.dataset.uci])});
+ q.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==q)fechar()},120));
+ x.addEventListener('click',()=>{sel.value='';sel.dispatchEvent(new Event('change',{bubbles:true}));busca('');q.readOnly=false;q.value='';sync();q.focus();abrir()});
+ sel.addEventListener('change',sync);
+ sync();
+}
+{const formOpV1=formOpV;
+ formOpV=function(c,O,s){formOpV1.apply(this,arguments);if(!O||O.K!=='venda')return;
+  try{clienteUmCampo(c,{busca:'vdBusca',sel:'vdCli'})}catch(e){console.warn('V228 cliente (nova venda)',e)}};
+ const formComV1=formComV;
+ formComV=function(c,tipo,d,reg){formComV1.apply(this,arguments);
+  try{clienteUmCampo(c,{busca:'cmBusca',sel:'cmCli'})}catch(e){console.warn('V228 cliente (pedido)',e)}};}
+
 /* ================= início do setor: simples ================= */
 const inicioCompletoV=inicioVendasV;
 const RASCUNHO=v=>ehPedido(v)&&v.status==='Em elaboração';
@@ -61984,6 +62048,24 @@ html.vis-vc #conteudo table.lc.pg-b>tbody>tr>td.lc-d::before{white-space:normal}
 /* Lançar extração: tabelas de carradas e máquinas mais compactas, para caber no cartão ao lado do resumo */
 html.vis-vc #conteudo #frmX .br-tbl th{padding:8px 6px;white-space:normal;line-height:1.2}
 html.vis-vc #conteudo #frmX .br-tbl td{padding:6px 5px}
+
+/* V228: cliente num campo só (Nova venda, Pedido, Orçamento) */
+.uc-cmp{position:relative}
+.uc-cmp .uc-box{position:relative;display:flex;align-items:center}
+.uc-cmp .uc-lupa{position:absolute;left:12px;display:flex;color:var(--suave);pointer-events:none}
+.uc-cmp .uc-lupa svg{width:17px;height:17px}
+html body .uc-cmp .uc-box input{padding-left:38px!important;padding-right:44px!important}
+html body .uc-cmp.uc-esc .uc-box input[readonly]{background:var(--branco)!important;color:var(--tinta)!important;font-weight:600;cursor:default}
+.uc-cmp .uc-x{position:absolute;right:6px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:var(--linha2);color:var(--tinta);cursor:pointer}
+.uc-cmp .uc-x:hover{background:var(--pe-bg);color:var(--pe)}
+.uc-cmp .uc-x svg{width:15px;height:15px}
+.uc-cmp .uc-lista{position:absolute;left:0;right:0;top:100%;z-index:60;margin:4px 0 0;padding:4px;list-style:none;max-height:min(320px,50vh);overflow:auto;background:var(--branco);border:1px solid var(--linha);border-radius:var(--r2);box-shadow:0 12px 32px rgba(20,20,30,.16)}
+.uc-cmp .uc-lista li{display:flex;flex-direction:column;gap:2px;padding:9px 12px;border-radius:var(--r1);cursor:pointer}
+.uc-cmp .uc-lista li b{font-weight:600;color:var(--tinta);font-size:14px}
+.uc-cmp .uc-lista li small{color:var(--suave);font-size:12.3px}
+.uc-cmp .uc-lista li:hover,.uc-cmp .uc-lista li.at{background:var(--brasa-bg)}
+.uc-cmp .uc-lista li.uc-vazio{cursor:default;color:var(--suave);font-size:13px}
+.uc-cmp .uc-lista li.uc-vazio:hover{background:none}
 </style>
 </body>
 </html>

@@ -68,6 +68,8 @@ try {
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
     if (JSPDF && existsSync(JSPDF)) await ctx.route(/jspdf(\.umd)?(\.min)?\.js$|jspdf@[^/]+\/dist\/jspdf\.umd\.min\.js$/, (r) => r.fulfill({ contentType: 'text/javascript', body: readFileSync(JSPDF, 'utf8') }));
     const page = await ctx.newPage();
+/* V228: o <select> do cliente fica escondido atrás do campo único; o teste escolhe direto nele */
+const escolherCli = (s, v) => page.evaluate(([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, [s, v]);
     const erros = []; page.on('pageerror', (e) => erros.push(String(e && e.message)));
     await page.addInitScript(iniciar, { codigo: servidorFalso, docs: DOCS });
     await page.goto(base + '/saida/claude.html');
@@ -210,9 +212,9 @@ try {
 
     /* ---------- 4. nova venda (balcão) ---------- */
     await ir(page, '#/venda/nova');
-    await page.waitForSelector('#vdCli', { timeout: 8000 });
+    await page.waitForSelector('#vdCli', { timeout: 8000, state: 'attached' });
     ok(await page.evaluate(() => /Finalizar venda/.test(document.getElementById('vdResumo').textContent)), 'botão "Finalizar venda"');
-    await page.selectOption('#vdCli', '__cf');
+    await escolherCli('#vdCli', '__cf');
     await page.click('[data-vsp="p2"]');
     await page.waitForTimeout(150);
     await page.fill('#vdItens tr[data-li="0"] input[data-vi="qtd"]', '2'); await page.dispatchEvent('#vdItens tr[data-li="0"] input[data-vi="qtd"]', 'input');
@@ -221,7 +223,7 @@ try {
     await page.click('[data-vscad]'); await page.fill('#qcNome', 'Construtora Exemplo'); await page.waitForTimeout(150);
     await page.click('#qcDup [data-usar="c1"]'); await page.waitForTimeout(300);
     ok(await page.evaluate(() => RASC_V.venda.parteId === 'c1' && +RASC_V.venda.itens[0].preco === 550), 'Nova venda: cliente escolhido pelo cadastro rápido mantém o preço combinado (R$ 550,00)');
-    await page.selectOption('#vdCli', '__cf'); await page.waitForTimeout(150);
+    await escolherCli('#vdCli', '__cf'); await page.waitForTimeout(150);
     const conta = await page.evaluate(() => { const s = document.getElementById('vdConta'); const o = s && [...s.options].find((x) => x.value); if (o) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); } return o ? o.value : ''; });
     await page.waitForTimeout(150);
     const antes = await page.evaluate(() => DATA.vendas.length);
@@ -276,7 +278,7 @@ try {
     await page.click('[data-s="orc"]');
     await page.waitForSelector('#cmSalvar', { timeout: 8000 });
     ok(await page.evaluate(() => RASC_C.orc && RASC_C.orc.itens.length === 1 && RASC_C.orc.itens[0].produtoId === 'p2'), 'itens da simulação levados para o orçamento');
-    await page.selectOption('#cmCli', 'c1'); await page.waitForTimeout(150);
+    await escolherCli('#cmCli', 'c1'); await page.waitForTimeout(150);
     await page.evaluate(() => { const v = document.getElementById('cmVal'); if (v && !v.value) { v.value = addDias(hoje(), 10); v.dispatchEvent(new Event('input', { bubbles: true })); } });
     await page.click('#cmSalvar');
     await page.waitForFunction(() => /#\/orcamento\/(?!novo)[^/]+$/.test(location.hash), null, { timeout: 10000 }).catch(() => {});
@@ -298,7 +300,7 @@ try {
     await page.waitForSelector('[data-oa="converterVenda"]', { timeout: 8000 }).catch(() => {});
     ok(await page.evaluate(() => !document.querySelector('[data-oa="converter"]') && !!document.querySelector('[data-oa="converterVenda"]')), 'V123: orçamento aprovado tem "Converter em venda" (e não "Converter em pedido")');
     await page.click('[data-oa="converterVenda"]').catch(() => {});
-    await page.waitForSelector('#vdCli', { timeout: 8000 }).catch(() => {});
+    await page.waitForSelector('#vdCli', { timeout: 8000, state: 'attached' }).catch(() => {});
     ok(await page.evaluate(() => location.hash === '#/venda/nova' && RASC_V.venda && RASC_V.venda.parteId === 'c1' && RASC_V.venda.itens.map((i) => i.produtoId).join(',') === 'p2'), 'V123: os itens e o cliente do orçamento vão para a Nova venda');
     await page.evaluate(() => { const s = document.getElementById('vdConta'); const o = s && [...s.options].find((x) => x.value); if (o) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); } }); await page.waitForTimeout(150);
     await page.evaluate(() => { const v = document.getElementById('vdVenc'); if (v && !v.value) { v.value = addDias(hoje(), 10); v.dispatchEvent(new Event('input', { bubbles: true })); v.dispatchEvent(new Event('change', { bubbles: true })); } }); await page.waitForTimeout(150);
