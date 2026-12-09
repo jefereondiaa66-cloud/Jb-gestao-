@@ -75,8 +75,10 @@ try {
     await mk({ nome: 'Arroz tipo 1 5 kg', categoria: 'Cozinha', tipoCoz: 'Mercearia', unidade: 'pacote' });
     await mk({ nome: 'Feijão carioca 1 kg', categoria: 'Cozinha', tipoCoz: 'Mercearia', unidade: 'pacote' });
     await gravar('almFornecedores', { id: 'fx1', nome: 'Mercadinho Exemplo', ativo: true, criadoEm: new Date().toISOString() }, null);
+    /* V229: quem recebe vem do cadastro de funcionários do almoxarifado (não do Setor Pessoal) */
+    await gravarRegistro('almFuncionarios', { ...MODS.almFuncionarios.padrao(), id: 'pa1', nome: 'Funcionário Exemplo 1', setor: 'Produção' }, null, true);
   });
-  await page.waitForFunction(() => DATA.almItens.length === 5 && DATA.almFornecedores.length === 1, null, { timeout: 10000 });
+  await page.waitForFunction(() => DATA.almItens.length === 5 && DATA.almFornecedores.length === 1 && DATA.almFuncionarios.length === 1, null, { timeout: 10000 });
 
   // 1. início: botão da Cozinha, valor separado, nada de inventário no almoxarifado
   await ir('#/setor-almox', '.almp-hero');
@@ -124,11 +126,11 @@ try {
   // 5. saída de EPI vai para a Entrega de EPI
   await page.click('#prSai'); await page.waitForSelector('#lpQ'); await page.waitForTimeout(250); await marcar('luva', 2);
   ok(await page.locator('#lpEpi:not([hidden])').count() === 1, 'marcar um EPI mostra que ele vai para a Entrega de EPI');
-  await page.fill('#lpQuem', 'Fulano de Fora'); await page.fill('#lpSet', 'Produção'); await okModal(); await page.waitForTimeout(500);
-  ok(await page.evaluate(() => DATA.almEpis.length) === 0, 'EPI sem funcionário da lista não é aceito');
+  await page.fill('#lpQuem', 'Fulano'); await page.fill('#lpSet', 'Produção'); await okModal(); await page.waitForTimeout(500);
+  ok(await page.evaluate(() => DATA.almEpis.length) === 0, 'EPI só com um nome solto (sem cadastro e sem nome completo) não é aceito');
   await page.fill('#lpQuem', 'Funcionário Exemplo 1'); await foto('03-saida-epi'); await okModal();
   await page.waitForFunction(() => DATA.almEpis.length === 1, null, { timeout: 10000 }); await fecharComprovante();
-  ok(await page.evaluate(() => DATA.almEpis[0].funcId === 'f1' && DATA.almEpis[0].qtd === 2 && DATA.almSaidas.length === 2), 'a saída da luva virou entrega de EPI para o funcionário (sem requisição)');
+  ok(await page.evaluate(() => DATA.almEpis[0].funcId === 'pa1' && DATA.almEpis[0].qtd === 2 && DATA.almSaidas.length === 2), 'a saída da luva virou entrega de EPI para o funcionário (sem requisição)');
   await esperaSaldo('Luva de raspa cano longo', 18);
   ok((await it('Luva de raspa cano longo')).saldo === 18, 'o saldo da luva baixou: 20 − 2 = 18');
 

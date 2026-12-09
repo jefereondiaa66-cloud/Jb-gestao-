@@ -1634,6 +1634,30 @@ teste('almox-foto-grupo', 'V226: todo lançamento do almoxarifado exige a foto d
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-foto-grupo-v226.mjs'), 'o teste da V226 roda na conferência automática');
 });
 
+teste('almox-funcionarios', 'V229: cadastro próprio de Funcionários do almoxarifado (nada vem do Setor Pessoal); a saída de EPI digita o nome, o nome ou o sobrenome e vai direto para a ficha da pessoa; material comum pode ou não ter pessoa; entrega antiga com funcionário do Pessoal continua aparecendo', () => {
+  const app = ler('app/jb-gestao.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
+  /* coleção própria do almoxarifado, sem migração: só o registro do tipo no front-end */
+  assert.ok(app.includes("almFuncionarios:[CA,'func']") && app.includes('almFuncionarios:{v:AV,e:AE},almFicha:{v:AV,e:[]}') && app.includes("'almFuncionarios','almFicha','almGrupos','almProdutos'];"), 'coleção, permissão e rotas do cadastro de funcionários e da ficha');
+  assert.ok(app.includes("{r:'#/almFuncionarios',m:'almFuncionarios',ic:'pessoas',l:'Funcionários',at:['almFuncionarios','almFicha']}") && app.includes('almFicha:telaFichaFunc'), 'aba Funcionários no menu do almoxarifado e a tela da ficha');
+  /* nada puxado do Setor Pessoal: a lista de entrega e a busca por nome saem só do cadastro do almoxarifado */
+  assert.ok(app.includes('const funcsPr=()=>pessoasAtivas().map(x=>String(x.nome).trim());') && app.includes("const funcPorNome=n=>{const r=resolverPessoa(n);return r.tipo==='achou'?r.p:null};"), 'o nome digitado na saída só procura no cadastro do almoxarifado');
+  assert.ok(!/const optsFuncAlm=\(\)=>typeof optsAtivos/.test(app) && app.includes('const optsFuncAlm=incl=>{const o=pessoasAtivas()'), 'a lista de funcionário do EPI e do empréstimo não é mais a do Pessoal');
+  /* entrega antiga com funcionário do Pessoal continua mostrando o nome */
+  assert.ok(app.includes('const nomeF=id=>{const f=F(id)||pessoaAlmDe(id);return f?f.nome:(id?\'(removido)\':\'\')};') && app.includes("(do Pessoal)"), 'o nome de quem recebeu aparece pelo cadastro novo e pelo antigo');
+  /* a busca: nome inteiro, parte do nome ou sobrenome; vários pedem escolha; nome completo novo vira cadastro só no EPI */
+  assert.ok(app.includes('function resolverPessoa(txt){') && app.includes("if(cand.length>1)return{tipo:'varios',lista:cand};") && app.includes("if(ws.length>=2)return{tipo:'novo',nome:nomePessoaAlm(t)};"), 'busca por nome, parte do nome ou sobrenome; mais de uma pessoa pede escolha; nome completo novo');
+  assert.ok(app.includes("if(epis.length&&!fp&&rp.tipo!=='novo'){toast('EPI vai para a ficha do funcionário: digite o nome ou o sobrenome") && app.includes('fp=await cadastrarPessoaAlm(rp.nome);pessoaNova=true;'), 'EPI sem pessoa não passa e o nome completo novo é cadastrado na hora');
+  assert.ok(app.includes("funcId:String(d.funcId||'')") && app.includes('funcId:fp?fp.id:\'\''), 'a requisição de material guarda quem retirou quando a pessoa está no cadastro');
+  /* a ficha e a Ficha de EPI para assinar */
+  assert.ok(app.includes('function telaFichaFunc(el){') && app.includes('function eventosPessoa(x){') && app.includes('“Lançado por” é quem fez o lançamento no sistema.'), 'ficha do funcionário com EPIs, ferramentas e requisições; “lançado por” fica separado de quem recebeu');
+  assert.ok(app.includes('function pessoaEpi(id){') && app.includes('window.ALM_FICHA_EPI={abrir:id=>'), 'a Ficha de EPI para assinar abre também para o cadastro do almoxarifado');
+  assert.ok(app.includes("if(mod==='almFuncionarios'){const n=usosPessoa(rec.id);if(n)return{bloq:"), 'quem já tem lançamento não se exclui: fica Inativo');
+  /* o que já existia continua: a entrega de EPI no formulário clássico e o empréstimo */
+  assert.ok(app.includes("MODS.almEpis={") && app.includes("MODS.almEmprestimos={"), 'os formulários clássicos de EPI e de empréstimo seguem');
+  if (ci) assert.ok(ci.includes('node scripts/testar-almox-funcionarios-v229.mjs'), 'o teste da V229 roda na conferência automática');
+});
+
 teste('acesso-teste-motorista', 'V191: link de teste do motorista: função própria (não toca o jb-auth), só conta de motorista, código só como hash, sem segredo no repositório', () => {
   const mot = ler('nuvem/motorista.html');
   assert.ok(mot.includes("'/functions/v1/jb-teste/'") && mot.includes('[#&]teste=') && mot.includes('id="faixa-teste"') && mot.includes("sessionStorage.setItem(K_TESTE, '1')"), 'a página lê o link, mostra a faixa MODO TESTE e guarda a marca só na aba');
