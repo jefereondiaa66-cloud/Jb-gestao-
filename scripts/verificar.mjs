@@ -2385,9 +2385,10 @@ teste('barro-visual', 'V223: Setor do Barro com o visual novo do dia: comprovant
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(', 'gravar(', 'apagar(']) assert.ok(!g.includes(proibido), 'script V223 não pode usar ' + proibido);
   /* selo do lançamento e documentação */
   assert.ok(app.includes('class="bx-selo" data-modo="${novo?\'novo\':\'editar\'}"'), 'selo Novo lançamento / Editando registro na extração');
-  assert.ok(existsSync(join(RAIZ, 'docs/barro-visual-v223.md')) && ler('docs/barro-visual-v223.md').includes('JB_SEM_COMP1'), 'documento da V223 com o jeito de desligar');
+  /* (o pacote da nuvem não leva docs/, scripts/testar-* nem .github/: só se confere quando é o repositório completo) */
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) {
     const ci = ler('.github/workflows/verificar.yml');
+    assert.ok(existsSync(join(RAIZ, 'docs/barro-visual-v223.md')) && ler('docs/barro-visual-v223.md').includes('JB_SEM_COMP1'), 'documento da V223 com o jeito de desligar');
     assert.ok(ler('scripts/testar-barro-visual-v223.mjs').includes('V223'), 'teste no navegador da V223');
     assert.ok(ci.includes('node scripts/testar-barro-visual-v223.mjs'), 'teste no navegador roda na conferência automática');
   }
