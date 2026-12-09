@@ -84,7 +84,8 @@ try {
   ok(['Entrada de compra', 'Entrada sem compra', 'Lançar saída', 'Histórico'].every((x) => t.includes(x)), 'o menu tem Entrada de compra, Entrada sem compra, Lançar saída e Histórico: ' + t.join(' · '));
   ok(!['Nova entrada', 'Lançamento Inteligente por Foto', 'Entradas', 'Requisições', 'Movimentações', 'Ajustes'].some((x) => t.includes(x)), 'as abas antigas de entrar, foto da nota e histórico saíram do menu (viraram botão e barra)');
   ok(['Estoque / Produtos', 'Cozinha', 'Limpeza', 'Saldo em tabela', 'Itens', 'Grupos de materiais', 'Contas a pagar', 'EPIs', 'Fornecedores', 'Relatórios'].every((x) => t.includes(x)), 'as telas de ver o estoque e os cadastros continuam no menu, como eram');
-  ok(await page.evaluate(() => [...document.querySelectorAll('.alm-portas a')].map((a) => a.getAttribute('href')).join(',')) === '#/almEntrada/nova,#/almSemCompra,#/almLancSaida', 'o Início tem as três portas: compra, produto sem compra e saída');
+  ok(await page.evaluate(() => [...document.querySelectorAll('.alm-portas a')].map((a) => a.getAttribute('href')).join(',')) === '#/almEntrada/nova,#/almSemCompra,#/almLancSaida,#/almIA', 'o Início tem as quatro portas: compra, produto sem compra, saída e Lançar por foto');
+  ok(await page.evaluate(() => (document.querySelector('.alm-portas a[href="#/almIA"] b') || {}).textContent) === 'Lançar por foto', 'a quarta porta se chama Lançar por foto e abre a leitura da nota');
   await foto('01-inicio');
 
   // 2. o Histórico: uma aba, uma barra com as quatro telas de antes
