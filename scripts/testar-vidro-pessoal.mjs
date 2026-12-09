@@ -302,6 +302,22 @@ const nb = (s) => String(s).replace(/\s+/g, ' ');
   await ir('alertas', 1200);
   ok(await page.evaluate(() => { const d = document.querySelector('details.vdp-antigo'); return !!d && !!d.querySelector('#fPrio') && !!d.querySelector('.alerta-it'); }), 'lista de sempre (prioridade, lidas, marcar como lido) continua na tela');
 
+  console.log('\n7b. Variações mês a mês (a tela só abre para quem o programa libera; aqui no modo local)');
+  await page.evaluate(() => { window.__modo = APP.modo; APP.modo = 'local'; });
+  await ir('dpvariacoes', 1800);
+  const V = await page.evaluate(() => {
+    const H = hoje(), M = H.slice(0, 7), Mp = mesMenos(M, 1); const P = filtroSetor(DATA.funcionarios, (f) => f.setor);
+    const tot = (m) => { let s = 0; P.filter((f) => (f.situacao !== 'Desligado' || String(f.dataDesligamento || '').startsWith(m)) && f.admissao && f.admissao <= m + '-31' && (!f.dataDesligamento || f.dataDesligamento > m + '-31')).forEach((f) => { s += extratoMes(f.id, m, {}).total || 0; }); return Math.round(s * 100) / 100; };
+    return { a: tot(Mp), b: tot(M) };
+  });
+  const linhasV = await page.evaluate(() => [...document.querySelectorAll('.vdp-var tbody tr')].map((tr) => [...tr.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim())));
+  ok(linhasV.length === 6 && linhasV.map((l) => l[0]).join('|') === 'Salários|Horas extras|Faltas descontadas|Produção (por grade)|Diaristas|Total', 'tabela "mês × mês anterior" com as linhas do desenho: ' + linhasV.map((l) => l[0]).join(', '));
+  const totV = linhasV[5];
+  ok(nb(totV[1]) === nb(await page.evaluate((v) => fMoeda(v), V.a)) && nb(totV[2]) === nb(await page.evaluate((v) => fMoeda(v), V.b)), `Total: ${totV[1]} → ${totV[2]} (conferido pela soma do extrato de cada pessoa)`);
+  ok(await page.evaluate(() => !!document.querySelector('.vr-dp') && document.querySelectorAll('.vdp-var').length === 1), 'a tela de variações de sempre continua depois da tabela nova');
+  await page.evaluate(() => { APP.modo = window.__modo; });
+  await ir('painel', 800);
+
   console.log('\n8. janela Módulos');
   await ir('painel', 1000);
   await page.click('header.top .c3-rot'); await page.waitForTimeout(500);
