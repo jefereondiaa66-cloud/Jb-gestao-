@@ -2424,6 +2424,24 @@ teste('cliente-obrigatorios', 'Cliente (vendas): só nome, endereço e cidade s�
   assert.equal((app.match(/reqF\(f,st\)/g) || []).length, 6, 'os seis pontos genéricos usam reqF');
 });
 
+/* ---------- V224: lenha do forno contínuo a 0,65 m³ por milheiro enfornado (09/12/2026) ---------- */
+teste('lenha-continuo', 'V224: forno contínuo baixa 0,65 m³ por milheiro enfornado (editável nas Configurações da Produção); fornos abóbada seguem em 1,03; queima à mão estima os milheiros pelo consumo do próprio forno', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes('lenhaPorMilheiro:1.03,lenhaPorMilheiroContinuo:0.65,'), 'padrões: abóbada 1,03 e contínuo 0,65');
+  assert.ok(app.includes("const LPM=fornoId=>{if(fornoId&&ehContinuo(fornoId))return LPM_CONT();"), 'a regra escolhe o consumo pelo forno');
+  assert.ok(app.includes('const lenhaDaEnforna=f=>round3(n0(f.quantidade)/1000*LPM(f.fornoId));'), 'a baixa da enforna usa o consumo do forno do lançamento');
+  assert.ok(app.includes("const LPM_L=localId=>") && app.includes('const lpm=LPM_L(c.localId);enf=lpm>0?q/lpm:0;enfEst=true') && app.includes('LPM_L(st.localId)'), 'Setor da Lenha: consumo padrão por forno');
+  assert.ok(app.includes("f('cp_lpmc','Lenha por milheiro enfornado: forno contínuo (m³)'") && app.includes("lenhaPorMilheiroContinuo:nr('cp_lpmc')"), 'campo novo nas Configurações da Produção, gravado com os demais');
+  assert.ok(app.includes('ehRefeicao,n0,LPM,LPM_CONT,shellP};'), 'a Lenha lê a regra pela Produção');
+  /* (o pacote da nuvem não leva docs/, scripts/testar-* nem .github/: só se confere quando é o repositório completo) */
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) {
+    const ci = ler('.github/workflows/verificar.yml');
+    assert.ok(existsSync(join(RAIZ, 'docs/lenha-continuo-v224.md')) && ler('docs/lenha-continuo-v224.md').includes('0,65'), 'documento da V224');
+    assert.ok(ler('scripts/testar-lenha-continuo.mjs').includes('V224'), 'teste no navegador da V224');
+    assert.ok(ci.includes('node scripts/testar-lenha-continuo.mjs'), 'teste no navegador roda na conferência automática');
+  }
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

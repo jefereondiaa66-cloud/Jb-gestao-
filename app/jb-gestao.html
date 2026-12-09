@@ -17854,7 +17854,7 @@ ROTAS_SETOR.push(...ROTAS_P.filter(r=>!ROTAS_SETOR.includes(r)));
 
 /* ---------- configuração do setor (fica em Dados da empresa, só o administrador grava) ---------- */
 const PCFG_PAD={tijolosPorGrade:'',turnos:['1º turno','2º turno','3º turno'],inicioExpediente:'',fimExpediente:'',
- refeicaoIni:'11:00',refeicaoFim:'13:00',diasSecagem:'',mostrarFabrica:false,metaMarombaMes:'',metaDesenfMes:'',lenhaFornadaMin:'',lenhaFornadaMax:'',lenhaPorMilheiro:1.03,perdaLimite:5, /* V184: limite de perda por carga do forno (%), usado no relatório Perda por forno. V56: parada automática de refeição das 11h às 13h (o administrador muda em Configurações) */
+ refeicaoIni:'11:00',refeicaoFim:'13:00',diasSecagem:'',mostrarFabrica:false,metaMarombaMes:'',metaDesenfMes:'',lenhaFornadaMin:'',lenhaFornadaMax:'',lenhaPorMilheiro:1.03,lenhaPorMilheiroContinuo:0.65,perdaLimite:5, /* V184: limite de perda por carga do forno (%), usado no relatório Perda por forno. V56: parada automática de refeição das 11h às 13h (o administrador muda em Configurações) */
  motivosParada:['Falta de barro','Quebra ou manutenção da maromba','Falta de energia','Troca de boquilha','Limpeza','Falta de pessoal','Chuva','Intervalo de refeição','Outro'],
  motivosPerdaSec:['Quebra','Trinca','Chuva','Deformação','Outro'],
  lenhaRef:{lenha:60,carregado:58,bons:55}};
@@ -18275,7 +18275,7 @@ function lenhaFornada(f){
  const ord=cs.slice().sort((a,b)=>(String(a.data)+(a.hora||'')).localeCompare(String(b.data)+(b.hora||'')));
  const bons=cab&&cg.fechada&&cg.des.length?cg.bons:null;
  const estB=bons!=null&&ref.bons>0?bons/1000*(n0(ref.lenha)/n0(ref.bons)):null;
- const rr=q>0?round3(q/1000*LPM()):0;const ref2=rr>0?{min:rr,max:rr}:null;
+ const rr=q>0?round3(q/1000*LPM(f.fornoId)):0;const ref2=rr>0?{min:rr,max:rr}:null;
  const dfr=ref2&&realN!=null?round3(realN-rr):null;const difRef=dfr==null?null:Math.abs(dfr)<=0.5?0:dfr;
  return{est,estB,bons,ref2,difRef,real:cs.length?txtUnid(porUnidade(cs,c=>c.quantidade,c=>c.unidade)):'',realN,unid:us.length===1?us[0]:'',n:cs.length,ate:prox,
   antes:ord.length&&ord[0].anterior!=null?ord[0].anterior:null,depois:ord.length&&ord[ord.length-1].atual!=null?ord[ord.length-1].atual:null};
@@ -18283,7 +18283,7 @@ function lenhaFornada(f){
 function htmlLenhaF(r){
  if(!r.fornoId||!n0(r.quantidade))return '<span class="ajuda">Escolha o forno e informe a quantidade para ver a referência de lenha.</span>';
  const l=lenhaFornada(r);const ref=pc().lenhaRef;
- if(l.ref2)return `Referência de lenha: <b>${fNum(l.ref2.min,1)} m³</b> (${fNum(LPM(),2)} m³ por milheiro enfornado)<br>
+ if(l.ref2)return `Referência de lenha: <b>${fNum(l.ref2.min,1)} m³</b> (${fNum(LPM(r.fornoId),2)} m³ por milheiro enfornado)<br>
   ${ehNovaF(r)||!fConf(DATA.pfornadas.find(x=>x.id===r.id))?`Ao confirmar a enforna, o sistema lança sozinho <b>${fNum(lenhaDaEnforna(r),1)} m³</b> de consumo de lenha deste forno (só da quantidade deste lançamento) e tira do estoque.<br>`:''}
   Lenha lançada no Setor da Lenha para este forno ${l.ate?'de '+fData(r.data)+' até antes de '+fData(l.ate):'desde '+fData(r.data)}: <b>${l.n?esc(l.real):'nenhum lançamento'}</b>${l.difRef!=null?` · ${l.difRef>0?'<span class="tag pe">'+fNum(l.difRef,1)+' acima da referência</span>':'<span class="tag ok">dentro da referência</span>'}`:''}`;
  return `Referência pelo carregado: <b>${l.est==null?'—':fNum(l.est,1)}</b>${l.estB!=null?` · pelos tijolos bons (${fT(l.bons)}): <b>${fNum(l.estB,1)}</b>`:''} unidades de lenha <span class="tag at">estimativa</span> <span class="ajuda">(${fNum(ref.lenha)} para ${fNum(ref.carregado)} milheiros carregados; unidade ainda a confirmar entre m³ e st)</span><br>
@@ -18359,10 +18359,14 @@ MODS.pfornadas={titulo:'Fornos e fornadas',sing:'fornada',ic:'chama',
  semExcluir:true};
 
 /* enforna confirmada = fogo aceso: lança sozinho o consumo de lenha do forno e tira do estoque da lenha.
-   V114: a baixa é de 1,03 m³ por milheiro enfornado (Configurações do setor), calculada sobre a quantidade de
-   CADA lançamento; forno enchido em dois dias baixa em duas partes, e o contínuo também baixa. Uma vez por lançamento. */
-const LPM=()=>{const v=pc().lenhaPorMilheiro;return vazio(v)?1.03:n0(v)};
-const lenhaDaEnforna=f=>round3(n0(f.quantidade)/1000*LPM());
+   V114: a baixa é de 1,03 m³ por milheiro enfornado nos fornos abóbada e, desde a V224, de 0,65 no forno contínuo
+   (Configurações do setor), calculada sobre a quantidade de CADA lançamento; forno enchido em dois dias baixa em duas partes,
+   e o contínuo também baixa. Uma vez por lançamento. */
+/* V224 (09/12/2026, pedido do Jeferson): o forno contínuo queima em média 0,65 m³ por milheiro enfornado; os fornos abóbada
+   continuam com 1,03 (Configurações do setor). LPM(fornoId): contínuo → 0,65; qualquer outro forno ou sem forno → 1,03. */
+const LPM_CONT=()=>{const v=pc().lenhaPorMilheiroContinuo;return vazio(v)||!(n0(v)>0)?0.65:n0(v)};
+const LPM=fornoId=>{if(fornoId&&ehContinuo(fornoId))return LPM_CONT();const v=pc().lenhaPorMilheiro;return vazio(v)?1.03:n0(v)};
+const lenhaDaEnforna=f=>round3(n0(f.quantidade)/1000*LPM(f.fornoId));
 const produtoLenha=()=>(DATA.produtos||[]).find(p=>p.setor==='lenha'&&/lenha/i.test(String(p.nome||''))&&p.ativo!==false&&p.situacao!=='Inativo')||null;
 async function baixaLenhaEnforna(f){
  if(!f||!fConf(f))return;
@@ -18370,7 +18374,7 @@ async function baixaLenhaEnforna(f){
  const q=lenhaDaEnforna(f);const p=produtoLenha();if(!(q>0)||!p||!MODS.consumos)return;
  const st={id:novoId(),setor:'lenha',produtoId:p.id,localId:f.fornoId,quantidade:q,data:f.data,hora:f.hora||horaAgora(),auto:true,enfornaId:f.id,
   fornada:nomeFornada(f),milheiros:round3(n0(f.quantidade)/1000),milheirosEnfornados:round3(n0(f.quantidade)/1000), /* V182 */
-  obs:'Baixa automática da enforna: '+fNum(LPM(),2)+' '+(p.unidade||'m³')+' por milheiro × '+fNum(n0(f.quantidade)/1000,1)+' mil enfornados neste lançamento = '+fNum(q,3)+' '+(p.unidade||'m³')+'.'};
+  obs:'Baixa automática da enforna: '+fNum(LPM(f.fornoId),2)+' '+(p.unidade||'m³')+' por milheiro × '+fNum(n0(f.quantidade)/1000,1)+' mil enfornados neste lançamento = '+fNum(q,3)+' '+(p.unidade||'m³')+'.'};
  try{await gravarRegistro('consumos',st,null,true);toast('Lenha: '+fNum(q,1)+' '+(p.unidade||'m³')+' lançados como consumo do '+nomeForno(f.fornoId)+'.','ok')}
  catch(e){console.warn('baixa de lenha',e);toast('A enforna foi salva, mas o consumo de lenha não foi lançado: lance no Setor da Lenha.','erro')}
 }
@@ -18785,7 +18789,8 @@ function telaCfgProd(c){
    ${f('cp_meta','Meta de desenforna no mês (tijolos)',C.metaDesenfMes,'number','Conta tudo o que sai dos fornos na desenforna. O painel mostra o andamento, a projeção e quanto falta por dia útil.')}
   </div></fieldset>
   <fieldset class="sec"><legend>Lenha da queima</legend><div class="campos">
-   ${f('cp_lpm','Lenha por milheiro enfornado (m³)',vazio(C.lenhaPorMilheiro)?1.03:C.lenhaPorMilheiro,'number','Cada enforna confirmada baixa do estoque de lenha esta quantidade para cada milheiro que entrou no forno naquele lançamento. Forno enchido em dois dias baixa em duas partes.')}
+   ${f('cp_lpm','Lenha por milheiro enfornado: fornos abóbada (m³)',vazio(C.lenhaPorMilheiro)?1.03:C.lenhaPorMilheiro,'number','Cada enforna confirmada baixa do estoque de lenha esta quantidade para cada milheiro que entrou no forno naquele lançamento. Forno enchido em dois dias baixa em duas partes.')}
+   ${f('cp_lpmc','Lenha por milheiro enfornado: forno contínuo (m³)',vazio(C.lenhaPorMilheiroContinuo)?0.65:C.lenhaPorMilheiroContinuo,'number','Média do forno contínuo. Vale só para as enfornas dele; os fornos abóbada seguem o campo de cima.')}
   </div></fieldset>
   <fieldset class="sec"><legend>Perda no forno</legend><div class="campos">
    ${f('cp_pl','Perda normal por carga (%)',vazio(C.perdaLimite)?5:C.perdaLimite,'number','Usado no relatório “Perda por forno”: carga encerrada com perda acima disso aparece como fora do padrão. Começa em 5% até a empresa definir o seu padrão.')}
@@ -18802,7 +18807,7 @@ function telaCfgProd(c){
   const v=id=>String($('#'+id,c).value||'').trim();const nr=id=>v(id)===''?'':+String(v(id)).replace(',','.');const ls=id=>v(id).split('\n').map(x=>x.trim()).filter(Boolean);
   const n={tijolosPorGrade:nr('cp_tpg'),turnos:ls('cp_tur'),inicioExpediente:v('cp_ini'),fimExpediente:v('cp_fim'),refeicaoIni:v('cp_ri'),refeicaoFim:v('cp_rf'),
    diasSecagem:nr('cp_ds'),motivosParada:ls('cp_mot'),motivosPerdaSec:ls('cp_ps'),lenhaRef:{lenha:nr('cp_ll'),carregado:nr('cp_lc'),bons:nr('cp_lb')},
-   mostrarFabrica:!!($('#cp_fab',c)||{}).checked,metaMarombaMes:nr('cp_metam'),metaDesenfMes:nr('cp_meta'),lenhaFornadaMin:pc().lenhaFornadaMin,lenhaFornadaMax:pc().lenhaFornadaMax,lenhaPorMilheiro:nr('cp_lpm'),perdaLimite:nr('cp_pl')};
+   mostrarFabrica:!!($('#cp_fab',c)||{}).checked,metaMarombaMes:nr('cp_metam'),metaDesenfMes:nr('cp_meta'),lenhaFornadaMin:pc().lenhaFornadaMin,lenhaFornadaMax:pc().lenhaFornadaMax,lenhaPorMilheiro:nr('cp_lpm'),lenhaPorMilheiroContinuo:nr('cp_lpmc'),perdaLimite:nr('cp_pl')};
   const err=[];
   if(n.tijolosPorGrade!==''&&!(n.tijolosPorGrade>0))err.push('Tijolos por grade precisa ser maior que zero.');
   if(!n.turnos.length)err.push('Informe ao menos um turno.');
@@ -18811,13 +18816,14 @@ function telaCfgProd(c){
   if(n.diasSecagem!==''&&!(n.diasSecagem>=0))err.push('Tempo mínimo de secagem inválido.');
   if((n.metaDesenfMes!==''&&!(n.metaDesenfMes>0))||(n.metaMarombaMes!==''&&!(n.metaMarombaMes>0)))err.push('As metas do mês precisam ser maiores que zero.');
   if(n.lenhaPorMilheiro!==''&&!(n.lenhaPorMilheiro>0))err.push('A lenha por milheiro enfornado precisa ser maior que zero.');
+  if(n.lenhaPorMilheiroContinuo!==''&&!(n.lenhaPorMilheiroContinuo>0))err.push('A lenha por milheiro enfornado do forno contínuo precisa ser maior que zero.');
   if(n.perdaLimite!==''&&!(n.perdaLimite>0&&n.perdaLimite<100))err.push('A perda normal por carga precisa estar entre 0 e 100%.');
   if((n.refeicaoIni&&!n.refeicaoFim)||(!n.refeicaoIni&&n.refeicaoFim))err.push('Informe início e fim do intervalo de refeição, ou deixe os dois em branco.');
   if([n.lenhaRef.lenha,n.lenhaRef.carregado,n.lenhaRef.bons].some(x=>x===''||!(x>0)))err.push('Os três números da referência de lenha precisam ser maiores que zero.');
   if(err.length){toast(err.join(' '),'erro');return}
   bt.disabled=true;bt.textContent='Salvando…';
   try{const ant=clone(CFG.producao||{});await salvarCfg({...clone(CFG),producao:n});
-   await registrarLog('pcfg','producao','alterou',ant,n,{tijolosPorGrade:'Tijolos por grade',turnos:'Turnos',inicioExpediente:'Início do expediente',fimExpediente:'Fim do expediente',refeicaoIni:'Refeição: início',refeicaoFim:'Refeição: fim',diasSecagem:'Tempo mínimo de secagem',motivosParada:'Motivos de parada',motivosPerdaSec:'Motivos de perda na secagem',lenhaRef:'Referência de lenha',mostrarFabrica:'Mostrar “Agora na fábrica” no Início',metaMarombaMes:'Meta da maromba no mês',metaDesenfMes:'Meta de desenforna no mês',lenhaFornadaMin:'Lenha por fornada: mínimo',lenhaFornadaMax:'Lenha por fornada: máximo',lenhaPorMilheiro:'Lenha por milheiro enfornado',perdaLimite:'Perda normal por carga (%)'});
+   await registrarLog('pcfg','producao','alterou',ant,n,{tijolosPorGrade:'Tijolos por grade',turnos:'Turnos',inicioExpediente:'Início do expediente',fimExpediente:'Fim do expediente',refeicaoIni:'Refeição: início',refeicaoFim:'Refeição: fim',diasSecagem:'Tempo mínimo de secagem',motivosParada:'Motivos de parada',motivosPerdaSec:'Motivos de perda na secagem',lenhaRef:'Referência de lenha',mostrarFabrica:'Mostrar “Agora na fábrica” no Início',metaMarombaMes:'Meta da maromba no mês',metaDesenfMes:'Meta de desenforna no mês',lenhaFornadaMin:'Lenha por fornada: mínimo',lenhaFornadaMax:'Lenha por fornada: máximo',lenhaPorMilheiro:'Lenha por milheiro enfornado (fornos abóbada)',lenhaPorMilheiroContinuo:'Lenha por milheiro enfornado (forno contínuo)',perdaLimite:'Perda normal por carga (%)'});
    toast('Configurações do setor salvas.','ok')}
   catch(e){toast('Não foi possível salvar: '+(typeof motivoErro==='function'?motivoErro(e):'erro')+'.','erro')}
   finally{bt.disabled=false;bt.textContent='Salvar configurações'}};
@@ -19297,7 +19303,7 @@ function resumoSetorProd(){
 }
 const ts0=telaSetores;
 telaSetores=function(el){ts0(el);const b=el.querySelector('[data-setor="producao"]');if(!b)return;const card=b.closest('.spot-card');if(card&&!card.querySelector('.spot-info')){const sp=document.createElement('span');sp.className='spot-info';sp.textContent=resumoSetorProd();b.before(sp)}};
-window.PRODUCAO_SETOR={secagem,calcMar,estimativaDia,numerosProd,pronto,linhasLenha,indicMes,RELS_P,pc,conf,CONF,PEND,ehRefeicao,n0,shellP};   /* V151: shellP para a tela Movimentações */
+window.PRODUCAO_SETOR={secagem,calcMar,estimativaDia,numerosProd,pronto,linhasLenha,indicMes,RELS_P,pc,conf,CONF,PEND,ehRefeicao,n0,LPM,LPM_CONT,shellP};   /* V151: shellP para a tela Movimentações */
 })();
 </script>
 
@@ -21382,12 +21388,12 @@ const ehL=()=>setorAtualV()===LS;
 {const MC=MODS.consumos;const i=MC.fields.findIndex(f=>f.k==='operador');
  MC.fields.splice(i<0?MC.fields.length:i,0,
   {k:'fornada',l:'Fornada',t:'txt',sh:()=>ehL(),aj:'Ex.: Fornada 12 do forno 3, ou Produção de out/26 quando o lançamento é mensal.',s:'Detalhes'},
-  /* V182: a queima é calculada pelos milheiros enfornados × consumo padrão (1,03 m³ por milheiro enfornado) */
-  {k:'milheirosEnfornados',l:'Milheiros enfornados',t:'num',sh:()=>ehL(),aj:'Lenha da queima = milheiros enfornados × consumo padrão (1,03 m³ por milheiro). Com a quantidade em branco, o sistema calcula a lenha.',s:'Detalhes'},
+  /* V182: a queima é calculada pelos milheiros enfornados × consumo padrão (1,03 m³ por milheiro enfornado; V224: 0,65 no forno contínuo) */
+  {k:'milheirosEnfornados',l:'Milheiros enfornados',t:'num',sh:()=>ehL(),aj:'Lenha da queima = milheiros enfornados × consumo padrão (1,03 m³ por milheiro nos fornos abóbada e 0,65 no forno contínuo). Com a quantidade em branco, o sistema calcula a lenha.',s:'Detalhes'},
   {k:'milheiros',l:'Milheiros bons (desenforna)',t:'num',sh:()=>ehL(),aj:'Desenfornados menos as perdas (quebrados, queimados demais ou crus). Base da lenha e do custo por milheiro bom.',s:'Detalhes'});
  const v0=MC.validar;MC.validar=function(st){const e=v0.call(this,st);if(ehL())['milheiros','milheirosEnfornados'].forEach(k=>{if(st[k]!==''&&st[k]!=null&&+st[k]<0)e[k]='Não pode ser negativo.'});return e};
  const a0=MC.aoMudar;MC.aoMudar=function(st,k){if(a0)a0.call(this,st,k);if(!ehL())return;
-  if(k==='milheirosEnfornados'&&+st.milheirosEnfornados>0&&(st.quantidade===''||st.quantidade==null||st._qLpm)){st.quantidade=round3(+st.milheirosEnfornados*LPM_L());st._qLpm=1}
+  if(k==='milheirosEnfornados'&&+st.milheirosEnfornados>0&&(st.quantidade===''||st.quantidade==null||st._qLpm)){st.quantidade=round3(+st.milheirosEnfornados*LPM_L(st.localId));st._qLpm=1}
   else if(k==='quantidade')delete st._qLpm};
  /* V182: cada queima guarda o custo médio do momento (o do fim do dia da queima) */
  const p0=MC.preparar;MC.preparar=function(rec,novo){p0.call(this,rec,novo);if(!novo||rec.setor!==LS)return;
@@ -21413,7 +21419,8 @@ const ehL=()=>setorAtualV()===LS;
    4. Estoque negativo não zera: a conta segue (m³ e R$ continuam fechando) e o mês fica marcado. */
 const prodsM3=()=>DATA.produtos.filter(p=>p.setor===LS&&String(p.unidade||'').trim()==='m³');
 /* consumo padrão da queima: o mesmo da baixa automática da enforna (Produção › Configurações) */
-const LPM_L=()=>{try{const v=window.PRODUCAO_SETOR&&PRODUCAO_SETOR.pc?PRODUCAO_SETOR.pc().lenhaPorMilheiro:null;return v===''||v==null||!isFinite(+v)||+v<=0?1.03:+v}catch(e){return 1.03}};
+/* V224: LPM_L(localId) devolve o consumo padrão do forno (contínuo 0,65; os demais 1,03) */
+const LPM_L=localId=>{try{const P=window.PRODUCAO_SETOR;if(P&&P.LPM){const v=P.LPM(localId);if(isFinite(+v)&&+v>0)return +v}const v=P&&P.pc?P.pc().lenhaPorMilheiro:null;return v===''||v==null||!isFinite(+v)||+v<=0?1.03:+v}catch(e){return 1.03}};
 const diasRefMes=m=>{const [y,mo]=String(m).split('-').map(Number);const dm=new Date(y,mo,0).getDate();return m===mesAtual()?Math.max(1,Math.min(dm,+String(hoje()).slice(8,10)||dm)):dm};
 /* ---------- V182 · parte pura do cálculo (sem tela e sem banco) ----------
    Recebe as entradas já separadas: comps [{data,hora,em,mes,q,perda,boa,v}], queimas [{data,hora,em,mes,q,mil,enf,enfEst,
@@ -21456,8 +21463,8 @@ function calcLenhaV182(E){
 /* fim do cálculo puro V182 */
 let MEMO={k:null,v:null};
 function calcLenha(){
- const k=[DATA.compras,DATA.consumos,DATA.estoqueMov,DATA.produtos,CFG&&CFG.lenha,DATA.pfornadas,DATA.pdesenf,DATA.locais];if(MEMO.k&&MEMO.k.every((x,i)=>x===k[i]))return MEMO.v;
- const C=CFGL();const ids=new Set(prodsM3().map(p=>p.id));const lpm=LPM_L();
+ const k=[DATA.compras,DATA.consumos,DATA.estoqueMov,DATA.produtos,CFG&&CFG.lenha,DATA.pfornadas,DATA.pdesenf,DATA.locais,CFG&&CFG.producao];if(MEMO.k&&MEMO.k.every((x,i)=>x===k[i]))return MEMO.v;
+ const C=CFGL();const ids=new Set(prodsM3().map(p=>p.id));const lpm=LPM_L();const lpmC=(()=>{try{const P=window.PRODUCAO_SETOR;return P&&P.LPM_CONT?P.LPM_CONT():0.65}catch(e){return 0.65}})();
  const comps=[],queimas=[],movs=[],meds=[];
  DATA.compras.filter(c=>c.setor===LS&&!cancV(c)).forEach(c=>{const its=(c.itens||[]).filter(i=>ids.has(i.produtoId));if(!its.length)return;
   /* valor total da compra (posto na fábrica): frete, outros e desconto do cabeçalho entram rateados pelos itens */
@@ -21471,7 +21478,7 @@ function calcLenha(){
   CG.cargas.forEach(cg=>{if(cg.bons==null||!(cg.bons>0)||!(cg.lenha>0))return;const prov=cg.sit!=='Desenfornada';cg.L.forEach(x=>{BQ[x.id]={b:cg.bons*(+x.quantidade||0)/cg.lenha,prov}})});
   CG.cont.forEach(o=>{if(!(o.bons>0)||!(o.lenha>0))return;DATA.consumos.forEach(x=>{if(ids.has(x.produtoId)&&x.localId===o.fornoId&&String(x.data||'').slice(0,7)===o.mes)BQ[x.id]={b:o.bons*(+x.quantidade||0)/o.lenha,prov:o.mes>=mesAtual()}})})}catch(e){console.warn('V182 milheiros bons',e)}
  DATA.consumos.filter(c=>ids.has(c.produtoId)).forEach(c=>{const q=+c.quantidade||0;const me=c.milheirosEnfornados;let enf,enfEst=false;
-  if(me!==''&&me!=null&&isFinite(+me))enf=+me;else if(c.enfornaId&&FD[c.enfornaId])enf=(+FD[c.enfornaId].quantidade||0)/1000;else if(c.auto&&+c.milheiros>0)enf=+c.milheiros;else{enf=lpm>0?q/lpm:0;enfEst=true}
+  if(me!==''&&me!=null&&isFinite(+me))enf=+me;else if(c.enfornaId&&FD[c.enfornaId])enf=(+FD[c.enfornaId].quantidade||0)/1000;else if(c.auto&&+c.milheiros>0)enf=+c.milheiros;else{const lpm=LPM_L(c.localId);enf=lpm>0?q/lpm:0;enfEst=true}
   let bons=null,bonsProv=false;const bq=BQ[c.id];
   if(bq){bons=bq.b;bonsProv=bq.prov}else if(c.desenfornaId&&+c.milheiros>0)bons=+c.milheiros;else if(c.auto||c.enfornaId){bons=enf;bonsProv=true}else if(+c.milheiros>0)bons=+c.milheiros;
   queimas.push({data:c.data,hora:c.hora||'',em:c.criadoEm||'',mes:String(c.data).slice(0,7),q,mil:+c.milheiros||0,enf,enfEst,bons,bonsProv,c})});
@@ -21501,7 +21508,7 @@ function calcLenha(){
   const pct=Math.abs(teo)>1e-9?dif/teo*100:null;return{id:x.id,data:x.data,mes:String(x.data).slice(0,7),medido:med,teorico:teo,dif,pct,fora:pct==null?Math.abs(dif)>1e-6:Math.abs(pct)>C.tolMedicao+1e-9,aj,rec:x}})
   .sort((a,b)=>String(a.data+' '+(a.rec.hora||'')+' '+(a.rec.criadoEm||'')).localeCompare(String(b.data+' '+(b.rec.hora||'')+' '+(b.rec.criadoEm||''))));
  rows.forEach(R=>{R.medicao=medicoes.filter(x=>x.mes===R.m).pop()||null});
- const v={inicio,rows,comps,queimas:P.queimas,movs,est0,C,dias:P.dias,medicoes,lpm};MEMO={k,v};return v;
+ const v={inicio,rows,comps,queimas:P.queimas,movs,est0,C,dias:P.dias,medicoes,lpm,lpmC};MEMO={k,v};return v;
 }
 function custoMesLenha(mes){const R=calcLenha().rows.find(r=>r.m===mes);return R?R.cm:0}
 /* custo médio do momento: o do fim do dia (no mesmo dia, as entradas vêm antes das queimas) */
@@ -21611,7 +21618,7 @@ function editarCfgLenha(){
   <div class="campos" style="grid-template-columns:1fr 1fr">${campo('lcMes','Mês inicial do controle',C.mesInicial,'mes')}${campo('lcVal','Valor do estoque inicial (R$)',C.valorEstoqueInicial,'moeda','Usado quando a entrada do estoque inicial não traz valor.')}
   ${campo('lcPer','Perda padrão da compra (%)',C.perdaNormal,'num','Lenha molhada, podre, sobras e quebra no manuseio. Só a lenha boa entra em m³; o valor pago entra inteiro.')}${campo('lcPerD','A perda vale a partir de',C.perdaDesde,'mes','Vazio: todas as compras.')}
   ${campo('lcTol','Tolerância da medição do pátio (%)',C.tolMedicao,'num','Se o medido e o teórico tiverem diferença maior que isso, o sistema avisa e deixa ajustar.')}${campo('lcAl','Aviso de lenha por milheiro bom (%)',C.alertaMilBom,'num','Avisa quando passar disso acima da média dos 3 meses anteriores.')}
-  ${campo('lcLim','Carga cara: preço acima de (R$/m³)',C.limiteCaro,'moeda')}<div class="cmp"><label>Consumo padrão da queima</label><div style="padding:9px 0 4px"><b>${esc(fNum(LPM_L(),2))} m³</b> por milheiro enfornado</div><span class="ajuda">É o mesmo número da baixa automática da enforna: muda em Produção › Configurações.</span></div></div>
+  ${campo('lcLim','Carga cara: preço acima de (R$/m³)',C.limiteCaro,'moeda')}<div class="cmp"><label>Consumo padrão da queima</label><div style="padding:9px 0 4px"><b>${esc(fNum(LPM_L(),2))} m³</b> por milheiro enfornado nos fornos abóbada · <b>${esc(fNum(((window.PRODUCAO_SETOR&&PRODUCAO_SETOR.LPM_CONT)?PRODUCAO_SETOR.LPM_CONT():0.65),2))} m³</b> no forno contínuo</div><span class="ajuda">São os mesmos números da baixa automática da enforna: mudam em Produção › Configurações.</span></div></div>
   <div class="acoes" style="margin-top:14px"><button type="button" class="btn" data-r>Voltar</button><button type="button" class="btn pri" data-ok>Salvar</button></div></div>`;
  document.body.appendChild(v);
  v.addEventListener('click',async e=>{if(e.target===v||e.target.closest('[data-r]')){v.remove();return}const b=e.target.closest('[data-ok]');if(!b)return;
@@ -21668,7 +21675,7 @@ function telaCustoLenha(c){
     return `<tr><td data-l="Mês"><b>${esc(fMesL(r.m))}</b>${r.alertaBom?' '+tag('lenha por milheiro bom alta','at'):''}</td><td data-l="Enfornados" class="num">${r.enf>0?esc(fNum(r.enf,1))+(r.enfTodoEst?' <small>(pela lenha)</small>':r.enfEst>0?' <small>(parte pela lenha)</small>':''):'—'}</td>
     <td data-l="m³ por milheiro enfornado" class="num"><b>${esc(fRz(r.m3Enf))}</b></td><td data-l="Bons" class="num">${r.bons>0?esc(fNum(r.bons,1))+(r.bonsProv?' <small>(parcial)</small>':''):'—'}</td><td data-l="m³ por milheiro bom" class="num"><b>${esc(fRz(r.m3Bom))}</b></td>
     <td data-l="Lenha a mais por milheiro bom" class="num">${esc(fSinal(r.aMais,2))}</td><td data-l="Custo por milheiro bom" class="num">${esc(fCM(r.rsBom))}</td><td data-l="Dias de estoque" class="num">${r.diasEst==null?'—':esc(fNum(r.diasEst,0))}</td><td data-l="Medição do pátio" class="lenha-med">${medTxt}</td></tr>`}).join('')}</tbody></table></div>
-  <p class="ajuda" style="margin-top:8px">Lenha por milheiro enfornado = lenha queimada ÷ milheiros enfornados (padrão ${esc(fNum(R.lpm,2))}). Milheiros bons = desenfornados − perdas na desenforna. Lenha por milheiro bom = lenha queimada ÷ milheiros bons: o milheiro bom carrega também a lenha dos tijolos perdidos, por isso é maior. Dias de estoque = estoque no fim ÷ consumo médio por dia (no mês em andamento, pelos dias que já passaram). “Pela lenha”: queima antiga sem enforna lançada, milheiros = lenha ÷ ${esc(fNum(R.lpm,2))}. “Parcial”: alguma fornada do mês ainda não saiu toda do forno.</p>
+  <p class="ajuda" style="margin-top:8px">Lenha por milheiro enfornado = lenha queimada ÷ milheiros enfornados (padrão ${esc(fNum(R.lpm,2))} nos fornos abóbada e ${esc(fNum(R.lpmC,2))} no forno contínuo). Milheiros bons = desenfornados − perdas na desenforna. Lenha por milheiro bom = lenha queimada ÷ milheiros bons: o milheiro bom carrega também a lenha dos tijolos perdidos, por isso é maior. Dias de estoque = estoque no fim ÷ consumo médio por dia (no mês em andamento, pelos dias que já passaram). “Pela lenha”: queima antiga sem enforna lançada, milheiros = lenha ÷ ${esc(fNum(R.lpm,2))}. “Parcial”: alguma fornada do mês ainda não saiu toda do forno.</p>
   <h3 class="grupo-t">Queimas</h3>
   ${R.queimas.length?`<div class="painel tabwrap"><table class="tbl cartao fi-tbl"><thead><tr><th>Data</th><th>Forno</th><th>Fornada</th><th class="num">Milheiros enfornados</th><th class="num">Lenha (m³)</th><th class="num">Custo do m³</th><th class="num">Custo</th><th class="num">Milheiros bons</th><th class="num">m³ por milheiro bom</th></tr></thead><tbody>
    ${R.queimas.slice().sort((a,b)=>String(b.data+' '+(b.hora||'')).localeCompare(String(a.data+' '+(a.hora||'')))).map(x=>`<tr class="clic" data-go="#/consumos/${esc(x.c.id)}"><td data-l="Data">${esc(fData(x.data))}</td><td data-l="Forno">${esc(nomeLocal(LOCAL(x.c.localId))||'—')}</td><td data-l="Fornada">${esc(x.c.fornada||'—')}</td>
