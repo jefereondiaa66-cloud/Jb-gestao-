@@ -275,9 +275,9 @@ try {
     return { campos, e1, e2, e3, e4, fechou: !v(), f, sens: f && window.__srv.estado.docs.get('sensivel/' + f.id), log: f && DATA.log.some((l) => l.recId === f.id && l.acao === 'criou'),
       naLista: f && !!T.linha(f.id), novo: f && T.linha(f.id) && T.linha(f.id).classList.contains('novo'), n: DATA.funcionarios.length };
   }, { CPF_ANA, CPF_NOVO });
-  ok(cr.campos.join() === 'Nome completo,CPF (opcional),Função,Data de admissão', 'formulário curto: nome, CPF (opcional), função e data de admissão');
+  ok(cr.campos.join() === 'Nome completo,CPF (opcional),Função', 'formulário curto: nome, CPF (opcional) e função (o cadastro das refeições não é admissão, não pede data)');
   ok(/nome completo/.test(cr.e1) && /CPF inválido/.test(cr.e2) && /já está cadastrado no Setor Pessoal: Ana Teste Ativa/.test(cr.e3), 'confere nome completo, CPF válido e CPF que já existe no Setor Pessoal' + (/nome completo/.test(cr.e1) && /CPF inválido/.test(cr.e2) && /já está cadastrado/.test(cr.e3) ? '' : ': ' + JSON.stringify([cr.e1, cr.e2, cr.e3, cr.e4])));
-  ok(cr.e4 === '' && cr.fechou && cr.f && cr.f.situacao === 'Ativo' && cr.f.cargo === 'Forneiro' && cr.f.admissao === HOJE && cr.f.cadastroRapido && cr.f.cadastroRapido.origem === 'Cozinha' && /^\d{4}$/.test(cr.f.matricula || ''), 'salva no cadastro do Setor Pessoal (não numa lista da cozinha), ativo, com matrícula e a marca de cadastro rápido');
+  ok(cr.e4 === '' && cr.fechou && cr.f && cr.f.situacao === 'Ativo' && cr.f.cargo === 'Forneiro' && !cr.f.admissao && cr.f.cadastroRapido && cr.f.cadastroRapido.origem === 'Cozinha' && /^\d{4}$/.test(cr.f.matricula || ''), 'salva no cadastro do Setor Pessoal (não numa lista da cozinha), ativo, com matrícula e a marca de cadastro rápido');
   ok(cr.sens && cr.sens.dados.cpf === CPF_NOVO && Object.keys(cr.sens.dados).sort().join() === 'cpf,id', 'o CPF vai para a parte protegida do Setor Pessoal (só números)');
   ok(cr.log && cr.naLista && cr.novo && cr.n === 7, 'fica no histórico do Pessoal e já aparece (destacado) na lista do dia');
 
@@ -292,6 +292,17 @@ try {
     return { erro, f: !!f, cpf: sens ? sens.dados.cpf || '' : '', naLista: f && !!T.linha(f.id) };
   });
   ok(semCpf.erro === '' && semCpf.f && semCpf.cpf === '' && semCpf.naLista, 'cadastra sem CPF (opcional) e já aparece na lista' + (semCpf.erro ? ': ' + semCpf.erro : ''));
+
+  /* 09/12/2026: o cadastro das refeições não é admissão; a pessoa aparece nas refeições de todos os dias, também nos anteriores ao cadastro */
+  const adm = await avaliar(async ({ ONTEM, ANTES }) => {
+    const nomesDia = async (d) => { const di = document.querySelector('#almData'); di.value = d; di.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(300); return T.nomes(); };
+    const r = { ontem: await nomesDia(ONTEM), antes: await nomesDia(ANTES) };
+    document.querySelector('[data-alm-hoje]') && document.querySelector('[data-alm-hoje]').click(); await T.dorme(250);
+    const sem = DATA.funcionarios.find((x) => x.nome === 'Helena Sem Cpf');
+    return { ...r, semAdm: !!sem && !sem.admissao, pend: (window.LEMBRETES_V61 ? window.LEMBRETES_V61() : []).filter((l) => /Helena Sem Cpf/.test(l.titulo || '')).map((l) => l.det) };
+  }, { ONTEM, ANTES: dia(-40) });
+  ok(adm.semAdm && adm.ontem.includes('Helena Sem Cpf') && adm.antes.includes('Helena Sem Cpf') && adm.ontem.includes('Gabriel Teste Novo') && adm.antes.includes('Gabriel Teste Novo'), 'cadastro rápido sem data de admissão: a pessoa aparece nas refeições de ontem e de 40 dias atrás, não só a partir do cadastro', adm);
+  ok(adm.pend.length === 1 && /data de admissão/.test(adm.pend[0]), 'o Setor Pessoal recebe a pendência "falta data de admissão" para completar o cadastro', adm);
 
   console.log('Valor das refeições: só daqui pra frente');
   await ir('#/almocoValor', '#almVOk');
