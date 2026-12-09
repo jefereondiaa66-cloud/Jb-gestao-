@@ -63924,10 +63924,27 @@ function venceAl(a){
 }
 const funcAl=a=>{const p=String(a.titulo||'').split(': ');return p.length>1?p[p.length-1]:''};
 let UAL={area:'',q:'',lidas:false};
+/* V240 · "Resolvidas na semana": guarda a data em que cada alerta saiu da lista (a situação foi resolvida) ou foi marcado como lido, num campo NOVO e aditivo
+   ("resolvidas", com "alertasVistos") nas preferências da própria pessoa; o campo "lidas" e os alertas de sempre não mudam. Só roda com a chave ligada. */
+let GRAVA_RES=false;
+function registrarResolvidas(todos){
+ if(GRAVA_RES||typeof APP==='undefined'||!APP.uid||typeof salvarPrefs!=='function')return;
+ const H=hojeISO(),atuais=todos.map(a=>a.key).sort();
+ const vistos=Array.isArray(PREFS.alertasVistos)?PREFS.alertasVistos:null;
+ const res={...(PREFS.resolvidas||{})};let mudou=false;
+ if(vistos)vistos.forEach(k=>{if(!atuais.includes(k)&&!res[k]){res[k]=H;mudou=true}});
+ if(!vistos||JSON.stringify([...vistos].sort())!==JSON.stringify(atuais))mudou=true;
+ if(!mudou)return;
+ const corte=seguro(()=>addDias(H,-60),'');Object.keys(res).forEach(k=>{if(res[k]<corte)delete res[k]});
+ GRAVA_RES=true;
+ Promise.resolve().then(()=>salvarPrefs({alertasVistos:atuais,resolvidas:res})).catch(()=>{}).finally(()=>{GRAVA_RES=false});
+}
+const nResolvidas=()=>{const H=hojeISO(),de=seguro(()=>addDias(H,-7),'');return Object.values(PREFS.resolvidas||{}).filter(d=>d>=de).length};
 function vestirAlertas(c,r){
  const painel=painelDe(c);if(!painel)return;
  const todos=seguro(()=>alertasVisiveis(),[]);const lidas=seguro(()=>PREFS.lidas||{},{});
- const sig=JSON.stringify([todos.map(a=>a.key+(lidas[a.key]?1:0)),UAL]);
+ registrarResolvidas(todos);
+ const sig=JSON.stringify([todos.map(a=>a.key+(lidas[a.key]?1:0)),UAL,nResolvidas()]);
  let sec=c.querySelector(':scope>.vdp-alt2');
  if(sec&&sec.dataset.sig===sig)return;
  if(sec)sec.remove();
@@ -63941,7 +63958,7 @@ function vestirAlertas(c,r){
  sec=document.createElement('section');sec.className='vdp-alt2';sec.dataset.sig=sig;
  sec.innerHTML=`<div class="vdp-fks3"><div class="vdp-fk pri"><div class="vdp-fkr">Urgentes</div><div class="vdp-fkv">${nA}</div><div class="vdp-fks">prioridade alta</div></div>
   <div class="vdp-fk"><div class="vdp-fkr"><i class="vdp-bol" style="--c:#ea7a0b"></i>Atenção</div><div class="vdp-fkv">${nM}</div><div class="vdp-fks">prioridade média</div></div>
-  <div class="vdp-fk"><div class="vdp-fkr"><i class="vdp-bol" style="--c:#16a34a"></i>Já lidas</div><div class="vdp-fkv">${nL}</div><div class="vdp-fks">marcadas como lidas</div></div></div>
+  <div class="vdp-fk"><div class="vdp-fkr"><i class="vdp-bol" style="--c:#16a34a"></i>Resolvidas na semana</div><div class="vdp-fkv" data-vdp-res>${nResolvidas()}</div><div class="vdp-fks">saíram da lista ou foram marcadas como lidas · ${nL} lida${nL===1?'':'s'} agora</div></div></div>
   <div class="vdp-card vdp-tabcard"><div class="vdp-tch"><h2>Pendências</h2><span class="vdp-n">por prioridade</span></div>
   <div class="vdp-filtros"><input type="search" class="vdp-bq" placeholder="Pesquisar" aria-label="Pesquisar nas pendências" value="${esc(UAL.q)}" autocomplete="off"><div class="vdp-pills" role="group" aria-label="Área"><button type="button" class="vdp-sub ${UAL.area?'':'on'}" data-vdp-area="">Todas<em>${base.length}</em></button>${areas.map(a=>`<button type="button" class="vdp-sub ${UAL.area===a?'on':''}" data-vdp-area="${esc(a)}">${esc(a)}<em>${base.filter(x=>areaAl(x)===a).length}</em></button>`).join('')}</div>
   <label class="vdp-chk"><input type="checkbox" data-vdp-lidas ${UAL.lidas?'checked':''}> mostrar as já lidas</label></div>
@@ -63954,11 +63971,16 @@ function vestirAlertas(c,r){
  let det=c.querySelector(':scope>.vdp-antigo');
  if(!det){det=document.createElement('details');det.className='vdp-antigo';det.open=true;det.innerHTML='<summary>Lista de sempre · filtros e marcar como lido</summary>';painel.insertAdjacentElement('beforebegin',det);det.appendChild(painel)}
  det.insertAdjacentElement('beforebegin',sec);
+/* "Mandar lembretes": o jeito que o programa já usa para o WhatsApp (link wa.me com o texto pronto; a pessoa escolhe o contato). A função jb-whatsapp só manda o resumo diário aos donos, pelo banco; mandar a cada funcionário por ela exigiria uma ação nova e um modelo aprovado pela Meta. */
+ const acd=c.querySelector(':scope>.sec-cab .acoes');
+ if(acd){let wa=acd.querySelector('[data-vdp-wal]');if(!wa){wa=document.createElement('a');wa.className='btn';wa.dataset.vdpWal='';wa.target='_blank';wa.rel='noopener';wa.innerHTML=ic('enviar')+'Mandar lembretes';acd.insertBefore(wa,acd.firstChild)}
+  const linhasWa=nao.slice(0,25).map(x=>'• '+String(x.titulo||'')+(x.det?' — '+x.det:''));
+  wa.href='https://wa.me/?text='+encodeURIComponent('Pendências do Setor Pessoal em '+fData(hojeISO())+' ('+nao.length+'):\n'+linhasWa.join('\n')+(nao.length>25?'\n… e mais '+(nao.length-25):''))}
  const byKey=k=>todos.find(a=>a.key===k);
  sec.addEventListener('click',e=>{
   const ar=e.target.closest('[data-vdp-area]');if(ar){UAL.area=ar.dataset.vdpArea;vestirAlertas(c,r);return}
   const ab=e.target.closest('[data-vdp-abrir]');if(ab){const a=byKey(ab.dataset.vdpAbrir);if(a&&a.rota)JBNAV.ir(a.rota);return}
-  const li=e.target.closest('[data-vdp-lido]');if(li){marcarLidas([li.dataset.vdpLido],li.dataset.v==='1');return}
+  const li=e.target.closest('[data-vdp-lido]');if(li){if(li.dataset.v==='1'){const H=hojeISO();PREFS={...PREFS,resolvidas:{...(PREFS.resolvidas||{}),[li.dataset.vdpLido]:H}}}marcarLidas([li.dataset.vdpLido],li.dataset.v==='1');return}
   const tr=e.target.closest('tr[data-vdp-al]');if(tr&&!e.target.closest('button,a,input')){const a=byKey(tr.dataset.vdpAl);if(a&&a.rota)JBNAV.ir(a.rota)}
  });
  sec.querySelector('[data-vdp-lidas]').addEventListener('change',e=>{UAL.lidas=e.target.checked;vestirAlertas(c,r)});
@@ -63998,6 +64020,9 @@ function vestirVariacoes(c,r){
  const sec=document.createElement('section');sec.className='vdp-card vdp-tabcard vdp-var';
  sec.innerHTML=`<div class="vdp-tch"><h2>${esc(mm(D.M))} × ${esc(mm(D.Mp).toLowerCase())}</h2><span class="vdp-n">folha estimada, pessoa por pessoa</span></div><div class="vdp-twrap"><table class="vdp-tab"><thead><tr><th>Item</th><th class="num">${esc(mc(D.Mp))}</th><th class="num">${esc(mc(D.M))}</th><th class="num">Diferença</th><th>Por quê</th></tr></thead><tbody>${L.map(([i,a,b,w],k)=>`<tr${k===L.length-1?' class="vdp-tot"':''}><td data-l="Item"><b>${esc(i)}</b></td><td data-l="${esc(mc(D.Mp))}" class="num">${esc(fMoeda(a))}</td><td data-l="${esc(mc(D.M))}" class="num">${esc(fMoeda(b))}</td><td data-l="Diferença" class="num"><b>${esc(dif(a,b))}</b></td><td data-l="Por quê">${esc(w||(b>a?'mais horas extras lançadas':b<a?'menos horas extras lançadas':'sem mudança')) }</td></tr>`).join('')}</tbody></table></div><div class="vdp-trod"><span>Cada número é a soma do extrato do mês de cada pessoa; só leitura.</span></div>`;
  alvo.insertAdjacentElement('afterbegin',sec);
+ const tch=sec.querySelector('.vdp-tch');
+ if(tch){const b=document.createElement('button');b.type='button';b.className='vdp-bt vdp-bexp';b.dataset.vdpPdf='';b.innerHTML=ic('baixar')+'PDF';tch.appendChild(b);
+  b.onclick=()=>{try{exportar('pdf','Variacoes_'+D.M,[{k:'i',l:'Item'},{k:'a',l:mc(D.Mp),t:'moeda'},{k:'b',l:mc(D.M),t:'moeda'},{k:'d',l:'Diferença',t:'moeda'},{k:'w',l:'Por quê'}],L.map(([i,x,y,w])=>({i,a:x,b:y,d:Math.round((y-x)*100)/100,w})),'Variações mês a mês · '+mm(D.M)+' × '+mm(D.Mp).toLowerCase())}catch(e){toast('Não foi possível gerar o PDF.','erro')}}}
 }
 G.reg('funcionarios',vestirFuncionarios);
 G.reg('dpvariacoes',vestirVariacoes);
@@ -64120,6 +64145,26 @@ html.vis-vc body.vc-dp .vdp-bar.vdp-venc{background:repeating-linear-gradient(13
 @media (max-width:760px){
 html.vis-vc body.vc-dp .vdp-gh,html.vis-vc body.vc-dp .vdp-gl{grid-template-columns:96px minmax(480px,1fr)}
 }
+
+/* cabeçalho: a descrição cabe numa linha como no desenho; os botões vão para a direita (ou para a linha de baixo, se faltar lugar) */
+html.vis-vc body.vc-dp .sec-cab .sec-id{flex:1 1 600px}
+html.vis-vc body.vc-dp .sec-cab .sec-id p{max-width:640px}
+html.vis-vc body.vc-dp .sec-cab .acoes{flex:0 1 auto;max-width:100%}
+html.vis-vc body.vc-dp .sec-cab .acoes .btn svg{flex:none}
+@media (max-width:760px){
+html.vis-vc body.vc-dp .sec-cab .sec-id{flex:1 1 100%}
+}
+html.vis-vc body.vc-dp .sec-cab .acoes:has(.vdp-red) .btn.pri:not(.vdp-red) svg{stroke:currentColor;color:#16161a}
+/* Ficha › Contrato e salário */
+html.vis-vc body.vc-dp .vdp-fctr{margin:0 0 12px}
+html.vis-vc body.vc-dp .vdp-dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 18px;margin:0}
+html.vis-vc body.vc-dp .vdp-dl div{min-width:0}
+html.vis-vc body.vc-dp .vdp-dl dt{font-size:11px;color:#7a7a84}
+html.vis-vc body.vc-dp .vdp-dl dd{margin:2px 0 0;font-size:13px;font-weight:650;color:#111114;overflow-wrap:anywhere}
+html.vis-vc body.vc-dp .vdp-fctra{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+@media (max-width:760px){
+html.vis-vc body.vc-dp .vdp-dl{grid-template-columns:minmax(0,1fr)}
+}
 </style>
 <script id="vidro-dp-3">
 /* ================= V240 · "Vidro claro" · Setor Pessoal (DP), parte 2: Ponto, Lançamentos, Folha, Férias e Afastamentos (09/12/2026) =================
@@ -64210,7 +64255,7 @@ function cab(c,o){
  if(ac&&o.depois)o.depois.forEach(([id,html,tag,href,cls])=>{if(ac.querySelector('[data-vdp-x="'+id+'"]'))return;const b=document.createElement(tag||'button');b.className='btn '+(cls||'');if(tag==='a'){b.href=href||'#/painel';b.dataset.vdpIr=''}else b.type='button';b.dataset.vdpX=id;b.innerHTML=html;ac.appendChild(b)});
  if(ac&&o.vermelho){const b=ac.querySelector(o.vermelho);if(b){ac.querySelectorAll('.vdp-red').forEach(x=>{if(x!==b)x.classList.remove('vdp-red')});b.classList.add('vdp-red')}}
 }
-const atualizar=()=>{try{G.vestir()}catch(e){}};
+const refazer=()=>{try{G.vestir()}catch(e){}};
 
 /* ---------- ações das peças (um ouvinte só) ---------- */
 const ACAO={};
@@ -64218,8 +64263,8 @@ const MEXE=new Set();
 document.addEventListener('click',e=>{
  if(!ligado()||!document.body.classList.contains('vc-dp'))return;
  const t=e.target;let b;
- if((b=t.closest('[data-vdp-pill]'))){const [k,p]=b.dataset.vdpPill.split('|');const s=est(k);s.pill=p;s.lim=30;atualizar();return}
- if((b=t.closest('[data-vdp-mais]'))){est(b.dataset.vdpMais).lim+=30;atualizar();return}
+ if((b=t.closest('[data-vdp-pill]'))){const [k,p]=b.dataset.vdpPill.split('|');const s=est(k);s.pill=p;s.lim=30;refazer();return}
+ if((b=t.closest('[data-vdp-mais]'))){est(b.dataset.vdpMais).lim+=30;refazer();return}
  if((b=t.closest('[data-vdp-exp]'))){const f=EXP[b.dataset.vdpExp];if(!f)return;const x=f();if(typeof exportarMenu==='function')exportarMenu(b,x.nome,x.titulo,x.cols,x.rows);else exportar('xlsx',x.nome,x.cols,x.rows,x.titulo);return}
  if((b=t.closest('[data-vdp-ac]'))){const f=ACAO[b.dataset.vdpAc];if(f){e.preventDefault();f(b,e)}return}
  if((b=t.closest('tr[data-vdp-go]'))&&!t.closest('a,button,input,select')){JBNAV.ir(b.dataset.vdpGo);return}
@@ -64231,10 +64276,10 @@ document.addEventListener('keydown',e=>{
 let TQ=null;
 document.addEventListener('input',e=>{
  const q=e.target.closest&&e.target.closest('input[data-vdp-q]');if(!q||!ligado())return;
- clearTimeout(TQ);TQ=setTimeout(()=>{const s=est(q.dataset.vdpQ);s.q=q.value;s.lim=30;FOCO=q.dataset.vdpQ;atualizar()},220)});
+ clearTimeout(TQ);TQ=setTimeout(()=>{const s=est(q.dataset.vdpQ);s.q=q.value;s.lim=30;FOCO=q.dataset.vdpQ;refazer()},220)});
 document.addEventListener('change',e=>{
  const s=e.target.closest&&e.target.closest('[data-vdp-sel]');if(!s||!ligado())return;
- const [k,campo]=s.dataset.vdpSel.split('|');est(k)[campo]=s.value;est(k).lim=30;atualizar()});
+ const [k,campo]=s.dataset.vdpSel.split('|');est(k)[campo]=s.value;est(k).lim=30;refazer()});
 
 /* ---------- o que as telas de sempre guardam como "função escolhida" ---------- */
 const irAba=(g,m,l)=>G.abrirAba(g,m,l);
@@ -64255,7 +64300,7 @@ ACAO.vcr=b=>{const m=b.dataset.m,id=b.dataset.id,k=b.dataset.k;const tr=document
 const MEMO={};
 const memo=(k,chave,fn)=>{const m=MEMO[k];if(m&&m.c===chave)return m.v;const v=fn();MEMO[k]={c:chave,v};return v};
 
-window.JB_VIDRO_DP3=Object.freeze({baseMod,mesSel,vcrBtns,memo,G,seguro,N,ligado,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,bol,corAv,avatar,selo,pessoas,ativosDP,emp,EST,est,fk,fks,ind,inds,card,duo,vazio,tabela,EXP,btnExp,pesq,antigo,peca,cab,atualizar,ACAO,irAba,abrirLancar,pontoDe,addD,quem,setFoco:k=>{FOCO=k},MESES});
+window.JB_VIDRO_DP3=Object.freeze({baseMod,mesSel,vcrBtns,memo,G,seguro,N,ligado,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,bol,corAv,avatar,selo,pessoas,ativosDP,emp,EST,est,fk,fks,ind,inds,card,duo,vazio,tabela,EXP,btnExp,pesq,antigo,peca,cab,refazer,ACAO,irAba,abrirLancar,pontoDe,addD,quem,setFoco:k=>{FOCO=k},MESES});
 
 /* ================= PONTO ================= */
 
@@ -64344,7 +64389,7 @@ function vestirPontoHoje(c,r){
    {rot:'Sem cadastro facial',cor:'#64748b',val:D.semRosto.length,sub:'a cadastrar',go:'#/pontoGestao/funcionarios'}],5)
    +duo(card('Presença por setor','agora',barras),card('Precisa de ação',acoes.length,acHtml),'vdp-duo11')+tab});
  if(s){
-  const d=s.querySelector('[data-vdp-dia]');if(d)d.addEventListener('change',()=>{PONTO_DIA.dia=d.value||hojeISO();atualizar()});
+  const d=s.querySelector('[data-vdp-dia]');if(d)d.addEventListener('change',()=>{PONTO_DIA.dia=d.value||hojeISO();refazer()});
  }
 }
 /* botões do cabeçalho e ações das linhas: usam o que a tela de sempre já faz (clique no elemento dela) */
@@ -64364,7 +64409,7 @@ G.reg('pontoGestao',vestirPontoHoje);
 
 /* ================= FÉRIAS: programação em linha do tempo, períodos aquisitivos, quem está de férias e controle ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,atualizar,ACAO,quem,baseMod,card,addD,emp}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,card,addD,emp}=window.JB_VIDRO_DP3;
 const nomeDe=id=>seguro(()=>F(id).nome,'—');
 const plural=(n,s,p)=>n+' '+(n===1?s:p);
 const dot=(t,c)=>`<span class="vdp-tp" data-c="${c}">${esc(t)}</span>`;
@@ -64452,7 +64497,7 @@ G.reg('feriasctrl',vestirControleFerias);
 
 /* ================= FOLHA: Folha do mês, Conferência antes de fechar, Folha quinzenal, Custo com pessoal, Controle do funcionário, Relatórios da folha ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,inds,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,atualizar,ACAO,quem,baseMod,mesSel,ativosDP,card,duo,avatar,emp,memo,addD}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,inds,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,mesSel,ativosDP,card,duo,avatar,emp,memo,addD}=window.JB_VIDRO_DP3;
 const nomeDe=id=>seguro(()=>F(id).nome,'—');
 const plural=(n,s,p)=>n+' '+(n===1?s:p);
 const mesAnt=(m,n)=>seguro(()=>mesMenos(m,n),m);
@@ -64706,7 +64751,7 @@ G.reg('relatorios',vestirRelatorio);
 
 /* ================= LANÇAMENTOS: Lançar para funcionário e Pagamento por produção ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,atualizar,ACAO,quem,baseMod,mesSel,ativosDP,card}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,mesSel,ativosDP,card}=window.JB_VIDRO_DP3;
 const nomeDe=id=>seguro(()=>F(id).nome,'—');
 const plural=(n,s,p)=>n+' '+(n===1?s:p);
 const trocaTexto=(el,txt)=>{if(!el)return;const tn=[...el.childNodes].reverse().find(n=>n.nodeType===3&&n.textContent.trim());if(tn&&tn.textContent.trim()!==txt)tn.textContent=txt};
@@ -64795,7 +64840,7 @@ G.reg('producao',vestirProducao);
 
 /* ================= LANÇAMENTOS E AFASTAMENTOS: telas de lista do desenho (indicadores + tabela com abas) ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,card,duo,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,atualizar,ACAO,addD,quem,baseMod,mesSel,vcrBtns,memo,ativosDP}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,card,duo,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,addD,quem,baseMod,mesSel,vcrBtns,memo,ativosDP}=window.JB_VIDRO_DP3;
 const trocaTexto=(el,txt)=>{if(!el)return;const tn=[...el.childNodes].reverse().find(n=>n.nodeType===3&&n.textContent.trim());if(tn&&tn.textContent.trim()!==txt)tn.textContent=txt};
 const nomeDe=id=>seguro(()=>F(id).nome,'—');
 const plural=(n,s,p)=>n+' '+(n===1?s:p);
@@ -64908,7 +64953,7 @@ G.reg('afastamentos',vestirAfast);
 
 /* ================= PONTO E FOLHA: Direitos do empregado, Adicional noturno, Jornadas e feriados, Tabelas de INSS e IRRF, Cadastros faciais ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,atualizar,ACAO,quem,baseMod,mesSel,ativosDP,card,duo,avatar,emp,corAv,vcrBtns}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,mesSel,ativosDP,card,duo,avatar,emp,corAv,vcrBtns}=window.JB_VIDRO_DP3;
 const nomeDe=id=>seguro(()=>F(id).nome,'—');
 const plural=(n,s,p)=>n+' '+(n===1?s:p);
 const itemAtual=()=>seguro(()=>(typeof MI_AT==='number'&&MI_AT>=0)?MITENS[MI_AT]:null,null);
@@ -65026,9 +65071,55 @@ G.reg('config',vestirConfig);
 G.reg('pontoGestao',vestirRostos);
 })();
 
+/* ----- Ficha › Contrato e salário (o desenho só traz a aba Resumo; esta aba mostra o contrato e o salário com os dados de verdade) ----- */
+(()=>{
+const {G,seguro,sens,pd,R,dmy,fks,card,selo,hojeISO,nf}=window.JB_VIDRO_DP3;
+function vestirContrato(c,r){
+ if(r.x!=='cadastro')return;
+ const f=seguro(()=>F(r.id),null);const corpo=c.querySelector('#fxCorpo');if(!f||!corpo)return;
+ const j=seguro(()=>(CFG.jornadas||[]).find(x=>x.id===f.jornadaId),null);
+ const alts=pd('alteracoes')?(DATA.alteracoes||[]).filter(a=>a.funcionarioId===f.id&&a.situacao==='Aplicada no cadastro'&&a.salarioNovo).sort((a,b)=>String(b.vigencia||'').localeCompare(String(a.vigencia||''))):[];
+ const al=alts[0];const H=hojeISO();
+ const sig=JSON.stringify([f.id,f.salario,f.tipoContratacao,f.terminoContrato,f.admissao,sens(),alts.length]);
+ let s=corpo.querySelector(':scope>.vdp-fctr');if(s&&s.dataset.sig===sig)return;if(s)s.remove();
+ s=document.createElement('section');s.className='vdp-card vdp-fctr';s.dataset.sig=sig;
+ const forma=seguro(()=>formaRem(f),f.formaRemuneracao||'—');
+ const sal=sens()?seguro(()=>/di[aá]ria/i.test(forma)?R(valorDiariaF(f.id))+' por dia':R(salarioF(f.id)),'—'):'oculto para o seu acesso';
+ const tempo=f.admissao?seguro(()=>{const d=Math.floor((new Date(H+'T12:00')-new Date(f.admissao+'T12:00'))/864e5);const a=Math.floor(d/365.25),m=Math.floor((d-a*365.25)/30.44);return (a?a+' ano'+(a===1?'':'s')+' e ':'')+m+' mes'+(m===1?'':'es')},''):'';
+ const L=[['Tipo de contratação',f.tipoContratacao||'—'],['Cargo e setor',[f.cargo,f.setor].filter(Boolean).join(' · ')||'—'],['Admissão',f.admissao?dmy(f.admissao)+(tempo?' ('+tempo+')':''):'—'],['Jornada',j?j.nome:(f.entrada&&f.saida?f.entrada+'–'+f.saida:'—')],['Forma de remuneração',forma],['Salário',sal],
+  ['Última alteração salarial',al&&sens()?dmy(al.vigencia)+' · '+R(al.salarioAnterior)+' → '+R(al.salarioNovo):(al?dmy(al.vigencia):'nenhuma')],['Forma de pagamento',f.formaPagamento||'—'],...(f.terminoContrato?[['Fim do contrato',dmy(f.terminoContrato)]]:[])];
+ s.innerHTML=`<div class="vdp-ch"><h2>Contrato e salário</h2><span class="vdp-n">dados do cadastro</span></div><dl class="vdp-dl">${L.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl>
+  <div class="vdp-fctra">${pd('alteracoes','e')?'<a class="vdp-bt" href="#/alteracoes/novo" data-vdp-ir>Alteração salarial</a>':''}${pd('alteracoes')?'<a class="vdp-bt" href="#/alteracoes" data-vdp-ir>Histórico salarial</a>':''}${pd('contratos')?'<a class="vdp-bt" href="#/contratos" data-vdp-ir>Contratos</a>':''}</div>`;
+ corpo.insertAdjacentElement('afterbegin',s);
+}
+G.reg('ficha',vestirContrato);
+})();
+
+/* ----- Quem recebe por quinzena (#/funcionarios com o filtro "Recebe por quinzena"): indicadores acima da lista que a parte 1 já filtra ----- */
+(()=>{
+const {G,seguro,sens,fks,hojeISO,ativosDP}=window.JB_VIDRO_DP3;
+function vestirQuinzenaPessoas(c,r){
+ if(r.id)return;
+ const st=seguro(()=>ui('funcionarios'),null);if(!st||!st.f||st.f._quinzena!=='Recebe por quinzena')return;
+ const h=c.querySelector(':scope>.sec-cab h1'),p=c.querySelector(':scope>.sec-cab .sec-id p');
+ if(h&&h.textContent!=='Quem recebe por quinzena')h.textContent='Quem recebe por quinzena';
+ if(p)p.textContent='Funcionários que recebem em duas partes no mês (CLT com adiantamento ou diaristas).';
+ const ps=ativosDP().filter(f=>seguro(()=>ehQuinzenal(f),false));
+ const clt=ps.filter(f=>seguro(()=>temCarteira(f.tipoContratacao),false)).length;
+ const Q=seguro(()=>CFG.quinzena,{})||{};
+ const sig=JSON.stringify([ps.map(f=>f.id).join(','),clt,Q.corte,Q.pag1,Q.pag2]);
+ let s=c.querySelector(':scope>.vdp-qzp');if(s&&s.dataset.sig===sig)return;if(s)s.remove();
+ s=document.createElement('section');s.className='vdp-qzp vdp-topo';s.dataset.sig=sig;
+ s.innerHTML=fks([{pri:1,rot:'Por quinzena',val:ps.length,sub:clt+' CLT + '+(ps.length-clt)+' sem carteira'},{rot:'1ª quinzena',cor:'#2563eb',val:'dia '+(Q.pag1||'—'),sub:'dias 1 a '+(Q.corte||15)+' (corte no dia '+(Q.corte||15)+')'},{rot:'2ª quinzena',cor:'#16a34a',val:'dia '+(Q.pag2||'—'),sub:'o restante do mês'}],3);
+ const alvo=c.querySelector(':scope>.vdp-func')||c.querySelector(':scope>.vdp-antigo');
+ if(alvo)alvo.insertAdjacentElement('beforebegin',s);else c.appendChild(s);
+}
+G.reg('funcionarios',vestirQuinzenaPessoas);
+})();
+
 /* ================= PONTO (continuação): Espelho, Diário, Faltas, Horas extras ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,inds,card,duo,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,atualizar,ACAO,pontoDe,addD,quem,baseMod,mesSel,vcrBtns,memo,MESES,emp,ativosDP}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,inds,card,duo,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,pontoDe,addD,quem,baseMod,mesSel,vcrBtns,memo,MESES,emp,ativosDP}=window.JB_VIDRO_DP3;
 const cap=s=>String(s||'').charAt(0).toUpperCase()+String(s||'').slice(1);
 const hhmm=m=>{m=Math.round(m);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 const trocaTexto=(el,txt)=>{if(!el)return;const tn=[...el.childNodes].reverse().find(n=>n.nodeType===3&&n.textContent.trim());if(tn&&tn.textContent.trim()!==txt)tn.textContent=txt};

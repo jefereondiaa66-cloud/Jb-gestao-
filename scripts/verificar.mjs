@@ -1333,8 +1333,8 @@ teste('vidro', 'Produção no visual "Vidro claro", parte 3 (V206): janela de la
 teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, só nas telas do DP, só aparência e leitura; a única gravação é a de sempre (marcar alerta como lido)', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
-  const somem = { 'vidro-dp': ['.c2-home .c2-ola', '.vdp-faixa::-webkit-scrollbar'], 'vidro-dp-2': ['#resumoMod', '.fx-abas', '.vdp-tab:not(.vdp-semana) thead'] };
-  for (const id of ['vidro-dp', 'vidro-dp-2']) {
+  const somem = { 'vidro-dp': ['.c2-home .c2-ola', '.vdp-faixa::-webkit-scrollbar'], 'vidro-dp-2': ['#resumoMod', '.fx-abas', '.vdp-tab:not(.vdp-semana) thead'], 'vidro-dp-3': ['.vdp-fsp'] };
+  for (const id of ['vidro-dp', 'vidro-dp-2', 'vidro-dp-3']) {
     const m = new RegExp('<style id="' + id + '">([\\s\\S]*?)</style>').exec(app); assert.ok(m, 'aparência do ' + id);
     const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
     const regras = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length > 40, 'regras lidas em ' + id);
@@ -1345,7 +1345,10 @@ teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, s
     const j = new RegExp('<script id="' + id + '">([\\s\\S]*?)</script>').exec(app); assert.ok(j, 'bloco ' + id); const b = j[1];
     assert.ok(!/classList\.(add|toggle|remove)\(\s*['"]vis-vc|className\s*\+?=[^;\n]*vis-vc/.test(b), 'não liga a chave por conta própria');
     assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
-    assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|gravarVersao|chamar|fetch)\s*\(/.test(b) && !/\.set\(|localStorage|jbcore|execute_sql/.test(b), 'só chama funções que leem (ou a gravação de sempre da tela antiga)');
+    /* única gravação nova (V240): a data em que um alerta foi resolvido, num campo NOVO e aditivo das preferências da própria pessoa ("resolvidas"); "lidas" não muda */
+    const bl = id === 'vidro-dp-2' ? b.replace('salvarPrefs({alertasVistos:atuais,resolvidas:res})', '') : b;
+    assert.ok(id !== 'vidro-dp-2' || b.includes('salvarPrefs({alertasVistos:atuais,resolvidas:res})'), 'a data de "resolvida" é guardada em campo novo');
+    assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|gravarVersao|chamar|fetch)\s*\(/.test(bl) && !/\.set\(|localStorage|jbcore|execute_sql/.test(bl), 'só chama funções que leem (ou a gravação de sempre da tela antiga)');
   }
   const b1 = /<script id="vidro-dp">([\s\S]*?)<\/script>/.exec(app)[1], b2 = /<script id="vidro-dp-2">([\s\S]*?)<\/script>/.exec(app)[1];
   assert.ok(b1.includes("const ligado=()=>document.documentElement.matches('.vis-vc');") && b1.includes("const on=ligado()&&ROTAS.includes(r.mod);") && b1.includes("b.classList.toggle('vc-dp',on);"), 'só com a chave e só nas telas do DP');
@@ -1358,6 +1361,7 @@ teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, s
   assert.ok((b2.match(/marcarLidas\(/g) || []).length === 1, 'a única função que grava é a marcarLidas, da tela antiga');
   assert.ok(b2.includes("det.className='vdp-antigo'") && b2.includes('det.appendChild(painel)'), 'a lista de sempre é movida (o mesmo elemento), não recriada');
   if (ci) assert.ok(ci.includes('node scripts/testar-vidro-pessoal.mjs'), 'teste no navegador roda na conferência automática');
+  if (ci) assert.ok(ci.includes('node scripts/testar-vidro-pessoal-2.mjs'), 'teste da parte 2 (ponto, lançamentos, folha, férias e afastamentos) roda na conferência automática');
 });
 
 teste('producao-mes', 'Maromba, Paradas e Desenforna abrem no mês atual e a média por hora usa só os dias com horário (V208); só o filtro inicial e o texto dos cartões mudam', () => {

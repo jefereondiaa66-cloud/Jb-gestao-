@@ -51,13 +51,17 @@ const ROTAS = ['painel', 'alertas', 'ia', 'lancar', 'funcionarios', 'ficha/f01',
 const ver = () => {
   const c = document.getElementById('conteudo');
   const vis = (e) => (e.offsetParent !== null || !!e.closest('details.vdp-antigo')) && !e.closest('.abas-trab');
-  const tx = (e) => (e.closest('details.vdp-antigo') ? e.textContent : e.innerText);
+  const tx = (e) => { const d = e.closest('details.vdp-antigo'); return d && !d.open ? e.textContent : e.innerText; };   /* a tela de sempre fica aberta: o texto sai como na tela; fechada, só pelo textContent */
   /* o contador no fim do rótulo ("Ativos 9") não conta: muda com os dados e com o jeito de quebrar a linha */
   const t = (s) => [...new Set([...c.querySelectorAll(s)].filter(vis).map((e) => tx(e).replace(/\s+/g, ' ').trim().toLowerCase().replace(/[\s\d]+$/, '')).filter((x) => x && x.length < 70))];
   return { h: t('h1,h2,h3'), b: t('button,a.btn,.btn'), a: t('[role=tab],.pm-sub a,.dir-aba,.sv-abas a,.ms-area a'), th: t('th'), l: t('label') };
 };
 /* peças que a tela nova troca de nome ou de lugar de propósito (o desenho pede): a função continua, conferida abaixo */
-const TROCADAS = new Set(['cadastro', 'resumo', 'lançamentos', 'direitos', 'documentos', 'histórico disciplinar', 'histórico']);
+const TROCADAS = new Set(['cadastro', 'resumo', 'lançamentos', 'direitos', 'documentos', 'histórico disciplinar', 'histórico',
+  /* parte 2 (V240): títulos e rótulos de botão que o desenho troca; o botão é o mesmo elemento, com a mesma ação (conferido em testar-vidro-pessoal-2.mjs) */
+  'lançamentos do funcionário', 'ponto e jornada', 'diário do departamento pessoal', 'novo registro do diário', 'horas extras', 'nova hora extra', 'fechamento da folha', 'fechar folha de dezembro de', 'folha quinzenal',
+  'controle do funcionário', 'novo vale', 'produção e pagamento por produção', 'novo lançamento de produção', 'despesas com pessoal', 'conferência da folha', 'férias e períodos aquisitivos', 'férias vencidas e a vencer',
+  'nova férias', 'novo lançamento de alimentação', 'nova diária', 'gestão do ponto', 'abrir o ponto facial']);
 const escritas = (page) => page.evaluate(() => JSON.stringify([...window.__srv.estado.docs.entries()].map(([k, v]) => [k, JSON.stringify(v).length])));
 
 const browser = await chromium.launch();
