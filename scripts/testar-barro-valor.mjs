@@ -86,12 +86,12 @@ try {
     ok(a.ton === 222.5 && a.valor === 1372, `cálculo do consumo: 100.000 tijolos = ${a.ton} t = R$ ${a.valor}`);
     ok(a.cons && a.cons.v === '222,50 t', `cartão "Consumo do mês" com a tonelada (${a.cons && a.cons.v})`);
     ok(a.val && /1\.372,00/.test(a.val.v) && /222,50 t × R\$\s6,1663\/t/.test(a.val.s), `cartão "Valor do barro consumido" com o valor em R$ (${a.val && a.val.v} · ${a.val && a.val.s})`);
-    ok(a.ct && /6,1663/.test(a.ct.v) && /valor de referência/.test(a.ct.s) && !/R\$\s0,00/.test(a.ct.v + a.ct.s), `sem extração, o custo por tonelada é o valor de referência, não R$ 0,00 (${a.ct && a.ct.v} · ${a.ct && a.ct.s})`);
+    ok(!a.ct, 'V233: sem extração, o custo por tonelada não aparece no painel da Extração (o R$ 6,1663/t vale só no consumo e no estoque)');
     ok(a.cc && a.cc.v === '—', `custo por carrada sem extração aparece como "—", não R$ 0,00 (${a.cc && a.cc.v})`);
     ok(a.est && /valor R\$/.test(a.est.s), `cartão do estoque com o valor (${a.est && a.est.s})`);
     ok(/toneladas × R\$\s6,1663\/t/.test(a.rod), 'a nota do Início explica o valor do barro (toneladas × R$ 6,1663/t)');
     const c = await page.evaluate(async () => { await T.ir('#/barroCusto'); return { ct: T.kpi('CUSTO POR TONELADA'), val: T.kpi('Valor do barro consumido') }; });
-    ok(c.ct && /6,1663/.test(c.ct.v) && /valor de referência/.test(c.ct.s), `Custo do barro: custo por tonelada pelo valor de referência (${c.ct && c.ct.v})`);
+    ok(c.ct && /6,1663/.test(c.ct.v) && /valor de referência/.test(c.ct.s) && /última extração/.test(c.ct.s), `V233: Custo do barro: custo por tonelada = referência da última extração (${c.ct && c.ct.v} · ${c.ct && c.ct.s})`);
     ok(c.val && /1\.372,00/.test(c.val.v), `Custo do barro: valor do barro consumido em R$ (${c.val && c.val.v})`);
     const e = await page.evaluate(async () => { await T.ir('#/barroEst'); return { cons: T.kpi('Consumido em'), agora: T.kpi('Estoque agora') }; });
     ok(e.cons && /1\.372,00/.test(e.cons.s) && e.cons.v === '222,50 t', `Estoque: consumido no mês com tonelada e valor (${e.cons && e.cons.v} · ${e.cons && e.cons.s})`);
@@ -102,7 +102,7 @@ try {
   { const { ctx, page, erros } = await abrir(comExtracao);
     const a = await page.evaluate(async () => { await T.ir('#/setor-barro'); const val = T.kpi('Valor do barro consumido');
       await T.ir('#/barroExtracao'); return { ct: T.kpi('Custo por tonelada'), cc: T.kpi('Custo por carrada'), val, est: T.kpi('Estoque de barro') }; });
-    ok(a.ct && /15,00/.test(a.ct.v) && /custo real da extração/.test(a.ct.s) && /1\.800,00/.test(a.ct.s), `com extração, vale o custo real: ${a.ct && a.ct.v} (${a.ct && a.ct.s})`);
+    ok(!a.ct, 'V233: com extração lançada, a Extração não mostra custo por tonelada (a nova extração não mexe no custo da última)');
     ok(a.cc && /180,00/.test(a.cc.v), `custo por carrada real (${a.cc && a.cc.v})`);
     ok(a.val && /1\.372,00/.test(a.val.v), 'o valor do barro consumido continua pelo R$/t vigente (a troca pelo custo real é feita nas Configurações)');
     /* estoque: 500 (saldo inicial) + 120 (extração) − 222,5 (consumo) = 397,5 t × R$ 6,1663 = R$ 2.451,10 */

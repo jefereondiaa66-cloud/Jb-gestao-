@@ -222,15 +222,20 @@ teste('programa', 'Setor do Barro (V124): o valor do barro entra junto da tonela
   const app = ler('app/jb-gestao.html');
   const trecho = (ini, fim) => { const i = app.indexOf(ini); assert.ok(i >= 0, ini); const j = app.indexOf(fim, i + ini.length); assert.ok(j > i, fim); return app.slice(i, j); };
   assert.match(app, /const PRECO_PAD=\[\{desde:'2026-11-01',valorT:6\.1663,origem:'Índices jan–set\/2026 – taxa fixa'\}\]/, 'valor de referência do barro: R$ 6,1663/t desde 01/11/2026');
-  const cust = trecho('function custoTonB(k,de,ate){', '\n/* ritmo:');
-  assert.ok(/if\(k\.ton>0&&k\.total>0\)return\{real:true/.test(cust), 'com extração com custo, vale o custo real');
-  assert.ok(cust.includes("txt:fRt(r.v),sub:'valor de referência"), 'sem extração com custo, o custo por tonelada é o R$/t vigente (nunca R$ 0,00)');
+  const cust = trecho('function custoCarB(k,de,ate){', '\n/* ritmo:');
+  assert.ok(/if\(k\.carradas>0&&k\.total>0\)return\{real:true/.test(cust), 'com extração com custo, o custo por carrada vale o custo real');
+  /* V233: na Extração não existe custo "de referência": sem lançamento com custo, "—" (o R$ 6,1663/t vale só no consumo e no estoque) */
+  assert.ok(!app.includes('function custoTonB(') && cust.includes("txt:'—'"), 'V233: sem extração com custo, o custo por carrada é "—" e a Extração não tem custo por tonelada');
+  assert.ok(app.includes("function custoTonRef(de,ate){return{txt:fRt(refPer(de,ate).v),sub:'valor de referência · custo da última extração'}}"), 'V233: o custo por tonelada do Setor do Barro continua o da última extração (referência)');
+  assert.ok(app.includes("const valorEstB=ton=>r2((+ton||0)*(+precoEm(hoje()).valorT||0));"), 'V233: o valor do estoque de barro continua pelo R$/t de referência (dados do consumo intocados)');
   // V143: o valor do barro consumido fica no painel principal (consumo); os custos e o estoque, no painel da extração
   assert.ok(trecho('function inicioConsB(c){', '\n}\n').includes("'Valor do barro consumido · '"), 'painel do consumo sem o valor do barro consumido');
   const ini = trecho('function painelExtB(c){', '\n}\n');
-  for (const p of ['custoTonB(km,', 'custoCarB(km,', 'valorEstB(est.ton)']) assert.ok(ini.includes(p), 'painel da extração sem ' + p);
+  for (const p of ['custoCarB(km,', 'valorEstB(est.ton)']) assert.ok(ini.includes(p), 'painel da extração sem ' + p);
   assert.ok(!ini.includes('esc(fMoeda(km.porTon))'), 'o painel da extração não pode voltar a mostrar só o custo das extrações (R$ 0,00 sem extração)');
-  assert.ok(trecho('function telaCusto(c){', '\n}\n').includes('custoTonB(k,UC.de,UC.ate)'), 'Custo do barro: custo por tonelada com o valor de referência');
+  assert.ok(trecho('function telaCusto(c){', '\n}\n').includes('custoTonRef(UC.de,UC.ate)'), 'Custo do barro: custo por tonelada = referência da última extração');
+  /* V233: o custo por tonelada do mês só aparece no painel da Extração quando é real; o por carrada mostra "—" até haver lançamentos */
+  assert.ok(!ini.includes("'Custo por tonelada · '+fMes(m)") && ini.includes("'Custo por carrada · '+fMes(m)"), 'V233: painel da Extração sem custo por tonelada (só o por carrada, calculado dos lançamentos)');
   assert.ok(trecho('function telaEstoque(c){\n const e=estoqueB()', '\n}\n').includes('valorEstB(e.ton)'), 'Estoque de barro com o valor');
   assert.ok(trecho('function resumoMes(mes){', '\n}\n').includes('r.consV='), 'resumo do mês com o valor do barro consumido');
   // V124 só mostra: nada é gravado pelas funções novas
@@ -2235,7 +2240,7 @@ teste('vidro', 'V218: janela do lançamento mais bonita e profissional só no vi
   }
 });
 
-teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra → chegada): módulo próprio e separado, botões iguais nos dois setores, compra só entra no estoque pela chegada, conta a pagar sem duplicar', () => {
+teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra → chegada): módulo próprio e separado, botões iguais nos dois setores, compra só entra no estoque pela chegada, sem conta no Financeiro (V233)', () => {
   const app = ler('app/jb-gestao.html');
   const i = app.indexOf('/* ---------- V215 · Compra de diesel do barro'); assert.ok(i >= 0, 'bloco V211');
   const j = app.indexOf('/* ================= rotas =================', i); assert.ok(j > i, 'fim do bloco V215');
@@ -2246,8 +2251,9 @@ teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra �
   /* situação derivada dos recebimentos: nunca gravada como Recebido/Parcial */
   assert.ok(bloco.includes('function statusCB(') && bloco.includes('const recebidoCB='), 'situação calculada pelos recebimentos ligados');
   assert.ok(!/status\s*:\s*'(Recebido|Parcial)'/.test(bloco), 'Recebido e Parcial nunca são gravados');
-  /* conta a pagar: código fixo por compra (repetir não duplica) e só quando compra de fato */
-  assert.ok(bloco.includes("const id='tbc-'+c.id") && bloco.includes('async function tituloCB(') && bloco.includes("DATA.fTitulos.some(t=>t.id===id)"), 'conta a pagar com código fixo tbc-<compra>');
+  /* V233: a compra fica só no Setor do Barro: não cria conta a pagar no Financeiro (e, por isso, não entra na DRE) */
+  assert.ok(!bloco.includes('tituloCB') && !bloco.includes("gravarRegistro('fTitulos'") && !bloco.includes("gravar('fTitulos'") && !bloco.includes('compraBarroId:c.id'), 'V233: a compra do diesel do barro não cria conta no Financeiro');
+  assert.ok(!bloco.includes("'conta','Ver conta a pagar'"), 'V233: sem botão Ver conta a pagar');
   assert.ok(bloco.includes("if(atual.status!=='Orçamento')return atual"), 'comprar duas vezes não cria outra conta');
   /* tela, rota, permissão (a mesma do Reabastecimento), menu e busca */
   assert.ok(bloco.includes('TELAS_V.compraBarro') && bloco.includes("ROTAS_SETOR.push('compraBarro')") && bloco.includes('PERM.compraBarro'), 'tela, rota e permissão da compra');
@@ -2358,8 +2364,8 @@ teste('extracao-barro', 'V232: a compra do diesel do tanque do barro não entra 
   assert.ok(app.includes('const ehDespComb=t=>!!t&&!t.cancelado&&!ehTitDslBarro(t)&&'), 'tela Despesa com combustível');
   assert.ok(app.includes("const ent=L('fTitulos').filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&"), 'resumo do dia');
   assert.ok(app.includes('(DATA.fTitulos||[]).forEach(t=>{if(!t||t.cancelado||ehTitDslBarro(t))return;'), 'movimentações do Combustível');
-  /* a conta a pagar da compra continua sendo criada (nada some do Financeiro) */
-  assert.ok(app.includes("compraBarroId:c.id,pagamentos:[]"), 'a compra continua gerando a conta a pagar');
+  /* V233: a compra nova não cria mais conta; o critério fica para a conta antiga (tbc-) que possa existir */
+  assert.ok(!app.includes('compraBarroId:c.id,pagamentos:[]'), 'a compra nova não gera conta a pagar');
   /* Extração do barro: cartão "Abastecido hoje" ao lado do estoque do tanque */
   const painel = app.slice(app.indexOf('function painelExtB('), app.indexOf('function painelExtB(') + 9000);
   assert.ok(painel.includes("'Abastecido hoje',esc(fL(R.l))") && painel.includes('resumoAbast(m).dia') && painel.indexOf("'Diesel S10 · tanque do barro'") < painel.indexOf("'Abastecido hoje'") && painel.indexOf("'Abastecido hoje'") < painel.indexOf("'Extraído em '"), 'cartão Abastecido hoje logo depois do estoque do tanque');

@@ -30169,11 +30169,15 @@ const fimM=m=>addDias(JB_MES.somar(m,1)+'-01',-1);
 function refPer(de,ate){const h=hoje();const d=ate&&ate<h?ate:(de&&de>h?de:h);const pr=precoEm(d);const t=totCons(consPer(de,ate));
  return{v:t.ton>0&&t.porT!=null?t.porT:+pr.valorT,pr,t}}
 const refMes=m=>refPer(m+'-01',fimM(m));
-function custoTonB(k,de,ate){if(k.ton>0&&k.total>0)return{real:true,v:k.porTon,txt:fMoeda(k.porTon),sub:'custo real da extração · custo total '+fMoeda(k.total)};
- const r=refPer(de,ate);return{real:false,v:r.v,txt:fRt(r.v),sub:'valor de referência · '+(r.pr.origem||'R$/t vigente')}}
+/* V233 (09/12/2026, pedido do Jeferson): a extração nova e a última extração são duas coisas separadas.
+   - No Setor do Barro (consumo, estoque e tela Custo do barro) o custo por tonelada continua sendo o da ÚLTIMA extração
+     (R$ 6,1663/t, valor de referência). A extração nova NÃO mexe nele; só depois que ela fechar o custo é calculado de novo.
+   - Na tela Extração do barro NÃO há custo por tonelada; o custo por carrada só aparece calculado a partir dos lançamentos da
+     extração (frete, combustível, hora-máquina...), nunca estimado nem copiado do ano passado. */
 function custoCarB(k,de,ate){if(k.carradas>0&&k.total>0)return{real:true,txt:fMoeda(k.porCarrada),sub:fC(k.carradas)+' carradas'};
- const tc=+cfgB().tonCarrada;const r=refPer(de,ate);
- return tc>0?{real:false,txt:fMoeda(tc*r.v),sub:'referência: '+fT(tc)+' t por carrada × '+fRt(r.v)+'/t'}:{real:false,txt:'—',sub:'sem extração com custo no período'}}
+ return{real:false,txt:'—',sub:'calculado depois dos lançamentos da extração (combustível e hora-máquina)'}}
+/* custo por tonelada do Setor do Barro = o da última extração (referência); a extração nova não entra aqui até fechar */
+function custoTonRef(de,ate){return{txt:fRt(refPer(de,ate).v),sub:'valor de referência · custo da última extração'}}
 const valorEstB=ton=>r2((+ton||0)*(+precoEm(hoje()).valorT||0));
 /* ritmo: média por dia com produção nos últimos 30 dias */
 function ritmoCons(){const xs=consPer(addDias(hoje(),-30),hoje());const t=totCons(xs);return t.dias?t.ton/t.dias:0}
@@ -30575,8 +30579,8 @@ function telaCusto(c){
   <div class="hero almp-hero">
    ${kpiV('c3','moeda','CUSTO TOTAL DA EXTRAÇÃO',esc(fMoeda(k.total)),esc(k.n+' lançamento(s) · '+fC(k.carradas)+' carradas'),'javascript:void 0')}
    ${(()=>{const x=custoCarB(k,UC.de,UC.ate);return kpiV('c1','cacamba','CUSTO POR CARRADA',esc(x.txt),esc(x.sub),'javascript:void 0')})()}
-   ${(()=>{const x=custoTonB(k,UC.de,UC.ate);return kpiV('c4','barro','CUSTO POR TONELADA',esc(x.txt),esc(x.real?fTt(k.ton)+' extraídas':x.sub),x.real?'javascript:void 0':'#/barroCons')})()}
-   ${kpiV('c2','caixa','Barro consumido na produção',esc(fTt(cons)),esc(cons>0?fMoeda(tc.valor)+' pelo valor de referência'+(k.porTon>0?' · ≈ '+fMoeda(cons*k.porTon)+' pelo custo real do período':''):'sai sozinho pelos lançamentos da maromba'),'#/barroCons')}
+   ${(()=>{const x=custoTonRef(UC.de,UC.ate);return kpiV('c4','barro','CUSTO POR TONELADA',esc(x.txt),esc(x.sub),'#/barroCons')})()}
+   ${kpiV('c2','caixa','Barro consumido na produção',esc(fTt(cons)),esc(cons>0?fMoeda(tc.valor)+' pelo valor de referência (última extração)':'sai sozinho pelos lançamentos da maromba'),'#/barroCons')}
    ${kpiV('c5','moeda','Valor do barro consumido',esc(fMoeda(tc.valor)),esc(fTt(cons)+' × '+fRt(refPer(UC.de,UC.ate).v)+'/t'),'#/barroCons')}
   </div>
   ${C.arrendAtivo?'':'<div class="aviso in" style="margin-bottom:12px"><span>O arrendamento da jazida está fora deste custo (rateio desligado nas <a href="#/barroCfg">Configurações</a>): hoje ele é lançado inteiro no custo geral.</span></div>'}
@@ -31047,7 +31051,6 @@ function painelExtB(c){
     const R=resumoAbast(m).dia;const rec=r3(soma(movsDsl().filter(x=>x.tipo==='entrada'&&!x.estornada&&x.data===h),x=>x.delta));
     return kpiV('c2','chama','Abastecido hoje',esc(fL(R.l)),esc(R.n+' lançamento(s) · custo '+fMoeda(R.c)+(rec>0?' · recebido no tanque hoje '+fL(rec):'')),pode('abastBarro')?'#/abastBarro':'javascript:void 0')})()}
    ${kpiV('c3','cacamba','Extraído em '+fMes(m),esc(fTt(km.ton)),esc(fC(km.carradas)+' carradas · '+xm.length+' lançamento(s)'),'#/barroLanc')}
-   ${(()=>{const x=custoTonB(km,m+'-01',fimM(m));return kpiV('c4','moeda','Custo por tonelada · '+fMes(m),esc(x.txt),esc(x.sub),x.real?'#/barroCusto':'#/barroCfg')})()}
    ${(()=>{const x=custoCarB(km,m+'-01',fimM(m));return kpiV('c2','moeda','Custo por carrada · '+fMes(m),esc(x.txt),esc(x.sub),'#/barroCusto')})()}
    ${kpiV(est.ton<0?'c6':'c5','caixa','Estoque de barro',esc(fTt(est.ton)),esc(fC(est.car)+' carradas · valor '+fMoeda(valorEstB(est.ton))+(est.ton>0&&rit>0?' · dá para ≈ '+fNum(est.ton/rit,0)+' dia(s)':'')),'#/barroEst')}
    ${kpiHoraMaqC(xm,m)}
@@ -31326,7 +31329,7 @@ function ajusteReb(){
    botão de compra; o diesel só entra no estoque quando chega (Novo abastecimento de combustível do barro), e o consumo é lançado na Extração do barro.
    · Fica no mesmo histórico do diesel do barro (tipo "compra"), que NÃO mexe no estoque: só o recebimento vinculado mexe.
    · A situação nunca é gravada à parte: Recebido / Parcial vêm dos recebimentos ligados à compra (estornar o recebimento reabre a compra).
-   · Ao comprar, a conta a pagar vai para o Financeiro no mesmo padrão do abastecimento em posto (código fixo tbc-<compra>: não duplica). */
+   · V233: a compra fica só no Setor do Barro: não gera conta a pagar no Financeiro nem entra na DRE (antes, até a V232, gerava a conta tbc-<compra>). */
 PERM.compraBarro={get v(){return PERM.rebBarro.v},get e(){return PERM.rebBarro.e}};
 if(!ROTAS_SETOR.includes('compraBarro'))ROTAS_SETOR.push('compraBarro');
 {const ab1=ABAS_V;ABAS_V=function(s){const a=ab1(s);if(s==='combustivel'&&pode('compraBarro')){const t={r:'#/compraBarro',m:'compraBarro',ic:'carrinho',l:'Compra de combustível do barro',at:['compraBarro']};
@@ -31388,21 +31391,13 @@ function novoCPB(){Object.assign(CPB,{id:novoId(),ed:false,fornId:'',fornNome:''
 const totCB=()=>r2(r3(n0(CPB.litros))*r4(n0(CPB.precoL)));
 const htmlCalcCB=()=>`<div><span>Quantidade</span><b>${esc(fL(r3(n0(CPB.litros))))}</b></div><div><span>Preço por litro</span><b>${esc(fPL(r4(n0(CPB.precoL))))}</b></div><div class="rb-novo"><span>Total da compra</span><b>${esc(fMoeda(totCB()))}</b></div>`;
 
-/* conta a pagar no Financeiro (no padrão do abastecimento em posto a prazo); código fixo, então repetir não duplica */
-async function tituloCB(c){
- const id='tbc-'+c.id;if(DATA.fTitulos.some(t=>t.id===id))return id;
- if(!MODS.fTitulos)throw new Error('O Financeiro não está disponível para lançar a conta a pagar.');
- const f=fornCB(c.fornecedorId);const nome=nomeFornCB(c);
- const st={id,data:hoje(),descricao:'Diesel S10 do tanque do barro · compra nº '+c.numero+' · '+fL(c.litros)+' × '+fPL(c.precoL)+'/L',categoria:'Combustíveis',setorOrigem:'Setor de Combustível',
-  beneficiarioTipo:f?'Fornecedor cadastrado':'Outro',...(f?{fornecedorId:f.id}:{beneficiario:nome,beneficiarioNome:nome}),valor:r2(c.total),vencimento:c.vencimento,formaPrevista:c.forma||'PIX',
-  docOrigemTipo:'Sem documento',docOrigemNum:'',compraBarroId:c.id,pagamentos:[],condicaoT:'A prazo',obs:c.obs||'',responsavelNome:APP.nome||''};
- await gravarRegistro('fTitulos',st,null,true);return id}
-/* Orçamento → Comprado: cria a conta a pagar e marca a compra (se já estiver comprada, não faz nada de novo) */
+/* V233 (09/12/2026, pedido do Jeferson): a compra do diesel do barro fica SÓ no Setor do Barro. Não cria conta a pagar no
+   Financeiro e, por isso, não entra na DRE. (Até a V232 ela criava a conta tbc-<compra>; a que já existia foi tirada do Financeiro.) */
+/* Orçamento → Comprado: só marca a compra (se já estiver comprada, não faz nada de novo); nada vai para o Financeiro */
 async function efetivarCB(ant,extra){
  const atual=comprasDsl().find(x=>x.id===ant.id)||ant;if(atual.status!=='Orçamento')return atual;
  const agora=agoraIso();const base={...clone(atual),...(extra||{})};
- const tid=await tituloCB(base);
- const rec={...base,status:'Comprado',compradoEm:agora,compradoPor:APP.nome||'',tituloId:tid,alteradoEm:agora,alteradoPor:eu()};
+ const rec={...base,status:'Comprado',compradoEm:agora,compradoPor:APP.nome||'',alteradoEm:agora,alteradoPor:eu()};
  await gravar('barroDsl',rec,atual);await registrarLog('barroDsl',rec.id,'alterou',atual,rec,ROT_D);return rec}
 
 async function salvarCPB(btn,comprar){
@@ -31417,7 +31412,7 @@ async function salvarCPB(btn,comprar){
  const ant=CPB.ed?comprasDsl().find(x=>x.id===CPB.id)||null:null;
  if(CPB.ed&&(!ant||ant.status!=='Orçamento')){toast('Este orçamento não pode mais ser editado.','erro');novoCPB();renderTela();return}
  if(!CPB.ed&&comprasDsl().some(x=>x.id===CPB.id)){toast('Esta compra já foi registrada.');novoCPB();renderTela();return}
- if(comprar&&!await confirmar('Comprar agora?',nome+': '+fL(l)+' × '+fPL(p)+' = '+fMoeda(r2(l*p))+'. A conta a pagar vai para o Financeiro; o estoque só sobe quando o diesel chegar.',{ok:'Comprar'}))return;
+ if(comprar&&!await confirmar('Comprar agora?',nome+': '+fL(l)+' × '+fPL(p)+' = '+fMoeda(r2(l*p))+'. A compra fica só no Setor do Barro (não vai para o Financeiro nem para a DRE); o estoque só sobe quando o diesel chegar.',{ok:'Comprar'}))return;
  CPB.salvando=true;btn.disabled=true;
  if(!CPB.fornId){try{const f=await garantirFornCB(nome);CPB.fornId=f.id;CPB.fornNome='';nome=String(f.nome||nome)}catch(err){CPB.salvando=false;btn.disabled=false;toast('Não deu para cadastrar o fornecedor: '+msgFalhaSalvar(err),'erro');return}}
  const agora=agoraIso();let salvou=false;
@@ -31430,24 +31425,24 @@ async function salvarCPB(btn,comprar){
   if(salvou){toast('O orçamento foi salvo, mas a compra não foi concluída: '+msgFalhaSalvar(err)+' Use "Comprar" na lista.','erro');novoCPB();renderTela()}
   else toast(msgFalhaSalvar(err),'erro');
   return}
- toast(comprar?'Compra registrada: '+fL(l)+' de '+nome+' ('+fMoeda(r2(l*p))+'). A conta a pagar foi para o Financeiro.':'Orçamento salvo: '+fL(l)+' de '+nome+' ('+fMoeda(r2(l*p))+').','ok');
+ toast(comprar?'Compra registrada: '+fL(l)+' de '+nome+' ('+fMoeda(r2(l*p))+'). Ela fica só no Setor do Barro.':'Orçamento salvo: '+fL(l)+' de '+nome+' ('+fMoeda(r2(l*p))+').','ok');
  novoCPB();renderTela()}
 
 function comprarCB(c){
  if(statusCB(c)!=='Orçamento')return;
- modalV('Comprar este diesel?',`<p class="ajuda" style="margin:0 0 10px">${esc(nomeFornCB(c))}: ${esc(fL(c.litros))} × ${esc(fPL(c.precoL))} = <b>${esc(fMoeda(c.total))}</b>. A conta a pagar vai para o Financeiro; o estoque só sobe quando o diesel chegar.</p>
+ modalV('Comprar este diesel?',`<p class="ajuda" style="margin:0 0 10px">${esc(nomeFornCB(c))}: ${esc(fL(c.litros))} × ${esc(fPL(c.precoL))} = <b>${esc(fMoeda(c.total))}</b>. A compra fica só no Setor do Barro (não vai para o Financeiro nem para a DRE); o estoque só sobe quando o diesel chegar.</p>
   <div class="campos" style="grid-template-columns:1fr 1fr"><div class="cmp"><label for="cmV">Vencimento do pagamento<i> *</i></label><input id="cmV" type="date" value="${esc(c.vencimento||'')}"></div>
   <div class="cmp"><label for="cmF">Forma de pagamento</label><select id="cmF">${FORMAS_V.map(f=>`<option${f===(c.forma||'PIX')?' selected':''}>${esc(f)}</option>`).join('')}</select></div></div>`,'Comprar',async m=>{
   const v=$('#cmV',m).value;if(!v){toast('Informe o vencimento do pagamento.','erro');return false}
   await efetivarCB(c,{vencimento:v,forma:$('#cmF',m).value});
-  toast('Compra registrada. A conta a pagar foi para o Financeiro.','ok');renderTela()})}
+  toast('Compra registrada. Ela fica só no Setor do Barro.','ok');renderTela()})}
 function cancelarCB(c){
  const st=statusCB(c);if(!(st==='Orçamento'||st==='Comprado'))return;
- pedirMotivoV(st==='Orçamento'?'Cancelar este orçamento?':'Cancelar esta compra?',st==='Orçamento'?'O orçamento continua no histórico, marcado como cancelado.':'A compra continua no histórico, marcada como cancelada. A conta a pagar já lançada no Financeiro precisa ser cancelada lá.','Cancelar',true,async mot=>{
+ pedirMotivoV(st==='Orçamento'?'Cancelar este orçamento?':'Cancelar esta compra?',st==='Orçamento'?'O orçamento continua no histórico, marcado como cancelado.':'A compra continua no histórico, marcada como cancelada.','Cancelar',true,async mot=>{
   const atual=comprasDsl().find(x=>x.id===c.id);if(!atual||!['Orçamento','Comprado'].includes(statusCB(atual))){toast('Esta compra já mudou de situação.','erro');renderTela();return}
   const agora=agoraIso();const rec={...clone(atual),status:'Cancelado',statusAnt:atual.status,motivoCancel:mot,canceladoEm:agora,canceladoPor:APP.nome||'',alteradoEm:agora,alteradoPor:eu()};
   await gravar('barroDsl',rec,atual);await registrarLog('barroDsl',rec.id,'alterou',atual,rec,ROT_D);
-  toast(atual.tituloId?'Compra cancelada. Cancele também a conta a pagar no Financeiro.':'Orçamento cancelado.','ok');renderTela()})}
+  toast(st==='Comprado'?'Compra cancelada.':'Orçamento cancelado.','ok');renderTela()})}
 function acaoCB(a,id){
  const c=comprasDsl().find(x=>x.id===id);if(!c)return;const st=statusCB(c);
  if(a==='editar'){if(st!=='Orçamento')return;
@@ -31455,7 +31450,6 @@ function acaoCB(a,id){
   renderTela();setTimeout(()=>{const b=document.getElementById('cbBloco');if(b&&b.scrollIntoView)b.scrollIntoView({behavior:'smooth',block:'start'})},60);return}
  if(a==='comprar'){comprarCB(c);return}
  if(a==='chegada'){if(!['Comprado','Parcial'].includes(st))return;novoRB();RB.compraId=c.id;RB.litros=String(restanteCB(c));RB.obs='Compra nº '+c.numero+' · '+nomeFornCB(c);JBNAV.ir('#/rebBarro');return}
- if(a==='conta'){if(c.tituloId)JBNAV.ir('#/fTitulos/'+c.tituloId);return}
  if(a==='cancelar'){cancelarCB(c);return}}
 
 function telaCompraB(c){
@@ -31489,7 +31483,7 @@ function telaCompraB(c){
      <div class="cmp"><label for="cbObs">Observações</label><textarea id="cbObs" rows="2" placeholder="Ex.: entrega no tanque do barro, prazo combinado">${esc(CPB.obs)}</textarea></div></div>
     <div class="rb-calc" id="cbCalc">${htmlCalcCB()}</div>
     <div class="inline"><button type="button" class="btn" id="cbOrc">${ic('doc')}${CPB.ed?'Salvar alterações':'Salvar orçamento'}</button><button type="button" class="btn pri" id="cbComprar">${ic('carrinho')}Salvar e comprar</button>${CPB.ed?`<button type="button" class="btn" id="cbDesistir">Cancelar edição</button>`:''}</div>
-    <p class="ajuda" style="margin:10px 0 0">Orçamento não mexe no estoque nem no Financeiro. Ao comprar, a conta a pagar vai para o Financeiro. ${forns.length?'':'Nenhum fornecedor cadastrado ainda: escreva o nome acima ou <a href="#/fornecedores">cadastre o fornecedor</a>.'}</p></form></div>`
+    <p class="ajuda" style="margin:10px 0 0">Orçamento e compra ficam só no Setor do Barro: não mexem no Financeiro nem na DRE. ${forns.length?'':'Nenhum fornecedor cadastrado ainda: escreva o nome acima ou <a href="#/fornecedores">cadastre o fornecedor</a>.'}</p></form></div>`
   :`<div class="aviso in" style="margin-bottom:14px"><span>Seu perfil só consulta as compras de diesel do barro.</span></div>`}
   <div class="bloco" style="margin-bottom:0"><h3>Orçamentos e compras<span class="n">${H.length}</span></h3>
    <div class="rb-filtros">${chip('abertas','Em aberto')}${chip('orcamentos','Orçamentos')}${chip('receber','A receber')}${chip('recebidas','Recebidas')}${chip('canceladas','Canceladas')}${chip('todas','Todas')}</div></div>
@@ -31497,7 +31491,6 @@ function telaCompraB(c){
    H.map(({x,st})=>{const rc=recebidoCB(x);
     const det=[st==='Orçamento'&&x.validade?'válido até '+fData(x.validade):'',(st==='Parcial'||st==='Recebido')?'recebido '+fL(rc)+' de '+fL(x.litros):'',st==='Comprado'&&x.vencimento?'vence '+fData(x.vencimento):'',st==='Cancelado'?(x.motivoCancel||''):'',x.obs||''].filter(Boolean).join(' · ');
     const bt=[];if(ed){if(st==='Orçamento'){bt.push(['comprar','Comprar']);bt.push(['editar','Editar'])}if(st==='Comprado'||st==='Parcial')bt.push(['chegada','Registrar chegada']);if(st==='Orçamento'||(st==='Comprado'&&rc===0))bt.push(['cancelar','Cancelar'])}
-    if(x.tituloId&&pode('fTitulos'))bt.push(['conta','Ver conta a pagar']);
     return `<tr class="clic" data-bdoc="dsl:${esc(x.id)}">${td('Nº',esc(String(x.numero||'—')))}${td('Data',esc(fData(x.data)))}${td('Fornecedor',esc(nomeFornCB(x)||'—'))}${td('Situação',tag(st,TAG_CB[st]))}${td('Quantidade',esc(fL(x.litros)))}${td('R$/litro',esc(fPL(x.precoL)),1)}${td('Detalhes',esc(det||'—'))}${td('Total',esc(fMoeda(x.total)),1)}
      ${td('',bt.map(([a,l],i)=>`<button type="button" class="btn min${i===0&&(a==='comprar'||a==='chegada')?' pri':''}" data-cba="${a}" data-id="${esc(x.id)}">${esc(l)}</button>`).join(' '))}</tr>`}),null,'rb-tbl')
    :noNada('Nenhuma compra neste filtro',ed?'Use "Nova compra de combustível do barro" para fazer o orçamento do diesel S10 do barro.':'')}`;

@@ -424,18 +424,18 @@ try {
     await page.fill('#cbLitros', '4000'); await page.click('#cbOrc'); await esp(page, 900); await sim(page); await esp(page, 500);
     cs = await compras();
     ok(cs.length === 1 && cs[0].litros === 4000 && cs[0].total === 24800 && cs[0].status === 'Orçamento', 'a edição altera o mesmo orçamento (4.000 L, R$ 24.800,00), sem criar outro');
-    /* f) comprar: pede o vencimento, cria UMA conta a pagar, estoque segue zerado */
+    /* f) comprar: pede o vencimento, NÃO cria conta no Financeiro (V233), estoque segue zerado */
     await page.click('button[data-cba="comprar"]'); await esp(page, 500);
     await page.click('.veu [data-ok]'); await esp(page, 500);
     ok((await compras())[0].status === 'Orçamento' && (await titulos()).length === 0, 'comprar sem vencimento não faz nada');
     await page.fill('#cmV', dia(15)); await esp(page, 250); await page.click('.veu [data-ok]', { delay: 80 }); await esp(page, 1200); await sim(page); await esp(page, 600);
     cs = await compras(); const ts = await titulos();
-    ok(cs[0].status === 'Comprado' && cs[0].tituloId === 'tbc-' + cs[0].id, 'a compra fica "Comprado" ligada à conta a pagar');
-    ok(ts.length === 1 && ts[0].id === 'tbc-' + cs[0].id && ts[0].valor === 24800 && ts[0].venc === dia(15) && ts[0].cat === 'Combustíveis' && /Posto Teste/.test(ts[0].benef), 'uma única conta a pagar no Financeiro (R$ 24.800,00, com o vencimento escolhido, categoria Combustíveis, Posto Teste)');
+    ok(cs[0].status === 'Comprado' && !cs[0].tituloId, 'a compra fica "Comprado", sem ligação com o Financeiro');
+    ok(ts.length === 0, 'V233: a compra não cria conta a pagar no Financeiro (fica só no Setor do Barro, fora da DRE)');
     ok(/0 L/.test(await page.evaluate(() => T.kpi('Estoque atual').v)) && (await movs()).length === 0, 'comprar não mexe no estoque: só o recebimento mexe');
     k = await page.evaluate(() => ({ r: T.kpi('Comprado, a receber'), m: T.kpi('Comprado em') }));
     ok(/4\.000 L/.test(k.r.v) && /24\.800,00/.test(k.m.v), `"Comprado, a receber" mostra 4.000 L e o mês mostra R$ 24.800,00 (${k.r.v} · ${k.m.v})`);
-    ok(await page.locator('button[data-cba="cancelar"]').count() === 1 && await page.locator('button[data-cba="chegada"]').count() === 1 && await page.locator('button[data-cba="conta"]').count() === 1, 'a compra feita oferece Registrar chegada, Cancelar e Ver conta a pagar');
+    ok(await page.locator('button[data-cba="cancelar"]').count() === 1 && await page.locator('button[data-cba="chegada"]').count() === 1 && await page.locator('button[data-cba="conta"]').count() === 0, 'a compra feita oferece Registrar chegada e Cancelar (sem Ver conta a pagar)');
     /* g) chegada: leva ao Reabastecimento já preenchido, e a compra passa a "Recebido" */
     await page.click('button[data-cba="chegada"]'); await esp(page, 1000);
     const g = await page.evaluate(() => ({ h: location.hash, lit: document.getElementById('rbLitros').value, sel: (document.getElementById('rbCompra') || {}).value, obs: document.getElementById('rbObs').value }));
@@ -479,7 +479,7 @@ try {
     await page.fill('#mmMot', 'preço mudou'); await esp(page, 250); await page.click('.veu [data-ok]', { delay: 80 }); await esp(page, 900); await sim(page); await esp(page, 500);
     const o2c = (await compras()).find((x) => x.id === o2.id);
     ok(o2c.status === 'Cancelado' && o2c.motivoCancel === 'preço mudou' && (await compras()).length === 2, 'o orçamento cancelado continua gravado, com o motivo');
-    ok((await titulos()).length === 1, 'cancelar orçamento não mexe no Financeiro');
+    ok((await titulos()).length === 0, 'cancelar orçamento não mexe no Financeiro (e nada foi lançado lá)');
     await page.click('button[data-cbf="canceladas"]'); await esp(page, 500);
     const listaTxt = await page.evaluate(() => [...document.querySelectorAll('#svCorpo table')].map((x) => x.textContent).join(' '));
     ok(/Distribuidora Teste/.test(listaTxt) && !/Posto Teste/.test(listaTxt), 'o filtro "Canceladas" mostra só o cancelado');

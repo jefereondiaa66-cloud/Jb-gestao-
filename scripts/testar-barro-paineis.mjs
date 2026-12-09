@@ -116,9 +116,9 @@ try {
         abas: T.abas(), novo: T.novo(), cad: [...document.querySelectorAll('#svCorpo .bloco')].filter((x) => /Cadastros da extração/.test(x.textContent)).map((x) => [...x.querySelectorAll('a')].map((l) => l.getAttribute('href'))).flat(),
         lancar: !![...document.querySelectorAll('#conteudo a[href="#/barroExt/nova"].btn')].find((x) => x.offsetParent !== null) }; });
     ok(b.hash === '#/barroExtracao', `o botão leva ao painel da extração (${b.hash})`);
-    ok(!!(b.ht && b.em && b.ct && b.cc && b.est && b.mot), 'painel da extração com extraído hoje e no mês, custo por tonelada e por carrada, estoque e motoristas a pagar');
+    ok(!!(b.ht && b.em && b.cc && b.est && b.mot), 'painel da extração com extraído hoje e no mês, custo por carrada, estoque e motoristas a pagar');
     ok(!b.rotulos.some((l) => /^Consumo do mês|^Valor do barro consumido|^Custo do barro por tonelada/.test(l)), 'os cartões do consumo ficam só no painel principal');
-    ok(b.ct && /6,1663/.test(b.ct.v) && /valor de referência/.test(b.ct.s) && b.cc && b.cc.v === '—', `sem extração lançada: custo por tonelada de referência (${b.ct && b.ct.v}) e por carrada "—"`);
+    ok(!b.ct && b.cc && b.cc.v === '—' && !/104|6,1663|referência/.test(b.cc.v + ' ' + b.cc.s), `V233: sem extração lançada, o custo por tonelada não aparece e o por carrada é "—" (${b.cc && b.cc.v} · ${b.cc && b.cc.s})`);
     ok(b.est && /valor R\$/.test(b.est.s), `estoque com o valor (${b.est && b.est.s})`);
     ok(DENTRO.every((l) => b.abas.includes(l)), `dentro da extração aparecem as telas dela (abas: ${b.abas.join(', ')})`);
     ok(b.lancar && /Lançar extração/.test(b.novo), 'no painel da extração: botão "Lançar extração do dia" e o Novo com lançar extração');
@@ -163,7 +163,7 @@ try {
     ok(!a.rot.some((l) => DA_EXTRACAO.some((x) => l.startsWith(x))), 'com extração lançada, o painel principal continua só com o consumo');
     ok(a.val && /1\.372,00/.test(a.val.v) && a.cu && /6,1663/.test(a.cu.v), 'o valor do consumo continua pelo R$/t das Configurações (a troca pelo custo real é feita lá)');
     ok(a.em && a.em.v === '120,00 t' && /10 carradas/.test(a.em.s), `extraído no mês: ${a.em && a.em.v} (${a.em && a.em.s})`);
-    ok(a.ct && /15,00/.test(a.ct.v) && /custo real da extração/.test(a.ct.s), `custo real por tonelada no painel da extração (${a.ct && a.ct.v})`);
+    ok(!a.ct, 'V233: com extração lançada, o painel da Extração continua sem custo por tonelada (o custo da última extração fica no Setor do Barro)');
     ok(a.cc && /180,00/.test(a.cc.v), `custo por carrada real (${a.cc && a.cc.v})`);
     /* estoque: 500 + 120 − 222,5 = 397,5 t × R$ 6,1663 = R$ 2.451,10; ritmo: 222,5 t num dia com produção → ≈ 2 dias */
     ok(a.est && a.est.v === '397,50 t' && /2\.451,10/.test(a.est.s) && /dá para ≈ 2 dia/.test(a.est.s), `estoque com valor e dias no ritmo da maromba (${a.est && a.est.v} · ${a.est && a.est.s})`);
