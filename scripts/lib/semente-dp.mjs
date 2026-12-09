@@ -11,7 +11,9 @@ export function sementeDP(agora) {
   const hashTxt = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
   const docs = [];
   docs.push(['config', 'aparencia', { dono: 'u_DONO' }]);
-  docs.push(['config', 'cfg', { cargos: ['Operador de maromba', 'Auxiliar de produção', 'Forneiro', 'Motorista', 'Mecânico', 'Assistente administrativo', 'Cozinheira'], departamentos: ['Produção', 'Administrativo'], setores: ['Produção', 'Queima', 'Pátio e expedição', 'Manutenção', 'Administrativo', 'Cozinha e limpeza'] }]);
+  docs.push(['config', 'empresa', { cargos: ['Operador de maromba', 'Auxiliar de produção', 'Forneiro', 'Motorista', 'Mecânico', 'Assistente administrativo', 'Cozinheira'], departamentos: ['Produção', 'Administrativo'], setores: ['Produção', 'Queima', 'Pátio e expedição', 'Manutenção', 'Administrativo', 'Cozinha e limpeza'],
+    jornadas: [{ id: 'j1', nome: 'Comercial (fictício)', dias: { 1: { e: '07:00', s: '17:00', i: 60 }, 2: { e: '07:00', s: '17:00', i: 60 }, 3: { e: '07:00', s: '17:00', i: 60 }, 4: { e: '07:00', s: '17:00', i: 60 }, 5: { e: '07:00', s: '17:00', i: 60 } } }, { id: 'j2', nome: 'Sábado meio período (fictício)', dias: { 6: { e: '06:00', s: '10:00', i: 0 } } }],
+    feriados: [{ id: 'fe_a', data: hoje.getFullYear() + '-11-02', nome: 'Finados (fictício)', tipo: 'Nacional' }, { id: 'fe_b', data: hoje.getFullYear() + '-12-25', nome: 'Natal (fictício)', tipo: 'Nacional' }, { id: 'fe_c', data: (hoje.getFullYear() + 1) + '-01-01', nome: 'Confraternização (fictício)', tipo: 'Nacional' }] }]);
   const F = [
     // id, nome, setor, cargo, forma, sal, adm (dias antes de hoje), situação, tipo
     ['f01', 'Aurora Exemplo (fictício)', 'Produção', 'Operador de maromba', 'Mensal fixo', 2600, -2100, 'Ativo', 'Empregado CLT'],
@@ -32,6 +34,7 @@ export function sementeDP(agora) {
     const f = { id, nome, matricula: p2(i + 1) + '00', situacao: sit, departamento: setor === 'Administrativo' ? 'Administrativo' : 'Produção', setor, cargo, tipoContratacao: tipo, formaRemuneracao: forma,
       admissao: iso(d), entrada: '07:00', saida: '17:00', saidaIntervalo: '11:00', retornoIntervalo: '12:00', intervalo: 60, cargaSemanal: 44, periodicidade: forma === 'Diária' ? 'Semanal' : 'Mensal',
       formaPagamento: 'PIX', responsavel: 'Encarregado Exemplo', telefone: '(00) 90000-00' + p2(i + 1) };
+    if (forma === 'Mensal fixo') f.jornadaId = 'j1';
     if (forma === 'Diária') f.valorDiaria = 110;
     if (forma === 'Por produção') { f.unidadeProducao = 'Milheiro'; f.valorUnidade = 35; }
     if (tipo.startsWith('Contrato por prazo')) { f.terminoContrato = D(i === 6 ? 4 : 40); }
@@ -67,11 +70,18 @@ export function sementeDP(agora) {
     { id: 'va2', data: D(-6), funcionarioId: 'f08', tipo: 'Adiantamento', valor: 200, natureza: 'Desconto em folha', competenciaDesconto: mes(0), situacao: 'A descontar', autorizadoPor: 'Dono Exemplo', formaPagamento: 'PIX' }]);
   bal('producao', 4, [
     { id: 'pr1', data: D(-2), funcionarioId: 'f10', unidade: 'Milheiro', referencia: 'Tijolo 8 furos', quantidade: 6, valorUnitario: 35, situacao: 'A pagar' }]);
+  bal('alimentacao', 2, [
+    { id: 'al1', data: D(-2), abrangencia: 'Funcionário', funcionarioId: 'f01', tipo: 'Almoço', natureza: 'Benefício concedido', quantidade: 18, valorUnitario: 9.4, situacao: 'Pago', lancadoPor: 'u_DONO' },
+    { id: 'al2', data: D(-1), abrangencia: 'Funcionário', funcionarioId: 'f04', tipo: 'Jantar', natureza: 'Alimentação fornecida pela empresa', quantidade: 20, valorUnitario: 9.4, situacao: 'Pendente', lancadoPor: 'u_DONO' }]);
+  bal('diarias', 2, [
+    { id: 'di1', data: D(-4), dataSaida: D(-4), dataRetorno: D(-3), funcionarioId: 'f04', destino: 'Entrega (exemplo)', motivo: 'Entrega', quantidade: 2, valorDiaria: 120, situacao: 'Aprovada', autorizadoPor: 'Dono Exemplo' },
+    { id: 'di2', data: D(-8), dataSaida: D(-8), dataRetorno: D(-8), funcionarioId: 'f04', destino: 'Entrega (exemplo)', motivo: 'Entrega', quantidade: 1, valorDiaria: 120, situacao: 'Paga', autorizadoPor: 'Dono Exemplo' }]);
   // férias: uma em andamento (f06), outra programada
   docs.push(['ferias', 'fe1', { id: 'fe1', funcionarioId: 'f06', aquisitivoInicio: D(-760), aquisitivoFim: D(-395), concessivoFim: D(-30), dataPrevista: D(-5), inicio: D(-5), dias: 15, fim: D(9), situacao: 'Em gozo', valorEstimado: 4133 }]);
   docs.push(['ferias', 'fe2', { id: 'fe2', funcionarioId: 'f04', aquisitivoInicio: D(-800), aquisitivoFim: D(-435), concessivoFim: D(-70), dataPrevista: D(40), inicio: D(40), dias: 30, fim: D(69), situacao: 'Programada', valorEstimado: 3733 }]);
   // afastamento em andamento (f10), exame que vence este mês (f01), advertência (f02), rescisão em andamento (f12)
   docs.push(['afastamentos', 'af1', { id: 'af1', funcionarioId: 'f10', tipo: 'Doença (atestado ou INSS)', inicio: D(-12), retornoPrevisto: D(18), situacao: 'Em andamento', obs: 'Exemplo' }]);
+  docs.push(['afastamentos', 'af2', { id: 'af2', funcionarioId: 'f09', tipo: 'Licença-paternidade', inicio: D(-40), retornoPrevisto: D(-35), retornoEfetivo: D(-35), situacao: 'Encerrado', obs: 'Exemplo' }]);
   docs.push(['exames', 'ex1', { id: 'ex1', funcionarioId: 'f01', tipo: 'Periódico', data: D(-350), validade: D(10), clinica: 'Clínica Exemplo', resultado: 'Apto' }]);
   docs.push(['exames', 'ex2', { id: 'ex2', funcionarioId: 'f03', tipo: 'Periódico', data: D(-100), validade: D(265), clinica: 'Clínica Exemplo', resultado: 'Apto' }]);
   docs.push(['advertencias', 'ad1', { id: 'ad1', funcionarioId: 'f02', data: D(-8), ocorrenciaData: D(-9), tipo: 'Orientação verbal', motivo: 'Atraso', descricao: 'Exemplo', aplicadaPor: 'Encarregado Exemplo', ciencia: 'Pendente' }]);
@@ -81,5 +91,18 @@ export function sementeDP(agora) {
   // folha do mês passado fechada (o mês corrente fica aberto: a tela calcula na hora)
   const mp = mes(-1);
   docs.push(['folhas', mp, { id: mp, competencia: mp, situacao: 'Fechada', fechadoEm: mp + '-28T18:00:00.000Z', itens: F.filter((x) => x[7] === 'Ativo' || x[7] === 'Em férias').map((x) => ({ funcionarioId: x[0], nome: x[1], contratacao: x[8], setor: x[2], forma: x[4], fixo: x[5], diarias: 0, producao: 0, extras: 0, descFaltas: 0, descAtrasos: 0, descVales: 0, jaPago: 0, bruto: x[5], descontos: 0, total: x[5] })), totais: { pessoas: 10, liquido: 21000 } }]);
+  // ponto facial (parte 2): marcações de hoje e de ontem (uma feita à mão e ainda sem conferência; ontem uma jornada sem saída) e três rostos cadastrados
+  const pm = {};
+  const marc = (fid, dia, k, hora, origem) => {
+    const id = 'pm' + dia.replace(/-/g, '') + fid + '-' + k;
+    const m = String(dia).slice(0, 7);
+    (pm[m] = pm[m] || { chave: m, items: {} }).items[id] = { id, funcionarioId: fid, setor: '', data: dia, k, hora, em: new Date(dia + 'T' + hora + ':05').toISOString(), origem: origem || 'facial', fase: 'teste', por: 'u_DONO', camera: 'traseira' };
+  };
+  marc('f01', D(0), 'entrada', '06:58'); marc('f03', D(0), 'entrada', '07:03'); marc('f03', D(0), 'saidaIntervalo', '11:00');
+  marc('f04', D(0), 'entrada', '07:12', 'manual'); marc('f05', D(0), 'entrada', '06:55');
+  marc('f01', D(-1), 'entrada', '07:00'); marc('f01', D(-1), 'saidaIntervalo', '11:00'); marc('f01', D(-1), 'retornoIntervalo', '12:00'); marc('f01', D(-1), 'saida', '17:01');
+  marc('f03', D(-1), 'entrada', '07:01'); marc('f03', D(-1), 'saidaIntervalo', '11:00'); marc('f03', D(-1), 'retornoIntervalo', '12:00');
+  Object.values(pm).forEach((b, i) => docs.push(['pontoMarcacoes', b.chave + '-s' + i, b]));
+  ['f01', 'f03', 'f05'].forEach((fid) => docs.push(['rostos', fid, { id: fid, cods: [[0.11, 0.22, 0.33], [0.12, 0.21, 0.35], [0.1, 0.24, 0.31]], ativo: true, cadastradoPor: 'u_DONO', cadastradoEm: D(-30) + 'T10:00:00.000Z' }]));
   return docs;
 }
