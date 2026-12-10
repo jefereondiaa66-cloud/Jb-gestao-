@@ -96,6 +96,10 @@ O PDF e o Word continuam com o conteúdo de sempre, e os botões continuam chama
 ### Testes (parte 4)
 `node scripts/testar-vidro-pessoal-4.mjs` (navegador, dados fictícios): fictícios sem nome real; **chave desligada = HTML e estilos iguais aos de uma cópia do programa sem o bloco novo**; chave ligada: HTML da folha igual (só a classe a mais), **texto completo igual**, objeto `D` igual, totais do holerite conferidos contra o cálculo do programa; relatórios; papel (PDF do navegador, A4, texto igual, páginas); documentos de Vendas, Lenha e Financeiro iguais com e sem o bloco; cada controle da barra (trilha, abas, PDF, Word, Excel, CSV, cupom, painel do relatório, janela do ponto, `#/doc/ID`); nada gravado; celular 390 px; observador parado.
 
+Resultado (10/12/2026): `verificar.mjs` 166/166; `testar-vidro-pessoal-4.mjs` 118 conferências, tudo certo; `testar-vidro-pessoal`, `-2` e `-3`, `testar-vidro-claro`, `testar-vidro-producao`, `testar-navegador`, `testar-navegacao`, `testar-adicionais`, `testar-documentos`,
+`testar-pendencias` e `testar-ponto-facial` tudo certo. Com a chave FORÇADA (cópia fora do repositório com `aplicarVidro` sempre ligada): documentos, comprovante do lançamento, contratos, adicionais, pendências e ponto facial passam;
+`testar-relatorios-documentos` falha nas mesmas 2 conferências de OUTROS setores de antes (Almoxarifado/Paletes/Barro e aba Relatórios do Fiscal). Desempenho: com a tela parada o observador roda zero vezes (3 s) e cada vestir leva 0 a 1 ms.
+
 ## Como desfazer
-Desligar a chave Vidro claro (cada pessoa, ou o dono para todos) volta tudo ao de sempre. Para tirar o código: apagar os blocos `vidro-dp-4` e o campo `cargosInfo` de `config/empresa`
+Desligar a chave Vidro claro (cada pessoa, ou o dono para todos) volta tudo ao de sempre. Para tirar o código: apagar os blocos `vidro-dp-5` e `vidro-dp-4` e o campo `cargosInfo` de `config/empresa`
 (opcional: o campo é ignorado por todo o resto do programa).
