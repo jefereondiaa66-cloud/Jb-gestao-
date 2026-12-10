@@ -49,6 +49,12 @@ As janelas têm um observador próprio, só enquanto a janela está aberta. Núc
 cada aba, busca e botão com o efeito real; registro gravado igual com e sem a chave em 4 janelas; celular em 390 px; desempenho. Também rodados com a chave FORÇADA
 os testes antigos do setor (adicionais, documentos, pendências, ponto facial, relatórios de documentos, contratos, filtros de lançamento).
 
+Resultado (10/12/2026): `verificar.mjs` 165/165; `testar-vidro-pessoal.mjs`, `-2` e `-3` tudo certo; `testar-vidro-claro`, `testar-vidro-producao`, `testar-navegador`, `testar-navegacao`, `testar-adicionais`,
+`testar-documentos`, `testar-pendencias` e `testar-ponto-facial` tudo certo. Com a chave FORÇADA (cópia fora do repositório com `aplicarVidro` sempre ligada): adicionais, documentos, pendências, ponto facial, contratos e filtros de
+lançamentos passam; `testar-relatorios-documentos` falha em 2 conferências de OUTROS setores (relatórios do Almoxarifado, Paletes e Barro; aba Relatórios do Fiscal), as mesmas que já falham na versão anterior a esta parte com a chave forçada.
+O teste dos filtros precisa rolar o botão para a vista antes de clicar (com a chave a lista de sempre fica abaixo das peças novas, e o clique com rolagem fecha o seletor de período).
+Desempenho: com a tela parada o observador roda zero vezes (3 s) e cada vestir leva de 1 a 5 ms nas telas desta parte (Início 0, Funcionários 4,1, Folha 4,5, Desligamentos 2,9) (medido pelo `JB_VIDRO_DP.contagem()`).
+
 ## Funções novas pendentes (precisam de dado ou serviço que o programa não tem)
 - Backup: "última cópia automática" e "cópias guardadas" (a cópia diária está no banco central; o programa não a lê). A tela mostra registros, tamanho e prazo do histórico.
 - Comprovantes de pagamento: coluna "assinatura" e os indicadores Assinados / Sem assinatura (hoje o programa não guarda quem assinou o holerite ou o recibo).
