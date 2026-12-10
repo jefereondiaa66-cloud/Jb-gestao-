@@ -1406,7 +1406,7 @@ teste('vidro', 'Setor Pessoal no Vidro claro, parte 6 (V246): impressão em A4 d
   assert.ok(!/\.fvd-tw\{[^}]*overflow-x:auto/.test(css5.slice(css5.indexOf('@media print'))), 'na impressão a tabela não rola (não corta)');
   const b5 = bloco('vidro-dp-5');
   assert.ok(b5.includes("s.className='vdp-dest-sit';s.setAttribute('aria-hidden','true')") && /\.vdp-dest-sit\{display:none\}/.test(css5), 'o selo "Aberta/Fechada" é só visual: aria-hidden e some na impressão');
-  assert.ok(b5.includes('function semQuebra(c)') && /\.fvd-tb \.vdp-nq\{white-space:nowrap\}/.test(css5), 'no papel, número, data, CPF, telefone e código (célula curta) não quebram no meio');
+  assert.ok(b5.includes('function semQuebra(c)') && /\.fvd-tb \[data-vdp-nq\]\{white-space:nowrap\}/.test(css5), 'no papel, número, data, CPF, telefone e código (célula curta) não quebram no meio');
   assert.ok(!/#resumoMod\{[^}]*display\s*:\s*none/.test(est('vidro-dp-2')) && /\.vdp-fks2\{display:grid/.test(est('vidro-dp-3')), 'o resumo de sempre (custo pago, já pago, média...) não é escondido e os cartões de dois itens têm grade');
   /* 2. tabelas: quem monta as linhas passa TODAS e a tabela corta uma vez só pelo limite (não se corta antes) */
   const b3 = bloco('vidro-dp-3'), b4r = bloco('vidro-dp-4');
