@@ -74,3 +74,11 @@ Pedido do Jeferson: o cupom de todo setor no mesmo modelo do **comprovante de en
   no Setor Pessoal só o documento de lançamento (recibos e termos do DP seguem em A4); `D.semCupom` desliga. Nada é recalculado nem gravado.
 
 Teste: `node scripts/testar-comprovante-lancamento.mjs` (21 conferências, inclui a cor azul escolhida).
+
+## Documentos do Setor Pessoal no visual "Vidro claro" (V244 · 10/12/2026)
+
+Com a chave "Vidro claro" ligada, a folha dos documentos do **Setor Pessoal** (tela, impressão pelo navegador e prévias) e o visualizador ganham o desenho
+das páginas 297 a 306 do PDF aprovado: faixa vermelha no topo, selo e número em destaque, blocos com título em vermelho maiúsculo, linha de total em destaque, abas de
+formato e trilha na barra. **Só aparência**: texto, ordem, totais, assinaturas e tamanho da folha não mudam; PDF (jsPDF) e Word seguem como sempre; documentos de outros
+setores não mudam. Quem pinta é a classe `vdp-papel`, posta na folha só nos documentos do DP (`carimboDoc(D).setor`). Detalhes, o que ficou de fora e como se testa:
+[`vidro-pessoal-dp.md`](vidro-pessoal-dp.md) (seção "Parte 4"). Teste: `node scripts/testar-vidro-pessoal-4.mjs`.

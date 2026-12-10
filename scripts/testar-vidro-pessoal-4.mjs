@@ -57,6 +57,7 @@ const browser = await chromium.launch();
 let falhas = 0;
 const ok = (c, m) => { console.log(`  ${c ? '✔' : '✘'} ${m}`); if (!c) falhas++; };
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+const T0 = '2026-12-10T15:30:05-03:00';
 
 // ---- abridores dos documentos (os mesmos nas duas páginas) ----
 const ABRIDORES = `window.__abrir = {
@@ -81,7 +82,7 @@ const SELS = ['#fvdDoc', '#fvdDoc .fvd-band', '#fvdDoc .fvd-band-tit', '#fvdDoc 
 const novaPagina = async (ctx, url, vidro) => {
   const page = await ctx.newPage();
   page.__erros = []; page.on('pageerror', (e) => page.__erros.push(String(e && e.message)));
-  await page.clock.setFixedTime(new Date('2026-12-10T15:30:00-03:00'));
+  await page.clock.install({ time: new Date(T0) }); await page.clock.resume();   // o relógio anda (o programa ignora clique repetido em 0,7 s); as duas páginas são acertadas antes de cada comparação
   await page.addInitScript(iniciar, { codigo: servidorFalso, docs: [...sementeDP(), ...sementeDP3(), docCentral] });
   await page.goto(base + url + '#/painel');
   await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 40000 });
@@ -110,13 +111,14 @@ try {
   ok(nomes.length >= 12 && nomes.every((n) => /\(fictício\)/.test(n)), `os ${nomes.length} funcionários de teste são todos fictícios (sufixo "(fictício)")`);
 
   console.log('\n2. chave desligada: documento e tela idênticos aos de uma cópia do programa sem o bloco novo');
+  const sincronizar = () => Promise.all([A.clock.setSystemTime(new Date(T0)), B.clock.setSystemTime(new Date(T0))]);
   for (const c of CASOS) {
-    await abrirDoc(A, c); await abrirDoc(B, c);
+    await sincronizar(); await abrirDoc(A, c); await abrirDoc(B, c);
     const [a, b] = await Promise.all([ev(A, (s) => ({ html: document.getElementById('fvdDoc').outerHTML, estilo: window.__assin(s), cl: document.body.className }), SELS), ev(B, (s) => ({ html: document.getElementById('fvdDoc').outerHTML, estilo: window.__assin(s), cl: document.body.className }), SELS)]);
     ok(a.html === b.html && a.estilo === b.estilo && !/vc-dpdoc/.test(a.cl), `${nomeCaso[c]}: HTML e estilos iguais aos de antes`);
   }
   for (const r of ['r7', 'r18', 'r19']) {
-    await abrirRel(A, r); await abrirRel(B, r);
+    await sincronizar(); await abrirRel(A, r); await abrirRel(B, r);
     const [a, b] = await Promise.all([ev(A, (s) => ({ html: document.getElementById('fvdDoc').outerHTML, estilo: window.__assin(s), peca: !!document.querySelector('.vdp-lado,.vdp-pi,.vdp-abas') }), SELS), ev(B, (s) => ({ html: document.getElementById('fvdDoc').outerHTML, estilo: window.__assin(s) }), SELS)]);
     ok(a.html === b.html && a.estilo === b.estilo && !a.peca, `Relatório ${r}: igual ao de antes, sem painel nem abas novas`);
   }
@@ -184,14 +186,14 @@ try {
   for (const c of ['vendas', 'lenha', 'financeiro']) {
     for (const modo of [true, false]) {
       await ev(A, (m) => definirVidro(m), modo); await ev(B, (m) => definirVidro(m), modo); await dormir(1100);
-      await abrirDoc(A, c); await abrirDoc(B, c);
+      await sincronizar(); await abrirDoc(A, c); await abrirDoc(B, c);
       const [a, b] = await Promise.all([ev(A, (s) => ({ html: document.getElementById('fvdDoc').outerHTML, estilo: window.__assin(s), cl: document.body.className }), SELS), ev(B, (s) => ({ html: document.getElementById('fvdDoc').outerHTML, estilo: window.__assin(s), cl: document.body.className }), SELS)]);
       ok(a.html === b.html && a.estilo === b.estilo && !/vc-dpdoc/.test(a.cl) && !a.html.includes('vdp-papel'), `${c} (${modo ? 'com' : 'sem'} a chave): HTML, estilos e tela iguais aos de uma cópia sem o bloco novo`);
     }
   }
   await ev(A, () => definirVidro(true)); await ev(B, () => definirVidro(true)); await dormir(1200);
   // o mesmo documento do DP com a chave ligada não é igual ao de antes (o desenho mudou): prova de que a comparação enxerga a mudança
-  await abrirDoc(A, 'holerite'); await abrirDoc(B, 'holerite');
+  await sincronizar(); await abrirDoc(A, 'holerite'); await abrirDoc(B, 'holerite');
   const [ha, hb] = await Promise.all([ev(A, (s) => window.__assin(s), SELS), ev(B, (s) => window.__assin(s), SELS)]);
   ok(ha !== hb, 'controle: com a chave ligada o holerite do DP é diferente do de uma cópia sem o bloco (a comparação enxerga o desenho novo)');
 
@@ -205,8 +207,8 @@ try {
   ok(barra.pdf === 'PDF' && /Exportar PDF/.test(barra.aria) && barra.word === 'Word', 'botões com o nome curto do desenho; o nome de sempre fica no aria-label');
   // PDF e Word: as MESMAS funções dos botões de sempre
   await ev(A, () => { window.__ch = []; window.emitirPdfDoc = async (D) => { window.__ch.push(['pdf', D === DOC_VER.D]); return true; }; window.baixarWordDoc = async (D) => { window.__ch.push(['word', D === DOC_VER.D]); return true; }; });
-  await A.click('.vdp-abas [data-vdp-ab="pdf"]'); await dormir(1800); await A.click('.vdp-abas [data-vdp-ab="word"]'); await dormir(2800);
-  await ev(A, () => document.getElementById('dxPdf').click()); await dormir(500); // o botão de sempre, apertado direto: mesma função, mesmo documento
+  await A.click('.vdp-abas [data-vdp-ab="pdf"]'); await A.click('.vdp-abas [data-vdp-ab="word"]'); await dormir(900);
+  await A.click('#dxPdf'); await dormir(300);
   ok(JSON.stringify(await ev(A, () => window.__ch)) === JSON.stringify([['pdf', true], ['word', true], ['pdf', true]]), 'as abas PDF e Word chamam a mesma geração do botão de sempre, com o mesmo documento');
   // trilha
   await A.click('.vdp-mig a[data-vdp-cr="ini"]'); await dormir(700);
