@@ -2139,7 +2139,7 @@ teste('diesel-barro', 'V210: Reabastecimento do diesel S10 do barro no Combustí
   assert.ok(/FIXOS\.combustivel\s*=\s*\[\s*'Início'\s*,\s*'Reabastecimento do barro'/.test(app) || app.includes("'Início','Reabastecimento do barro'"), 'opção no alto da barra do Combustível');
   /* seis indicadores do Reabastecimento e o indicador 2 da Extração */
   for (const nome of ['Estoque atual', 'Última quantidade recebida', 'Último recebimento', 'Total recebido', 'Consumo registrado', 'Saldo do mês']) assert.ok(bloco.includes(nome), 'indicador ' + nome);
-  assert.ok(app.includes("'Diesel S10 · tanque do barro'") && app.includes("'#/rebBarro':'javascript:void 0'"), 'cartão 2 da Extração ligado ao Reabastecimento');
+  assert.ok(app.includes("DSL_CTX+' · tanque do barro'") && app.includes("'#/rebBarro':'javascript:void 0'"), 'cartão 2 da Extração ligado ao Reabastecimento (V245: rótulo pelo combustível em foco)');
   /* a extração lança e remove a saída junto com o próprio lançamento */
   const sx = app.indexOf('async function salvarX('); assert.ok(sx > 0, 'salvarX');
   assert.ok(app.slice(sx, sx + 9000).includes('sincSaidaDsl(rec)'), 'salvar a extração espelha a saída');
@@ -2246,8 +2246,8 @@ teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra �
   const j = app.indexOf('/* ================= rotas =================', i); assert.ok(j > i, 'fim do bloco V215');
   const bloco = app.slice(i, j);
   /* compra não mexe no estoque: fica fora de dsl() e o saldo continua só do histórico de movimentos */
-  assert.ok(app.includes("const dsl=()=>dslTodos().filter(x=>x.tipo!=='compra')"), 'a compra não entra na conta do estoque');
-  assert.ok(app.includes("const comprasDsl=()=>dslTodos().filter(x=>x.tipo==='compra')"), 'compras lidas do mesmo histórico do diesel do barro (sem tabela paralela)');
+  assert.ok(app.includes("const dsl=()=>dslTodos().filter(x=>x.tipo!=='compra'&&combDe(x)===DSL_CTX)"), 'a compra não entra na conta do estoque (V245: e só o combustível em foco)');
+  assert.ok(app.includes("const comprasDsl=()=>dslTodos().filter(x=>x.tipo==='compra'&&combDe(x)===DSL_CTX)"), 'compras lidas do mesmo histórico do diesel do barro (sem tabela paralela; V245: por combustível)');
   /* situação derivada dos recebimentos: nunca gravada como Recebido/Parcial */
   assert.ok(bloco.includes('function statusCB(') && bloco.includes('const recebidoCB='), 'situação calculada pelos recebimentos ligados');
   assert.ok(!/status\s*:\s*'(Recebido|Parcial)'/.test(bloco), 'Recebido e Parcial nunca são gravados');
@@ -2266,7 +2266,7 @@ teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra �
   assert.ok(app.includes("'zerado · aguardando a compra do diesel'"), 'cartão da Extração mostra 0 L com explicação');
   /* tela inicial do Combustível: indicador do diesel do barro (0 L até a primeira chegada) e os botões, acrescentados sem mexer na tela de antes */
   assert.ok(bloco.includes('function inicioDslBarro(') && bloco.includes("if(s==='combustivel')inicioDslBarro(c)") && bloco.includes('const ini0=inicioConsumoV'), 'início do Combustível ganha o indicador e os botões do diesel do barro');
-  assert.ok(bloco.includes("'Diesel S10 · tanque do barro'") && bloco.includes("acoesDslBarro('ini')"), 'indicador e botões na tela inicial do Combustível');
+  assert.ok(bloco.includes("DSL_CTX+' · tanque do barro'") && bloco.includes("acoesDslBarro('ini')"), 'indicador e botões na tela inicial do Combustível (V245: rótulo pelo combustível em foco)');
   /* sem navegação direta no bloco novo */
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V215 não pode usar ' + proibido);
 });
@@ -2285,7 +2285,7 @@ teste('diesel-barro', 'V219: Consumo do barro dentro do Combustível (máquina, 
   assert.ok(app.includes("nome:'Abastecimento de máquina'") && app.includes('ehAbastDsl(x)?\'Abastecimento anulado\''), 'o histórico do tanque mostra o abastecimento e o anulado');
   assert.ok(app.includes('${blocoAbastExt()}'), 'a Extração mostra os últimos abastecimentos com o custo');
   /* preço do litro do tanque (média das compras) também vale para a linha digitada "do tanque do barro" */
-  assert.ok(app.includes('if(m.tanque===true)return precoTanqueL(m.localId).preco;return m.precoLitro!=null&&!rasc?0:precoDiesel(m.localId)'), 'a linha do tanque usa o preço do tanque, não o da bomba (V237: o preço gravado vale)');
+  assert.ok(app.includes("if(m.tanque===true)return comComb(combLinha(m),()=>precoTanqueL(m.localId).preco);return m.precoLitro!=null&&!rasc?0:precoDiesel(m.localId)"), 'a linha do tanque usa o preço do tanque do combustível da linha (V237/V245)');
   /* nada se apaga: anular com motivo; saldo negativo só com autorização */
   assert.ok(bloco.includes('anulada:true,motivoAnulada:mot') && bloco.includes('podeAut()') && bloco.includes("pedirMotivoV('Saldo negativo'"), 'anula em vez de apagar e saldo negativo só com autorização e motivo');
   /* tela, rota, permissão, menu, central e botões nos três lugares */
@@ -2406,11 +2406,11 @@ teste('veiculo-dono', 'V222: SW4 e Hilux saem de Veículo de terceiro e viram ca
   assert.ok(app.includes("{k:'veiculoDono',l:'Veículo do dono',t:'sel',op:['Não','Sim']"), 'campo Veículo do dono no cadastro de Veículos e máquinas');
   assert.ok(app.includes("{k:'veiculoDono',l:'Veículo do dono',op:['Sim','Não'],fn:"), 'filtro Veículo do dono na lista de Veículos e máquinas');
   /* abastecimento: opção nova, mais Trabalho ou Passeio obrigatório */
-  assert.ok(app.includes("const VEIC_DONO='Veículo do dono';") && app.includes("op:['Máquina da fábrica',VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha']"), 'opção Veículo do dono em Abastecido em');
+  assert.ok(app.includes("const VEIC_DONO='Veículo do dono';") && app.includes("op:['Máquina da fábrica',VEIC_BARRO,VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha']"), 'opção Veículo do dono em Abastecido em');
   assert.ok(app.includes("{k:'usoDono',l:'Foi para quê?',t:'sel',req:1,op:['Trabalho','Passeio'],sh:ehAbDono"), 'Trabalho ou Passeio é obrigatório só para veículo do dono');
   assert.ok(app.includes("e.usoDono='Marque se foi para trabalho ou para passeio.'"), 'sem marcar Trabalho ou Passeio não salva');
   assert.ok(app.includes("if(st.abastecidoEm===VEIC_DONO)return o.filter(x=>donoV(idx(x))||idx(x)===atual);"), 'Veículo do dono lista só os veículos marcados');
-  assert.ok(app.includes("(prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual") && app.includes("(!prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual"), 'Máquina da fábrica e Veículo da empresa não listam carro do dono');
+  assert.ok(app.includes("(prodV(idx(x))&&!donoV(idx(x))&&!barroV(idx(x)))||idx(x)===atual") && app.includes("(!prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual"), 'Máquina da fábrica e Veículo da empresa não listam carro do dono (V244: nem as máquinas do Barro na primeira)');
   /* DRE: Trabalho entra em Combustível; Passeio e sem marcar ficam fora; óleo do trabalho vai para manutenção */
   assert.ok(app.includes("if(c.abastecidoEm==='Veículo do dono'){if(c.usoDono==='Trabalho')add(oleo?'manut':'combustivel',val,o,t+' · trabalho (veículo do dono)',gc);"), 'Trabalho entra no custo de produção da DRE');
   assert.ok(app.includes("porque:c.usoDono==='Passeio'?'passeio do dono (fora do custo)':'veículo do dono sem marcar trabalho ou passeio'"), 'Passeio fica fora da DRE, com o motivo');
@@ -2657,6 +2657,17 @@ teste('embalagem-vendas', 'V240: o custo de filme, fita PET e selos acontece na 
   assert.ok(app.includes("if(ehEmb(it))return;") , 'devolução de embalagem também fica fora');
   assert.ok(app.includes("cmpN('pmEf','Papel filme por palete (R$)'") && app.includes("embFilmePal:g('pmEf'),embFitaPal:g('pmEt'),embSeloPal:g('pmEs')"), 'os três valores são editáveis e salvos nas Premissas');
   assert.ok(app.includes('Embalagem das vendas → Insumos'), 'a tabela "de onde vêm os números" explica a regra nova');
+});
+
+teste('abastecido-barro', 'V244: opção "Veículo da extração do barro" no Abastecido em do Setor de Combustível — lista só as máquinas com Setor onde trabalha: Barro, vale para os dois diesels (S500 e S10) e o custo da extração continua vindo dos abastecimentos por máquina e data', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes("const VEIC_BARRO='Veículo da extração do barro'"), 'constante da opção nova');
+  assert.ok(app.includes("op:['Máquina da fábrica',VEIC_BARRO,VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha']"), 'opção no campo Abastecido em, depois de Máquina da fábrica');
+  assert.ok(app.includes("if(st.abastecidoEm===VEIC_BARRO)return o.filter(x=>barroV(idx(x))||idx(x)===atual)"), 'a opção lista só as máquinas do Barro');
+  assert.ok(app.includes("&&!barroV(idx(x)))||idx(x)===atual") , 'Máquina da fábrica deixa de misturar as máquinas do Barro');
+  assert.ok(app.includes("st.abastecidoEm===VEIC_BARRO?L.setorTrabalho!=='Barro'"), 'trocar o Abastecido em limpa máquina incompatível');
+  assert.ok(app.includes("VEIC_BARRO,VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha'],fn:(r,v)=>"), 'filtro das listas ganhou a opção');
+  assert.ok(app.includes('vale para os dois diesels (S500 e S10)'), 'ajuda explica os dois diesels e o custo da extração');
 });
 
 teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {

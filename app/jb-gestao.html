@@ -13682,7 +13682,7 @@ function saldos(){
  if(window.JB_ESTOQUE)try{JB_ESTOQUE.entradasNoSetor().forEach(x=>add(x.produtoId,x.qtd));JB_ESTOQUE.usosNoSetor().forEach(x=>add(x.produtoId,x.qtd))}catch(e){console.warn('V165 saldo',e)} /* V217: uso por requisição do Almoxarifado sai do saldo do setor */
  /* V235: estoque central de diesel. O que o Setor do Barro lançou no diesel S10 (recebimentos, ajustes, estornos e saídas) entra no
     saldo do item "Diesel S10" do Combustível: um estoque só para o Barro e a Fábrica, sem copiar nenhum lançamento */
- if(window.JB_DIESEL)try{const x=JB_DIESEL.noEstoque();if(x&&x.produtoId)add(x.produtoId,x.delta)}catch(e){console.warn('V235 saldo',e)}
+ if(window.JB_DIESEL)try{const xs=JB_DIESEL.noEstoque();(Array.isArray(xs)?xs:[xs]).forEach(x=>{if(x&&x.produtoId)add(x.produtoId,x.delta)})}catch(e){console.warn('V235 saldo',e)} /* V245: S10 e S500 */
  MEMO_EST={m:DATA.estoqueMov,v:DATA.vendas,c:DATA.compras,u:DATA.consumos,a:DATA.alm,p:DATA.produtos,l:LCF,b:DATA.barro,s};return s;
 }
 const saldoP=id=>saldos()[id]||0;
@@ -21232,6 +21232,7 @@ function kpiDreSetor(origem,m,href){const r=custoDreSetor(origem,m);
 window.kpiDreSetor=kpiDreSetor;
 const ehTerc=r=>noComb()&&r.abastecidoEm==='Veículo de terceiro';
 const VEIC_EMP='Veículo da empresa (entrega e administrativo)';
+const VEIC_BARRO='Veículo da extração do barro';window.VEIC_BARRO=VEIC_BARRO; /* V244 (10/12/2026, pedido do Jeferson) */
 /* 08/12/2026 (Jeferson): SW4 e Hilux do dono saem de "Veículo de terceiro" e viram "Veículo do dono"; ao abastecer, marca-se Trabalho (entra no custo de produção) ou Passeio (fica fora). */
 const VEIC_DONO='Veículo do dono';
 const ehVeicDono=L=>!!L&&L.veiculoDono==='Sim';
@@ -21250,12 +21251,14 @@ const ehPosto=r=>noComb()&&r.origem==='Posto externo';
  const op0=fl.op;fl.op=st=>{const o=(typeof op0==='function'?op0(st):op0)||[];if(!noComb()||!st||!st.abastecidoEm)return o;
   const prodV=id=>{const L=LOCAL(id);return !!L&&ehMaqProducaoV(L)};const atual=st.localId;const idx=x=>Array.isArray(x)?x[0]:x;const donoV=id=>ehVeicDono(LOCAL(id));
   if(st.abastecidoEm===VEIC_DONO)return o.filter(x=>donoV(idx(x))||idx(x)===atual);
-  if(st.abastecidoEm==='Máquina da fábrica')return o.filter(x=>(prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual);
+  const barroV=id=>{const L=LOCAL(id);return !!L&&L.setorTrabalho==='Barro'}; /* V244 */
+  if(st.abastecidoEm===VEIC_BARRO)return o.filter(x=>barroV(idx(x))||idx(x)===atual);
+  if(st.abastecidoEm==='Máquina da fábrica')return o.filter(x=>(prodV(idx(x))&&!donoV(idx(x))&&!barroV(idx(x)))||idx(x)===atual);
   if(st.abastecidoEm===VEIC_EMP)return o.filter(x=>(!prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual);
   return o};
  const fm=fld(MC,'medidor');const shm=fm.sh;fm.sh=r=>(!shm||shm(r))&&!ehTerc(r);fm.l=r=>{const L=LOCAL(r.localId);return L&&L.controleUso==='Horímetro (horas)'?'Horímetro (horas)':L&&L.controleUso==='Hodômetro (km)'?'Hodômetro (km)':'Km ou horímetro'};}
-ins(MC,'localId',[{k:'abastecidoEm',l:'Abastecido em',t:'sel',req:1,op:['Máquina da fábrica',VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha'],sh:()=>noComb(),s:'Consumo',
- aj:'Máquina da fábrica: só as máquinas da produção (entram no custo). Veículo da empresa: caminhões de entrega e carros. Veículo do dono: SW4, Hilux e outros do dono (o sistema pergunta se foi trabalho ou passeio). Veículo de terceiro: quem não é da cerâmica.'}]);
+ins(MC,'localId',[{k:'abastecidoEm',l:'Abastecido em',t:'sel',req:1,op:['Máquina da fábrica',VEIC_BARRO,VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha'],sh:()=>noComb(),s:'Consumo',
+ aj:'Máquina da fábrica: só as máquinas da produção (entram no custo). Veículo da extração do barro: as máquinas cadastradas com "Setor onde trabalha: Barro" — vale para os dois diesels (S500 e S10) e o abastecimento entra sozinho no custo da extração do dia. Veículo da empresa: caminhões de entrega e carros. Veículo do dono: SW4, Hilux e outros do dono (o sistema pergunta se foi trabalho ou passeio). Veículo de terceiro: quem não é da cerâmica.'}]);
 ins(MC,'quantidade',[
  {k:'usoDono',l:'Foi para quê?',t:'sel',req:1,op:['Trabalho','Passeio'],sh:ehAbDono,s:'Consumo',aj:'Trabalho (ex.: buscar produtos fora): o combustível entra no custo de produção. Passeio: fica fora do custo.'},
  {k:'usoDonoObs',l:'O que foi fazer (opcional)',t:'txt',w2:1,sh:ehAbDono,aj:'Ex.: buscar produtos fora.',s:'Consumo'},
@@ -21283,7 +21286,7 @@ ins(MC,'criadoPor',[
   if(k==='produtoId'&&!ehOleo(PROD(st.produtoId)))st.tipoServico='';
   if(k==='abastecidoEm'&&st.abastecidoEm==='Veículo de terceiro'){st.localId='';st.medidor=''}
   if(k==='abastecidoEm'&&st.abastecidoEm!==VEIC_DONO){st.usoDono='';st.usoDonoObs=''}
-  if(k==='abastecidoEm'&&(st.abastecidoEm==='Máquina da fábrica'||st.abastecidoEm===VEIC_EMP||st.abastecidoEm===VEIC_DONO)){const L=LOCAL(st.localId);if(L&&(st.abastecidoEm===VEIC_DONO?!ehVeicDono(L):(ehVeicDono(L)||ehMaqProducaoV(L)!==(st.abastecidoEm==='Máquina da fábrica'))))st.localId='';
+  if(k==='abastecidoEm'&&(st.abastecidoEm==='Máquina da fábrica'||st.abastecidoEm===VEIC_BARRO||st.abastecidoEm===VEIC_EMP||st.abastecidoEm===VEIC_DONO)){const L=LOCAL(st.localId);if(L&&(st.abastecidoEm===VEIC_DONO?!ehVeicDono(L):st.abastecidoEm===VEIC_BARRO?L.setorTrabalho!=='Barro':(ehVeicDono(L)||L.setorTrabalho==='Barro'||ehMaqProducaoV(L)!==(st.abastecidoEm==='Máquina da fábrica'))))st.localId='';
    try{const f=fld(MC,'localId');setTimeout(()=>{const el=document.querySelector('#camada [data-k="localId"]');if(!el)return;const ops=opcoesCampo(f,st);el.innerHTML='<option value="">Selecione…</option>'+ops.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===st.localId?' selected':'')+'>'+esc(l)+'</option>').join('')},0)}catch(e){}}
   if(k==='origem'&&st.origem==='Posto externo'&&!st.vencPosto&&st.data)st.vencPosto=st.data};
  const v0=MC.validar;MC.validar=function(st){const e=v0.call(this,st);if(!noComb())return e;const av=[];
@@ -21310,7 +21313,7 @@ ins(MC,'criadoPor',[
 {const g0=Object.getOwnPropertyDescriptor(MC,'cols').get;Object.defineProperty(MC,'cols',{configurable:true,enumerable:true,get(){const c=g0.call(this);if(!noComb())return c;const out=[];
  c.forEach(x=>{if(x.k==='_l'){out.push({...x,v:r=>r.abastecidoEm==='Veículo de terceiro'?tag('terceiro','at')+' '+esc(r.terceiroNome||'')+(r.terceiroPlaca?' · '+esc(r.terceiroPlaca):''):esc(nomeLocal(LOCAL(r.localId))||'—'),o:r=>r.abastecidoEm==='Veículo de terceiro'?'terceiro '+(r.terceiroNome||''):nomeLocal(LOCAL(r.localId))});
    out.push({k:'origem',l:'Origem',v:r=>r.origem==='Posto externo'?esc('Posto'+(r.postoNome?': '+r.postoNome:'')):'Estoque',o:r=>r.origem||'Estoque'});out.push({k:'tipoServico',l:'Serviço',v:r=>esc(r.tipoServico||'—')})}else out.push(x)});return out}});
- const f0=MC.filtros;Object.defineProperty(MC,'filtros',{configurable:true,enumerable:true,get(){return noComb()?[...f0,{k:'abastecidoEm',l:'Abastecido em',op:['Máquina da fábrica',VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha'],fn:(r,v)=>(r.abastecidoEm||'Máquina da fábrica')===v},
+ const f0=MC.filtros;Object.defineProperty(MC,'filtros',{configurable:true,enumerable:true,get(){return noComb()?[...f0,{k:'abastecidoEm',l:'Abastecido em',op:['Máquina da fábrica',VEIC_BARRO,VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha'],fn:(r,v)=>(r.abastecidoEm||'Máquina da fábrica')===v},
   {k:'usoDono',l:'Trabalho ou passeio',op:['Trabalho','Passeio'],fn:(r,v)=>r.usoDono===v},
   {k:'origem',l:'Origem',op:['Estoque da fábrica','Posto externo'],fn:(r,v)=>(r.origem||'Estoque da fábrica')===v},{k:'_setorMaq',l:'Setor da máquina',op:SETORES_MAQ,fn:(r,v)=>(LOCAL(r.localId)||{}).setorTrabalho===v}]:f0}});}
 /* compras: filtros de fornecedor e produto */
@@ -30091,7 +30094,7 @@ const fCarr=n=>fC(n)+(Math.abs(n0(n)-1)<1e-9?' carrada':' carradas');
 const fPorT=k=>k.ton>0?fMoeda(k.porTon):'—';const fPorC=k=>k.carradas>0?fMoeda(k.porCarrada):'—';
 /* V237: preço do litro de uma linha digitada. O preço gravado vale (editar o lançamento não muda o preço do diesel daquele dia);
    linha "do tanque" gravada sem preço (antes da 1ª compra) usa a média atual do estoque, em vez de ficar R$ 0,00 */
-function precoLinhaX(m,rasc){if(+m.precoLitro>0)return +m.precoLitro;if(m.tanque===true)return precoTanqueL(m.localId).preco;return m.precoLitro!=null&&!rasc?0:precoDiesel(m.localId)}
+function precoLinhaX(m,rasc){if(+m.precoLitro>0)return +m.precoLitro;if(m.tanque===true)return comComb(combLinha(m),()=>precoTanqueL(m.localId).preco);return m.precoLitro!=null&&!rasc?0:precoDiesel(m.localId)}
 function horasLinha(m){if(!vazio(m.horIni)&&!vazio(m.horFim)&&+m.horFim>=+m.horIni)return r2(+m.horFim-+m.horIni);return r2(n0(m.horas))}
 /* V231: "quanto se paga por hora" da máquina. Informado, é ele que conta; senão, manutenção + depreciação (própria) ou aluguel (arrendada) */
 const vHoraL=m=>n0(m.valorHora)>0?n0(m.valorHora):n0(m.manutHora)+(m.propriedade==='Arrendada'?n0(m.aluguelHora):n0(m.deprecHora));
@@ -30658,6 +30661,7 @@ function formX(c){
    if(f==='valor'){l.valor=t.value.trim()===''?'':lerMoeda(t.value);l.valorAuto=false}else if(f==='ton'){l.ton=t.value===''?'':+t.value;l.tonAuto=false}else l[f]=t.value===''?'':+t.value;
    atuLinhaC(k);atuRes();return}
   const lm=t.closest('[data-lm]');if(lm&&t.dataset.mm&&t.dataset.mm!=='localId'){const k=+lm.dataset.lm;const m=d.maquinas[k];if(!m)return;const f=t.dataset.mm;
+   if(f==='comb'){m.comb=t.value||'';renderTela();return}
    m[f]=f==='servico'?t.value:(t.value===''?'':+t.value);
    if(f==='horIni'||f==='horFim'){const hi=$(`[data-lm="${k}"] [data-mm="horas"]`,c);const tem=!vazio(m.horIni)&&!vazio(m.horFim);if(hi){hi.readOnly=tem;if(tem)hi.value=horasLinha(m)}}
    atuRes();return}
@@ -31319,10 +31323,10 @@ function painelExtB(c){
   `${falta.length?`<div class="aviso in" style="margin-bottom:14px"><span><b>Primeiros passos.</b> Falta cadastrar: ${falta.join(', ')}. Nenhum número abaixo é inventado: tudo aparece conforme for lançado.</span></div>`:''}
   ${JB_MES.barra('barro')}
   ${ed?avisoAbastSemExt(m):''}
-  ${(()=>{if(!ed)return '';const D=divergDsl();return temDiverg(D)?`<div class="aviso pe" style="margin-bottom:14px"><span><b>Conferir o diesel do tanque do barro.</b> ${nDiverg(D)} lançamento(s) não batem com o estoque do tanque. <button type="button" class="btn min" id="xDslCorr">Corrigir agora</button></span></div>`:''})()}
+  ${(()=>{if(!ed)return '';const D=divergT();return temDiverg(D)?`<div class="aviso pe" style="margin-bottom:14px"><span><b>Conferir o diesel do tanque do barro.</b> ${nDiverg(D)} lançamento(s) não batem com o estoque do tanque. <button type="button" class="btn min" id="xDslCorr">Corrigir agora</button></span></div>`:''})()}
   <div class="hero almp-hero br-hero">
    ${JB_HOJE.tile('bext',kpiV('c1','barro','Extraído hoje',esc(fTt(kh.ton)),esc(fC(kh.carradas)+' carradas'+(kh.total>0?' · '+fMoeda(kh.total):'')),'#/barroLanc'),hojeBarro.ext)}
-   ${(()=>{const ed2=estoqueDsl();return ed2.central?kpiV(ed2.litros<0?'c6':'c5','bomba','Diesel S10 · estoque central',esc(fL(ed2.litros)),esc('o mesmo saldo na Fábrica'+(ed2.ult?' · última entrada '+fData(ed2.ult.data)+' · '+fL(ed2.ult.litros)+' ('+setorTxtD(ed2.ult.setor)+')':'')),pode('barroDiesel')?'#/barroDiesel':'javascript:void 0'):kpiV(ed2.litros<0?'c6':'c5','bomba','Diesel S10 · tanque do barro',esc(fL(ed2.litros)),ed2.n>0?esc(ed2.ult?'último recebimento '+fData(ed2.ult.data)+' · '+fL(ed2.ult.litros):'sem recebimento lançado'):'zerado · aguardando a compra do diesel',pode('rebBarro')?'#/rebBarro':'javascript:void 0')})()}
+   ${(()=>{const ed2=estoqueDsl();return ed2.central?kpiV(ed2.litros<0?'c6':'c5','bomba',DSL_CTX+' · estoque central',esc(fL(ed2.litros)),esc('o mesmo saldo na Fábrica'+(ed2.ult?' · última entrada '+fData(ed2.ult.data)+' · '+fL(ed2.ult.litros)+' ('+setorTxtD(ed2.ult.setor)+')':'')),pode('barroDiesel')?'#/barroDiesel':'javascript:void 0'):kpiV(ed2.litros<0?'c6':'c5','bomba',DSL_CTX+' · tanque do barro',esc(fL(ed2.litros)),ed2.n>0?esc(ed2.ult?'último recebimento '+fData(ed2.ult.data)+' · '+fL(ed2.ult.litros):'sem recebimento lançado'):'zerado · aguardando a compra do diesel',pode('rebBarro')?'#/rebBarro':'javascript:void 0')})()}
    ${(()=>{/* V232: igual ao "Abastecido hoje" do Combustível: o que saiu do tanque para as máquinas hoje (mesma conta do bloco Abastecimentos do tanque do barro) */
     const R=resumoAbast(m).dia;const rec=r3(soma(movsDsl().filter(x=>x.tipo==='entrada'&&!x.estornada&&x.data===h),x=>x.delta));
     const sx=r3(-soma(movsDsl().filter(x=>x.tipo==='saida'&&x.data===h&&!ehAbastDsl(x.reg)),x=>x.delta));   /* V237: o diesel que a Extração tirou do tanque hoje também aparece (sem misturar no custo) */
@@ -31350,7 +31354,7 @@ function painelExtB(c){
   </div>
   <p class="ajuda" style="margin:10px 2px 0">O consumo usa o R$/t das Configurações (hoje ${esc(fRt(pr.valorT))}/t · ${esc(pr.origem||'R$/t vigente')}). O custo real da extração aparece por carrada; para usá-lo no consumo, troque o valor em Configurações › Valor do barro (vale a partir da data escolhida, sem mudar os dias anteriores). ${botaoExtracao()}</p>`;
  JB_MES.ligar(c,'barro');ligarBotaoExtracao(c);
- const bdc=$('#xDslCorr',c);if(bdc)bdc.onclick=async()=>{bdc.disabled=true;try{const r=await corrigirDsl();toast(msgCorrDsl(r),r.pend.length?'erro':'ok')}catch(err){toast(msgFalhaSalvar(err),'erro')}renderTela()};
+ const bdc=$('#xDslCorr',c);if(bdc)bdc.onclick=async()=>{bdc.disabled=true;try{const r=await corrigirDslT();toast(msgCorrDsl(r),r.pend.length?'erro':'ok')}catch(err){toast(msgFalhaSalvar(err),'erro')}renderTela()};
 }
 
 /* ================= V210 · Reabastecimento Barro × Extração do barro: diesel S10 do tanque do barro =================
@@ -31384,10 +31388,22 @@ if(!ROTAS_SETOR.includes('rebBarro'))ROTAS_SETOR.push('rebBarro');
 
 /* ---------- o histórico e o saldo (a única fonte) ---------- */
 const tanqueLinha=m=>!!m&&m.tanque===true&&m.litrosAuto===false&&n0(m.litros)>0;
-const litrosTanque=e=>r3(soma((e.maquinas||[]).filter(tanqueLinha),m=>n0(m.litros)));
+const litrosTanque=e=>r3(soma((e.maquinas||[]).filter(m=>tanqueLinha(m)&&combLinha(m)===DSL_CTX),m=>n0(m.litros)));   /* V245: só o combustível em foco */
 const dslTodos=()=>DATA.barroDsl;
-const dsl=()=>dslTodos().filter(x=>x.tipo!=='compra');          /* só o que mexe no estoque: orçamento e compra só entram quando o diesel chega */
-const comprasDsl=()=>dslTodos().filter(x=>x.tipo==='compra');
+const dsl=()=>dslTodos().filter(x=>x.tipo!=='compra'&&combDe(x)===DSL_CTX);          /* só o que mexe no estoque: orçamento e compra só entram quando o diesel chega; V245: só o combustível em foco */
+const comprasDsl=()=>dslTodos().filter(x=>x.tipo==='compra'&&combDe(x)===DSL_CTX);
+/* ===== V245 (10/12/2026, pedido do Jeferson): o S500 entra no mesmo estoque central, com a mesma arquitetura do S10 =====
+   Todo o motor do diesel do barro passa a trabalhar "no combustível em foco" (DSL_CTX): S10 continua o padrão em tudo,
+   e cada função roda igualzinho para o S500 quando o foco muda (comComb). Registro antigo sem o campo combustivel é S10. */
+const DSL_S500='Diesel S500';const DSL_LISTA=[DSL_COMB,DSL_S500];
+let DSL_CTX=DSL_COMB;
+const combDe=x=>String((x&&x.combustivel||'')).trim().toLowerCase()==='diesel s500'?DSL_S500:DSL_COMB;
+function comComb(c,fn){const a=DSL_CTX;DSL_CTX=c;try{return fn()}finally{DSL_CTX=a}}
+const rotComb=c=>c===DSL_S500?'S500':'S10';
+async function comCombA(c,fn){const a=DSL_CTX;DSL_CTX=c;try{return await fn()}finally{DSL_CTX=a}}
+const combLinha=m=>m&&m.comb==='Diesel S500'?DSL_S500:DSL_COMB;   /* combustível da linha de máquina da extração */
+const chipsComb=()=>`<div class="rb-filtros" style="padding:12px 18px 0">${DSL_LISTA.map(x=>`<button type="button" class="btn min ${DSL_CTX===x?'pri':''}" data-dslcomb="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest?e.target.closest('[data-dslcomb]'):null;if(!b)return;const x=b.getAttribute('data-dslcomb');if(DSL_LISTA.includes(x)&&x!==DSL_CTX){DSL_CTX=x;renderTela()}});
 /* o controle começa no primeiro movimento do tanque (recebimento, ajuste ou consumo); antes disso o estoque é 0 L */
 function inicioDsl(){const ds=dsl().filter(x=>x.data).map(x=>x.data).sort();return ds[0]||null}
 /* opc.semExt: ignora a saída desta extração (para simular a alteração dela); opc.extras: movimentos simulados [{id,data,delta,tipo,ord}] */
@@ -31416,7 +31432,7 @@ function movsDsl(opc){
      Fábrica, a regra de sempre (V112), agora sobre o mesmo saldo central.
    · Sem o item "Diesel S10" no Setor de Combustível, o tanque do barro continua sozinho, como na V210. */
 const normDslC=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
-function prodDslC(){const ps=(DATA.produtos||[]).filter(p=>p&&p.setor==='combustivel'&&normDslC(p.nome)===normDslC(DSL_COMB)&&p.controlaEstoque!=='Não');
+function prodDslC(){const ps=(DATA.produtos||[]).filter(p=>p&&p.setor==='combustivel'&&normDslC(p.nome)===normDslC(DSL_CTX)&&p.controlaEstoque!=='Não');
  return ps.find(p=>p.situacao!=='Inativo')||ps[0]||null}
 const centralDsl=()=>!!prodDslC();
 /* textos que mudam quando o estoque é o central */
@@ -31427,7 +31443,8 @@ function deltaBarroDsl(){let s=0;dsl().forEach(x=>{const q=r3(n0(x.litros));
  if(x.tipo==='entrada')s+=q;else if(x.tipo==='ajuste')s+=(x.sinal==='-'?-q:q);else if(x.tipo==='estorno')s-=q;else if(x.tipo==='saida'&&!x.anulada)s-=q});return r3(s)}
 const regKey=x=>String((x.reg&&typeof x.reg==='object'?x.reg.criadoEm:x.reg)||'');
 /* as linhas do Barro do jeito da lista de movimentos do Combustível (CL_MOVS / movsSetor, código b:<id>) */
-function linhasParaFab(){
+function linhasParaFab(){return DSL_LISTA.flatMap(c=>comComb(c,linhasParaFab1))}
+function linhasParaFab1(){
  const p=prodDslC();if(!p)return [];const cps=comprasDsl();
  return movsDsl().filter(x=>Math.abs(x.delta)>1e-9).map(x=>{const r=x.reg||{};
   const grupo=x.tipo==='entrada'?'ent':x.tipo==='saida'?'abast':'aju';
@@ -31451,16 +31468,16 @@ function movsFabDsl(){
   return{id:u,data:m.data,hora:m.hora||'',setor:'fabrica',cls,tipo:cls,nome,delta:q,quem:m.quem||'',det:[m.parte,m.doc].filter(Boolean).join(' · '),href:m.ref||'',ord:q>0?0:1,reg:(m.rec&&m.rec.criadoEm)||''}})}
 /* a linha do tempo do estoque central (ou só a do tanque do barro, sem o item Diesel S10): saldo depois de cada lançamento.
    opc.semExt e opc.extras como em movsDsl (para simular um lançamento antes de gravar) */
-let MEMO_DC={k:null,v:null};
+let MEMO_DC={};
 function movsCentral(opc){
  opc=opc||{};const simples=!opc.semExt&&!(opc.extras&&opc.extras.length);
  const k=[DATA[CB],DATA.compras,DATA.consumos,DATA.estoqueMov,DATA.alm,DATA.produtos];
- if(simples&&MEMO_DC.v&&MEMO_DC.k.every((x,i)=>x===k[i]))return MEMO_DC.v;
+ const MC_=MEMO_DC[DSL_CTX];if(simples&&MC_&&MC_.v&&MC_.k.every((x,i)=>x===k[i]))return MC_.v;
  const B=movsDsl(opc).map(x=>({...x,setor:'barro',cls:x.tipo}));
  const L=[...(centralDsl()?movsFabDsl():[]),...B];
  L.sort((a,b)=>String(a.data).localeCompare(String(b.data))||a.ord-b.ord||String(a.hora).localeCompare(String(b.hora))||regKey(a).localeCompare(regKey(b))||String(a.id).localeCompare(String(b.id)));
  let s=0;L.forEach(x=>{s=r3(s+x.delta);x.saldo=s});
- if(simples)MEMO_DC={k,v:L};return L}
+ if(simples)MEMO_DC[DSL_CTX]={k,v:L};return L}
 /* resumo de um período no estoque central: início + entradas ± ajustes − Barro − Fábrica − outras saídas = fim */
 function resumoDslC(de,ate){
  const L=movsCentral();const ini=r3(soma(L.filter(x=>x.data<de),x=>x.delta));const M=L.filter(x=>x.data>=de&&x.data<=ate);
@@ -31472,30 +31489,31 @@ function resumoDslC(de,ate){
   aj,consB,nB:n(x=>x.setor==='barro'&&x.cls==='saida'),consF,nF:n(x=>x.setor==='fabrica'&&x.cls==='saida'),outF,fim:r3(ini+soma(M,x=>x.delta))}}
 /* de onde veio o saldo de hoje: o que cada setor somou com o próprio histórico (conciliação) */
 function origemDslC(){const L=movsCentral();return{fab:r3(soma(L.filter(x=>x.setor==='fabrica'),x=>x.delta)),barro:r3(soma(L.filter(x=>x.setor==='barro'),x=>x.delta)),total:L.length?L[L.length-1].saldo:0}}
-let MEMO_D={k:null,v:null};
+let MEMO_D={};
 function estoqueDsl(){
  const k=[DATA[CB],DATA.compras,DATA.consumos,DATA.estoqueMov,DATA.alm,DATA.produtos];
- if(MEMO_D.v&&MEMO_D.k&&MEMO_D.k.every((x,i)=>x===k[i]))return MEMO_D.v;
+ const MD_=MEMO_D[DSL_CTX];if(MD_&&MD_.v&&MD_.k&&MD_.k.every((x,i)=>x===k[i]))return MD_.v;
  const p=prodDslC();const L=p?movsCentral():movsDsl();
  const ent=L.filter(x=>(p?x.cls==='entrada':x.tipo==='entrada')&&!x.estornada&&x.delta>0).sort((a,b)=>String(b.data).localeCompare(String(a.data))||String(b.hora).localeCompare(String(a.hora))||regKey(b).localeCompare(regKey(a)));
  const u=ent[0];
  const v={litros:p?r3(saldoP(p.id)):(L.length?L[L.length-1].saldo:0),calc:L.length?L[L.length-1].saldo:0,ult:u?{data:u.data,hora:u.hora,litros:u.delta,quem:u.quem,setor:u.setor||'barro'}:null,n:L.length,central:!!p,produtoId:p?p.id:''};
- MEMO_D={k,v};return v}
+ MEMO_D[DSL_CTX]={k,v};return v}
 const setorTxtD=x=>x==='fabrica'?'Fábrica':x==='barro'?'Barro':'';
 /* os indicadores do estoque central, iguais no Barro e na Fábrica */
 function kpisDslC(m,href){
  const est=estoqueDsl();const R=resumoDslC(m+'-01',fimM(m));const u=est.ult;const h=href||'javascript:void 0';
- return kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual compartilhado · Diesel S10',esc(fL(est.litros)),'saldo disponível · o mesmo no Barro e na Fábrica',h)+
+ return kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual compartilhado · '+DSL_CTX,esc(fL(est.litros)),'saldo disponível · o mesmo no Barro e na Fábrica',h)+
   kpiV('c1','entrada','Última entrada de diesel',u?esc(fL(u.litros)):'—',u?esc(fData(u.data)+(u.hora?' às '+u.hora:'')+' · '+setorTxtD(u.setor)+(u.quem?' · '+u.quem:'')):'nenhuma entrada lançada',h)+
   kpiV('c4','moeda','Total de entradas · '+fMes(m),esc(fL(R.ent)),esc(R.nEnt+' entrada(s) · Barro '+fL(R.entB)+' · Fábrica '+fL(R.entF)),h)+
   kpiV('c2','saida','Consumido pelo Barro · '+fMes(m),esc(fL(R.consB)),esc(R.nB+' saída(s) do estoque central'),h)+
   kpiV('c3','bomba','Consumido pela Fábrica · '+fMes(m),esc(fL(R.consF)),esc(R.nF+' abastecimento(s)'+(R.outF?' · outras saídas '+fL(R.outF):'')),h)+
   kpiV(R.fim<0?'c6':'c5','calendario','Saldo do mês · '+fMes(m),esc(fL(r3(R.fim-R.ini))),'início '+esc(fL(R.ini))+' → fim '+esc(fL(R.fim)),h)}
 /* faixa curta do estoque central (telas de lançamento dos dois setores) */
-function faixaDslC(m,href){
+function faixaDslC(m,href){return DSL_LISTA.map(c=>comComb(c,()=>faixaDslC1(m,href))).join('')}   /* V245: uma faixa por combustível */
+function faixaDslC1(m,href){
  if(!centralDsl())return '';const est=estoqueDsl();const R=resumoDslC(m+'-01',fimM(m));const u=est.ult;
  const b=(v,l)=>`<div><b>${v}</b><span>${l}</span></div>`;
- return `<div class="bloco dslc-faixa" style="margin-bottom:14px"><h3>Estoque central de diesel S10<span class="tag ok" style="margin-left:6px">o mesmo saldo no Barro e na Fábrica</span>${href?`<a href="${esc(href)}">Ver estoque central</a>`:''}</h3>
+ return `<div class="bloco dslc-faixa" style="margin-bottom:14px"><h3>Estoque central · ${esc(DSL_CTX)}<span class="tag ok" style="margin-left:6px">o mesmo saldo no Barro e na Fábrica</span>${href?`<a href="${esc(href)}">Ver estoque central</a>`:''}</h3>
   <div class="resumo" style="padding:0 18px 14px">${b(esc(fL(est.litros)),'Saldo disponível agora')}${b(esc(fL(R.ent)),'Entradas em '+esc(fMes(m)))}${b(esc(fL(R.consB)),'Barro em '+esc(fMes(m)))}${b(esc(fL(R.consF)),'Fábrica em '+esc(fMes(m)))}${b(u?esc(fL(u.litros)):'—',u?'Última entrada · '+esc(fData(u.data)+' · '+setorTxtD(u.setor)):'Nenhuma entrada')}</div></div>`}
 /* saldo ao fim de cada dia: a maior falta (litros negativos) em algum dia a partir de "desde" */
 function faltaDsl(L,desde){const dia={};L.forEach(x=>{dia[x.data]=x.saldo});let f=0;Object.keys(dia).forEach(d=>{if(d>=desde&&dia[d]<0)f=Math.max(f,-dia[d])});return r3(f)}
@@ -31506,9 +31524,10 @@ function resumoDsl(mes){
  const s=f=>r3(soma(M.filter(f),x=>x.delta));
  const rec=s(x=>x.tipo==='entrada'),est=s(x=>x.tipo==='estorno'),aj=s(x=>x.tipo==='ajuste'),cons=r3(-s(x=>x.tipo==='saida'));
  return{mes,ini,recebido:r3(rec+est),aj,cons,nRec:M.filter(x=>x.tipo==='entrada').length,nCons:M.filter(x=>x.tipo==='saida').length,saldoMes:r3(rec+est+aj-cons),fim:r3(ini+rec+est+aj-cons)}}
-/* o que acontece com o tanque se este lançamento da extração for salvo como está */
-function projDsl(d){
- const q=r3(soma((d.maquinas||[]).filter(tanqueLinha),m=>n0(m.litros)));const ini=inicioDsl()||d.data||null;
+/* o que acontece com o tanque se este lançamento da extração for salvo como está (V245: avalia S10 e S500 e devolve o pior) */
+function projDsl(d){const ps=DSL_LISTA.map(c=>({c,p:comComb(c,()=>projDsl1(d))}));const pior=ps.filter(x=>x.p.piora).sort((a,b)=>b.p.falta-a.p.falta)[0];const alvo=pior||ps.find(x=>x.p.ativo&&x.p.q>0)||ps[0];return{...alvo.p,comb:alvo.c}}
+function projDsl1(d){
+ const q=r3(soma((d.maquinas||[]).filter(m=>tanqueLinha(m)&&combLinha(m)===DSL_CTX),m=>n0(m.litros)));   /* V245: só as linhas do combustível em foco */const ini=inicioDsl()||d.data||null;
  const r={ativo:!!ini,ini,q,falta:0,piora:false,saldoDia:null,fora:false};
  if(!ini||!d.data||!(q>0))return r;
  if(d.data<ini){r.fora=true;return r}
@@ -31519,14 +31538,15 @@ function projDsl(d){
 const autOk=d=>!!(d&&d.dslAut&&d.dslAut.ok&&String(d.dslAut.motivo||'').trim().length>=5&&podeAut());
 
 /* ---------- a saída do tanque: uma linha por extração, atualizada e nunca duplicada ---------- */
-const idSaida=extId=>'sx-'+extId;
-async function sincSaidaDsl(e,extIdSo){
+const idSaida=extId=>DSL_CTX===DSL_S500?'sx5-'+extId:'sx-'+extId;   /* V245: id próprio por combustível */
+async function sincSaidaDsl(e,extIdSo){for(const c of DSL_LISTA)await comCombA(c,()=>sincSaida1(e,extIdSo));}
+async function sincSaida1(e,extIdSo){
  const extId=e?e.id:extIdSo;if(!extId)return null;const id=idSaida(extId);const ant=dsl().find(x=>x.id===id)||null;
  const q=e?litrosTanque(e):0;const ini=inicioDsl()||(e?e.data:null);const agora=agoraIso();
  if(e&&q>0&&ini&&e.data>=ini){
-  const maqs=(e.maquinas||[]).filter(tanqueLinha).map(m=>(nomeLocal(LOCAL(m.localId))||'Máquina')+' '+fQtd(r3(n0(m.litros)))+' L').join(' · ');
+  const maqs=(e.maquinas||[]).filter(m=>tanqueLinha(m)&&combLinha(m)===DSL_CTX).map(m=>(nomeLocal(LOCAL(m.localId))||'Máquina')+' '+fQtd(r3(n0(m.litros)))+' L').join(' · ');
   const aut=e.dslAut?{nome:e.dslAut.nome||'',motivo:e.dslAut.motivo||'',em:e.dslAut.em||'',falta:e.dslAut.falta||0}:null;
-  const rec={...(ant?clone(ant):{id,criadoEm:agora,criadoPor:eu()}),id,tipo:'saida',extId,data:e.data,hora:ant&&ant.hora?ant.hora:horaAgora(),combustivel:DSL_COMB,litros:q,anulada:false,
+  const rec={...(ant?clone(ant):{id,criadoEm:agora,criadoPor:eu()}),id,tipo:'saida',extId,data:e.data,hora:ant&&ant.hora?ant.hora:horaAgora(),combustivel:DSL_CTX,litros:q,anulada:false,
    responsavel:e.responsavel||(ant&&ant.responsavel)||quem(e)||'',det:(nomeJaz(e.jazidaId)||'')+' · '+maqs,aut,alteradoEm:agora,alteradoPor:eu()};
   delete rec.motivoAnulada;
   if(ant&&!ant.anulada&&ant.data===rec.data&&r3(ant.litros)===q&&ant.det===rec.det&&JSON.stringify(ant.aut||null)===JSON.stringify(aut))return ant;   /* nada mudou */
@@ -31546,6 +31566,9 @@ function divergDsl(){
  if(DATA.barroJaz.length)por.forEach((s,id)=>{if(!s.anulada&&!EXT(id))out.sobram.push(s)});
  return out}
 const nDiverg=D=>D.faltam.length+D.diferem.length+D.sobram.length;
+/* V245: a conferência das telas soma os dois combustíveis */
+function divergT(){const r={faltam:[],diferem:[],sobram:[]};DSL_LISTA.forEach(c=>comComb(c,()=>{const D=divergDsl();r.faltam.push(...D.faltam);r.diferem.push(...D.diferem);r.sobram.push(...D.sobram)}));return r}
+async function corrigirDslT(){let n=0;const pend=[];for(const c of DSL_LISTA){const r=await comCombA(c,corrigirDsl);n+=r.n;pend.push(...r.pend)}return{n,pend}}
 const temDiverg=D=>nDiverg(D)>0;
 /* V237: a correção não deixa o estoque negativo sem autorização: a extração cuja baixa faria faltar diesel (e não tem a autorização
    de saldo negativo) fica pendente, para a pessoa lançar o recebimento ou autorizar no próprio lançamento */
@@ -31562,13 +31585,13 @@ const msgCorrDsl=r=>r.n+' lançamento(s) conferido(s) e corrigido(s).'+(r.pend.l
 function celulaDiesel(m,k,ab){
  const tk=m.litrosAuto===false&&m.tanque===true;
  const lkT=!tk?`<a href="javascript:void 0" class="lk" data-mtanque="${k}">do tanque do barro</a>`:'';
- if(tk)return `<input data-mm="litros" type="number" min="0" step="any" inputmode="decimal" value="${esc(m.litros)}" aria-label="Litros da linha ${k+1}"><span class="sub">do ${esc(nomeEstD())} · saldo ${esc(fL(estoqueDsl().litros))} · ${esc(precoLinhaX(m,true)>0?fPL(precoLinhaX(m,true))+'/L':'sem preço')}</span><a href="javascript:void 0" class="lk" data-mauto="${k}">dos abastecimentos</a> · <a href="javascript:void 0" class="lk" data-mdig="${k}">digitar</a>`;
+ if(tk)return comComb(combLinha(m),()=>`<input data-mm="litros" type="number" min="0" step="any" inputmode="decimal" value="${esc(m.litros)}" aria-label="Litros da linha ${k+1}"><select data-mm="comb" aria-label="Combustível da linha ${k+1}" style="margin-top:4px;display:block;width:132px;min-width:0">${DSL_LISTA.map(x=>`<option value="${x===DSL_S500?'Diesel S500':''}"${combLinha(m)===x?' selected':''}>${esc(x)}</option>`).join('')}</select><span class="sub">do ${esc(nomeEstD())} · saldo ${esc(fL(estoqueDsl().litros))} · ${esc(precoLinhaX(m,true)>0?fPL(precoLinhaX(m,true))+'/L':'sem preço')}</span><a href="javascript:void 0" class="lk" data-mauto="${k}">dos abastecimentos</a> · <a href="javascript:void 0" class="lk" data-mdig="${k}">digitar</a>`);
  if(m.litrosAuto!==false)return `<input readonly value="${esc(ab?fQtd(ab.litros):'')}" aria-label="Litros da linha ${k+1}"><span class="sub">${ab&&ab.xs.length?esc(ab.xs.length+' abastecimento(s) · '+fMoeda(ab.custo)+(ab.tanque&&ab.tanque.litros>0?' · '+fL(ab.tanque.litros)+' do tanque do barro':'')):'sem abastecimento nesta data'}</span><a href="javascript:void 0" class="lk" data-mdig="${k}">digitar</a> ${lkT}`;
  return `<input data-mm="litros" type="number" min="0" step="any" inputmode="decimal" value="${esc(m.litros)}" aria-label="Litros da linha ${k+1}"><span class="sub">× ${esc(fMoeda(precoLinhaX(m,true)))}/L (${+m.precoLitro>0?'preço gravado':'preço médio'})</span><a href="javascript:void 0" class="lk" data-mauto="${k}">puxar dos abastecimentos</a> ${lkT}`}
 /* aviso e autorização de saldo negativo, dentro do formulário da extração (fora do resumo, para o campo do motivo não perder o foco) */
 function htmlAutDsl(d){
  const pj=projDsl(d);if(!(pj.piora&&pj.q>0))return '';const a=d.dslAut||{};
- return `<fieldset class="sec" id="xDslBox"><legend>Diesel do ${esc(nomeEstD())} · saldo insuficiente</legend>
+ return `<fieldset class="sec" id="xDslBox"><legend>Diesel do ${esc(nomeEstD())} (${esc(rotComb(pj.comb||DSL_COMB))}) · saldo insuficiente</legend>
   <p class="ajuda" style="margin:0 0 8px">Faltam <b>${esc(fL(pj.falta))}</b> no ${esc(centralDsl()?'estoque central de diesel':'tanque')} (saldo ao fim de ${esc(fData(d.data))}: ${esc(fL(pj.saldoDia))}). Lance antes o recebimento em <a href="#/barroReb">Barro › Receber diesel</a> ou, se for o caso, autorize o saldo negativo.</p>
   ${podeAut()?`<label class="inline"><input type="checkbox" data-xaut="ok" ${a.ok?'checked':''}> Autorizar saldo negativo de diesel neste lançamento</label>
    <div class="cmp" style="margin-top:8px"><label for="xAutMot">Motivo da autorização<i> *</i></label><input id="xAutMot" data-xaut="motivo" value="${esc(a.motivo||'')}" placeholder="Ex.: a carrada de diesel chega amanhã"></div>`
@@ -31585,16 +31608,17 @@ function telaReb(c){
  if(!APP.carregado){carregandoV(c);return}
  if(!RB.id)novoRB();
  const m=JB_MES.de('combustivel');const est=estoqueDsl();const rs=resumoDsl(m);const L=movsDsl();const ed=pode('rebBarro','e');const ba=podeAut();const u=est.ult;
- const D=pode('barroExt','e')?divergDsl():null;
+ const D=pode('barroExt','e')?divergT():null;
  const F={todos:()=>true,recebimentos:x=>x.tipo==='entrada',consumo:x=>x.tipo==='saida'||x.tipo==='anulada',ajustes:x=>x.tipo==='ajuste'||x.tipo==='estorno'}[RB_F]||(()=>true);
  const H=L.filter(F).reverse();const mostra=H.slice(0,RB_N);const verExt=pode('barroExt');
  const SC=est.central?new Map(movsCentral().filter(x=>x.setor==='barro').map(x=>[x.id,x.saldo])):null;const sdo=x=>SC&&SC.has(x.id)?SC.get(x.id):x.saldo;   /* V235: saldo do estoque central depois de cada lançamento */
  const chip=(k,t)=>`<button type="button" class="btn min ${RB_F===k?'pri':''}" data-rbf="${k}">${esc(t)}</button>`;
- c.innerHTML=cab('bomba','Reabastecimento do barro',est.central?'Diesel S10 que chega para o Barro: cada carrada entra no estoque central de diesel, o mesmo da Fábrica. O saldo, as entradas e o consumo de cada setor aparecem iguais aqui, na Extração do barro e no Setor de Combustível, sem lançar duas vezes.':'Diesel S10 do tanque da extração de barro: cada carrada que chega, o estoque e o consumo (Extração e abastecimento das máquinas). O mesmo saldo aparece na Extração do barro, sem lançar duas vezes.',
+ c.innerHTML=cab('bomba','Reabastecimento do barro',est.central?DSL_CTX+' que chega para o Barro: cada carrada entra no estoque central de diesel, o mesmo da Fábrica. O saldo, as entradas e o consumo de cada setor aparecem iguais aqui, na Extração do barro e no Setor de Combustível, sem lançar duas vezes.':'Diesel S10 do tanque da extração de barro: cada carrada que chega, o estoque e o consumo (Extração e abastecimento das máquinas). O mesmo saldo aparece na Extração do barro, sem lançar duas vezes.',
    `${acoesDslBarro('reb')}${ba?`<button type="button" class="btn" id="rbAj">${ic('engrenagem')}Ajuste de estoque</button>`:''}${H.length?`<button type="button" class="btn" id="rbExp">${ic('baixar')}Exportar ▾</button>`:''}`)+
   `${JB_MES.barra('combustivel')}
+  ${chipsComb()}
   <div class="hero">${est.central?kpisDslC(m,pode('dieselCentral')?'#/dieselCentral':''):`
-   ${kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual · Diesel S10',esc(fL(est.litros)),'saldo disponível para a extração','javascript:void 0')}
+   ${kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual · '+DSL_CTX,esc(fL(est.litros)),'saldo disponível para a extração','javascript:void 0')}
    ${kpiV('c1','entrada','Última quantidade recebida',u?esc(fL(u.litros)):'—',u?'por '+esc(u.quem||'—'):'nenhum recebimento lançado','javascript:void 0')}
    ${kpiV('c3','calendario','Último recebimento',u?esc(fData(u.data))+'<small style="display:block;font-size:.55em;font-weight:600;line-height:1.3">às '+esc(u.hora||'--:--')+'</small>':'—','data e horário de chegada','javascript:void 0')}
    ${kpiV('c4','moeda','Total recebido · '+fMes(m),esc(fL(rs.recebido)),rs.nRec+' recebimento(s) no mês','javascript:void 0')}
@@ -31602,13 +31626,13 @@ function telaReb(c){
    ${kpiV(rs.fim<0?'c6':'c5','caixa','Saldo do mês · '+fMes(m),esc(fL(rs.saldoMes)),'início '+esc(fL(rs.ini))+' → fim '+esc(fL(rs.fim)),'javascript:void 0')}`}
   </div>
   ${D&&temDiverg(D)?`<div class="aviso pe" style="margin-bottom:14px"><span><b>Conferir o consumo.</b> ${nDiverg(D)} lançamento(s) da extração com diesel do tanque do barro não batem com o estoque. <button type="button" class="btn min" id="rbCorr">Corrigir agora</button></span></div>`:''}
-  ${ed?`<div class="bloco"><h3>Registrar recebimento de diesel S10</h3><form id="rbForm" class="rb-body" novalidate>
+  ${ed?`<div class="bloco"><h3>Registrar recebimento · ${esc(DSL_CTX)}</h3><form id="rbForm" class="rb-body" novalidate>
     <div class="campos">
      <div class="cmp w2"><label for="rbCompra">Compra de diesel (opcional)</label><select id="rbCompra"><option value="">Carrada avulsa (sem compra vinculada)</option>${comprasAbertasCB().map(x=>`<option value="${esc(x.id)}"${x.id===RB.compraId?' selected':''}>${esc('Compra nº '+x.numero+' · '+nomeFornCB(x)+' · falta chegar '+fL(restanteCB(x)))}</option>`).join('')}</select></div>
      <div class="cmp"><label for="rbData">Data de recebimento<i> *</i></label><input id="rbData" type="date" max="${hoje()}" value="${esc(RB.data)}"></div>
      <div class="cmp"><label for="rbHora">Horário de chegada<i> *</i></label><input id="rbHora" type="time" value="${esc(RB.hora)}"></div>
      <div class="cmp"><label for="rbLitros">Quantidade recebida (litros)<i> *</i></label><input id="rbLitros" type="number" min="0" step="any" inputmode="decimal" placeholder="0" value="${esc(RB.litros)}"></div>
-     <div class="cmp"><label for="rbComb">Tipo de combustível</label><input id="rbComb" value="${esc(DSL_COMB)}" readonly></div>
+     <div class="cmp"><label for="rbComb">Tipo de combustível</label><select id="rbComb">${DSL_LISTA.map(x=>`<option${x===DSL_CTX?' selected':''}>${esc(x)}</option>`).join('')}</select></div>
      <div class="cmp"><label for="rbResp">Responsável pelo recebimento<i> *</i></label><input id="rbResp" value="${esc(RB.resp)}"></div>
      <div class="cmp"><label for="rbObs">Observações</label><textarea id="rbObs" rows="2" placeholder="Ex.: carrada do fornecedor, nota fiscal, quem conferiu">${esc(RB.obs)}</textarea></div></div>
     <div class="rb-calc" id="rbCalc">${htmlCalcRB()}</div>
@@ -31635,8 +31659,8 @@ function telaReb(c){
   if(t.id==='rbOk'){salvarReb(t);return}
   if(t.id==='rbAj'){ajusteReb();return}
   if(t.dataset.rbest){estornarReb(t.dataset.rbest);return}
-  if(t.id==='rbCorr'){t.disabled=true;try{const r=await corrigirDsl();toast(msgCorrDsl(r),r.pend.length?'erro':'ok')}catch(err){toast(msgFalhaSalvar(err),'erro')}renderTela();return}
-  if(t.id==='rbExp'){exportarMenu(t,'Diesel_barro',centralDsl()?'Diesel S10 lançado pelo Barro · estoque central · movimentações':'Diesel S10 do tanque do barro · movimentações',
+  if(t.id==='rbCorr'){t.disabled=true;try{const r=await corrigirDslT();toast(msgCorrDsl(r),r.pend.length?'erro':'ok')}catch(err){toast(msgFalhaSalvar(err),'erro')}renderTela();return}
+  if(t.id==='rbExp'){exportarMenu(t,'Diesel_barro',centralDsl()?DSL_CTX+' lançado pelo Barro · estoque central · movimentações':DSL_CTX+' do tanque do barro · movimentações',
    [{k:'data',l:'Data',t:'data'},{k:'hora',l:'Horário'},{k:'mov',l:'Movimento'},{k:'litros',l:'Litros',t:'num'},{k:'saldo',l:'Saldo após',t:'num'},{k:'quem',l:'Responsável'},{k:'det',l:'Detalhes'}],
    H.map(x=>({data:x.data,hora:x.hora,mov:x.nome+(x.estornada?' (estornado)':''),litros:x.delta,saldo:sdo(x),quem:x.quem,det:x.det})));return}
   if(t.dataset.go)JBNAV.ir(t.dataset.go)});
@@ -31660,11 +31684,11 @@ async function salvarReb(btn){
  const igual=dsl().find(x=>x.tipo==='entrada'&&!estornados.has(x.id)&&x.data===RB.data&&Math.abs(r3(x.litros)-lit)<0.0005);
  if(igual)avisos.push('Já existe um recebimento de '+fL(lit)+' em '+fData(RB.data)+' (às '+(igual.hora||'--:--')+', por '+(igual.responsavel||'—')+'). Registre de novo só se for outra carrada.');
  /* V235: a mesma carrada lançada também na Fábrica (Setor de Combustível) entraria duas vezes no estoque central */
- {const pf=entradaParecidaD('fabrica',RB.data,lit);if(pf)avisos.push('A Fábrica já lançou uma entrada de '+fL(pf.delta)+' de diesel S10 em '+fData(pf.data)+' ('+pf.nome+(pf.quem?', por '+pf.quem:'')+'). O diesel do Barro e o da Fábrica são o mesmo estoque: se for a mesma carrada, ela entraria duas vezes. Registre só se for outra.')}
+ {const pf=entradaParecidaD('fabrica',RB.data,lit);if(pf)avisos.push('A Fábrica já lançou uma entrada de '+fL(pf.delta)+' de '+DSL_CTX+' em '+fData(pf.data)+' ('+pf.nome+(pf.quem?', por '+pf.quem:'')+'). O diesel do Barro e o da Fábrica são o mesmo estoque: se for a mesma carrada, ela entraria duas vezes. Registre só se for outra.')}
  if(avisos.length&&!await confirmar('Registrar assim mesmo?',avisos.join(' '),{ok:'Registrar'}))return;
  RB.salvando=true;btn.disabled=true;
  const agora=agoraIso();const est0=estoqueDsl().litros;
- const rec={id:RB.id,tipo:'entrada',data:RB.data,hora:RB.hora,combustivel:DSL_COMB,litros:lit,responsavel:String(RB.resp).trim(),obs:String(RB.obs||'').trim(),...(cp?{compraId:cp.id}:{}),estAnt:est0,qtdAdd:lit,estNovo:r3(est0+lit),criadoEm:agora,criadoPor:eu()};
+ const rec={id:RB.id,tipo:'entrada',data:RB.data,hora:RB.hora,combustivel:DSL_CTX,litros:lit,responsavel:String(RB.resp).trim(),obs:String(RB.obs||'').trim(),...(cp?{compraId:cp.id}:{}),estAnt:est0,qtdAdd:lit,estNovo:r3(est0+lit),criadoEm:agora,criadoPor:eu()};
  try{await gravar('barroDsl',rec,null);await registrarLog('barroDsl',rec.id,'criou',null,rec,ROT_D)}
  catch(err){RB.salvando=false;btn.disabled=false;toast(msgFalhaSalvar(err),'erro');return}
  toast('Recebimento registrado: '+fL(lit)+'. '+NomeEstD()+': '+fL(r3(est0+lit))+'.','ok');
@@ -31680,7 +31704,7 @@ async function estornarReb(id){
  pedirMotivoV('Estornar este recebimento?','O recebimento de '+esc(fL(q))+' de '+esc(fData(x.data))+' continua no histórico, marcado como estornado, e o estoque volta a descontar esta quantidade.','Estornar recebimento',true,async mot=>{
   if(dsl().some(y=>y.tipo==='estorno'&&y.refId===id)){toast('Este recebimento já foi estornado.');return}
   const est0=estoqueDsl().litros;const agora=agoraIso();
-  const rec={id:novoId(),tipo:'estorno',refId:id,data:h,hora:horaAgora(),combustivel:DSL_COMB,litros:q,motivo:mot,responsavel:APP.nome||'',estAnt:est0,qtdAdd:-q,estNovo:r3(est0-q),criadoEm:agora,criadoPor:eu(),...(piora?{aut:{nome:APP.nome||'',em:agora,falta:N}}:{})};
+  const rec={id:novoId(),tipo:'estorno',refId:id,data:h,hora:horaAgora(),combustivel:DSL_CTX,litros:q,motivo:mot,responsavel:APP.nome||'',estAnt:est0,qtdAdd:-q,estNovo:r3(est0-q),criadoEm:agora,criadoPor:eu(),...(piora?{aut:{nome:APP.nome||'',em:agora,falta:N}}:{})};
   await gravar('barroDsl',rec,null);await registrarLog('barroDsl',rec.id,'criou',null,rec,ROT_D);toast('Recebimento estornado.','ok');renderTela()})
 }
 function ajusteReb(){
@@ -31696,7 +31720,7 @@ function ajusteReb(){
   const A=faltaDsl(movsCentral(),h),N=faltaDsl(movsCentral({extras:[{id:'aj',data:h,delta:dl,tipo:'ajuste',ord:s==='-'?2:0}]}),h);
   if(N>A+1e-9&&!await confirmar('Saldo negativo','Este ajuste deixa o '+nomeEstD()+' negativo em '+fL(N)+'. Você autoriza?',{ok:'Autorizar e registrar',perigo:true}))return false;
   const est0=estoqueDsl().litros;const agora=agoraIso();
-  const rec={id:novoId(),tipo:'ajuste',sinal:s,data:h,hora:horaAgora(),combustivel:DSL_COMB,litros:q,motivo:mot,responsavel:APP.nome||'',estAnt:est0,qtdAdd:dl,estNovo:r3(est0+dl),criadoEm:agora,criadoPor:eu()};
+  const rec={id:novoId(),tipo:'ajuste',sinal:s,data:h,hora:horaAgora(),combustivel:DSL_CTX,litros:q,motivo:mot,responsavel:APP.nome||'',estAnt:est0,qtdAdd:dl,estNovo:r3(est0+dl),criadoEm:agora,criadoPor:eu()};
   await gravar('barroDsl',rec,null);await registrarLog('barroDsl',rec.id,'criou',null,rec,ROT_D);
   toast('Ajuste registrado. '+NomeEstD()+': '+fL(rec.estNovo)+'.','ok');renderTela()})
 }
@@ -31792,7 +31816,7 @@ async function salvarCPB(btn,comprar){
  CPB.salvando=true;btn.disabled=true;
  if(!CPB.fornId){try{const f=await garantirFornCB(nome);CPB.fornId=f.id;CPB.fornNome='';nome=String(f.nome||nome)}catch(err){CPB.salvando=false;btn.disabled=false;toast('Não deu para cadastrar o fornecedor: '+msgFalhaSalvar(err),'erro');return}}
  const agora=agoraIso();let salvou=false;
- const rec={...(ant?clone(ant):{id:CPB.id,tipo:'compra',data:hoje(),numero:proxNumCB(),combustivel:DSL_COMB,criadoEm:agora,criadoPor:eu()}),
+ const rec={...(ant?clone(ant):{id:CPB.id,tipo:'compra',data:hoje(),numero:proxNumCB(),combustivel:DSL_CTX,criadoEm:agora,criadoPor:eu()}),
   fornecedorId:CPB.fornId||'',fornecedor:nome,litros:l,precoL:p,total:r2(l*p),validade:CPB.validade||'',vencimento:CPB.venc||'',forma:CPB.forma||'PIX',obs:String(CPB.obs||'').trim(),status:'Orçamento',alteradoEm:agora,alteradoPor:eu()};
  try{
   await gravar('barroDsl',rec,ant);salvou=true;await registrarLog('barroDsl',rec.id,ant?'alterou':'criou',ant,rec,ROT_D);
@@ -31839,15 +31863,16 @@ function telaCompraB(c){
  const H=com.filter(FL);
  const chip=(k,t)=>`<button type="button" class="btn min ${CP_F===k?'pri':''}" data-cbf="${k}">${esc(t)}</button>`;
  const forns=fornsListaCB();
- c.innerHTML=cab('carrinho','Compra de diesel do barro','Orçamento e compra do diesel S10 que abastece a extração de barro, separado dos outros combustíveis. O diesel só entra no estoque quando chega (Novo abastecimento de combustível do barro).',acoesDslBarro('compra'))+
+ c.innerHTML=cab('carrinho','Compra de diesel do barro','Orçamento e compra do diesel (S10 ou S500) que abastece a extração de barro, separado dos outros combustíveis. O diesel só entra no estoque quando chega (Novo abastecimento de combustível do barro).',acoesDslBarro('compra'))+
   `${JB_MES.barra('combustivel')}
+  ${chipsComb()}
   <div class="hero">
-   ${kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual · Diesel S10',esc(fL(est.litros)),est.central?'estoque central · o mesmo no Barro e na Fábrica':'tanque do barro, igual na Extração',est.central&&pode('dieselCentral')?'#/dieselCentral':'#/rebBarro')}
+   ${kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual · '+DSL_CTX,esc(fL(est.litros)),est.central?'estoque central · o mesmo no Barro e na Fábrica':'tanque do barro, igual na Extração',est.central&&pode('dieselCentral')?'#/dieselCentral':'#/rebBarro')}
    ${kpiV('c3','doc','Orçamentos em aberto',String(orc.length),orc.length?esc(fMoeda(soma(orc,y=>n0(y.x.total)))+' · '+fL(soma(orc,y=>n0(y.x.litros)))):'nenhum orçamento','javascript:void 0')}
    ${kpiV('c1','carrinho','Comprado, a receber',esc(fL(soma(rec,y=>restanteCB(y.x)))),rec.length+' compra(s) esperando chegar','javascript:void 0')}
    ${kpiV('c4','moeda','Comprado em '+fMes(m),esc(fMoeda(soma(doMes,y=>n0(y.x.total)))),esc(fL(soma(doMes,y=>n0(y.x.litros))))+' em '+doMes.length+' compra(s)','javascript:void 0')}
   </div>
-  ${ed?`<div class="bloco" id="cbBloco"><h3>${CPB.ed?'Editar orçamento':'Nova compra de diesel S10 do barro'}</h3><form id="cbForm" class="rb-body" novalidate>
+  ${ed?`<div class="bloco" id="cbBloco"><h3>${CPB.ed?'Editar orçamento':'Nova compra · '+DSL_CTX}</h3><form id="cbForm" class="rb-body" novalidate>
     <div class="campos">
      <div class="cmp"><label for="cbForn">Fornecedor<i> *</i></label><select id="cbForn"><option value="">— escolha no cadastro —</option>${forns.map(f=>`<option value="${esc(f.id)}"${f.id===CPB.fornId?' selected':''}>${esc(f.nome)}</option>`).join('')}</select></div>
      ${CPB.fornNome&&!CPB.fornId?`<div class="cmp"><label for="cbFornN">Fornecedor ainda sem cadastro</label><input id="cbFornN" value="${esc(CPB.fornNome)}"><span class="ajuda">Ao salvar, este nome é cadastrado em Fornecedores do Combustível.</span></div>`:(pode('fornecedores','e')?`<div class="cmp"><label>Não está na lista?</label><button type="button" class="btn" id="cbNovoForn">${ic('mais')}Cadastrar fornecedor novo</button></div>`:'')}
@@ -31869,7 +31894,7 @@ function telaCompraB(c){
     const bt=[];if(ed){if(st==='Orçamento'){bt.push(['comprar','Comprar']);bt.push(['editar','Editar'])}if(st==='Comprado'||st==='Parcial')bt.push(['chegada','Registrar chegada']);if(st==='Orçamento'||(st==='Comprado'&&rc===0))bt.push(['cancelar','Cancelar'])}
     return `<tr class="clic" data-bdoc="dsl:${esc(x.id)}">${td('Nº',esc(String(x.numero||'—')))}${td('Data',esc(fData(x.data)))}${td('Fornecedor',esc(nomeFornCB(x)||'—'))}${td('Situação',tag(st,TAG_CB[st]))}${td('Quantidade',esc(fL(x.litros)))}${td('R$/litro',esc(fPL(x.precoL)),1)}${td('Detalhes',esc(det||'—'))}${td('Total',esc(fMoeda(x.total)),1)}
      ${td('',bt.map(([a,l],i)=>`<button type="button" class="btn min${i===0&&(a==='comprar'||a==='chegada')?' pri':''}" data-cba="${a}" data-id="${esc(x.id)}">${esc(l)}</button>`).join(' '))}</tr>`}),null,'rb-tbl')
-   :noNada('Nenhuma compra neste filtro',ed?'Use "Nova compra de combustível do barro" para fazer o orçamento do diesel S10 do barro.':'')}`;
+   :noNada('Nenhuma compra neste filtro',ed?'Use "Nova compra de combustível do barro" para fazer o orçamento do diesel do barro.':'')}`;
  JB_MES.ligar(c,'combustivel');
  c.addEventListener('input',e=>{const t=e.target;const k={cbFornN:'fornNome',cbLitros:'litros',cbPreco:'precoL',cbVal:'validade',cbVenc:'venc',cbObs:'obs'}[t.id];if(!k)return;CPB[k]=t.value;const cc=$('#cbCalc',c);if(cc)cc.innerHTML=htmlCalcCB()});
  c.addEventListener('change',e=>{const t=e.target;if(t.id==='cbForn'){CPB.fornId=t.value;if(t.value){CPB.fornNome='';const n=$('#cbFornN',c);if(n)n.value=''}}else if(t.id==='cbForma')CPB.forma=t.value});
@@ -31903,15 +31928,15 @@ function abastTanqueDe(localId,data){
 function detAbastDsl(x){
  return [nomeLocal(LOCAL(x.localId))||'Máquina',x.operador?'operador '+x.operador:'',fMoeda(n0(x.custo))+' ('+fPL(n0(x.precoL))+'/L)',x.obs||''].filter(Boolean).join(' · ')}
 /* preço do litro do tanque: média ponderada dos recebimentos ligados a uma compra com preço (a saída não muda a média) */
-let MEMO_CT={b:null,v:null};
+let MEMO_CT={};
 function custoTanque(){
- if(MEMO_CT.b===DATA[CB]&&MEMO_CT.v)return MEMO_CT.v;
+ const CT_=MEMO_CT[DSL_CTX];if(CT_&&CT_.b===DATA[CB]&&CT_.v)return CT_.v;
  let med=0,n=0,ult=null;const cps=comprasDsl();
  movsDsl().forEach(x=>{if(x.tipo!=='entrada'||x.estornada)return;
   const cp=x.reg&&x.reg.compraId?cps.find(c=>c.id===x.reg.compraId):null;const p=cp?r4(n0(cp.precoL)):0;if(!(p>0))return;
   const q=r3(x.delta);const sb=Math.max(0,r3(x.saldo-x.delta));
   med=sb>0&&med>0?r4((sb*med+q*p)/(sb+q)):p;n++;ult={data:x.data,preco:p}});   /* V237: litros sem preço (saldo inicial, carrada avulsa) antes da 1ª compra não puxam a média para baixo */
- const v={med,n,ult};MEMO_CT={b:DATA[CB],v};return v}
+ const v={med,n,ult};MEMO_CT[DSL_CTX]={b:DATA[CB],v};return v}
 function precoTanqueL(localId){
  const c=custoTanque();if(c.med>0)return{preco:c.med,origem:'média das compras do diesel do barro ('+c.n+' compra'+(c.n>1?'s':'')+' com preço)'};
  /* o diesel do barro tem preço próprio: nunca usa o preço do diesel da fábrica (Setor de Combustível) */
@@ -31954,7 +31979,7 @@ async function salvarAB(btn){
  if(AB.data&&ini&&AB.data<ini)erros.push('A data é anterior ao início do controle do tanque do barro ('+fData(ini)+'). Use uma data a partir dela.');
  if(erros.length){toast(erros[0],'erro');return}
  if(dsl().some(x=>x.id===AB.id)){toast('Este abastecimento já foi registrado.');novoAB();renderTela();return}
- const rec={id:AB.id,tipo:'saida',origem:'abastecimento',data:AB.data,hora:AB.hora,combustivel:DSL_COMB,litros:lit,localId:AB.localId,operador:String(AB.oper||'').trim(),
+ const rec={id:AB.id,tipo:'saida',origem:'abastecimento',data:AB.data,hora:AB.hora,combustivel:DSL_CTX,litros:lit,localId:AB.localId,operador:String(AB.oper||'').trim(),
   responsavel:String(AB.resp).trim(),obs:String(AB.obs||'').trim(),precoL:pl,custo:r2(lit*pl)};
  const avisos=[];
  const xt=DATA.barroExt.find(e=>e.data===AB.data&&(e.maquinas||[]).some(m=>m.localId===AB.localId&&tanqueLinha(m)));
@@ -31990,11 +32015,12 @@ function telaAbast(c){
  const todos=abastDsl().filter(x=>String(x.data||'').startsWith(m)).sort((a,b)=>String((b.data||'')+(b.hora||'')).localeCompare(String((a.data||'')+(a.hora||'')))||String(b.criadoEm||'').localeCompare(String(a.criadoEm||'')));
  const mostra=todos.slice(0,AB_N);const validos=todos.filter(x=>!x.anulada);
  const maqs=optsMaq(AB.localId);const preco0=precoTanqueL('');
- c.innerHTML=cab('ferramenta','Consumo de combustível do barro',centralDsl()?'Abastecimento das máquinas do barro com o diesel S10 do estoque central (o mesmo da Fábrica): litros, custo e saldo. O mesmo lançamento aparece na Extração do barro (linha da máquina em "dos abastecimentos"), sem lançar duas vezes.':'Abastecimento das máquinas do barro com o diesel S10 do tanque do barro: litros, custo e saldo do tanque. O mesmo lançamento aparece na Extração do barro (linha da máquina em "dos abastecimentos"), sem lançar duas vezes.',
+ c.innerHTML=cab('ferramenta','Consumo de combustível do barro',centralDsl()?'Abastecimento das máquinas do barro com o '+DSL_CTX+' do estoque central (o mesmo da Fábrica): litros, custo e saldo. O mesmo lançamento aparece na Extração do barro (linha da máquina em "dos abastecimentos"), sem lançar duas vezes.':'Abastecimento das máquinas do barro com o diesel S10 do tanque do barro: litros, custo e saldo do tanque. O mesmo lançamento aparece na Extração do barro (linha da máquina em "dos abastecimentos"), sem lançar duas vezes.',
    `${acoesDslBarro('abast')}${validos.length?`<button type="button" class="btn" id="abExp">${ic('baixar')}Exportar ▾</button>`:''}`)+
   `${JB_MES.barra('combustivel')}
+  ${chipsComb()}
   <div class="hero">
-   ${kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual · Diesel S10',esc(fL(est.litros)),est.central?'estoque central · o mesmo no Barro e na Fábrica':'tanque do barro, igual na Extração',est.central&&pode('dieselCentral')?'#/dieselCentral':'#/rebBarro')}
+   ${kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual · '+DSL_CTX,esc(fL(est.litros)),est.central?'estoque central · o mesmo no Barro e na Fábrica':'tanque do barro, igual na Extração',est.central&&pode('dieselCentral')?'#/dieselCentral':'#/rebBarro')}
    ${kpiV('c3','moeda','Preço do litro do barro (média)',esc(preco0.preco>0?fPL(preco0.preco):'—'),esc(ct.n>0?'média de '+ct.n+' compra'+(ct.n>1?'s':'')+' com preço · última '+fPL(ct.ult.preco):'sem compra do diesel do barro com preço ainda'),'#/compraBarro')}
    ${JB_HOJE.tile('bcons',kpiV('c1','ferramenta','Consumo hoje',esc(fL(R.dia.l)),esc(fMoeda(R.dia.c)+' · '+R.dia.n+' lançamento(s)'),'javascript:void 0'),hojeBarro.abast('Consumo hoje'))}
    ${kpiV('c4','moeda','Consumo em '+fMes(m),esc(fL(R.mes.l)),esc(fMoeda(R.mes.c)+' · '+R.mes.n+' lançamento(s)'),'javascript:void 0')}
@@ -32061,8 +32087,8 @@ function inicioDslBarro(c){
  if(h&&!h.querySelector('a.kpi[href="#/rebBarro"],a.kpi[data-dslc]')){
   /* V235: com o estoque central, o cartão mostra o saldo único (Barro + Fábrica) e o consumo de cada setor no mês, e abre o estoque central */
   const Rc=est.central?resumoDslC(JB_MES.de('combustivel')+'-01',fimM(JB_MES.de('combustivel'))):null;
-  const k=est.central?kpiV(est.litros<0?'c6':'c5','bomba','Diesel S10 · estoque central',esc(fL(est.litros)),esc('o mesmo no Barro e na Fábrica · no mês: Barro '+fL(Rc.consB)+' · Fábrica '+fL(Rc.consF)),pode('dieselCentral')?'#/dieselCentral':'#/rebBarro').replace('<a ','<a data-dslc="1" ')
-   :kpiV(est.litros<0?'c6':'c5','bomba','Diesel S10 · tanque do barro',esc(fL(est.litros)),est.n>0?esc(est.ult?'último recebimento '+fData(est.ult.data)+' · '+fL(est.ult.litros):'sem recebimento lançado'):'zerado · aguardando a compra do diesel','#/rebBarro');
+  const k=est.central?kpiV(est.litros<0?'c6':'c5','bomba',DSL_CTX+' · estoque central',esc(fL(est.litros)),esc('o mesmo no Barro e na Fábrica · no mês: Barro '+fL(Rc.consB)+' · Fábrica '+fL(Rc.consF)),pode('dieselCentral')?'#/dieselCentral':'#/rebBarro').replace('<a ','<a data-dslc="1" ')
+   :kpiV(est.litros<0?'c6':'c5','bomba',DSL_CTX+' · tanque do barro',esc(fL(est.litros)),est.n>0?esc(est.ult?'último recebimento '+fData(est.ult.data)+' · '+fL(est.ult.litros):'sem recebimento lançado'):'zerado · aguardando a compra do diesel','#/rebBarro');
   const p=h.querySelector('.kpi');if(p)p.insertAdjacentHTML('afterend',k);else h.insertAdjacentHTML('afterbegin',k)}
  /* V219: o consumo do barro (litros e custo) também fica à vista na tela inicial, com o lançamento a um toque */
  if(h&&pode('abastBarro')&&!h.querySelector('a.kpi[href="#/abastBarro"]')){
@@ -32358,7 +32384,7 @@ function docDslB(id){
  if(x.tipo==='compra'){const st=statusCB(x);
   return mkDocB({tipo:'Compra de diesel do barro',tit:'Compra de diesel S10 do barro',sub:'Compra nº '+x.numero+' · '+fData(x.data),cod:codB('CD',x.id),data:x.data,sit:st,parte:['Fornecedor',nomeFornCB(x)||'—'],
    ind:[['Quantidade',fL(n0(x.litros))],['Preço por litro',fPL(n0(x.precoL))],['Valor total',fMoeda(n0(x.total))]],
-   blocos:[{rot:'Compra',linhas:[['Número',String(x.numero||'')],['Combustível','Diesel S10'],['Quantidade',fL(n0(x.litros))],['Preço por litro',fPL(n0(x.precoL))],['Valor total',fMoeda(n0(x.total))],['Vencimento do pagamento',(x.vencimento||x.venc)?fData(x.vencimento||x.venc):''],['A receber',st==='Comprado'||st==='Parcial'?fL(restanteCB(x)):''],['Forma de pagamento',x.forma||''],['Validade do orçamento',x.validade?fData(x.validade):''],['Observações',x.obs||'']]}],
+   blocos:[{rot:'Compra',linhas:[['Número',String(x.numero||'')],['Combustível',combDe(x)],['Quantidade',fL(n0(x.litros))],['Preço por litro',fPL(n0(x.precoL))],['Valor total',fMoeda(n0(x.total))],['Vencimento do pagamento',(x.vencimento||x.venc)?fData(x.vencimento||x.venc):''],['A receber',st==='Comprado'||st==='Parcial'?fL(restanteCB(x)):''],['Forma de pagamento',x.forma||''],['Validade do orçamento',x.validade?fData(x.validade):''],['Observações',x.obs||'']]}],
    total:['VALOR TOTAL',fMoeda(n0(x.total))],quem:x.responsavel||quemB(x),reg:x.criadoEm})}
  const est=dsl().some(y=>y.tipo==='estorno'&&y.refId===x.id);const q=r3(n0(x.litros));const quem=x.responsavel||quemB(x);
  /* V237: o que foi gravado é o estoque NO MOMENTO do lançamento; o saldo do histórico na data vem da conta de hoje (lançamento retroativo muda a ordem) */
@@ -32367,14 +32393,14 @@ function docDslB(id){
  if(x.tipo==='entrada'){const cp=x.compraId?comprasDsl().find(c=>c.id===x.compraId):null;
   return mkDocB({tipo:'Recebimento de diesel do barro',tit:'Recebimento de diesel S10',sub:fData(x.data)+(x.hora?' às '+x.hora:''),cod:codB('RD',x.id),data:x.data,hora:x.hora,sit:est?'Estornado':'Registrado',parte:['Responsável pelo recebimento',quem||'—'],
    ind:[['Quantidade recebida',fL(q)],['Estoque depois',x.estNovo!=null?fL(x.estNovo):'—']],
-   blocos:[{rot:'Recebimento',linhas:[['Combustível','Diesel S10'],['Quantidade recebida',fL(q)],...sa,['Origem',cp?'Compra nº '+cp.numero+' · '+(nomeFornCB(cp)||''):'Carrada avulsa (sem compra vinculada)'],['Observações',x.obs||'']]}],quem,reg:x.criadoEm,cancelado:est?'Recebimento estornado. O estorno aparece no histórico do diesel.':''})}
+   blocos:[{rot:'Recebimento',linhas:[['Combustível',combDe(x)],['Quantidade recebida',fL(q)],...sa,['Origem',cp?'Compra nº '+cp.numero+' · '+(nomeFornCB(cp)||''):'Carrada avulsa (sem compra vinculada)'],['Observações',x.obs||'']]}],quem,reg:x.criadoEm,cancelado:est?'Recebimento estornado. O estorno aparece no histórico do diesel.':''})}
  if(x.tipo==='saida'){const ab=ehAbastDsl(x);const anul=!!x.anulada;
   if(ab)return mkDocB({tipo:'Abastecimento de máquina do barro',tit:'Abastecimento de máquina',sub:(nomeLocal(LOCAL(x.localId))||'Máquina')+' · '+fData(x.data),cod:codB('AB',x.id),data:x.data,hora:x.hora,sit:anul?'Anulado':'Registrado',parte:['Máquina',nomeLocal(LOCAL(x.localId))||'—'],
    ind:[['Litros',fL(q)],['Preço por litro',fPL(n0(x.precoL))],['Custo',fMoeda(n0(x.custo))]],
-   blocos:[{rot:'Abastecimento',linhas:[['Combustível',centralDsl()?'Diesel S10 do estoque central':'Diesel S10 do tanque do barro'],['Setor','Barro'],['Operador',x.operador||''],['Litros abastecidos',fL(q)],['Preço por litro',fPL(n0(x.precoL))],['Custo do abastecimento',fMoeda(n0(x.custo))],...sa,['Observações',x.obs||'']]}],
+   blocos:[{rot:'Abastecimento',linhas:[['Combustível',combDe(x)+(comComb(combDe(x),centralDsl)?' do estoque central':' do tanque do barro')],['Setor','Barro'],['Operador',x.operador||''],['Litros abastecidos',fL(q)],['Preço por litro',fPL(n0(x.precoL))],['Custo do abastecimento',fMoeda(n0(x.custo))],...sa,['Observações',x.obs||'']]}],
    total:['CUSTO',fMoeda(n0(x.custo))],quem,reg:x.criadoEm,cancelado:anul?'Abastecimento anulado'+(x.motivoAnulada?': '+x.motivoAnulada:'')+'.':''});
   return mkDocB({tipo:'Consumo de diesel na extração',tit:'Consumo de diesel na extração',sub:fData(x.data),cod:codB('CE',x.id),data:x.data,hora:x.hora,sit:anul?'Anulado':'Registrado',parte:['Responsável',quem||'—'],
-   ind:[['Litros',fL(q)]],blocos:[{rot:'Consumo',linhas:[['Combustível',centralDsl()?'Diesel S10 do estoque central':'Diesel S10 do tanque do barro'],['Setor','Barro'],['Litros',fL(q)],['Detalhes',x.det||''],...sa]}],quem,reg:x.criadoEm,cancelado:anul?'Consumo anulado'+(x.motivoAnulada?': '+x.motivoAnulada:'')+'.':''})}
+   ind:[['Litros',fL(q)]],blocos:[{rot:'Consumo',linhas:[['Combustível',combDe(x)+(comComb(combDe(x),centralDsl)?' do estoque central':' do tanque do barro')],['Setor','Barro'],['Litros',fL(q)],['Detalhes',x.det||''],...sa]}],quem,reg:x.criadoEm,cancelado:anul?'Consumo anulado'+(x.motivoAnulada?': '+x.motivoAnulada:'')+'.':''})}
  const nome=x.tipo==='estorno'?'Estorno de recebimento':x.sinal==='-'?'Ajuste de diesel para menos':'Ajuste de diesel para mais';
  return mkDocB({tipo:'Ajuste do diesel do barro',tit:nome,sub:fData(x.data),cod:codB('AJ',x.id),data:x.data,hora:x.hora,parte:['Responsável',quem||'—'],ind:[['Litros',fL(q)]],
   blocos:[{rot:nome,linhas:[['Litros',fL(q)],['Motivo',x.motivo||''],...sa]}],quem,reg:x.criadoEm})}
@@ -32456,7 +32482,7 @@ function linhasSetorB(){
  fechAtivos().forEach(f=>{L.push({uid:'pag:f:'+f.id,g:'pag',tipo:'Pagamento a motorista',item:nomeMot(f.motoristaId)+' · '+fData(f.de)+(f.ate&&f.ate!==f.de?' a '+fData(f.ate):''),quem:quemB(f),data:f.data,hora:'',qtdTxt:fMoeda(f.liquido),ref:'#/barroPagar',reg:f.criadoEm||''})});
  dslTodos().forEach(x=>{const ab=x.tipo==='saida'&&ehAbastDsl(x);
   const nome=x.tipo==='compra'?'Compra de diesel':x.tipo==='entrada'?'Recebimento de diesel':x.tipo==='estorno'?'Estorno de recebimento':x.tipo==='ajuste'?'Ajuste de diesel':x.anulada?(ab?'Abastecimento anulado':'Consumo anulado'):ab?'Abastecimento de máquina':'Consumo na extração';
-  const item=x.tipo==='compra'?'Nº '+x.numero+' · '+(nomeFornCB(x)||'—'):ab?(nomeLocal(LOCAL(x.localId))||'—')+(x.operador?' · '+x.operador:''):x.tipo==='entrada'?(x.obs||'Diesel S10'):(x.det||x.motivo||'Diesel S10');
+  const item=x.tipo==='compra'?'Nº '+x.numero+' · '+(nomeFornCB(x)||'—'):ab?(nomeLocal(LOCAL(x.localId))||'—')+(x.operador?' · '+x.operador:''):x.tipo==='entrada'?(x.obs||combDe(x)):(x.det||x.motivo||'Diesel S10');
   L.push({uid:'dsl:'+x.id,g:'dsl',tipo:nome,item,quem:x.responsavel||quemB(x),data:x.data,hora:x.hora||'',qtdTxt:fL(r3(n0(x.litros))),ref:rotaDslB('dsl:'+x.id),reg:x.criadoEm||''})});
  return L.filter(r=>r.data).sort((a,b)=>(String(b.data)+'|'+String(b.hora)+'|'+String(b.reg)).localeCompare(String(a.data)+'|'+String(a.hora)+'|'+String(a.reg)))}
 /* V237: o relatório "Lançamentos do setor" (Relatórios) do Barro: tudo o que se lança no setor (extrações, carradas, despesas, estoque,
@@ -32660,7 +32686,7 @@ function telaCentralB(c){
  const it=(href,icn,t,s,perm,e)=>pode(perm,e?'e':'v')?{href,ic:icn,t,s}:null;
  const lancar=[it('#/barroCarrada','cacamba','Lançar carrada','Uma carrada por vez, com ticket, ou várias de uma vez no fim do dia','barroCarrada',1),
   it('#/barroAbast','ferramenta','Abastecer máquina','Cada abastecimento é um lançamento, com ticket','barroAbast',1),
-  it('#/barroReb','bomba','Receber diesel no tanque',centralDsl()?'Diesel S10 que chegou: entra no estoque central (o mesmo da Fábrica)':'Diesel S10 que chegou: estoque do tanque do barro','barroReb',1),
+  it('#/barroReb','bomba','Receber diesel no tanque',centralDsl()?'Diesel (S10 ou S500) que chegou: entra no estoque central (o mesmo da Fábrica)':'Diesel que chegou: estoque do tanque do barro','barroReb',1),
   it('#/barroCompra','carrinho','Comprar diesel','Orçamento e compra do diesel do barro (fica só no Setor do Barro)','barroCompra',1),
   it('#/barroOutras','moeda','Outras despesas','Manutenção, peças, aluguel, ajudante, taxas','barroOutras',1),
   it('#/barroExt/nova','recibo','Extração do dia (tudo junto)','Carradas, máquinas e custos do dia, num lançamento só','barroExt',1),
@@ -32675,7 +32701,7 @@ function telaCentralB(c){
  c.innerHTML=cab('mais','Central de lançamentos','Tudo o que se lança no Setor do Barro, num lugar só. Cada lançamento gera o seu ticket e todos os módulos abrem aqui dentro do setor.','')+
   `<div class="hero almp-hero br-hero">
    ${JB_HOJE.tile('bext',kpiV('c1','barro','Extraído hoje',esc(fTt(kh.ton)),esc(fC(kh.carradas)+' carradas'+(kh.total>0?' · '+fMoeda(kh.total):'')),'#/barroLanc'),hojeBarro.ext)}
-   ${ed2.central?kpiV(ed2.litros<0?'c6':'c5','bomba','Diesel S10 · estoque central',esc(fL(ed2.litros)),'saldo disponível · o mesmo na Fábrica',pode('barroDiesel')?'#/barroDiesel':'javascript:void 0'):kpiV(ed2.litros<0?'c6':'c5','bomba','Diesel S10 · tanque do barro',esc(fL(ed2.litros)),'saldo disponível para a extração',pode('barroReb')?'#/barroReb':'javascript:void 0')}
+   ${ed2.central?kpiV(ed2.litros<0?'c6':'c5','bomba',DSL_CTX+' · estoque central',esc(fL(ed2.litros)),'saldo disponível · o mesmo na Fábrica',pode('barroDiesel')?'#/barroDiesel':'javascript:void 0'):kpiV(ed2.litros<0?'c6':'c5','bomba',DSL_CTX+' · tanque do barro',esc(fL(ed2.litros)),'saldo disponível para a extração',pode('barroReb')?'#/barroReb':'javascript:void 0')}
   </div>
   <div class="ex2 br-ext4">
    <div class="bloco"><h3>Lançar</h3>${lstV(lancar,'Seu perfil não lança neste setor.')}</div>
@@ -32708,8 +32734,8 @@ const SETOR_DC={barro:'Barro',fabrica:'Fábrica'};
 function telaDslC(c,onde){
  if(!APP.carregado){carregandoV(c);return}
  const ms=onde==='barro'?'barro':'combustivel';const p=prodDslC();
- if(!p){c.innerHTML=cab('bomba','Estoque central de diesel','O diesel S10 do Setor do Barro e o da Fábrica num estoque só.','')+
-  noNada('Falta o item “Diesel S10” no Setor de Combustível','Cadastre o Diesel S10 nos itens do Setor de Combustível (com controle de estoque). Até lá, o tanque do barro continua separado.');return}
+ if(!p){c.innerHTML=cab('bomba','Estoque central de diesel','O diesel do Setor do Barro e o da Fábrica num estoque só.',chipsComb())+
+  noNada('Falta o item “'+DSL_CTX+'” no Setor de Combustível','Cadastre o '+DSL_CTX+' nos itens do Setor de Combustível (com controle de estoque). Até lá, o tanque do barro continua separado.');return}
  const m=JB_MES.de(ms);const est=estoqueDsl();const L=movsCentral();const O=origemDslC();
  const meses=[];for(let i=5;i>=0;i--)meses.push(JB_MES.somar(m,-i));
  const RM=meses.map(x=>resumoDslC(x+'-01',fimM(x)));
@@ -32720,10 +32746,11 @@ function telaDslC(c,onde){
  const chip=(k,t)=>`<button type="button" class="btn min ${DC_F===k?'pri':''}" data-dcf="${k}">${esc(t)} <span class="n">${L.filter(F[k]).length}</span></button>`;
  const podeConf=podeAut()&&pode('estoqueMov','e');
  const rotaB=r=>onde==='barro'&&MAPA_B227[r]?MAPA_B227[r]:r;
- c.innerHTML=cab('bomba','Estoque central de diesel S10','Um estoque só para o Setor do Barro e a Fábrica (Setor de Combustível). Cada setor lança os seus abastecimentos e guarda o seu histórico; toda entrada e toda saída mexem no mesmo saldo, que é sempre a soma dos lançamentos dos dois setores.',
+ c.innerHTML=cab('bomba','Estoque central · '+DSL_CTX,'Um estoque só para o Setor do Barro e a Fábrica (Setor de Combustível). Cada setor lança os seus abastecimentos e guarda o seu histórico; toda entrada e toda saída mexem no mesmo saldo, que é sempre a soma dos lançamentos dos dois setores.',
    `${podeConf?`<button type="button" class="btn" id="dcConf">${ic('check')}Conferência física</button>`:''}${H.length?`<button type="button" class="btn" id="dcExp">${ic('baixar')}Exportar ▾</button>`:''}`)+
   `${JB_MES.barra(ms)}
-  ${bate?'':`<div class="aviso pe" style="margin-bottom:14px"><span><b>Conferir.</b> O saldo do item Diesel S10 (${esc(fL(est.litros))}) e a soma dos lançamentos desta tela (${esc(fL(est.calc))}) não batem. Algum lançamento pode estar fora do alcance do seu perfil.</span></div>`}
+  ${chipsComb()}
+  ${bate?'':`<div class="aviso pe" style="margin-bottom:14px"><span><b>Conferir.</b> O saldo do item ${esc(DSL_CTX)} (${esc(fL(est.litros))}) e a soma dos lançamentos desta tela (${esc(fL(est.calc))}) não batem. Algum lançamento pode estar fora do alcance do seu perfil.</span></div>`}
   <div class="hero">${kpisDslC(m,'')}</div>
   <div class="ex2">
    <div class="bloco"><h3>Consumo por setor · últimos 6 meses</h3><div class="cv"><canvas id="gDslC"></canvas></div></div>
@@ -32754,7 +32781,7 @@ function telaDslC(c,onde){
   if(t.dataset.dcf){DC_F=t.dataset.dcf;DC_N=60;renderTela();return}
   if(t.id==='dcMais'){DC_N+=60;renderTela();return}
   if(t.id==='dcConf'){conferirDslC(onde);return}
-  if(t.id==='dcExp'){exportarMenu(t,'Estoque_central_diesel','Estoque central de diesel S10 · movimentações dos dois setores',
+  if(t.id==='dcExp'){exportarMenu(t,'Estoque_central_diesel','Estoque central '+DSL_CTX+' · movimentações dos dois setores',
    [{k:'data',l:'Data',t:'data'},{k:'hora',l:'Horário'},{k:'setor',l:'Setor'},{k:'mov',l:'Movimento'},{k:'det',l:'Detalhes'},{k:'quem',l:'Responsável'},{k:'litros',l:'Litros',t:'num'},{k:'saldo',l:'Saldo após',t:'num'}],
    H.map(x=>({data:x.data,hora:x.hora,setor:SETOR_DC[x.setor]||'',mov:(x.nome||'')+(x.estornada?' (estornado)':''),det:x.det||'',quem:x.quem||'',litros:x.delta,saldo:x.saldo})));return}
   if(t.dataset.go)JBNAV.ir(t.dataset.go)});
@@ -32763,7 +32790,7 @@ function telaDslC(c,onde){
 function conferirDslC(onde){
  const p=prodDslC();if(!p||!podeAut()||!pode('estoqueMov','e'))return;
  const est=estoqueDsl();const O=origemDslC();
- modalV('Conferência física do estoque central',`<p class="ajuda" style="margin:0 0 10px">Meça o diesel S10 (somando todos os tanques, se houver mais de um) e informe o total. Registrado agora: <b>${esc(fL(est.litros))}</b> (Fábrica ${esc(fL(O.fab))} + Barro ${esc(fL(O.barro))}). Se a medição for diferente, o sistema lança um ajuste com a diferença, em seu nome; nada é apagado.</p>
+ modalV('Conferência física do estoque central',`<p class="ajuda" style="margin:0 0 10px">Meça o ${esc(DSL_CTX)} (somando todos os tanques, se houver mais de um) e informe o total. Registrado agora: <b>${esc(fL(est.litros))}</b> (Fábrica ${esc(fL(O.fab))} + Barro ${esc(fL(O.barro))}). Se a medição for diferente, o sistema lança um ajuste com a diferença, em seu nome; nada é apagado.</p>
   <div class="campos" style="grid-template-columns:1fr"><div class="cmp"><label for="dcL">Litros medidos<i> *</i></label><input id="dcL" type="number" min="0" step="any" inputmode="decimal"></div>
   <div class="cmp"><label for="dcO">Como foi medido<i> *</i></label><textarea id="dcO" placeholder="Ex.: régua no tanque da fábrica e no tanque do barro, às 7h"></textarea></div></div>`,'Registrar conferência',async m=>{
   const v=$('#dcL',m).value;const q=r3(n0(v));const ob=$('#dcO',m).value.trim();
@@ -32782,16 +32809,20 @@ const diasEntreD=(a,b)=>Math.abs((new Date(a+'T12:00:00')-new Date(b+'T12:00:00'
 function entradaParecidaD(setor,data,litros){if(!centralDsl()||!data||!(litros>0))return null;
  return movsCentral().find(x=>x.setor===setor&&x.cls==='entrada'&&!x.estornada&&Math.abs(x.delta-litros)<0.5&&x.data&&diasEntreD(x.data,data)<=1)||null}
 async function antesCompraDsl(d){
- const p=prodDslC();if(!p||!d||(d.setor&&d.setor!=='combustivel'))return true;
- const q=r3(soma((d.itens||[]).filter(i=>i&&i.produtoId===p.id),i=>n0(i.qtd)));if(!(q>0))return true;
- const pb=entradaParecidaD('barro',d.data||hoje(),q);if(!pb)return true;
- return await confirmar('Esta compra já pode estar no estoque central','O Setor do Barro já registrou um recebimento de '+fL(pb.delta)+' de diesel S10 em '+fData(pb.data)+(pb.quem?' (por '+pb.quem+')':'')+'. O diesel do Barro e o da Fábrica são o mesmo estoque: se for a mesma carrada, ela entraria duas vezes. Confirme só se for outra compra.',{ok:'É outra compra, continuar'})}
+ if(!d||(d.setor&&d.setor!=='combustivel'))return true;
+ for(const c of DSL_LISTA){const hit=comComb(c,()=>{const p=prodDslC();if(!p)return null;
+  const q=r3(soma((d.itens||[]).filter(i=>i&&i.produtoId===p.id),i=>n0(i.qtd)));if(!(q>0))return null;
+  return entradaParecidaD('barro',d.data||hoje(),q)});
+ if(hit&&!await okCompraDsl(hit,c))return false}
+ return true}
+async function okCompraDsl(pb,c){
+ return await confirmar('Esta compra já pode estar no estoque central','O Setor do Barro já registrou um recebimento de '+fL(pb.delta)+' de '+c+' em '+fData(pb.data)+(pb.quem?' (por '+pb.quem+')':'')+'. O diesel do Barro e o da Fábrica são o mesmo estoque: se for a mesma carrada, ela entraria duas vezes. Confirme só se for outra compra.',{ok:'É outra compra, continuar'})}
 /* na lista de abastecimentos da Fábrica (Setor de Combustível), o mesmo saldo central no alto */
 {const av1=avisosModulo;avisosModulo=function(mod){const base=av1.apply(this,arguments);
  try{if(mod==='consumos'&&typeof setorAtualV==='function'&&setorAtualV()==='combustivel'&&centralDsl())return faixaDslC(JB_MES.de('combustivel'),pode('dieselCentral')?'#/dieselCentral':'')+(base||'')}catch(e){console.warn('V235 aviso',e)}return base}}
 TELAS_V.dieselCentral=el=>{if(typeof marcarSetor==='function')marcarSetor('combustivel');SV='combustivel';shellV(el,'dieselCentral',c=>telaDslC(c,'combustivel'),{setor:'combustivel'})};
 TELAS_V.barroDiesel=naB('barroDiesel',c=>telaDslC(c,'barro'));
-window.JB_DIESEL={noEstoque:()=>{const p=prodDslC();return p?{produtoId:p.id,delta:deltaBarroDsl()}:null},linhasParaFab,movsCentral:()=>movsCentral(),estoque:()=>estoqueDsl(),resumo:resumoDslC,origem:origemDslC,produto:prodDslC,antesCompra:antesCompraDsl,parecida:entradaParecidaD};
+window.JB_DIESEL={noEstoque:()=>DSL_LISTA.map(c=>comComb(c,()=>{const p=prodDslC();return p?{produtoId:p.id,delta:deltaBarroDsl()}:null})).filter(Boolean),linhasParaFab,movsCentral:()=>movsCentral(),estoque:()=>estoqueDsl(),resumo:resumoDslC,origem:origemDslC,produto:prodDslC,antesCompra:antesCompraDsl,parecida:entradaParecidaD};
 
 /* ================= cartão na seleção de setores (no lugar do "em breve") ================= */
 {const BR=FS.BREVE||{};if(BR.barro)delete BR.barro;
@@ -38718,7 +38749,7 @@ function acoesCentral(s){const cb=ehCb(s);const A=[];const add=(ok,r,i,t,d,pri)=
   add(pode('consumos','e'),'javascript:window.CL112.abastecerMaquina()','ferramenta','Abastecer máquina','Trator, pá carregadeira, gerador: litros e horímetro.');
   add(pode('consumos','e'),'javascript:window.CB_LENHA.novoAbast()','pessoas','Abastecer fornecedor de lenha','Caminhão do fornecedor de lenha: litros e valor. Desconta sozinho do que a cerâmica deve a ele.');
   add(pode('clFoto','e'),'#/clFoto','camera','Fotografar comprovante','Cupom, nota, ficha ou bomba: o sistema lê e você confere.',1);
-  add(pode('rebBarro','e'),'#/rebBarro','bomba','Reabastecimento do barro','Diesel S10 da extração de barro: receber a carrada, ver o estoque do tanque e o consumo.');
+  add(pode('rebBarro','e'),'#/rebBarro','bomba','Reabastecimento do barro','Diesel (S10 ou S500) da extração de barro: receber a carrada, ver o estoque e o consumo.');
   add(pode('compraBarro','e'),'#/compraBarro','carrinho','Compra de combustível do barro','Orçamento e compra do diesel S10 do barro, separado dos outros combustíveis.');
   add(pode('abastBarro','e'),'#/abastBarro','ferramenta','Consumo de combustível do barro','Abastecer máquina do barro com o diesel do tanque do barro: litros e custo. Aparece também na Extração do barro.');
   add(pode('dieselCentral'),'#/dieselCentral','bomba','Estoque central de diesel','O mesmo diesel S10 para o Barro e a Fábrica: saldo, entradas e o consumo de cada setor.');   /* V235 */
