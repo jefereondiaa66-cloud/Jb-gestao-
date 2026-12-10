@@ -297,7 +297,9 @@ try {
   const k21 = await kp('.vdp-rel');
   ok(nb(k21[0][1]) === nb(await moeda(R21.mensal)) && nb(k21[1][1]) === nb(await moeda(R21.acum)) && (await n('.vdp-rel .vdp-tabcard tbody tr:not(.vdp-tot)')) === R21.n, `Provisão no mês ${k21[0][1]} = Σ salário ÷ 12 × (1 + 4/3), acumulado ${k21[1][1]} = relatório de sempre`);
   await page.evaluate(() => { UIR.id = 'r26'; renderTela(); }); await page.waitForTimeout(1500);
-  ok((await q('.vdp-rel .vdp-area')) && (await n('.vdp-rel .vdp-tabcard tbody tr:not(.vdp-tot)')) === (await page.evaluate(() => RELS.find((x) => x.id === 'r26').b().rows.length)), 'Custo da folha mês a mês: gráfico e uma linha por mês');
+  const r26 = { area: await q('.vdp-rel .vdp-area'), tr: await n('.vdp-rel .vdp-tabcard tbody tr:not(.vdp-tot)'), rows: await page.evaluate(() => RELS.find((x) => x.id === 'r26').b().rows.length), nv: await n('.vdp-rel') };
+  /* com menos de dois meses o gráfico não se desenha (a peça mostra o aviso); a tabela tem sempre uma linha por mês */
+  ok((r26.rows < 2 || r26.area) && r26.tr === r26.rows, 'Custo da folha mês a mês: gráfico (com 2 meses ou mais) e uma linha por mês' + ((r26.rows < 2 || r26.area) && r26.tr === r26.rows ? '' : ' [gráfico ' + r26.area + ', ' + r26.tr + ' linhas na tela, ' + r26.rows + ' no relatório, ' + r26.nv + ' peça(s)]'));
   await page.evaluate(() => { UIR.id = 'r20'; renderTela(); }); await page.waitForTimeout(1500);
   const R20 = await page.evaluate(() => { const g = RELS.find((x) => x.id === 'r20').b(); return g.rows.reduce((a, r) => a + r.total, 0); });
   const k20 = await kp('.vdp-rel');

@@ -61,7 +61,10 @@ const TROCADAS = new Set(['cadastro', 'resumo', 'lançamentos', 'direitos', 'doc
   /* parte 2 (V240): títulos e rótulos de botão que o desenho troca; o botão é o mesmo elemento, com a mesma ação (conferido em testar-vidro-pessoal-2.mjs) */
   'lançamentos do funcionário', 'ponto e jornada', 'diário do departamento pessoal', 'novo registro do diário', 'horas extras', 'nova hora extra', 'fechamento da folha', 'fechar folha de dezembro de', 'folha quinzenal',
   'controle do funcionário', 'novo vale', 'produção e pagamento por produção', 'novo lançamento de produção', 'despesas com pessoal', 'conferência da folha', 'férias e períodos aquisitivos', 'férias vencidas e a vencer',
-  'nova férias', 'novo lançamento de alimentação', 'nova diária', 'gestão do ponto', 'abrir o ponto facial']);
+  'nova férias', 'novo lançamento de alimentação', 'nova diária', 'gestão do ponto', 'abrir o ponto facial',
+  /* parte 3 (V243): títulos e rótulos de botão que o desenho troca (o botão é o mesmo elemento e faz o mesmo; conferido em testar-vidro-pessoal-3.mjs) */
+  'contratos', 'alterações salariais e contratuais', 'nova alteração', 'advertências', 'relatórios gerenciais', 'exportar pdf', 'exportar excel', 'desligamentos', 'novo desligamento', 'admissões', 'exames ocupacionais e aso', 'novo exame',
+  'controle de usuários', 'autodiagnóstico do sistema', 'verificar agora']);
 const escritas = (page) => page.evaluate(() => JSON.stringify([...window.__srv.estado.docs.entries()].map(([k, v]) => [k, JSON.stringify(v).length])));
 
 const browser = await chromium.launch();
@@ -105,7 +108,7 @@ const nb = (s) => String(s).replace(/\s+/g, ' ');
     if (!(await page.evaluate(() => document.body.classList.contains('vc-dp') && !!document.querySelector('#conteudo>.vdp-faixa a.on, #conteudo>.vdp-faixa a')))) semFaixa.push(r);
     if (await q('#conteudo>.sec-cab') && !(await q('#conteudo>.sec-cab .vdp-trilha')) && r !== 'ficha/f01') semTrilha.push(r);
   }
-  ok(falta.length === 0, 'nas ' + ROTAS.length + ' telas do DP, todos os títulos, botões, abas, colunas e campos de antes continuam' + (falta.length ? ' (faltou: ' + falta.slice(0, 6).join('; ') + ')' : ''));
+  ok(falta.length === 0, 'nas ' + ROTAS.length + ' telas do DP, todos os títulos, botões, abas, colunas e campos de antes continuam' + (falta.length ? ' (faltou: ' + falta.slice(0, 60).join('; ') + ')' : ''));
   ok(semFaixa.length === 0, 'faixa de módulos em todas as telas' + (semFaixa.length ? ' (faltou em: ' + semFaixa.join(', ') + ')' : ''));
   ok(semTrilha.length === 0, 'cabeçalho com trilha em toda tela que tem cabeçalho' + (semTrilha.length ? ' (faltou em: ' + semTrilha.join(', ') + ')' : ''));
 
@@ -354,9 +357,11 @@ const nb = (s) => String(s).replace(/\s+/g, ' ');
   ok(erros.length === 0, 'nenhum erro de página' + (erros.length ? ': ' + erros[0] : ''));
   await page.evaluate(() => definirVidro(false)); await page.waitForTimeout(1500);
   await ir('painel', 1200);
-  ok(await page.evaluate(() => !document.body.classList.contains('vc-dp') && !document.querySelector('[class*="vdp-"]')), 'desligar a chave volta ao de sempre, sem peças novas');
+  const resto = await page.evaluate(() => [...document.querySelectorAll('[class*="vdp-"]')].slice(0, 4).map((e) => e.tagName + '.' + e.className).join(', ') + (document.body.classList.contains('vc-dp') ? ' [vc-dp]' : ''));
+  ok(resto === '', 'desligar a chave volta ao de sempre, sem peças novas' + (resto ? ' (sobrou: ' + resto + ')' : ''));
   await ir('funcionarios', 1000);
-  ok(await page.evaluate(() => !document.querySelector('[class*="vdp-"]') && !!document.querySelector('table.tbl')), 'a lista de funcionários volta a ser a de sempre');
+  const resto2 = await page.evaluate(() => [...document.querySelectorAll('[class*="vdp-"]')].slice(0, 4).map((e) => e.tagName + '.' + e.className).join(', '));
+  ok(resto2 === '' && (await page.evaluate(() => !!document.querySelector('table.tbl'))), 'a lista de funcionários volta a ser a de sempre' + (resto2 ? ' (sobrou: ' + resto2 + ')' : ''));
 
   console.log('\n10. celular (390 px)');
   await page.evaluate(() => definirVidro(true)); await page.waitForTimeout(1200);

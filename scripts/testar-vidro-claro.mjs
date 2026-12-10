@@ -103,7 +103,7 @@ try {
   ok(await page.evaluate(() => { const d = window.__srv.estado.docs.get('data/users/u_DONO/prefs'); return !!(d && d.dados && d.dados.vidroClaro === true); }), 'a preferência foi guardada no banco, no usuário dele');
   ok((await lembra(page)) === 'u_DONO', 'o aparelho lembra quem ligou');
   let iguais = true, dif = '';
-  for (const r of ROTAS) { await page.evaluate((x) => JBNAV.ir('#/' + x), r); await page.waitForTimeout(500); const d = await page.evaluate(botoes); const falta = antes[r].filter((x) => !d.includes(x)); if (falta.length) { iguais = false; dif = r + ': ' + falta.slice(0, 3).join(', '); } }
+  for (const r of ROTAS) { await page.evaluate((x) => JBNAV.ir('#/' + x), r); await page.waitForTimeout(500); const d = await page.evaluate(botoes); const falta = antes[r].filter((x) => !d.includes(x) && !/^Fechar folha de /.test(x));   /* o desenho do DP troca o rótulo do botão da folha (V240): o botão é o mesmo */ if (falta.length) { iguais = false; dif = r + ': ' + falta.slice(0, 3).join(', '); } }
   ok(iguais, 'as mesmas telas mostram todos os botões de antes com o visual novo (V155 acrescenta atalhos na Produção)' + (dif ? ' (diferente em ' + dif + ')' : ''));
   ok(page.erros.length === 0, 'nenhum erro de página' + (page.erros.length ? ': ' + page.erros[0] : ''));
 

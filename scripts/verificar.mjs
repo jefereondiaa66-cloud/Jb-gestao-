@@ -1364,6 +1364,7 @@ teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, s
   assert.ok(b2.includes("det.className='vdp-antigo'") && b2.includes('det.appendChild(painel)'), 'a lista de sempre é movida (o mesmo elemento), não recriada');
   if (ci) assert.ok(ci.includes('node scripts/testar-vidro-pessoal.mjs'), 'teste no navegador roda na conferência automática');
   if (ci) assert.ok(ci.includes('node scripts/testar-vidro-pessoal-2.mjs'), 'teste da parte 2 (ponto, lançamentos, folha, férias e afastamentos) roda na conferência automática');
+  if (ci) assert.ok(ci.includes('node scripts/testar-vidro-pessoal-3.mjs'), 'teste da parte 3 (rescisões, pessoas, documentos, relatórios, empresa, janelas e celular) roda na conferência automática');
 });
 
 teste('producao-mes', 'Maromba, Paradas e Desenforna abrem no mês atual e a média por hora usa só os dias com horário (V208); só o filtro inicial e o texto dos cartões mudam', () => {

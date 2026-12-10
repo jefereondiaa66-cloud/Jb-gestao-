@@ -65,7 +65,7 @@ try {
   const clicar = async (s, t = 900) => { await page.click(s); await page.waitForTimeout(t); };
   const moeda = (v) => page.evaluate((x) => fMoeda(x), v);
   const ev = (f, a) => page.evaluate(f, a);
-  const sem = (o) => { const x = { ...o }; ['id', 'criadoEm', 'criadoPor', 'alteradoEm', 'alteradoPor', 'lancadoPor'].forEach((k) => delete x[k]); return JSON.stringify(Object.fromEntries(Object.entries(x).sort())); };
+  const sem = (o, ign = []) => { const x = { ...o }; ['id', 'criadoEm', 'criadoPor', 'alteradoEm', 'alteradoPor', 'lancadoPor', ...ign].forEach((k) => delete x[k]); return JSON.stringify(Object.fromEntries(Object.entries(x).sort())); };
   const PEC3 = { desligamentos: '.vdp-l-desligamentos', admissoes: '.vdp-adm', exames: '.vdp-l-exames', alteracoes: '.vdp-l-alteracoes', dependentes: '.vdp-l-dependentes', documentos: '.vdp-u-docs', advertencias: '.vdp-l-advertencias',
     contratos: '.vdp-l-contratos', relatorios: '.vdp-rk', diagnostico: '.vdp-diag', instalar: '.vdp-inst', usuarios: '.vdp-usu' };
 
@@ -292,8 +292,8 @@ try {
   console.log('\n13. Janelas de lançamento: o registro gravado é o mesmo com e sem a chave');
   const JAN = {
     afastamentos: { campos: { funcionarioId: 'f05', inicio: '2026-12-01', retornoPrevisto: '2026-12-31' }, escolhas: { tipo: 'Doença (atestado ou INSS)' }, col: 'afastamentos', rosa: ['30', '15 dias', '15 dias', 'obrigatório'] },
-    exames: { campos: { funcionarioId: 'f05', data: '2026-12-02', clinica: 'Clínica Teste (fictício)' }, escolhas: { tipo: 'Admissional' }, col: 'exames' },
-    dependentes: { campos: { funcionarioId: 'f05', nome: 'Dependente Teste (fictício)', nascimento: '2020-01-02' }, escolhas: { parentesco: 'Filho ou filha' }, col: 'dependentes' },
+    exames: { campos: { funcionarioId: 'f05', data: '2026-12-02', clinica: 'Clínica Teste (fictício)' }, escolhas: { tipo: 'Periódico' }, col: 'exames' },
+    dependentes: { campos: { funcionarioId: 'f05', nome: 'Dependente Teste (fictício)', nascimento: '2020-01-02' }, escolhas: { parentesco: 'Filho ou filha' }, col: 'dependentes', ignorar: ['nome'], sufixo: { nome: ' B' } },
     alteracoes: { campos: { funcionarioId: 'f05', vigencia: '2026-12-01', autorizadoPor: 'Dono Exemplo', salarioNovo: '2.500,00' }, escolhas: { tipo: 'Aumento salarial', motivo: 'Reajuste anual' }, col: 'alteracoes' }
   };
   const lancar = async (mod, J, ligada) => {
@@ -303,7 +303,7 @@ try {
       const viaSeg = ligada && await ev(([kk, vv]) => !!document.querySelector(`#camada [data-k="${kk}"] + .vdp-jseg button[data-v="${vv}"]`), [k, v]);
       if (viaSeg) { await page.click(`#camada [data-k="${k}"] + .vdp-jseg button[data-v="${v}"]`); await page.waitForTimeout(300); } else await page.selectOption(`#camada [data-k="${k}"]`, v);
     }
-    for (const [k, v] of Object.entries(J.campos)) { if (k === 'funcionarioId') await page.selectOption(`#camada [data-k="${k}"]`, v); else { await page.fill(`#camada [data-k="${k}"]`, v); await page.dispatchEvent(`#camada [data-k="${k}"]`, 'change'); } }
+    for (const [k0, v0] of Object.entries(J.campos)) { const k = k0; const v = !ligada && J.sufixo && J.sufixo[k0] ? v0 + J.sufixo[k0] : v0; if (k === 'funcionarioId') await page.selectOption(`#camada [data-k="${k}"]`, v); else { await page.fill(`#camada [data-k="${k}"]`, v); await page.dispatchEvent(`#camada [data-k="${k}"]`, 'change'); } }
     await page.waitForTimeout(400);
     const rosa = ligada && J.rosa ? await ev(() => [...document.querySelectorAll('#camada .vdp-jrose b')].map((b) => b.textContent)) : null;
     const antes = await ev((c) => DATA[c].map((r) => r.id), J.col);
@@ -317,7 +317,7 @@ try {
   for (const [mod, J] of Object.entries(JAN)) {
     const on = await lancar(mod, J, true);
     const off = await lancar(mod, J, false);
-    ok(!!on.rec && !!off.rec && sem(JSON.parse(on.rec)) === sem(JSON.parse(off.rec)), `${mod}: salvar na janela nova grava o MESMO registro que a janela de sempre` + (on.rec && off.rec && sem(JSON.parse(on.rec)) !== sem(JSON.parse(off.rec)) ? ' [com: ' + sem(JSON.parse(on.rec)) + ' | sem: ' + sem(JSON.parse(off.rec)) + ']' : '') + (!on.rec || !off.rec ? ' [não salvou: ' + (on.erro || off.erro) + ']' : ''));
+    ok(!!on.rec && !!off.rec && sem(JSON.parse(on.rec), J.ignorar || []) === sem(JSON.parse(off.rec), J.ignorar || []), `${mod}: salvar na janela nova grava o MESMO registro que a janela de sempre` + (on.rec && off.rec && sem(JSON.parse(on.rec), J.ignorar || []) !== sem(JSON.parse(off.rec), J.ignorar || []) ? ' [com: ' + sem(JSON.parse(on.rec), J.ignorar || []) + ' | sem: ' + sem(JSON.parse(off.rec), J.ignorar || []) + ']' : '') + (!on.rec || !off.rec ? ' [não salvou: ' + (on.erro || off.erro) + ']' : ''));
     if (J.rosa) ok(JSON.stringify(on.rosa) === JSON.stringify(J.rosa), `${mod}: a faixa rosada mostra ${J.rosa.join(' · ')} (dias entre as datas, 15 pela empresa e o resto pelo INSS)`);
   }
   await ev(() => definirVidro(true)); await page.waitForTimeout(1000);
@@ -332,14 +332,29 @@ try {
   ok((await ev(() => (DATA.afastamentos.find((r) => r.funcionarioId === 'f06' && r.inicio === '2026-12-03') || {}).situacao)) === 'Em andamento', '"Salvar como pendente" grava com a situação Em andamento');
   if (await q('#camada .gaveta')) await ev(() => fecharRota());
 
+  /* faixas rosadas de férias e de rescisão: o que o formulário calcula, conferido por fora */
+  await ir('ferias/novo', 1300);
+  await page.selectOption('#camada [data-k="funcionarioId"]', 'f01'); await page.fill('#camada [data-k="dias"]', '30'); await page.dispatchEvent('#camada [data-k="dias"]', 'change'); await page.waitForTimeout(500);
+  const FER = await ev(() => { const sal = salarioF('f01'); const base = sal / 30 * 30, terco = base / 3, tot = base + terco; const inss = calcINSS(tot).valor; const ir = calcIRRF(tot, depsIRRF('f01'), inss).valor; return { base, terco, tot, liq: tot - inss - ir }; });
+  const rosaF = await ev(() => [...document.querySelectorAll('#camada .vdp-jrose b')].map((b) => b.textContent));
+  ok(nb(rosaF[0]) === nb(await moeda(FER.base)) && nb(rosaF[1]) === nb(await moeda(FER.terco)) && nb(rosaF[2]) === nb(await moeda(FER.tot)), 'férias: faixa rosada = salário ÷ 30 × dias, 1/3 constitucional e total bruto (conta por fora)');
+  ok(nb(rosaF[3]) === nb(await moeda(FER.liq)), 'férias: líquido = total – INSS – IRRF pelas tabelas do programa');
+  await ev(() => { if (GAV) GAV.sujo = false; fecharRota(); }); await page.waitForTimeout(400);
+  await ir('desligamentos/novo', 1300);
+  await page.selectOption('#camada [data-k="funcionarioId"]', 'f01'); await page.selectOption('#camada [data-k="tipo"]', 'Pedido de demissão'); await page.fill('#camada [data-k="data"]', '2026-12-20'); await page.dispatchEvent('#camada [data-k="data"]', 'change'); await page.waitForTimeout(500);
+  const RES = await ev(() => estimarRescisao({ funcionarioId: 'f01', data: '2026-12-20', tipo: 'Pedido de demissão', aviso: document.querySelector('#camada [data-k="aviso"]').value }).total);
+  const rosaR = await ev(() => [...document.querySelectorAll('#camada .vdp-jrose b')].map((b) => b.textContent));
+  ok(nb(rosaR[0]) === nb(await moeda(RES)) && rosaR[1] === '30/12/2026', 'rescisão: faixa rosada = a estimativa de sempre e o prazo de 10 dias após o último dia');
+  await ev(() => { if (GAV) GAV.sujo = false; fecharRota(); }); await page.waitForTimeout(400);
+
   console.log('\n14. navegação por dentro, desempenho, erros e celular');
   const NAV = await ev(() => { const o = []; AREAS_MS.forEach((a) => { msVis(a).forEach((x) => o.push([a.g, x.m, x.l])); }); return o; });
   const falhaNav = [];
   for (const [g, m, l] of NAV) {
     await ir('painel', 250);
     await ev(([g2, m2, l2]) => JB_VIDRO_DP.abrirAba(g2, m2, l2), [g, m, l]); await page.waitForTimeout(250);
-    const h = await ev(() => ({ trilha: !!document.querySelector('#conteudo .vdp-trilha a[href="#/painel"]'), hash: location.hash }));
-    if (!h.trilha && !/pontoFacial|painel/.test(h.hash)) falhaNav.push(g + '›' + l);
+    const h = await ev(() => ({ trilha: !!document.querySelector('#conteudo .vdp-trilha a[href="#/painel"]'), hash: location.hash, dp: JB_VIDRO_DP.rotas.includes(lerRota().mod) }));
+    if (!h.trilha && h.dp && !/pontoFacial|painel/.test(h.hash)) falhaNav.push(g + '›' + l);
     if (await q('#camada .gaveta')) await ev(() => fecharRota());
   }
   ok(falhaNav.length === 0, `toda tela do setor (${NAV.length} funções do menu) tem a trilha clicável com "Setor Pessoal" (voltar ao início em 1 toque)` + (falhaNav.length ? ': ' + falhaNav.join(', ') : ''));
