@@ -4,7 +4,8 @@
 // Confere, com a chave ligada e desligada:
 //   1. a lista de conferência da folha: os ícones medem 30 px (não esticam)
 //   2. "Lançamentos do setor" nos relatórios: o menu "Ações do lançamento" continua em cada linha, com os MESMOS itens da tela de sempre
-//   3. a pesquisa das tabelas novas olha todas as colunas (dependente, contrato, mês), não só o nome do funcionário
+//   3. a pesquisa das tabelas novas olha todas as colunas (dependente, contrato, mês), não só o nome do funcionário; V246: também acha VALOR
+//      ("R$ 18.800,00" com espaço normal) e TEXTO de coluna que não é a primeira ("Fechada"), com ou sem a chave (falha se a busca voltar a olhar só a 1ª coluna)
 //   4. abrir a tela de alertas não grava nada (só a ação da pessoa grava)
 //   5. as seis janelas do desenho (admissão, férias, alteração salarial, afastamento, exame, rescisão): janela compacta com os MESMOS campos
 //      (data-k) e o mesmo Salvar; escolhas em abas, resumo ao vivo, 4 passos na admissão, campos novos gravados e relidos; sem a chave, a janela de sempre

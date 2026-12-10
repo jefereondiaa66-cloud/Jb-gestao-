@@ -121,7 +121,7 @@ try {
         await T.abrirRel(c);
         await T.ev(() => { const b = document.querySelector('#conteudo [data-x="ver"]'); if (b) b.click(); }); await dormir(1500);
         const cels = await T.ev(() => [...document.querySelectorAll('#fvdDoc table.fvd-tb th, #fvdDoc table.fvd-tb td')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean));
-        const pais = await T.ev(() => { const f = document.querySelector('#fvdDoc .fvd'); return !!f && f.classList.contains('paisagem'); });
+        const pais = await T.ev(() => { const f = document.getElementById('fvdDoc'); return !!f && f.classList.contains('paisagem'); });
         if (!cels.length) { ok(false, `${c} (${k}): o documento abriu com a tabela`); continue; }
         /* o mesmo caminho do botão Imprimir, sem abrir a janela de impressão: monta a cópia em #printDoc */
         await T.ev(() => { const o = window.setTimeout; window.setTimeout = (f, t, ...a) => (t === 900 ? 0 : o(f, t, ...a)); window.print = () => {}; imprimirDoc(); window.setTimeout = o; });
@@ -155,7 +155,10 @@ try {
         const pdfOn = textoPdf(n.arq); const planoOn = pdfOn.toLowerCase().replace(/\s+/g, '');
         const { f, lista } = faltam(letras(o.cels.join(' ')), letras(pdfOn));
         ok(f === 0, `${c}: todos os caracteres das colunas que a tela de sempre imprime saem no PDF novo` + (f ? ` (faltam ${f}: ${lista.slice(0, 8).join(' ')})` : ` (${o.cels.length} células)`));
-        const semAchar = o.cels.filter((x) => x.length >= 4).filter((x) => !planoOn.includes(x.toLowerCase().replace(/\s+/g, ''))).slice(0, 4);
+        /* célula curta (número, data, CPF, telefone, código, uma palavra) tem de sair INTEIRA numa linha só; texto longo pode quebrar em várias linhas, então cada pedaço dele tem de estar no PDF */
+        const rigida = (x) => x.length <= 22 && (/\d/.test(x) || !/\s/.test(x));
+        const nel = (x) => x.toLowerCase().replace(/\s+/g, '');
+        const semAchar = o.cels.filter((x) => x.length >= 4).filter((x) => !(planoOn.includes(nel(x)) || (!rigida(x) && x.split(/[\s\-–→]+/).filter((p) => p.length >= 3).every((p) => planoOn.includes(nel(p)))))).slice(0, 4);
         ok(semAchar.length === 0, `${c}: cada célula da tela de sempre aparece inteira no PDF novo` + (semAchar.length ? ` (não achei: ${semAchar.join(' | ')})` : ''));
         const cn = n.cels; const faltaCel = o.cels.filter((x) => !cn.includes(x)).slice(0, 3);
         ok(faltaCel.length === 0, `${c}: as células do documento são as mesmas com e sem a chave (texto, ordem e totais)` + (faltaCel.length ? ` (só no antigo: ${faltaCel.join(' | ')})` : ''));
@@ -212,18 +215,22 @@ try {
     console.log('\n4. todas as telas do setor: datas, períodos e valores da tela de sempre também estão na tela nova');
     const T = await abrir();
     const rotas = await T.ev(() => { const r = new Set(['painel', 'funcionarios', 'ficha/f01', 'ficha/f01/cadastro', 'ficha/f01/lancamentos', 'ficha/f01/historico']); AREAS_MS.forEach((a) => a.A.forEach((x) => { if (MODS[x.m] || (typeof TELAS_V !== 'undefined' && TELAS_V[x.m]) || ['alertas', 'ponto', 'folha', 'quinzena', 'holerite', 'extrato', 'feriasctrl', 'feriasvenc', 'conferencia', 'relatorios', 'central', 'direitos', 'lancar'].includes(x.m)) r.add(x.m); })); return [...r].filter((x) => !/^(config|usuarios|instalar|diagnostico|ia|jbc|pontoFacial)$/.test(x)); });
-    const lerTela = async (r) => { await T.ir(r, 700); return T.ev(() => { const c = document.getElementById('conteudo'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; }); };
-    const fichaTok = (t) => ({ datas: new Set(t.match(/\b\d{2}\/\d{2}\/\d{4}\b/g) || []), periodos: new Set(t.match(/\b\d{2}\/\d{2}(?:\/\d{4})? a \d{2}\/\d{2}\/\d{4}\b/g) || []), reais: new Set((t.match(/R\$\s?-?\d[\d.]*,\d{2}/g) || []).map((x) => x.replace(/R\$\s?/, 'R$ '))) });
+    /* a tela de sempre e a nova são lidas em DUAS aberturas do programa, na mesma ordem de telas: os filtros e o mês que cada tela guarda
+       na memória ficam iguais nas duas leituras (na mesma abertura, as telas visitadas antes mudavam o mês da ficha e davam falso alerta) */
+    const lerTela = async (U, r) => { await U.ir(r, 700); return U.ev(() => { const c = document.getElementById('conteudo'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; }); };
+    const fichaTok = (t) => ({ datas: new Set(t.match(/\b\d{2}\/\d{2}\/\d{4}\b/g) || []), periodos: new Set(t.match(/\b\d{2}\/\d{2}(?:\/\d{4})? a \d{2}\/\d{2}\/\d{4}\b/g) || []), reais: new Set((t.match(/R\$\s?-?\d[\d.]*,\d{2}/g) || []).map((x) => x.replace(/R\$\s?/, 'R$ '))), horas: new Set((t.match(/(?<![\d:])\d+,\d h\b/g) || [])) });
+    const rot = { datas: 'data', periodos: 'período', reais: 'valor em R$', horas: 'horas' };
     const off = {};
-    for (const r of rotas) off[r] = fichaTok(await lerTela(r));
-    await T.chave(true);
+    for (const r of rotas) off[r] = fichaTok(await lerTela(T, r));
+    await T.fechar();
+    const T2 = await abrir({ chave: true });
     let tot = 0, ruins = [];
     for (const r of rotas) {
-      const on = fichaTok(await lerTela(r));
-      for (const k of ['datas', 'periodos', 'reais']) for (const v of off[r][k]) { tot++; if (!on[k].has(v)) ruins.push(`${r}: ${k.slice(0, -1)} ${v}`); }
+      const on = fichaTok(await lerTela(T2, r));
+      for (const k of ['datas', 'periodos', 'reais', 'horas']) for (const v of off[r][k]) { tot++; if (!on[k].has(v)) ruins.push(`${r}: ${rot[k]} ${v}`); }
     }
-    ok(ruins.length === 0, `${rotas.length} telas conferidas, ${tot} datas, períodos e valores da tela de sempre: nenhum some na tela nova` + (ruins.length ? ' · faltam: ' + ruins.slice(0, 6).join(' | ') : ''));
-    await T.fechar();
+    ok(ruins.length === 0, `${rotas.length} telas conferidas, ${tot} datas, períodos, valores em R$ e horas da tela de sempre: nenhum some na tela nova` + (ruins.length ? ' · faltam: ' + ruins.slice(0, 6).join(' | ') : ''));
+    await T2.fechar();
   }
 
   /* ============================================================================================================ 5. janelas */
@@ -406,7 +413,7 @@ try {
     ok(s2.c === '2026-11-18' && s2.sit === 'Concluído', 'rescisão concluída: editar o comunicado grava e MANTÉM a situação Concluído');
     await T.fecharJanela();
     await T.ir('funcionarios/novo', 1500);
-    ok((await gav()) && (await gav()).pend, 'admissão nova: oferece "Salvar como pendente" (Em andamento = ainda não concluída)');
+    ok((await gav()) && !(await gav()).pend, 'admissão nova: não oferece "Salvar como pendente" (a situação do funcionário não tem "Em andamento": Salvar já grava o cadastro)');
     await T.fecharJanela();
     await T.ir('afastamentos/novo', 1500);
     ok((await gav()) && !(await gav()).pend, 'afastamento novo: também não oferece "Salvar como pendente"');
