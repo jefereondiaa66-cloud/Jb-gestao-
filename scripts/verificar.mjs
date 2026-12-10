@@ -2673,6 +2673,33 @@ teste('guia-controller', 'V242: Guia do controller na Controladoria — manual v
   assert.ok(app.includes('O sistema ainda não calcula este indicador') || app.includes('O sistema ainda não tem este número'), 'o que falta aparece como falta, nunca inventado');
 });
 
+teste('contas-receber', 'V243: Contas a receber no Setor Financeiro — módulo à parte (títulos, recebimentos e cobranças em tipos próprios do Financeiro), entrada única no Caixa e bancos, Contas a pagar intacto', () => {
+  const app = ler('app/jb-gestao.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  for (const id of ['<style id="contas-receber-v243-css">', '<script id="contas-receber-v243">']) assert.equal(app.split(id).length - 1, 1, id + ' uma vez só');
+  const ini = app.indexOf('<script id="contas-receber-v243">'), fim = app.indexOf('</script>', ini);
+  assert.ok(ini > 0 && fim > ini, 'bloco do módulo encontrado');
+  const m = app.slice(ini, fim);
+  /* dados: tipos próprios dentro do Financeiro, nada de coleção nova nem de migração */
+  assert.ok(m.includes("const TIPOS_R={crTit:'crtit',crRec:'crrec',crCob:'crcob'};") && m.includes('Object.assign(TIPO,TIPOS_R);'), 'três tipos próprios (título, recebimento, cobrança)');
+  assert.ok(m.includes("gravar('crTit'") && m.includes("gravar('crRec'") && m.includes("gravar('crCob'"), 'tudo grava pelo caminho normal do sistema (banco central, auditoria)');
+  assert.ok(/reservarSeqV\('numeracao\/contasReceber'/.test(m), 'numeração CR-0001 reservada pelo mesmo mecanismo das vendas');
+  /* regra absoluta do pedido: não mexe no Contas a pagar */
+  for (const proibido of ["gravar('fTitulos'", "gravar('fPagamentos'", 'FINANCEIRO_SETOR.obrigacoes=', 'DATA.fTitulos.', "apagar('fTitulos'", "remover('fTitulos'"])
+    assert.ok(!m.includes(proibido), 'o módulo não escreve no Contas a pagar: ' + proibido);
+  /* Caixa e bancos e Fluxo: por ganchos de leitura, uma entrada por recebimento, sem duplicar */
+  assert.ok(m.includes("window.MOV_EXTRA.push(movimentos)") && m.includes("k:'rc:'+r.id"), 'recebimentos entram no Caixa e bancos por MOV_EXTRA, com chave única rc:');
+  assert.ok(m.includes('window.CR_PREVISTO=') && app.includes("typeof window.CR_PREVISTO==='function'?window.CR_PREVISTO():[]"), 'saldo em aberto entra no Fluxo de caixa › Previsto');
+  /* permissões e rota */
+  assert.ok(m.includes("const FV=['admin','financeiro','gerente'],FE=['admin','financeiro'];") && m.includes('Object.assign(PERM,{fReceber:{v:FV,e:FE}});'), 'quem vê (admin, financeiro, gerente) e quem lança (admin, financeiro)');
+  assert.ok(m.includes('ROTAS_SETOR.push(ROTA)') && m.includes('Object.assign(TELAS_V,{fReceber:el=>shellF(el,') && m.includes("window.FIN_ABAS_EXTRA.push({depois:'fMeis'"), 'aba no Financeiro, rota do setor e tela registradas');
+  /* nada de exemplo nem de faixa de prévia no programa real */
+  for (const sobra of ['__CR_PREVIA', 'rc-prev', 'Roteiro de teste', 'bx1']) assert.ok(!m.includes(sobra), 'sem resto da prévia: ' + sobra);
+  /* só a linha do Previsto mudou no código antigo */
+  assert.ok(app.includes("function aReceber(){const ext=(()=>{try{return typeof window.CR_PREVISTO==='function'?window.CR_PREVISTO():[]}catch(e){return[]}})();if(!pode('receber'))return ext;const out=[...ext];"), 'única mudança no código antigo: o Previsto lê o gancho');
+  if (ci) assert.ok(ci.includes('node scripts/testar-contas-receber.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
