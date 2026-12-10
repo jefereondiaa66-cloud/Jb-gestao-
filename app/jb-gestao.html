@@ -26735,6 +26735,7 @@ const BAL=['receber','estoques','imob','fornecedores','obrig','empLP','pl'];
 /* ================= premissas (seção 5) ================= */
 const PADRAO={margem:30,lucroMin:190000,pctEntregues:80,carga:7,km:13504,
  pctPrazo:40,pzCli:15,diasLenha:30,diasProd:7,diasPatio:0,pzForn:20,salPagar:110000,vidaPalete:12,prazosConfirmados:false,
+ embFilmePal:3.95,embFitaPal:4.67,embSeloPal:0.56, /* V240: embalagem por palete de 500 tijolos (Relatório de Papel Filme e Fita PET 2026, 08/10/2026) */
  metas:{lenha:'',sec:'',enf:'',forno:'',des:'',total:''},
  sem:{imc:[40,30],ml:[10,5],lc:[1.5,1],ms:[30,10]}};
 const CFGDOC=()=>DATA[COLC].find(x=>x.id==='config')||null;
@@ -26798,7 +26799,12 @@ function setoresMes(m){
    setQ('receita',r2(soma(xs,x=>x.bruto+x.frete+x.outros)),o,xs.length+' venda(s) faturada(s): produtos '+fMoeda(soma(xs,x=>x.bruto))+(soma(xs,x=>x.frete)?' + frete '+fMoeda(soma(xs,x=>x.frete)):'')+(soma(xs,x=>x.outros)?' + outros '+fMoeda(soma(xs,x=>x.outros)):''));
    const dsc=r2(soma(xs,x=>x.descGeral+x.devolvido));if(dsc>0)add('devolucoes',dsc,o,'Descontos no total da venda e devoluções');
    setQ('vendidos',milheirosV(xs),o,'Milheiros dos produtos vendidos em milheiro');
-   const ent=xs.filter(x=>x.v&&x.v.tipoVenda==='Entrega pela cerâmica');setQ('entregues',milheirosV(ent),o,ent.length+' venda(s) com entrega pela cerâmica')}}}catch(e){console.warn('ctl vendas',e)}
+   const ent=xs.filter(x=>x.v&&x.v.tipoVenda==='Entrega pela cerâmica');setQ('entregues',milheirosV(ent),o,ent.length+' venda(s) com entrega pela cerâmica');
+   /* V240: embalagem das vendas — o custo de filme, fita PET e selos acontece quando o milheiro é vendido (2 paletes de 500 tijolos por milheiro; valores por palete nas Premissas, do Relatório de Papel Filme e Fita PET 2026).
+      V241: uma linha separada por material na DRE detalhada (Papel filme, Fita PET, Selos), com o texto curto */
+   const CE=cfgC();const milv=milheirosV(xs);
+   if(milv>0){const emb=(vl,nome)=>{const v=+vl||0;if(v>0)add('insumos',r2(milv*2*v),o,fNum(milv,2)+' milheiro(s) vendido(s) × 2 paletes × '+fMoeda(v),nome)};
+    emb(CE.embFilmePal,'Papel filme');emb(CE.embFitaPal,'Fita PET');emb(CE.embSeloPal,'Selos')}}}}catch(e){console.warn('ctl vendas',e)}
  /* Setor da Lenha (V182): queima × custo médio do momento; estoque no fim × custo médio; lenha queimada e perdida em m³ */
  try{if(window.LENHA_V50&&LENHA_V50.calcLenha){const L=LENHA_V50.calcLenha();const R=L.rows.find(x=>x.m===m);
   if(R){const o='Setor da Lenha';
@@ -26830,14 +26836,18 @@ function setoresMes(m){
   const gAlm=(dc,it)=>dc==='insumos'?(it.nome||'Item sem nome'):(it.categoria||'Outros');   /* V179: insumos abertos por item (filme, fita, EPI…); o resto pela categoria */
   const dest=(cat,st)=>{if(cat==='Cozinha')return'cifOutros';const b=CAT_ALM[cat]||'cifOutros';if(st==='Entrega'&&b==='manut')return'frotaPecas';if(st==='Administrativo')return'adm';return b};
   /* V148: saída para fornecedor de lenha é pagamento da lenha (já está no custo da lenha), não custo do almoxarifado */
+  /* V240: filme stretch, fita de arquear e selos PET não entram pela requisição — o custo deles acontece na venda (embalagem das vendas) */
+  const ehEmb=it=>/stretch|arquear|fita\s*pet|selo\s*pet/i.test(it.nome||'')&&(CAT_ALM[it.categoria]||'')==='insumos';
   DATA.almSaidas.filter(s=>emMes(s.data,m)&&!s.pagLenha).forEach(s=>{const mq=maqDe(s.maquinaId);(s.itens||[]).forEach(l=>{if(!l||!l.itemId)return;const it=IT(l.itemId);
-   const val=window.JB_CUSTO_SAIDA?window.JB_CUSTO_SAIDA(l).t:(l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*cm(l.itemId));const dc=dest(it.categoria,mq.st);add(dc,val,o,'Req. '+String(s.numero||'').padStart(4,'0')+' · '+(it.nome||'item')+' · '+(s.setor||'')+(mq.nome?' · '+mq.nome:''),gAlm(dc,it))})});
-  DATA.almDevolucoes.filter(d=>emMes(d.data,m)).forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId)||{};if(s.pagLenha)return;const mq=maqDe(s.maquinaId);(d.itens||[]).forEach(l=>{if(!l||!l.itemId)return;const it=IT(l.itemId);
+   const val=window.JB_CUSTO_SAIDA?window.JB_CUSTO_SAIDA(l).t:(l.custoTotal!=null&&l.custoTotal!==''?+l.custoTotal:(+l.qtd||0)*cm(l.itemId));const dc=dest(it.categoria,mq.st);
+   if(ehEmb(it)){if(val)fora.push({o,t:'Req. '+String(s.numero||'').padStart(4,'0')+' · '+(it.nome||'item')+' ('+fData(s.data)+')',v:val,porque:'embalagem do milheiro: o custo entra pela venda (milheiros vendidos × embalagem por palete das Premissas), não pela requisição'});return}
+   add(dc,val,o,'Req. '+String(s.numero||'').padStart(4,'0')+' · '+(it.nome||'item')+' · '+(s.setor||'')+(mq.nome?' · '+mq.nome:''),gAlm(dc,it))})});
+  DATA.almDevolucoes.filter(d=>emMes(d.data,m)).forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId)||{};if(s.pagLenha)return;const mq=maqDe(s.maquinaId);(d.itens||[]).forEach(l=>{if(!l||!l.itemId)return;const it=IT(l.itemId);if(ehEmb(it))return;
    const dc=dest(it.categoria,mq.st);add(dc,-(+l.qtd||0)*cm(l.itemId),o,'Devolução ao almoxarifado · '+(it.nome||'item'),gAlm(dc,it))})});
   /* compras não entram: só o que saiu por requisição (cozinha incluída) */}}catch(e){console.warn('ctl almoxarifado',e)}
  /* Paletes: compras e consertos */
  try{const vp=Math.max(1,Math.round(+cfgC().vidaPalete||12));(DATA.paleteCompras||[]).forEach(x=>{if(!x.data)return;const k=mi(m)-mi(String(x.data).slice(0,7));if(k<0||k>=vp)return;
-  add('insumos',r2((+x.total||0)/vp),'Setor de Paletes',(x.kind==='conserto'?'Conserto':'Compra')+' de '+fNum(x.qtd||0)+' palete(s) de '+fData(x.data)+' · parcela '+(k+1)+'/'+vp+' de '+fMoeda(+x.total||0),'Paletes (compra e conserto)')})}catch(e){console.warn('ctl paletes',e)}
+  add('insumos',r2((+x.total||0)/vp),'Setor de Paletes',(x.kind==='conserto'?'Conserto':'Compra')+' de '+fNum(x.qtd||0)+' palete(s) de '+fData(x.data)+' · parcela '+(k+1)+'/'+vp+' de '+fMoeda(+x.total||0),'Paletes')})}catch(e){console.warn('ctl paletes',e)}
  /* Setor Pessoal: folha fechada do mês. Base com carteira × 1,29 (13º, férias + 1/3 e FGTS); sem carteira pelo bruto.
     Produção → Mão de obra da produção (custo); administrativo (escritório, vendas, gerência geral) → Folha administrativa (despesa). */
  /* V202 (07/12/2026): quem está na folha do mês (fechada ou estimada). O pagamento de mão de obra feito no Financeiro só deixa
@@ -27199,7 +27209,7 @@ function txtSemaforo(id,x){const S=cfgC().sem[id];const cor=semaforo(id,x);const
    O dono (administrador) vê e lança. Qualquer outra pessoa vê "Acesso restrito" e pode pedir acesso;
    o dono libera em Acesso (a liberação é uma concessão do Controle Central, só para este setor). */
 const PAP_TODOS=[...TODOS,...(typeof PAP_NOVOS!=='undefined'?PAP_NOVOS:[])];
-const ROTAS_CTL=['setor-control','ctlLanc','ctlCustos','ctlPerdas','ctlPreco','ctlPE','ctlDRE','ctlInd','ctlGiro','ctlImob','ctlDesc','ctlPrem','ctlAcesso'];
+const ROTAS_CTL=['setor-control','ctlLanc','ctlCustos','ctlPerdas','ctlPreco','ctlPE','ctlDRE','ctlInd','ctlGiro','ctlImob','ctlDesc','ctlGuia','ctlPrem','ctlAcesso'];
 ROTAS_CTL.forEach(r=>{PERM[r]={v:['admin'],e:['admin']}});
 PERM.ctl={v:['admin'],e:['admin']};
 PERM.ctlRestrito={v:PAP_TODOS.slice(),e:PAP_TODOS.slice()};
@@ -27220,6 +27230,7 @@ const ABAS_C=[
  {r:'#/ctlGiro',m:'ctlGiro',ic:'ctlCiclo',l:'Capital de giro'},
  {r:'#/ctlImob',m:'ctlImob',ic:'predio',l:'Imobilizado'},
  {r:'#/ctlDesc',m:'ctlDesc',ic:'ctlCalc',l:'Calculadora de desconto'},
+ {r:'#/ctlGuia',m:'ctlGuia',ic:'livro',l:'Guia do controller'},
  {r:'#/ctlPrem',m:'ctlPrem',ic:'engrenagem',l:'Premissas'},
  {r:'#/ctlAcesso',m:'ctlAcesso',ic:'pessoas',l:'Usuários',dono:true}];
 const NOME_SETOR='Setor de Controladoria e Análise';
@@ -27244,7 +27255,7 @@ function ligarMes(c){const s=$('#ctlMes',c);if(s)s.onchange=e=>trocarMes(e.targe
 /* ---------- V189 (04/12/2026, pedido do Jeferson) · layout do setor: menu agrupado e barra do mês ----------
    Só aparência: os números continuam vindo de calcMes, alvo3 e alertasMes, sem nenhuma conta nova. */
 const MENU_C=[['Visão geral',['setor-control']],['Lançamentos',['ctlLanc']],['Resultado',['ctlDRE','ctlCustos','ctlPreco','ctlPE']],
- ['Gestão',['ctlGiro','ctlPerdas','ctlInd']],['Ferramentas',['ctlDesc','ctlImob']],['Administração',['ctlPrem','ctlAcesso']]];
+ ['Gestão',['ctlGiro','ctlPerdas','ctlInd']],['Ferramentas',['ctlDesc','ctlImob']],['Aprendizado',['ctlGuia']],['Administração',['ctlPrem','ctlAcesso']]];
 const ROT_MENU={ctlLanc:'Lançamentos do mês',ctlPreco:'Margem e Preço',ctlPE:'Ponto de Equilíbrio',ctlGiro:'Capital de Giro',ctlInd:'Índices Financeiros',ctlDesc:'Calculadora de Desconto'};
 if(typeof IC==='object'){Object.assign(IC,{
  ctlLua:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
@@ -27859,7 +27870,7 @@ function telaPrecoC(c){
 async function salvarPrem(mud){const ant=CFGDOC();const p0=(ant&&ant.p)||{};const n={...(ant?clone(ant):{id:'config',tipo:'config',criadoEm:agoraIso(),criadoPor:eu()}),p:{...clone(p0),...mud},alteradoEm:agoraIso(),alteradoPor:eu()};
  await gravar(COLC,n,ant);const pl=o=>Object.fromEntries(Object.entries(o||{}).map(([k,x])=>[k,typeof x==='object'?JSON.stringify(x):x]));
  try{await registrarLog('ctl','config',ant?'alterou':'criou',pl(p0),pl(n.p),ROT_PREM)}catch(e){}}
-const ROT_PREM={margem:'Margem de lucro desejada (%)',lucroMin:'Lucro mínimo desejado',pctEntregues:'% das vendas entregues',carga:'Milheiros por carga',km:'Km por mês',pctPrazo:'% das vendas a prazo',pzCli:'Prazo dos clientes',diasLenha:'Dias de lenha no estoque',diasProd:'Dias em produção',diasPatio:'Dias no pátio',pzForn:'Prazo dos fornecedores',salPagar:'Salários a pagar',vidaPalete:'Vida útil do palete (meses)',prazosConfirmados:'Prazos confirmados',metas:'Metas de perda',sem:'Semáforos'};
+const ROT_PREM={margem:'Margem de lucro desejada (%)',lucroMin:'Lucro mínimo desejado',pctEntregues:'% das vendas entregues',carga:'Milheiros por carga',km:'Km por mês',pctPrazo:'% das vendas a prazo',pzCli:'Prazo dos clientes',diasLenha:'Dias de lenha no estoque',diasProd:'Dias em produção',diasPatio:'Dias no pátio',pzForn:'Prazo dos fornecedores',salPagar:'Salários a pagar',vidaPalete:'Vida útil do palete (meses)',embFilmePal:'Papel filme por palete (R$)',embFitaPal:'Fita PET por palete (R$)',embSeloPal:'Selos por palete (R$)',prazosConfirmados:'Prazos confirmados',metas:'Metas de perda',sem:'Semáforos'};
 
 /* ================= Ponto de equilíbrio ================= */
 function telaPEC(c){
@@ -28200,10 +28211,10 @@ function telaPremC(c){
  const C=cfgC();const ed=podeLancar();const CD=CFGDOC();
  const cmpN=(id,l,v,aj)=>H.campoM(id,l,`<input id="${id}" data-p inputmode="decimal" value="${esc(v===''||v==null?'':String(v).replace('.',','))}" ${ed?'':'readonly'}>`,aj);
  const MAPA=[['Setor de Produção','Produzidos, perdas após o forno, moldados, perdas na secagem, enfornados, desenfornados, perda na desenforna e queimas (só lançamentos confirmados; tijolos ÷ 1.000)'],
-  ['Setor de Vendas','Receita bruta (produtos + frete + outros), devoluções e descontos, milheiros vendidos e entregues pela cerâmica (vendas faturadas, pela data do faturamento)'],
+  ['Setor de Vendas','Receita bruta (produtos + frete + outros), devoluções e descontos, milheiros vendidos e entregues pela cerâmica (vendas faturadas, pela data do faturamento). Embalagem das vendas → Insumos: milheiros vendidos × 2 paletes × (filme + fita PET + selos) das Premissas'],
   ['Setor da Lenha','Lenha (m³ queimados × custo médio do momento, com a perda padrão das compras), estoque de lenha no fim do mês e lenha queimada e perdida (m³)'],
   ['Setor de Combustível','Combustível das máquinas da produção; da frota de entrega vai para Fretes (óleo e graxa para Peças da frota); de máquinas do barro para Barro; administrativo para Despesas administrativas; óleo e graxa das outras máquinas para Manutenção. Abastecimento de veículo de terceiro fica de fora.'],
-  ['Almoxarifado / Cozinha','Requisições pelo custo médio: peças, ferramentas e elétrico → Manutenção; EPI e material de produção → Insumos; limpeza e escritório → Despesas administrativas; o resto → Outros custos indiretos. A cozinha entra na compra, como outros custos indiretos.'],
+  ['Almoxarifado / Cozinha','Requisições pelo custo médio: peças, ferramentas e elétrico → Manutenção; EPI e material de produção → Insumos; limpeza e escritório → Despesas administrativas; o resto → Outros custos indiretos. A cozinha entra na compra, como outros custos indiretos. Filme stretch, fita de arquear e selos PET ficam fora: o custo deles entra pela venda.'],
   ['Setor de Paletes','Compras e consertos de paletes → Insumos'],
   ['Setor Pessoal','Folha fechada do mês: com carteira, (salário + diárias + produção + extras + noturno − faltas − atrasos) × 1,29; sem carteira, pelo bruto. Férias e 13º pagos não entram de novo (o fator já guardou). Rescisões: só o custo novo (aviso indenizado e reflexos, multa do FGTS, férias de antes de 2026, multa por atraso), pelas verbas do TRCT no DP; acerto sem carteira entra inteiro. Administrativo (escritório, vendas, gerência geral) → Folha administrativa (despesa); os demais setores → Mão de obra da produção (custo).'],
   ['Setor Financeiro','Compromissos lançados no próprio Financeiro, pela categoria (energia, arrendamento, manutenção, DAS, juros, IPVA, parcelas, investimentos…). DAS de MEI e categorias sem campo ficam na lista “sem campo” dos lançamentos.'],
@@ -28213,6 +28224,8 @@ function telaPremC(c){
   <fieldset class="sec"><legend>Preço e frota</legend><div class="campos">${cmpN('pmMg','Margem de lucro desejada (%)',C.margem)}${cmpN('pmLm','Lucro mínimo desejado (R$)',fMoedaCampo(C.lucroMin))}${cmpN('pmEn','% das vendas entregues',C.pctEntregues)}${cmpN('pmCg','Milheiros por carga',C.carga)}${cmpN('pmKm','Km por mês',C.km)}</div></fieldset>
   <fieldset class="sec"><legend>Capital de giro</legend><div class="campos">${cmpN('pmPp','% das vendas a prazo',C.pctPrazo)}${cmpN('pmPc','Prazo dos clientes (dias)',C.pzCli)}${cmpN('pmDl','Dias de lenha no estoque',C.diasLenha,'Usado só quando não há estoque de lenha lançado.')}${cmpN('pmDp','Dias em produção',C.diasProd)}${cmpN('pmDt','Dias no pátio',C.diasPatio)}${cmpN('pmPf','Prazo dos fornecedores (dias)',C.pzForn)}${cmpN('pmSp','Salários a pagar (R$)',fMoedaCampo(C.salPagar))}${cmpN('pmVp','Vida útil do palete (meses)',C.vidaPalete,'A compra e o conserto de paletes viram custo aos poucos, nesse número de meses (competência).')}
    <div class="cmp w2"><label class="ctl-chk"><input type="checkbox" id="pmConf" ${C.prazosConfirmados?'checked':''} ${ed?'':'disabled'}> Prazos confirmados (tira o aviso “prazos não confirmados”)</label></div></div></fieldset>
+  <fieldset class="sec"><legend>Embalagem das vendas (por palete de 500 tijolos)</legend><div class="campos">${cmpN('pmEf','Papel filme por palete (R$)',C.embFilmePal,'13,26 m de filme por palete (2 voltas em cima e 1 embaixo), do Relatório de Papel Filme e Fita PET 2026.')}${cmpN('pmEt','Fita PET por palete (R$)',C.embFitaPal,'3 fitas em volta da carga, com emenda e selo.')}${cmpN('pmEs','Selos por palete (R$)',C.embSeloPal,'3 selos, 1 por fita.')}
+   <p class="ajuda w2" style="margin:4px 2px 0">O custo da embalagem acontece quando o milheiro é vendido: milheiros vendidos × 2 paletes × a soma destes três valores vai para Insumos na DRE. As requisições de filme, fita de arquear e selos no almoxarifado ficam fora da Controladoria, para não contar duas vezes.</p></div></fieldset>
   <fieldset class="sec"><legend>Metas de perda por etapa (%, opcionais)</legend><div class="campos">${[['lenha','Lenha'],['sec','Secagem'],['enf','Enforna'],['forno','No forno'],['des','Desenforna'],['total','Total do processo']].map(([k,l])=>cmpN('pmM_'+k,l,C.metas[k])).join('')}</div></fieldset>
   <fieldset class="sec"><legend>Semáforos (verde a partir do 1º limite, amarelo a partir do 2º, vermelho abaixo)</legend><div class="campos">${[['imc','IMC (%)'],['ml','Margem líquida (%)'],['lc','Liquidez corrente'],['ms','Margem de segurança (%)']].map(([k,l])=>cmpN('pmS1_'+k,l+' · verde',C.sem[k][0])+cmpN('pmS2_'+k,l+' · amarelo',C.sem[k][1])).join('')}</div></fieldset>
   ${ed?`<div class="acoes" style="justify-content:flex-end;margin:0 0 18px"><button type="button" class="btn pri" id="pmSalvar">Salvar premissas</button></div>`:''}
@@ -28222,7 +28235,7 @@ function telaPremC(c){
   <fieldset class="sec"><legend>De onde vêm os números dos setores</legend>${tabC(['Setor','O que entra'],MAPA.map(([a,b])=>`<tr>${tdC('Setor','<b>'+esc(a)+'</b>')}${tdC('O que entra',esc(b))}</tr>`))}<p class="ajuda" style="margin:8px 2px 0">Ordem: o lançado à mão vence; depois os setores; depois os automáticos. Em cada mês dá para desligar os setores (Lançamentos › Mês).</p></fieldset>
   </div>`;
  const b=$('#pmSalvar',c);if(b)b.onclick=async()=>{const g=id=>{const x=$('#'+id,c).value.trim();return x===''?'':lerMoeda(x)};const bad=x=>x===''||isNaN(x)||x<0;
-  const n={margem:g('pmMg'),lucroMin:g('pmLm'),pctEntregues:g('pmEn'),carga:g('pmCg'),km:g('pmKm'),pctPrazo:g('pmPp'),pzCli:g('pmPc'),diasLenha:g('pmDl'),diasProd:g('pmDp'),diasPatio:g('pmDt'),pzForn:g('pmPf'),salPagar:g('pmSp'),vidaPalete:g('pmVp')};
+  const n={margem:g('pmMg'),lucroMin:g('pmLm'),pctEntregues:g('pmEn'),carga:g('pmCg'),km:g('pmKm'),pctPrazo:g('pmPp'),pzCli:g('pmPc'),diasLenha:g('pmDl'),diasProd:g('pmDp'),diasPatio:g('pmDt'),pzForn:g('pmPf'),salPagar:g('pmSp'),vidaPalete:g('pmVp'),embFilmePal:g('pmEf'),embFitaPal:g('pmEt'),embSeloPal:g('pmEs')};
   for(const[k,x]of Object.entries(n))if(bad(x)){toast('Confira: '+ROT_PREM[k]+'.','erro');return}
   if(n.margem>=100||n.pctEntregues>100||n.pctPrazo>100){toast('Percentuais de 0 a 100.','erro');return}if(!(n.carga>0)){toast('Milheiros por carga deve ser maior que zero.','erro');return}
   n.prazosConfirmados=$('#pmConf',c).checked;n.metas={};for(const k of ['lenha','sec','enf','forno','des','total']){const x=g('pmM_'+k);if(x!==''&&(isNaN(x)||x<0||x>100)){toast('Metas de perda de 0 a 100%.','erro');return}n.metas[k]=x}
@@ -28297,6 +28310,7 @@ const tR=(head,body,dir)=>({tipo:'tabela',head,body,dir:dir||[1]});
 const indRows=(R,ids)=>ids.map(id=>{const x=valInd(R,id);return[IND[id].n,x==null||!isFinite(x)?'— ('+(R.falta[id]||R.falta.bal||'faltam dados')+')':IND[id].fmt(x),IND[id].f]});
 function secoesRel(aba,m){
  const R=calcMes(m);const A=alvo3(m);const v=R.v;const g=R.g;const out=[];let n=0;const S=(titulo,tabela,extra)=>{out.push({tipo:'secao',n:String(++n),titulo,tabela,...(extra||{})})};
+ if(aba==='ctlGuia'&&window.GUIA_CTL){try{GUIA_CTL.pdf(S,tR,R,m)}catch(e){console.warn('guia pdf',e)}}   /* V242: o PDF da aba Guia é o relatório gerencial do mês */
  if(aba==='setor-control'){S('Indicadores principais',tR(['Indicador','Valor','Fórmula'],indRows(R,['LL','ml','IMC','MC','cpm','pm','precoSug','PEc','MS','GAO','NCG','CF'])));
   const al=alertasMes(m);if(al.length)out.push({tipo:'aviso',texto:al.map(a=>a.t+': '+a.x).join('\n')})}
  if(aba==='ctlLanc'){GRUPOS.forEach(([gk,gt])=>{const cs=CAMPOS.filter(c=>c.g===gk&&v[c.k]!=null);if(cs.length)S('Lançamentos · '+gt,tR(['Campo','Valor','Origem'],cs.map(c=>[c.l,fCampo(c.k,v[c.k]),ORIGENS_TXT[R.orig[c.k]]||''])))});
@@ -28465,7 +28479,8 @@ function esperar(cond,ms=12000){return new Promise(res=>{const t0=Date.now();con
 const naC=(ativa,corpo)=>el=>shellC(el,ativa,corpo);
 Object.assign(TELAS_V,{'setor-control':naC('setor-control',telaPainelC),ctlLanc:naC('ctlLanc',telaLancC),ctlCustos:naC('ctlCustos',telaCustosC),ctlPerdas:naC('ctlPerdas',telaPerdasC),
  ctlPreco:naC('ctlPreco',telaPrecoC),ctlPE:naC('ctlPE',telaPEC),ctlDRE:naC('ctlDRE',telaDREC),ctlInd:naC('ctlInd',telaIndC),ctlGiro:naC('ctlGiro',telaGiroC),
- ctlImob:naC('ctlImob',telaImobC),ctlDesc:naC('ctlDesc',telaDescC),ctlPrem:naC('ctlPrem',telaPremC),ctlAcesso:naC('ctlAcesso',telaAcessoC),ctlRestrito:telaRestrito});
+ ctlImob:naC('ctlImob',telaImobC),ctlDesc:naC('ctlDesc',telaDescC),ctlPrem:naC('ctlPrem',telaPremC),ctlAcesso:naC('ctlAcesso',telaAcessoC),ctlRestrito:telaRestrito,
+ ctlGuia:naC('ctlGuia',c=>{if(window.GUIA_CTL)GUIA_CTL.tela(c);else c.innerHTML='<p class="ajuda">O Guia do controller ainda está carregando. Recarregue a página.</p>'})});   /* V242 */
 /* o setor deixa de ser “em breve” */
 {const BR=FS.BREVE||{};if(BR.control)delete BR.control;
  const novo={id:'control',nome:NOME_SETOR,ic:'grafico',get rota(){return podeVer()?'#/setor-control':'#/ctlRestrito'},v:()=>podeVer()||pode('ctlRestrito'),
@@ -28485,7 +28500,7 @@ telaSetores=function(el){tsC.apply(this,arguments);
   if(!podeVer()){b.innerHTML='Acesso restrito '+ic('direita');b.classList.remove('pri')}
   b.onclick=()=>{if(typeof marcarSetor==='function')marcarSetor('control');JBNAV.ir(podeVer()?'#/setor-control':'#/ctlRestrito')}}catch(e){console.warn('controladoria: cartão',e)}};
 
-window.CONTROLADORIA={linhasDRE,linhasDREDet,gruposDetC,CAMPOS,GRUPOS,PADRAO,IND,cfgC,docMes,listaMeses,setoresMes,resolver,calcMes,alvo3,esquecidos,alertasMes,simDesc,ncgCom,interpretar,montarBackup,deprMes,valorContabil,
+window.CONTROLADORIA={linhasDRE,linhasDREDet,gruposDetC,CAMPOS,GRUPOS,PADRAO,IND,cfgC,docMes,listaMeses,setoresMes,resolver,calcMes,alvo3,esquecidos,alertasMes,simDesc,ncgCom,interpretar,montarBackup,deprMes,valorContabil,valInd,mesSel,fechado,   /* V242: o Guia do controller lê por aqui */
  limparMemo:()=>{MEMO_C={k:null,res:{},lista:null};MEMO_S={k:null,v:{}}}};
 })();
 </script>
@@ -65279,5 +65294,919 @@ G.reg('diario',vestirDiario);
 G.reg('horasExtras',vestirHE);
 })();
 </script>
+<style id="guia-ctl-css">
+.gc{--gcA:#8A3B1E;--gcB:#B4563A;--gcF:#fff;max-width:1060px}
+.ctl-esc .gc{--gcA:#D08A6E;--gcB:#B4563A}
+.gc h2{margin:0 0 4px;font-size:21px}
+.gc .gc-sub{color:var(--cinza,#5F6B7A);margin:0 0 18px;font-size:13.5px;max-width:72ch}
+.gc-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:12px;margin:14px 0 20px}
+.gc-card{display:block;border:1px solid var(--linha,#dfe3e8);border-radius:12px;padding:13px 14px;text-decoration:none;color:inherit;background:var(--branco,#fff)}
+.gc-card:hover{border-color:var(--gcB)}
+.gc-card b{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:0 0 4px}
+.gc-card b svg{width:17px;height:17px;color:var(--gcA)}
+.gc-card span{font-size:12.5px;color:var(--cinza,#5F6B7A);line-height:1.45;display:block}
+.gc-volta{margin:0 0 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.gc-bl{border:1px solid var(--linha,#dfe3e8);border-radius:12px;background:var(--branco,#fff);padding:14px 16px;margin:0 0 14px}
+.gc-bl>h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px}
+.gc-bl>h3 svg{width:16px;height:16px;color:var(--gcA)}
+.gc-bl p{margin:6px 0;line-height:1.55;font-size:13.5px}
+.gc-bl ul,.gc-bl ol{margin:6px 0 6px 18px;padding:0}
+.gc-bl li{margin:4px 0;line-height:1.5;font-size:13.5px}
+.gc-rotulo{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--gcA);border:1px solid currentColor;border-radius:99px;padding:1px 8px;margin:10px 0 2px}
+.gc-formula{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:rgba(138,59,30,.07);border:1px solid rgba(138,59,30,.18);border-radius:8px;padding:7px 10px;margin:6px 0;display:block;overflow-x:auto}
+.ctl-esc .gc-formula{background:rgba(208,138,110,.12);border-color:rgba(208,138,110,.3)}
+.gc-vivo{border-left:3px solid var(--gcA);border-radius:0 8px 8px 0;background:rgba(138,59,30,.05);padding:8px 12px;margin:8px 0;font-size:13px}
+.ctl-esc .gc-vivo{background:rgba(208,138,110,.1)}
+.gc-vivo b{font-size:15px}
+.gc-falta{border-left:3px solid #B98A00;border-radius:0 8px 8px 0;background:rgba(185,138,0,.07);padding:8px 12px;margin:8px 0;font-size:12.5px;color:var(--cinza,#5F6B7A)}
+.gc det, .gc details{border:1px solid var(--linha,#dfe3e8);border-radius:10px;margin:0 0 10px;background:var(--branco,#fff)}
+.gc details>summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:14px;list-style:none;display:flex;gap:8px;align-items:baseline}
+.gc details>summary::-webkit-details-marker{display:none}
+.gc details>summary::before{content:'+';color:var(--gcA);font-weight:700;width:14px;flex:none}
+.gc details[open]>summary::before{content:'−'}
+.gc details>summary small{color:var(--cinza,#5F6B7A);font-weight:400;font-size:12px}
+.gc details>.gc-det{padding:2px 14px 12px;border-top:1px dashed var(--linha,#dfe3e8)}
+.gc-tag{display:inline-block;font-size:10.5px;font-weight:700;border-radius:99px;padding:1px 8px;margin-left:6px;vertical-align:1px}
+.gc-tag.ok{background:rgba(31,122,76,.12);color:#1F7A4C}
+.gc-tag.falta{background:rgba(185,138,0,.14);color:#8a6700}
+.gc-tag.fato{background:rgba(138,59,30,.12);color:var(--gcA)}
+.gc-tag.hip{background:rgba(24,95,165,.12);color:#185FA5}
+.gc-fala{border:1px solid var(--linha,#dfe3e8);border-left:3px solid var(--gcA);border-radius:0 10px 10px 0;padding:9px 12px;margin:8px 0;font-size:13.5px;font-style:italic;background:var(--branco,#fff)}
+.gc-grade2{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}
+.gc-tab{width:100%;border-collapse:collapse;font-size:12.5px;margin:8px 0}
+.gc-tab th{background:var(--gcA);color:#fff;text-align:left;padding:6px 8px;font-weight:600}
+.gc-tab td{border-bottom:1px solid var(--linha,#dfe3e8);padding:6px 8px;vertical-align:top}
+.gc-tab tr:nth-child(even) td{background:rgba(138,59,30,.04)}
+.gc-aviso{border:1px dashed var(--gcB);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:12.5px;color:var(--cinza,#5F6B7A)}
+.gc-prox{display:flex;justify-content:space-between;gap:10px;margin:18px 0 4px;flex-wrap:wrap}
+@media print{.gc-volta,.gc-prox{display:none}}
+</style>
+<script id="guia-controladoria-v242">
+"use strict";
+/* ================= V242 · Guia do controller (09/12/2026) =================
+   Pedido do Jeferson (contador recém-formado): transformar o Setor de Controladoria e Análise num
+   guia de atuação do contador e controller — interpretar os números, investigar causas, conversar
+   com o empresário e chegar a recomendações. Camada SÓ DE LEITURA por cima do que o setor já calcula.
+   · ADITIVO: nenhum cálculo, método, lançamento, estoque, cadastro ou tela existente mudou. O bloco
+     da Controladoria só ganhou a rota ctlGuia (aba no menu) e um ramo no PDF; todo o resto está aqui.
+   · DADOS VIVOS: tudo que o guia mostra de número vem de window.CONTROLADORIA (calcMes, IND, valInd),
+     os mesmos números das abas do setor. Quando o sistema não tem o dado (ex.: giro do ativo sem o
+     balanço completo), o guia diz exatamente o que falta em vez de inventar (regras 1 e 5 do pedido).
+   · FATO × HIPÓTESE: as situações detectadas separam o que os dados comprovam (FATO) do que precisa
+     ser investigado com o empresário (HIPÓTESE), como pede a regra 6.
+   · Fontes: CPCs e NBCs aplicáveis, Lei 6.404/1976, Eliseu Martins (Contabilidade de Custos),
+     Assaf Neto (Estrutura e Análise de Balanços, Finanças Corporativas), Fleuriet (dinâmica do
+     capital de giro). Conteúdo gerencial não é obrigação legal (regra 12): o guia marca a diferença.
+   · Quem vê: as mesmas pessoas do setor (perfil Administrador). Mês: o da barra do setor. */
+(()=>{
+if(typeof TELAS_V==='undefined'||typeof lerRota!=='function')return;
+const CT=()=>window.CONTROLADORIA||null;
+const E=s=>esc(String(s==null?'':s));
+const fR=v=>fMoeda(v);
+const PCT=v=>v==null||!isFinite(v)?'—':fNum(v,1).replace(/ /g,'')+'%';
+const svg=n=>typeof ic==='function'?ic(n):'';
+function mesG(){const C=CT();try{if(C&&C.mesSel)return C.mesSel()}catch(e){}return (new Date()).toISOString().slice(0,7)}
+function RG(m){const C=CT();try{return C?C.calcMes(m):null}catch(e){return null}}
+function VAL(R,k){const C=CT();if(!C||!R)return null;try{if(C.valInd){const x=C.valInd(R,k);return x==null||!isFinite(x)?null:x}}catch(e){}
+ const x=R[k]!=null?R[k]:(R.g&&R.g[k]!=null?R.g[k]:(R.b&&R.b[k]!=null?R.b[k]:(R.v&&R.v[k]!=null?R.v[k]:null)));return x==null||!isFinite(x)?null:x}
+function IND_(k){const C=CT();return C&&C.IND&&C.IND[k]||null}
+function fmtInd(k,v){const i=IND_(k);if(v==null)return '—';try{return i&&i.fmt?i.fmt(v):fNum(v,2)}catch(e){return fNum(v,2)}}
+function mesesAntes(m,n){const C=CT();if(!C)return [];const L=C.listaMeses().filter(x=>x<m);return L.slice(-n)}
+const mesTx=m=>typeof mesLongo==='function'?mesLongo(m):m;
+
+/* ---------- componentes ---------- */
+const rot=t=>`<span class="gc-rotulo">${E(t)}</span>`;
+const bloco=(icn,t,html)=>`<div class="gc-bl"><h3>${svg(icn)}${E(t)}</h3>${html}</div>`;
+const formula=t=>`<code class="gc-formula">${E(t)}</code>`;
+const fala=t=>`<div class="gc-fala">“${E(t)}”</div>`;
+const li=xs=>`<ul>${xs.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+const liE=xs=>li(xs.map(E));
+function vivo(k,R,extra){const i=IND_(k);const v=VAL(R,k);
+ if(v==null){const falta=R&&R.falta&&(R.falta[k]||R.falta.bal);return `<div class="gc-falta">${svg('aviso')} <b>O sistema ainda não tem este número no mês.</b> ${E(falta?('Falta: '+falta+'.'):'Faltam lançamentos para calcular.')} O guia segue valendo pelo exemplo abaixo.</div>`}
+ let conta='';try{conta=i&&i.c?i.c(R):''}catch(e){}
+ return `<div class="gc-vivo">${E(mesTx(mesG()))} na Concretiza: <b>${E(fmtInd(k,v))}</b>${conta?`<br><span style="opacity:.8">${E(conta)}</span>`:''}${extra?`<br>${extra}`:''}</div>`}
+function metod(o){/* estrutura pedida na seção 14 do prompt */
+ let h='';
+ if(o.conceito)h+=rot('Conceito')+`<p>${o.conceito}</p>`;
+ if(o.pratica)h+=rot('Aplicação prática')+`<p>${o.pratica}</p>`;
+ if(o.calculo)h+=rot('Cálculo')+o.calculo;
+ if(o.interpreta)h+=rot('Interpretação')+`<p>${o.interpreta}</p>`;
+ if(o.investiga)h+=rot('Investigação')+li(o.investiga);
+ if(o.conversa)h+=rot('Conversa com o empresário')+fala(o.conversa);
+ if(o.decisao)h+=rot('Tomada de decisão')+li(o.decisao);
+ if(o.exemplo)h+=rot('Exemplo realista')+`<p>${o.exemplo}</p>`;
+ if(o.erros)h+=rot('Erros comuns do iniciante')+li(o.erros);
+ return h}
+const det=(t,sub,corpo,aberto)=>`<details${aberto?' open':''}><summary>${E(t)}${sub?` <small>${E(sub)}</small>`:''}</summary><div class="gc-det">${corpo}</div></details>`;
+
+/* ---------- situações detectadas (fato × hipótese) ---------- */
+function pctVar(a,b){return b?((a-b)/Math.abs(b))*100:null}
+function detectar(m){
+ const C=CT();if(!C)return{sits:[],base:null};
+ const R=RG(m);if(!R)return{sits:[],base:null};
+ const ants=mesesAntes(m,3).map(x=>({m:x,R:RG(x)})).filter(x=>x.R);
+ const A=ants.length?ants[ants.length-1]:null;   /* mês anterior com dados */
+ const sits=[];const S=(id,titulo,fato,hips,pergs,docs,alts,conduzir)=>sits.push({id,titulo,fato,hips,pergs,docs,alts,conduzir});
+ const rec=VAL(R,'receita')!=null?VAL(R,'receita'):(R.v&&+R.v.receita||null);
+ const recA=A?(A.R.v&&+A.R.v.receita||null):null;
+ const ml=VAL(R,'ml'),mlA=A?VAL(A.R,'ml'):null,mb=VAL(R,'mb'),LL=VAL(R,'LL');
+ if(rec!=null&&recA!=null&&ml!=null&&mlA!=null&&rec>recA*1.02&&ml<mlA-0.5)
+  S('rec-ml','A receita cresceu, mas a margem líquida caiu',
+   `Receita de ${fR(rec)} em ${mesTx(m)} contra ${fR(recA)} em ${mesTx(A.m)} (${PCT(pctVar(rec,recA))}); margem líquida de ${PCT(ml)} contra ${PCT(mlA)}.`,
+   ['Custos variáveis subiram mais que a receita (lenha, barro, energia, combustível, embalagem).','Preço médio do milheiro caiu (desconto, mix com mais 2ª qualidade).','Despesas fixas ou financeiras cresceram no mês.','Perdas de produção maiores encareceram o milheiro bom.'],
+   ['Os preços de venda foram reajustados ou houve mais desconto?','O custo da lenha ou do frete subiu?','Entrou despesa nova (contratação, parcela, manutenção grande)?','A 2ª qualidade pesou mais nas vendas?'],
+   ['Tabela de preço e descontos do mês','Compras de lenha e diesel','Folha e rescisões do mês','Relatório de perdas por etapa'],
+   ['Rever preço mínimo e alçada de desconto','Atacar o custo que mais cresceu (aba Custos)','Negociar lenha e frete','Meta de perda por etapa (Premissas)'],
+   'Mostre os dois meses lado a lado na aba DRE (botão Comparar) e pergunte primeiro, sem acusar: o objetivo é achar a causa junto com ele.');
+ if(A&&rec!=null&&recA!=null){const dvdf=VAL(R,'DV')+VAL(R,'DF'),dvdfA=VAL(A.R,'DV')+VAL(A.R,'DF');
+  if(isFinite(dvdf)&&isFinite(dvdfA)&&dvdfA>0&&pctVar(dvdf,dvdfA)>pctVar(rec,recA)+2)
+  S('desp-rec','As despesas cresceram mais que a receita',
+   `Despesas variáveis + fixas de ${fR(dvdf)} (${mesTx(m)}) contra ${fR(dvdfA)} (${mesTx(A.m)}): ${PCT(pctVar(dvdf,dvdfA))}, enquanto a receita variou ${PCT(pctVar(rec,recA))}.`,
+   ['Fretes e comissões subiram com vendas entregues mais longe.','Despesa administrativa nova (pessoal, serviços, taxas).','Despesa financeira de parcelas e juros crescendo.'],
+   ['O que entrou de novo nas despesas deste mês?','As entregas ficaram mais distantes (frete por km)?','Houve juros ou multa por atraso?'],
+   ['Compromissos do Financeiro por categoria','Abastecimentos da frota de entrega','Parcelas de financiamento do mês'],
+   ['Separar o que é pontual do que vai se repetir','Rever rotas e frete cobrado do cliente','Antecipar ou renegociar parcelas com juros altos'],
+   'Leve a lista das despesas por categoria (aba Lançamentos) e marque com ele o que é pontual e o que veio para ficar.');}
+ const cpv=VAL(R,'CPV');
+ if(cpv!=null&&VAL(R,'RL')&&cpv/VAL(R,'RL')>0.75)
+  S('cpv-alto','O custo está consumindo uma parcela grande do faturamento',
+   `CPV de ${fR(cpv)} contra receita líquida de ${fR(VAL(R,'RL'))}: ${PCT(cpv/VAL(R,'RL')*100)} da receita líquida (margem bruta de ${PCT(mb)}).`,
+   ['Preço de venda baixo para o custo atual.','Custo variável alto (lenha por milheiro acima da média, perdas).','Produção baixa no mês espalhando o custo fixo por poucos milheiros.'],
+   ['Quantos milheiros bons saíram no mês? E quanto custou cada um?','A lenha por milheiro está acima do padrão (1,03 m³ abóbada / 0,65 m³ contínuo)?','O preço praticado está abaixo do sugerido na aba Margem e preço?'],
+   ['Aba Custos (composição do custo por milheiro)','Relatório de lenha por milheiro bom','Perdas por etapa do mês'],
+   ['Comparar preço praticado × sugerido e corrigir a tabela','Meta de lenha por milheiro e acompanhamento semanal','Plano de redução de perdas na etapa que mais perde'],
+   'Comece pelo custo do milheiro na aba Custos: é um número que o empresário entende de cabeça, porque ele vende por milheiro.');
+ if(ants.length>=2){const mbs=[...ants.map(x=>VAL(x.R,'mb')),mb].filter(v=>v!=null);
+  if(mbs.length>=3&&mbs[mbs.length-1]<mbs[mbs.length-2]&&mbs[mbs.length-2]<mbs[mbs.length-3])
+  S('mb-caindo','A margem bruta vem caindo mês após mês',
+   `Margem bruta: ${ants.map(x=>mesTx(x.m)+' '+PCT(VAL(x.R,'mb'))).join(' → ')} → ${mesTx(m)} ${PCT(mb)}.`,
+   ['Custo subindo sem repasse ao preço (lenha, barro, energia).','Mix de vendas com mais produto de margem baixa.','Perdas de produção crescendo.'],
+   ['Quando foi o último reajuste de preço? E o último aumento da lenha?','O que mudou na produção nesses meses?'],
+   ['Histórico de compras de lenha (custo médio)','Variações mês a mês do setor de Vendas e da Produção'],
+   ['Regra de repasse: custo subiu X%, preço sobe junto','Rever o preço alvo de 3 meses (aba Margem e preço)'],
+   'Uma queda contínua é mais séria que um mês ruim: mostre a sequência num gráfico simples e proponha a regra de repasse.');}
+ const pDF=VAL(R,'pDF');
+ if(pDF!=null&&pDF>5)
+  S('fin-pesa','As despesas financeiras estão pesando no resultado',
+   `Despesas financeiras de ${fR(VAL(R,'fin')!=null?VAL(R,'fin'):0)} — ${PCT(pDF)} da receita líquida do mês.`,
+   ['Parcelas de financiamento concentradas.','Juros e multas por atraso.','Capital de giro financiado por banco caro.'],
+   ['Quais parcelas vencem nos próximos 90 dias?','Há contas atrasadas gerando juros?','Dá para trocar dívida cara por mais prazo?'],
+   ['Contrato dos financiamentos dos caminhões','Compromissos vencidos no Financeiro'],
+   ['Renegociar prazo ou taxa','Quitar primeiro a dívida mais cara','Casar o vencimento das parcelas com os recebimentos'],
+   'Traduza em milheiros: “só de juros e parcelas, a fábrica precisa vender N milheiros por mês antes de ter lucro”.');
+ const T=VAL(R,'T');
+ if(LL!=null&&LL>0&&T!=null&&T<0)
+  S('lucro-sem-caixa','Há lucro no papel, mas o caixa está apertado',
+   `Lucro líquido de ${fR(LL)} no mês, com saldo de tesouraria negativo de ${fR(T)} (caixa menor que os empréstimos de curto prazo).`,
+   ['Clientes pagando devagar (prazo concedido maior que o planejado).','Estoque de lenha ou de tijolo prendendo dinheiro.','Retiradas, parcelas e investimentos saindo do caixa sem passar pela DRE.'],
+   ['Quanto há de vendas a receber e com que atraso?','Qual o estoque de lenha em R$? Precisa de tudo isso?','Quanto saiu de retirada e de investimento no mês?'],
+   ['Contas a receber por cliente','Estoque de lenha no fim do mês','Aba Capital de giro (Do lucro ao caixa)'],
+   ['Apertar a cobrança e reduzir prazo de novos clientes','Dimensionar o estoque de lenha pelos dias de queima','Planejar retiradas pelo caixa, não pelo lucro'],
+   'Use a tela “Do lucro ao caixa”: ela mostra, linha a linha, para onde o lucro foi. É a conversa que mais abre os olhos do empresário.');
+ const MS=VAL(R,'MS');
+ if(MS!=null&&MS<10)
+  S('ms-baixa','A margem de segurança está pequena',
+   `Vendas apenas ${PCT(MS)} acima do ponto de equilíbrio: qualquer queda pode levar o mês ao prejuízo.`,
+   ['Gastos fixos altos para o volume atual.','Volume de vendas do mês baixo (sazonalidade, chuva, obra parada).'],
+   ['O volume deste mês é normal para a época?','Que gasto fixo dá para reduzir ou transformar em variável?'],
+   ['Aba Ponto de equilíbrio (contábil, financeiro e econômico)','Histórico de vendas dos últimos 12 meses'],
+   ['Campanha de vendas para abrir distância do equilíbrio','Cortar fixo que não gera produção','Negociar arrendamento ou parcelas se o aperto for longo'],
+   'Mostre o ponto de equilíbrio em milheiros por dia útil: fica concreto o quanto precisa sair do forno para a conta fechar.');
+ if(rec!=null&&recA!=null&&LL!=null&&A&&VAL(A.R,'LL')!=null&&rec>recA*1.05&&LL<=VAL(A.R,'LL'))
+  S('vende-sem-lucro','A empresa vendeu mais e o lucro não acompanhou',
+   `Receita ${PCT(pctVar(rec,recA))} maior que em ${mesTx(A.m)}, lucro líquido de ${fR(LL)} contra ${fR(VAL(A.R,'LL'))}.`,
+   ['Venda extra saiu com desconto ou frete longo.','O custo variável do volume extra veio mais caro (hora extra, lenha comprada às pressas).','Despesa fixa nova consumiu o ganho.'],
+   ['As vendas extras foram para onde e a que preço?','Houve custo extraordinário para dar conta do volume?'],
+   ['Variação de vendas por vendedor','Comparação dos dois meses na DRE (detalhada)'],
+   ['Precificar o volume extra com piso de margem de contribuição','Planejar capacidade antes de aceitar pedido grande'],
+   'Crescer sem lucrar cansa a empresa: proponha olhar margem de contribuição por venda antes de buscar mais volume.');
+ const idx=VAL(R,'pTotal');
+ if(idx!=null&&idx>12)
+  S('perdas-altas','As perdas de produção do mês estão altas',
+   `Perda total do processo de ${PCT(idx)} em ${mesTx(m)} (secagem, enforna, forno e desenforna somadas).`,
+   ['Problema concentrado numa etapa (ver Perdas por etapa).','Chuva ou secagem apressada.','Queima irregular num forno específico.'],
+   ['Em qual etapa e em qual forno a perda apareceu?','Mudou lenha, barro ou operador no período?'],
+   ['Aba Perdas (por etapa, com conferências)','Relatório de perda por forno'],
+   ['Meta de perda por etapa nas Premissas','Padrinho por forno: um responsável acompanhando cada queima'],
+   'Converta a perda em dinheiro (a aba Perdas já faz isso): milheiro perdido é custo sem receita, o empresário sente na hora.');
+ return{sits,base:R,ant:A}}
+
+/* ---------- temas ---------- */
+const TEMAS=[];
+const tema=(id,icn,titulo,sub,render)=>TEMAS.push({id,icn,titulo,sub,render});
+
+/* ================= tema: início ================= */
+tema('','livro','Guia do controller','Como sair dos números e chegar às decisões',(c,m)=>{
+ const d=detectar(m);
+ let h=`<h2>Guia do controller</h2><p class="gc-sub">Um manual de interpretação empresarial por cima dos números que o setor já calcula. Nada aqui altera lançamentos, cálculos ou telas: o guia lê os mesmos números das abas e ensina o caminho — <b>do número à conclusão, da conclusão à pergunta e da pergunta à recomendação</b>.</p>`;
+ h+=bloco('mapa','Como cada assunto é apresentado',`<p>Todos os temas seguem a mesma trilha de aprendizado profissional:</p>${li(['<b>Conceito</b> — a explicação técnica.','<b>Aplicação prática</b> — para que o contador usa isso numa empresa de verdade.','<b>Cálculo</b> — a fórmula e, quando o sistema tem o dado, a conta feita com os números reais do mês.','<b>Interpretação</b> — o que o resultado significa (e o que não significa).','<b>Investigação</b> — o que olhar antes de concluir.','<b>Conversa com o empresário</b> — como explicar sem jargão.','<b>Tomada de decisão</b> — providências que podem ser avaliadas.','<b>Exemplo realista</b> e <b>erros comuns</b> de quem está começando.'])}
+ <div class="gc-aviso">${svg('aviso')} <b>Três regras que o guia respeita sempre:</b> nenhum número é inventado — o que o sistema não tem aparece como “falta”; nenhum indicador é “bom” ou “ruim” sozinho — o contexto da cerâmica decide; e orientação gerencial não é obrigação legal — quando algo vem de norma (CPC, NBC, Lei 6.404/1976), o guia diz.</div>`);
+ if(d.sits.length)h+=bloco('aviso','Situações detectadas em '+mesTx(m),`<p>Com os dados lançados até agora, o guia identificou <b>${d.sits.length} situação(ões)</b> que merecem a sua atenção de controller. Cada uma separa o <span class="gc-tag fato">FATO</span> comprovado pelos números das <span class="gc-tag hip">HIPÓTESES</span> a investigar.</p>${d.sits.map(s=>`<p>• <a href="#/ctlGuia/conversa">${E(s.titulo)}</a></p>`).join('')}<p class="gc-sub" style="margin:8px 0 0">O roteiro completo de cada uma está em “Conversa com o empresário”.</p>`);
+ h+=`<div class="gc-cards">${TEMAS.filter(t=>t.id).map(t=>`<a class="gc-card" href="#/ctlGuia/${t.id}"><b>${svg(t.icn)}${E(t.titulo)}</b><span>${E(t.sub)}</span></a>`).join('')}</div>`;
+ h+=bloco('direita','Por onde começar',`<p>Se é a sua primeira vez aqui, siga esta ordem: <b>1)</b> DRE linha a linha, <b>2)</b> Indicadores, <b>3)</b> Capital de giro (NCG), <b>4)</b> Diagnóstico do mês, <b>5)</b> Conversa com o empresário. Depois use o <b>Relatório gerencial</b> para preparar a reunião — o botão “Imprimir relatório” desta tela gera o modelo com os números do mês.</p>`);
+ c.innerHTML=h});
+
+/* ================= tema: DRE linha a linha ================= */
+function linhaDRE(t,vivoK,o){return det(t,o.sub||'',(vivoK?vivo(vivoK,o.R):'')+
+ rot('O que é (contábil)')+`<p>${o.contabil}</p>`+
+ rot('O que significa no gerencial')+`<p>${o.gerencial}</p>`+
+ rot('Como interpretar o comportamento')+`<p>${o.comportamento}</p>`+
+ rot('Sinal bom × sinal de alerta')+`<p>${o.sinais}</p>`+
+ rot('O que investigar')+liE(o.investigar)+
+ rot('Perguntas ao empresário')+liE(o.perguntas)+
+ rot('Decisões possíveis')+liE(o.decisoes))}
+tema('dre','doc','DRE linha a linha','Cada linha: o que é, o que indica, o que perguntar e o que decidir',(c,m)=>{
+ const R=RG(m);const d=detectar(m);
+ let h=`<h2>Interpretação da DRE</h2><p class="gc-sub">A DRE (Demonstração do Resultado do Exercício, art. 187 da Lei 6.404/1976 e CPC 26) conta a história do mês: o que a empresa vendeu, o que gastou para produzir e vender, e o que sobrou. A aba <a href="#/ctlDRE">DRE</a> traz os números; aqui está como lê-los. Os valores abaixo são os do mês escolhido na barra.</p>`;
+ h+=bloco('doc','As linhas, uma a uma','<p>Abra cada linha. A ordem é a da própria demonstração.</p>'+
+ linhaDRE('1 · Receita bruta','receita',{R,sub:'tudo o que foi vendido',
+  contabil:'O total das vendas de bens e serviços do período, pelo valor das notas, antes de qualquer dedução (CPC 47: receita reconhecida quando o controle do bem passa ao cliente — aqui, na venda faturada do milheiro).',
+  gerencial:'É o tamanho do negócio no mês: volume × preço. Na cerâmica, milheiros vendidos × preço médio do milheiro, mais frete cobrado.',
+  comportamento:'Compare sempre com o mês anterior, com o mesmo mês do ano passado e com a capacidade da fábrica. Receita é vaidade se vier sem margem: cresceu, pergunte “a que preço?”.',
+  sinais:'Bom: crescer com preço médio estável ou subindo. Alerta: crescer só à custa de desconto, ou cair com a fábrica produzindo normal (estoque subindo no pátio).',
+  investigar:['Preço médio do milheiro do mês × tabela','Participação da 2ª qualidade nas vendas','Vendas entregues × retiradas (frete embutido)'],
+  perguntas:['O que puxou a venda do mês: obra grande, cliente novo, promoção?','Algum vendedor está descontando acima da alçada?'],
+  decisoes:['Rever tabela e alçadas de desconto','Planejar produção pelo ritmo real de vendas']})+
+ linhaDRE('2 · Deduções da receita','ded',{R,sub:'devoluções, descontos e tributos sobre a venda',
+  contabil:'Devoluções, abatimentos e tributos incidentes sobre a venda. No Simples Nacional, o DAS calculado sobre a receita cumpre esse papel; em outros regimes seriam ICMS, PIS e Cofins destacados.',
+  gerencial:'É a diferença entre o que se vende e o que realmente entra. Deduções crescendo mais que a receita corroem a margem em silêncio.',
+  comportamento:'Acompanhe como % da receita bruta. Devolução tem causa operacional (tijolo quebrado, carga errada); tributo tem causa de faixa de faturamento.',
+  sinais:'Alerta: devoluções subindo (problema de qualidade ou de carga) ou a alíquota do DAS mudando de faixa com o acumulado de 12 meses — o alerta de R$ 4,8 milhões (LC 123/2006) existe no Painel por isso.',
+  investigar:['Motivo de cada devolução do mês','Acumulado de 12 meses × limite do Simples'],
+  perguntas:['As devoluções foram de qual cliente e por quê?','Houve quebra no transporte?'],
+  decisoes:['Padronizar amarração e conferência de carga (a embalagem existe para isso)','Planejar o regime tributário com antecedência se o limite estiver próximo']})+
+ linhaDRE('3 · Receita líquida','RL',{R,sub:'a base de todas as margens',
+  contabil:'Receita bruta menos as deduções (CPC 26). É a primeira linha “limpa” da DRE.',
+  gerencial:'É a régua: margem bruta, operacional e líquida são sempre calculadas sobre ela. Quando alguém diz “margem”, pergunte: “sobre a receita líquida?”.',
+  comportamento:'Deve andar colada na receita bruta; se descolar, as deduções estão crescendo.',
+  sinais:'Alerta: receita líquida caindo com a bruta estável — devolução ou tributo comendo a diferença.',
+  investigar:['Relação líquida ÷ bruta mês a mês'],perguntas:['Mudou algo em impostos ou houve onda de devoluções?'],
+  decisoes:['Tratar a causa da dedução antes de mexer em preço']})+
+ linhaDRE('4 · CPV — custo dos produtos vendidos','CPV',{R,sub:'o custo do que saiu, não do que se produziu',
+  contabil:'Custo dos produtos efetivamente vendidos: estoque inicial + custo de produção − estoque final (CPC 16: o estoque carrega o custo até a venda; é o custeio por absorção, obrigatório na contabilidade societária e fiscal).',
+  gerencial:'Aqui mora a diferença entre produzir e vender: mês que produz muito e vende pouco guarda custo no estoque; mês que vende o estoque antigo traz custo de meses anteriores. Na Concretiza, lenha, barro, energia, combustível e embalagem são o coração do CPV.',
+  comportamento:'Analise como % da receita líquida (análise vertical) e por milheiro (aba Custos). O custo por milheiro bom é o número mais importante da fábrica.',
+  sinais:'Alerta: CPV acima de ~75% da receita líquida por vários meses, ou custo por milheiro subindo sem reajuste de preço.',
+  investigar:['Composição: qual item do custo mais cresceu?','Perdas do processo (milheiro perdido é custo sem receita)','Lenha por milheiro × padrão'],
+  perguntas:['A lenha subiu de preço ou de consumo?','A produção do mês foi normal?'],
+  decisoes:['Meta por insumo (lenha/milheiro, kWh/milheiro)','Reajuste ou mix de produtos','Plano de perdas por etapa']})+
+ linhaDRE('5 · Lucro bruto','LB',{R,sub:'o que a operação de produzir e vender deixa',
+  contabil:'Receita líquida menos CPV.',gerencial:'Mostra se o produto, no preço atual, paga o próprio custo e ainda contribui. É o primeiro teste de viabilidade do negócio.',
+  comportamento:'Acompanhe a margem bruta (%). Estável é saúde; em queda contínua é o alerta mais sério da DRE.',
+  sinais:'Bom: margem bruta estável mesmo com volume variando. Alerta: três quedas seguidas (o guia detecta isso sozinho).',
+  investigar:['Preço médio × custo por milheiro, lado a lado'],perguntas:['Custo subiu ou preço caiu — qual dos dois?'],
+  decisoes:['Regra de repasse de custo ao preço','Revisão do portfólio (o que dá margem × o que dá volume)']})+
+ linhaDRE('6 · Despesas variáveis — comissões e fretes','DV',{R,sub:'crescem junto com a venda',
+  contabil:'Despesas que variam com o volume vendido: comissões sobre vendas e fretes de entrega.',
+  gerencial:'Entram no cálculo da margem de contribuição. Frete de entrega mal cobrado transforma venda boa em venda ruim.',
+  comportamento:'Como % da receita: estável é o esperado, por definição. Se o % sobe, algo mudou (entregas mais longas, comissão nova).',
+  sinais:'Alerta: frete pago maior que frete cobrado do cliente (a aba Margem e preço calcula o frete por distância para isso).',
+  investigar:['Frete por km × o que foi cobrado','Comissões por vendedor'],perguntas:['Estamos entregando mais longe pelo mesmo frete?'],
+  decisoes:['Tabela de frete por faixa de distância','Política de comissão sobre margem, não sobre receita']})+
+ linhaDRE('7 · Despesas administrativas','adm',{R:null,sub:'o escritório e a estrutura',
+  contabil:'Gastos da administração: escritório, honorários, taxas, pró-labore administrativo, consumo administrativo.',
+  gerencial:'É estrutura fixa: não produz tijolo, sustenta quem produz. Deve caber no lucro bruto com folga.',
+  comportamento:'Valor absoluto estável; cresce em degraus (contratação, sistema novo), não em rampa. Rampa contínua merece investigação.',
+  sinais:'Alerta: administrativo crescendo em % da receita vários meses seguidos.',
+  investigar:['Abra o grupo na DRE detalhada: qual categoria cresceu?'],perguntas:['O que contratamos ou assinamos de novo?'],
+  decisoes:['Orçamento fixo por categoria com teto mensal']})+
+ linhaDRE('8 · Despesas com pessoal','folhaAdm',{R:null,sub:'folha administrativa e encargos',
+  contabil:'Salários e encargos do pessoal fora da produção (a folha da produção vai para o custo — mão de obra direta — por absorção, CPC 16). No sistema, a folha com carteira entra com o fator 1,29 (13º, férias + 1/3 e FGTS provisionados).',
+  gerencial:'Separar folha de produção (custo) e administrativa (despesa) é o que permite saber o custo real do milheiro. Misturar tudo é um erro clássico.',
+  comportamento:'Compare com o quadro de pessoas e com a produção: folha de produção por milheiro é mais útil que o total absoluto.',
+  sinais:'Alerta: folha administrativa crescendo sem a operação crescer; rescisões frequentes (custo novo que o fator não guardou).',
+  investigar:['Admissões, desligamentos e rescisões do mês (Setor Pessoal)','Horas extras: por que existiram?'],
+  perguntas:['O quadro atual é o necessário para a produção planejada?'],
+  decisoes:['Quadro-padrão por setor','Política de horas extras com autorização prévia']})+
+ linhaDRE('9 · Demais despesas operacionais','cifOutros',{R:null,sub:'manutenção, frota, outros',
+  contabil:'O que a operação consome além dos grupos acima: manutenção, peças da frota, depreciação, outros custos indiretos.',
+  gerencial:'Manutenção é investimento disfarçado de despesa quando evita parada; é desperdício quando vira retrabalho. Acompanhe por máquina (o Controle de Revisões existe para isso).',
+  comportamento:'Oscila por natureza; olhe o acumulado de 3 meses, não um mês isolado.',
+  sinais:'Alerta: a mesma máquina aparecendo todo mês; manutenção corretiva muito maior que preventiva.',
+  investigar:['Peças por máquina no Almoxarifado','Horas paradas da maromba por falha'],
+  perguntas:['Qual máquina mais parou e por quê?'],decisoes:['Plano de preventiva com calendário','Decidir reforma × troca com o custo acumulado na mão']})+
+ linhaDRE('10 · Outras receitas e despesas','resGer',{R:null,sub:'o que não é a operação principal',
+  contabil:'Resultados fora da atividade-fim: venda de sucata, aluguel recebido, cobrança de paletes não devolvidos, multas recebidas ou pagas.',
+  gerencial:'Nunca deixe outras receitas “salvarem” a análise da operação: avalie a operação sem elas, depois some.',
+  comportamento:'Esporádico por natureza; o que se repete talvez mereça virar linha própria.',
+  sinais:'Alerta: resultado operacional negativo mascarado por receita extraordinária.',
+  investigar:['O que compõe o valor no mês'],perguntas:['Isso se repete ou foi pontual?'],decisoes:['Separar na leitura: operação × extraordinário']})+
+ linhaDRE('11 · Resultado antes do financeiro','RO',{R,sub:'a operação pura',
+  contabil:'Receita líquida − CPV − despesas operacionais: o resultado da atividade, antes de juros.',
+  gerencial:'Mede a operação sem o efeito das dívidas. Operação boa com financeiro pesado é problema de estrutura de capital; operação ruim é problema de negócio — os remédios são diferentes.',
+  comportamento:'Margem operacional estável mês a mês indica processo sob controle.',
+  sinais:'Alerta: operacional positivo virando líquido negativo — o financeiro está comendo o resultado (o guia detecta).',
+  investigar:['Margem operacional × margem líquida, lado a lado'],perguntas:['O que pesa mais: a operação ou as dívidas?'],
+  decisoes:['Separar plano operacional (custos/preço) do plano financeiro (dívidas/prazos)']})+
+ linhaDRE('12 · Receitas financeiras','',{R:null,sub:'rendimento de aplicações, juros recebidos, descontos obtidos',
+  contabil:'Juros de aplicações, descontos obtidos de fornecedores, juros de clientes em atraso.',
+  gerencial:'Sinal de caixa sobrando ou de cobrança de juros funcionando. Hoje o sistema não destaca essa linha — se passar a ser relevante, vale lançar à mão na Controladoria.',
+  comportamento:'Compare com a despesa financeira: o líquido é o que importa.',sinais:'Bom: desconto obtido por pagar à vista quando o caixa permite.',
+  investigar:['Onde está aplicado o caixa parado, se há'],perguntas:['Negociamos desconto por antecipação com fornecedores?'],
+  decisoes:['Política de aplicação do caixa ocioso','Usar desconto de fornecedor como “rendimento” do caixa']})+
+ linhaDRE('13 · Despesas financeiras','fin',{R,sub:'juros, tarifas e encargos das dívidas',
+  contabil:'Juros de financiamentos e empréstimos, tarifas, IOF, multas e juros pagos por atraso.',
+  gerencial:'É o preço de usar dinheiro dos outros. Compare com o lucro operacional: quanto da operação vai para o banco?',
+  comportamento:'Acompanhe em % da receita líquida; acima de ~5% já pede plano (o guia alerta).',
+  sinais:'Alerta: juros de atraso recorrentes — é dívida cara nascendo de desorganização, não de estratégia.',
+  investigar:['Custo efetivo de cada dívida (taxa, prazo, saldo)','Juros por atraso evitáveis'],
+  perguntas:['Qual dívida custa mais caro? Dá para trocar?'],decisoes:['Ranking de dívidas por custo e plano de quitação','Casar parcelas com a sazonalidade das vendas']})+
+ linhaDRE('14 · Resultado antes dos tributos sobre o lucro','',{R:null,sub:'base do IRPJ/CSLL quando houver',
+  contabil:'Resultado após o financeiro, antes de IRPJ e CSLL. É a base da provisão nos regimes de Lucro Real e Presumido (CPC 32).',
+  gerencial:'No Simples essa linha praticamente coincide com o lucro líquido, porque o tributo já saiu sobre a receita — e é por isso que a DRE do sistema não mostra IRPJ/CSLL separados.',
+  comportamento:'Relevante ao estudar mudança de regime: simule a DRE como seria no Presumido/Real antes de decidir.',
+  sinais:'Atenção: margem alta com faturamento crescendo pode tornar outro regime mais barato — ou muito mais caro. É conta, não achismo.',
+  investigar:['Projeção do acumulado de 12 meses × tabelas do Simples'],perguntas:['Qual o plano se estourar o limite do Simples?'],
+  decisoes:['Estudo anual de regime tributário com o contador da empresa']})+
+ linhaDRE('15 · IRPJ e CSLL','',{R:null,sub:'quando aplicáveis',
+  contabil:'Imposto de Renda da Pessoa Jurídica e Contribuição Social sobre o Lucro Líquido, apurados sobre o lucro (Real) ou sobre base presumida (Presumido). No Simples Nacional estão dentro do DAS.',
+  gerencial:'Para a Concretiza (Simples), o ponto gerencial é vigiar a alíquota efetiva do DAS, que sobe com o acumulado de 12 meses — o sistema calcula o DAS automaticamente por isso.',
+  comportamento:'Alíquota efetiva mês a mês: subiu, entenda a faixa.',sinais:'Alerta: crescer de faixa sem repassar nada a preço.',
+  investigar:['Alíquota efetiva usada no mês (aba Lançamentos mostra a origem do DAS)'],perguntas:['O preço atual já considera a alíquota da faixa nova?'],
+  decisoes:['Repasse de alíquota no preço sugerido (a aba Margem e preço usa markup divisor exatamente para isso)']})+
+ linhaDRE('16 · Lucro ou prejuízo líquido','LL',{R,sub:'o que sobrou de verdade',
+  contabil:'A última linha: o que restou de todas as receitas depois de todos os gastos do período (competência, CPC 26).',
+  gerencial:'É o que o negócio gerou — mas não é o que está no caixa (veja o tema Fluxo de caixa). Lucro paga retirada, investimento e dívida; prejuízo consome patrimônio.',
+  comportamento:'Margem líquida mês a mês e acumulada no ano. Um mês não faz verão: tendência importa mais que foto.',
+  sinais:'Bom: lucro com caixa acompanhando. Alerta: lucro no papel com tesouraria negativa (o guia detecta).',
+  investigar:['Do lucro ao caixa (aba Capital de giro)','Para onde foi o lucro: retirada, parcela, estoque?'],
+  perguntas:['Quanto o sócio pretende retirar? O lucro comporta?'],
+  decisoes:['Política de retiradas sobre o lucro realizado em caixa','Destino do lucro: reserva, investimento ou distribuição']}));
+ /* análise vertical e horizontal */
+ const RL=R?VAL(R,'RL'):null;
+ const av=(k)=>{const v=R?VAL(R,k):null;return v!=null&&RL?PCT(v/RL*100):'—'};
+ const d2=detectar(m);const A=d2.ant;
+ const ah=(k)=>{const v=R?VAL(R,k):null;const va=A?VAL(A.R,k):null;return v!=null&&va?PCT(pctVar(v,va)):'—'};
+ h+=bloco('grafico','Análise vertical e horizontal',metod({
+  conceito:'A <b>análise vertical (AV)</b> mostra o peso de cada linha dentro da receita líquida do mesmo período (estrutura). A <b>análise horizontal (AH)</b> mostra a variação de cada linha entre períodos (evolução). Juntas, respondem “onde o dinheiro vai” e “o que está mudando” (Assaf Neto, Estrutura e Análise de Balanços).',
+  pratica:'Use a AV para comparar meses de tamanhos diferentes e para achar a linha que mais pesa; use a AH para achar a linha que mais cresce. A linha com AV alta e AH subindo é a primeira a atacar.',
+  calculo:formula('AV = valor da linha ÷ receita líquida × 100        AH = (valor atual − valor anterior) ÷ valor anterior × 100')+
+   (R&&RL?`<div class="gc-vivo">${E(mesTx(m))}: CPV ${av('CPV')} da receita líquida · lucro bruto ${av('LB')} · lucro líquido ${av('LL')}${A?` &nbsp;|&nbsp; AH × ${E(mesTx(A.m))}: receita ${ah('RL')}, CPV ${ah('CPV')}, lucro líquido ${ah('LL')}`:''}</div>`:`<div class="gc-falta">O mês ainda não tem receita líquida calculada para a AV ao vivo.</div>`),
+  interpreta:'AV do CPV subindo = estrutura de custo piorando, mesmo que o valor absoluto pareça normal. AH da despesa maior que AH da receita = despesa crescendo mais rápido que o negócio. Na apresentação, mostre poucas linhas (receita, CPV, lucro bruto, despesas, lucro líquido) com os dois números lado a lado.',
+  investiga:['Toda variação acima de ~10% merece uma frase de explicação — se não há explicação, há investigação','Cuidado com base pequena: crescer 100% sobre quase nada não é tendência'],
+  conversa:'De cada R$ 100 que entram líquidos, R$ X vão para o custo do tijolo, R$ Y para as despesas e sobram R$ Z. No mês passado sobravam R$ W — a diferença está vindo de tal linha, e é aí que proponho agirmos.',
+  erros:['Calcular AV sobre a receita bruta num mês e sobre a líquida no outro','Comparar mês cheio com mês em andamento sem avisar','Concluir tendência com um único mês de variação']}));
+ /* situações típicas */
+ const nomes={'rec-ml':'Faturamento subiu, lucro caiu','desp-rec':'Despesas crescendo mais que a receita','cpv-alto':'Custo consumindo o faturamento','mb-caindo':'Margem bruta caindo ao longo dos meses','fin-pesa':'Despesas financeiras comprometendo o resultado','lucro-sem-caixa':'Lucro contábil com dificuldade de caixa','vende-sem-lucro':'Vende bastante, rentabilidade baixa','ms-baixa':'Vendas coladas no ponto de equilíbrio','perdas-altas':'Perdas de produção altas'};
+ const ids=d.sits.map(s=>s.id);
+ h+=bloco('aviso','Como identificar as situações clássicas',`<p>O guia vigia estas situações com os números do setor. <span class="gc-tag fato">DETECTADA</span> = os dados do mês escolhido confirmam; as demais ficam de sentinela.</p>`+
+  Object.entries(nomes).map(([id,n])=>`<p>• ${E(n)} ${ids.includes(id)?'<span class="gc-tag fato">DETECTADA EM '+E(mesTx(m)).toUpperCase()+'</span>':'<span class="gc-tag ok">sob controle</span>'}</p>`).join('')+
+  `<p class="gc-sub" style="margin-top:8px">O roteiro completo (fato, hipóteses, perguntas, documentos e condução) de cada situação detectada está em <a href="#/ctlGuia/conversa">Conversa com o empresário</a>.</p>`);
+ c.innerHTML=h});
+
+/* ================= tema: indicadores ================= */
+function indicador(k,t,o){const R=o.R;
+ return det(t,o.fin||'',(k?vivo(k,R):(o.semDado?`<div class="gc-falta">${svg('aviso')} <b>O sistema ainda não calcula este indicador.</b> ${E(o.semDado)}</div>`:''))+
+  rot('Finalidade')+`<p>${o.finLonga||o.fin}</p>`+
+  rot('Fórmula')+formula(o.formula)+
+  rot('Cada componente')+liE(o.comp)+
+  rot('Interpretação')+`<p>${o.interpreta}</p>`+
+  rot('Resultado alto × baixo')+`<p>${o.altoBaixo}</p>`+
+  rot('O que influencia')+liE(o.fatores)+
+  rot('Analise junto com')+`<p>${o.junto}</p>`+
+  rot('Exemplo numérico')+`<p>${o.exemplo}</p>`+
+  rot('Como explicar ao empresário')+fala(o.fala)+
+  rot('Providências possíveis')+liE(o.prov))}
+tema('indicadores','ctlBalanca','Indicadores financeiros','Liquidez, endividamento, rentabilidade, eficiência e desempenho — com os números do mês',(c,m)=>{
+ const R=RG(m);
+ let h=`<h2>Análise de indicadores</h2><p class="gc-sub">Indicador isolado não diz nada: liquidez alta pode ser estoque parado; margem alta com giro baixo pode render menos que margem baixa girando rápido. A leitura profissional cruza <b>liquidez + prazo + rentabilidade + estrutura</b> até fechar um diagnóstico (Assaf Neto; Matarazzo). Os valores vivos vêm da aba <a href="#/ctlInd">Índices financeiros</a> e <a href="#/ctlGiro">Capital de giro</a>; nenhum limite abaixo é lei — é referência a contextualizar no setor cerâmico, onde estoque de lenha é grande e venda é quase à vista.</p>`;
+ h+=bloco('ctlBalanca','A · Liquidez — capacidade de pagar',
+ indicador('lc','Liquidez corrente',{R,fin:'pagar o curto prazo com o curto prazo',
+  formula:'LC = ativo circulante ÷ passivo circulante',
+  comp:['Ativo circulante: caixa, contas a receber e estoques (lenha, tijolo)','Passivo circulante: fornecedores, salários, impostos e parcelas até 12 meses'],
+  interpreta:'Quantos reais de curto prazo existem para cada R$ 1 devido no curto prazo. Abaixo de 1, o curto prazo não se paga sozinho; mas o número sozinho não diz a qualidade: receber em dia e estoque vendável valem mais que o índice.',
+  altoBaixo:'Alto demais pode ser estoque inchado ou caixa parado sem render; baixo pode ser gestão apertada proposital (fornecedor financiando a operação) ou risco real de atraso.',
+  fatores:['Prazo dado a clientes × prazo dos fornecedores','Tamanho do estoque de lenha','Parcelas de financiamento no curto prazo'],
+  junto:'Liquidez seca (tira o estoque), ciclo financeiro e saldo de tesouraria: os três contam se o 1,5 é folga de verdade.',
+  exemplo:'AC de R$ 300 mil e PC de R$ 200 mil → LC 1,5: há R$ 1,50 para cada R$ 1,00 devido. Se R$ 120 mil do AC forem lenha no pátio, a seca cai para 0,9 — a folga depende de vender.',
+  fala:'Para cada real que vence nos próximos meses, temos tantos reais entre caixa, contas a receber e estoque. A pergunta seguinte é quanto disso vira dinheiro a tempo.',
+  prov:['Alongar dívidas de curto prazo','Dimensionar estoque de lenha por dias de queima','Apertar cobrança para transformar “a receber” em caixa']})+
+ indicador('ls','Liquidez seca',{R,fin:'pagar sem depender de vender estoque',
+  formula:'LS = (ativo circulante − estoques) ÷ passivo circulante',
+  comp:['Estoques: lenha e tijolo, os itens que precisam ser vendidos ou consumidos para virar dinheiro'],
+  interpreta:'O teste ácido: e se o estoque demorar? Na cerâmica é especialmente relevante, porque a lenha é estoque grande e de giro lento.',
+  altoBaixo:'Próxima da corrente = estoque pequeno (bom sinal de giro); muito menor que a corrente = a folga depende do estoque.',
+  fatores:['Compras de lenha em lote grande derrubam a seca no mês','Pátio de tijolo pronto acumulando'],
+  junto:'Prazo médio de estocagem e dias de lenha: dizem em quanto tempo o estoque vira caixa.',
+  exemplo:'LC 1,5 com estoques de 40% do AC → LS 0,9: sem vender estoque, falta R$ 0,10 por R$ 1,00. Não é desespero — é agenda de venda e cobrança.',
+  fala:'Se nada do pátio girar, pagamos N% das contas do curto prazo. O estoque cobre o resto, desde que continue girando no ritmo atual.',
+  prov:['Comprar lenha pelo consumo (dias de queima alvo)','Promoção pontual para desovar pátio alto']})+
+ indicador('li','Liquidez imediata',{R,fin:'pagar hoje, só com o caixa',
+  formula:'LI = disponibilidades ÷ passivo circulante',
+  comp:['Disponibilidades: caixa, bancos e aplicações de resgate imediato'],
+  interpreta:'A visão mais conservadora: quanto do curto prazo o caixa de hoje cobre. Útil para crises e para dimensionar a reserva mínima.',
+  altoBaixo:'Alta demais é dinheiro parado perdendo para a inflação; baixa demais é viver no limite do fluxo do dia.',
+  fatores:['Concentração de vencimentos no mesmo dia','Sazonalidade de recebimentos'],
+  junto:'Fluxo de caixa projetado da semana; saldo de tesouraria.',
+  exemplo:'Caixa de R$ 40 mil e PC de R$ 200 mil → LI 0,20: o caixa cobre 20% das obrigações do período — normal, desde que os recebimentos cheguem antes dos vencimentos.',
+  fala:'Hoje, com o dinheiro em conta, cobrimos X% do que vence no curto prazo; o resto depende do que vamos receber — por isso o calendário de cobrança importa tanto.',
+  prov:['Definir caixa mínimo (ex.: uma folha + uma semana de compras)','Escalonar vencimentos com fornecedores']})+
+ indicador('lg','Liquidez geral',{R,fin:'solvência somando curto e longo prazo',
+  formula:'LG = (AC + realizável a longo prazo) ÷ (PC + exigível a longo prazo)',
+  comp:['Entram também os direitos e dívidas de longo prazo (financiamentos dos caminhões, por exemplo)'],
+  interpreta:'Se a empresa vendesse os direitos e pagasse tudo, sobraria? Abaixo de 1 indica dependência do lucro futuro para honrar o longo prazo — comum em quem acabou de investir pesado.',
+  altoBaixo:'Queda contínua da LG com financiamentos novos é esperada; sem investimento novo, é consumo de patrimônio.',
+  fatores:['Novos financiamentos de frota e máquinas','Prejuízos acumulados'],
+  junto:'Endividamento geral e composição do endividamento: a LG baixa dói menos quando a dívida é longa e barata.',
+  exemplo:'AC+RLP R$ 500 mil, PC+ELP R$ 600 mil → LG 0,83: hoje os direitos cobrem 83% das dívidas totais; o plano de pagamento depende da geração de caixa futura.',
+  fala:'Somando tudo o que temos a receber e tudo o que devemos, cobrimos X%. A diferença será paga pelo lucro dos próximos anos — por isso a margem precisa ser defendida.',
+  prov:['Compatibilizar prazo da dívida com a vida útil do bem financiado','Evitar dívida curta para ativo longo']}));
+ h+=bloco('predio','B · Endividamento e estrutura de capital',
+ indicador('pt','Participação de capital de terceiros',{R,fin:'quem financia a empresa',
+  formula:'PCT = (passivo circulante + exigível a longo prazo) ÷ patrimônio líquido × 100',
+  comp:['Capital de terceiros: todas as dívidas','Patrimônio líquido: o que é dos sócios (capital + lucros retidos)'],
+  interpreta:'Para cada R$ 100 dos sócios, quantos reais de terceiros trabalham junto. Também responde a “relação capital próprio × terceiros”: PCT de 150% significa R$ 1,50 de terceiros por R$ 1,00 próprio.',
+  altoBaixo:'Alto multiplica retorno quando a operação rende mais que o custo da dívida (alavancagem boa) e multiplica prejuízo no contrário. Baixo é segurança, às vezes ao custo de crescer devagar.',
+  fatores:['Financiamento da frota','Lucros retidos × retiradas dos sócios'],
+  junto:'ROE × custo médio das dívidas: alavancar só faz sentido se o retorno supera o juro.',
+  exemplo:'Dívidas de R$ 900 mil e PL de R$ 600 mil → 150%. Se a operação rende 20% a.a. e a dívida custa 14% a.a., a alavancagem soma; se a dívida custar 25%, subtrai.',
+  fala:'De cada R$ 100 que giram na empresa, R$ X são dos sócios e R$ Y vêm de banco e fornecedor. O jogo é fazer o dinheiro de terceiros render mais do que custa.',
+  prov:['Reter parte do lucro para engrossar o PL','Trocar dívida cara por barata antes de tomar dívida nova']})+
+ indicador('eg','Endividamento geral',{R,fin:'quanto do ativo é financiado por dívida',
+  formula:'EG = (PC + ELP) ÷ ativo total × 100',
+  comp:['Ativo total: tudo o que a empresa tem (caixa, recebíveis, estoques, máquinas, fornos)'],
+  interpreta:'A fatia dos bens que “pertence” aos credores. É o termômetro de risco preferido de bancos na hora de dar crédito.',
+  altoBaixo:'Acima de ~60–70% o crédito encarece; muito baixo pode indicar medo de investir.',
+  fatores:['Imobilizações recentes','Amortizações em dia reduzem o índice mês a mês'],
+  junto:'Composição do endividamento: 60% de dívida longa e barata é um mundo; 60% vencendo em 6 meses é outro.',
+  exemplo:'Dívidas R$ 900 mil, ativo R$ 1,8 milhão → EG 50%: metade da empresa é financiada por terceiros.',
+  fala:'Metade do que a empresa tem foi comprada com dinheiro de terceiros. Está dentro do razoável, desde que as parcelas caibam na geração de caixa.',
+  prov:['Cronograma de amortização × geração de caixa','Evitar novo endividamento até digerir o atual']})+
+ indicador('comp','Composição do endividamento',{R,fin:'quanto da dívida vence logo',
+  formula:'CE = passivo circulante ÷ (PC + ELP) × 100',
+  comp:['Numerador: só o que vence em até 12 meses'],
+  interpreta:'Dívida concentrada no curto prazo pressiona o caixa e tira poder de negociação. Perfil longo dá fôlego.',
+  altoBaixo:'Alto (ex.: > 60%) = pressão de caixa iminente; baixo = dívida bem distribuída no tempo.',
+  fatores:['Uso de fornecedor como funding (bom até certo ponto)','Parcelas finais de financiamentos chegando'],
+  junto:'Liquidez corrente e ciclo financeiro — o trio diz se o curto prazo fecha.',
+  exemplo:'PC R$ 540 mil de uma dívida total de R$ 900 mil → 60% vence no ano: cada mês precisa gerar caixa para ~R$ 45 mil de dívida, além da operação.',
+  fala:'Do total que devemos, 60% bate à porta nos próximos 12 meses. Ou alongamos uma parte, ou reservamos caixa todo mês para essas parcelas.',
+  prov:['Alongar as maiores parcelas do ano','Negociar prazos maiores com fornecedores de lenha']})+
+ indicador('ipl','Imobilização do patrimônio líquido',{R,fin:'quanto do dinheiro dos sócios está em máquinas e prédios',
+  formula:'IPL = imobilizado ÷ patrimônio líquido × 100',
+  comp:['Imobilizado: fornos, maromba, caminhões, terreno (a aba Imobilizado lista cada bem)'],
+  interpreta:'Acima de 100%, todo o capital próprio está em pedra e ferro — e o capital de giro inteiro vem de terceiros. Indústria é naturalmente imobilizada; o cuidado é não sufocar o giro.',
+  altoBaixo:'Alto + NCG alta = receita de aperto; baixo libera capital próprio para girar a operação.',
+  fatores:['Compra de caminhão ou forno novo','Depreciação reduz o imobilizado contábil com o tempo'],
+  junto:'NCG e saldo de tesouraria: quem imobiliza demais costuma financiar o giro no banco.',
+  exemplo:'Imobilizado R$ 700 mil, PL R$ 600 mil → 117%: os sócios imobilizaram mais do que têm; o giro roda com dinheiro de terceiros.',
+  fala:'Todo o capital dos sócios — e mais um pouco — está em máquinas e caminhões. O dia a dia roda com dinheiro de banco e fornecedor; por isso prazo e estoque pesam tanto aqui.',
+  prov:['Investimento novo só com funding de longo prazo','Avaliar arrendar × comprar o próximo bem']}));
+ h+=bloco('moeda','C · Rentabilidade — o retorno do negócio',
+ indicador('mb','Margem bruta',{R,fin:'o que sobra depois do custo do produto',
+  formula:'MB = lucro bruto ÷ receita líquida × 100',
+  comp:['Lucro bruto = receita líquida − CPV'],
+  interpreta:'Mede a força do produto: preço × custo direto. É a margem que paga todas as despesas e ainda deixa o lucro.',
+  altoBaixo:'Queda contínua = custo subindo sem repasse ou preço cedendo. Alta e estável = precificação sob controle.',
+  fatores:['Preço do milheiro','Custo de lenha, barro, energia, embalagem','Perdas do processo'],
+  junto:'Margem operacional e líquida: a bruta explica “o produto”; as outras explicam “a estrutura”.',
+  exemplo:'RL R$ 400 mil, CPV R$ 260 mil → LB R$ 140 mil, MB 35%: cada R$ 100 vendidos deixam R$ 35 para despesas e lucro.',
+  fala:'De cada 100 reais vendidos, sobram 35 depois de pagar o custo do tijolo. É desses 35 que saem escritório, vendas, juros e o seu lucro.',
+  prov:['Regra de repasse custo→preço','Meta de custo por milheiro']})+
+ indicador('mo','Margem operacional',{R,fin:'a eficiência da operação inteira',
+  formula:'MO = resultado operacional ÷ receita líquida × 100',
+  comp:['Resultado operacional (EBIT): lucro antes do financeiro'],
+  interpreta:'Junta produto + estrutura. Duas empresas com a mesma MB podem ter MOs muito diferentes — a diferença é o peso da estrutura.',
+  altoBaixo:'MO caindo com MB estável = despesas crescendo; os remédios são de corte/organização, não de preço.',
+  fatores:['Despesas fixas','Fretes e comissões','Escala do mês (volume dilui fixos)'],
+  junto:'GAO: diz o quanto a MO reage a variações de volume.',
+  exemplo:'LB R$ 140 mil − despesas R$ 90 mil → EBIT R$ 50 mil; MO 12,5% sobre RL de R$ 400 mil.',
+  fala:'Depois de pagar tudo da operação — produto, pessoal, entregas — sobram 12,5% da receita. É a nota da gestão, antes dos juros.',
+  prov:['Orçamento por grupo de despesa','Diluir fixos com volume planejado']})+
+ indicador('ml','Margem líquida',{R,fin:'o lucro final de cada venda',
+  formula:'ML = lucro líquido ÷ receita líquida × 100',
+  comp:['Lucro líquido: após tudo, inclusive financeiro'],
+  interpreta:'A linha de chegada. Compare com alternativas de capital: se a ML anualizada rende menos que renda fixa, o risco do negócio não está sendo pago.',
+  altoBaixo:'Entre MO alta e ML baixa mora o financeiro; entre MB alta e ML baixa, a estrutura.',
+  fatores:['Tudo que afeta MB e MO','Juros e parcelas'],
+  junto:'Margem EBITDA (caixa potencial) e “do lucro ao caixa”.',
+  exemplo:'LL R$ 36 mil sobre RL R$ 400 mil → 9%. Com giro mensal, 9% ao mês sobre a receita pode ser excelente — margem só fecha sentido com giro.',
+  fala:'No fim da história, de cada 100 reais vendidos ficam 9 na empresa. Multiplicado pelo que giramos no ano, é isso que o negócio devolve a vocês.',
+  prov:['Plano por margem: bruta (preço/custo), operacional (despesas), líquida (dívidas)']})+
+ indicador('ROA','Retorno sobre o ativo (ROA)',{R,fin:'o rendimento dos bens, não importa quem financiou',
+  formula:'ROA = resultado operacional ÷ ativo total × 100',
+  comp:['Ativo total: todo o parque + giro'],
+  interpreta:'Mede a produtividade do investimento total. É o número a comparar com o custo das dívidas: ROA maior que o juro → alavancar cria valor.',
+  altoBaixo:'Baixo com margem boa = ativo girando pouco (capacidade ociosa, estoque, imobilizado inflado).',
+  fatores:['Margem operacional × giro do ativo (ROA = MO × giro)'],
+  junto:'ROE e custo da dívida: o trio decide a estrutura de capital.',
+  exemplo:'EBIT R$ 600 mil/ano sobre ativo R$ 3 milhões → ROA 20% a.a.: cada real investido na empresa rende R$ 0,20 por ano antes dos juros.',
+  fala:'Tudo o que está dentro da fábrica rende 20% ao ano. Dívida que custe menos que isso trabalha a nosso favor; acima disso, trabalha contra.',
+  prov:['Vender/alugar ativo ocioso','Aumentar giro antes de aumentar parque']})+
+ indicador('ROE','Retorno sobre o patrimônio líquido (ROE)',{R,fin:'o rendimento do dinheiro dos sócios',
+  formula:'ROE = lucro líquido ÷ patrimônio líquido × 100',
+  comp:['PL: capital investido + lucros deixados na empresa'],
+  interpreta:'A taxa que o sócio efetivamente obtém. Compare com o que ele conseguiria fora (CDI, outro negócio) somando um prêmio pelo risco.',
+  altoBaixo:'ROE muito acima do ROA = alavancagem favorável (cuidado com o risco embutido); ROE abaixo do CDI por longos períodos = negócio destruindo valor.',
+  fatores:['Tudo do ROA + estrutura de capital e custo da dívida'],
+  junto:'PCT e custo médio das dívidas (o efeito alavanca).',
+  exemplo:'LL R$ 420 mil/ano sobre PL R$ 1,4 milhão → ROE 30% a.a. — bem acima de aplicações, remunerando o risco de industriar.',
+  fala:'O dinheiro que vocês mantêm na empresa rendeu 30% no ano. É esse número que justifica (ou não) reinvestir o lucro aqui dentro.',
+  prov:['Política de retirada × reinvestimento baseada no ROE','Reduzir PL ocioso (caixa parado) se o ROE cair por excesso de capital']})+
+ indicador('ROI','Retorno sobre o capital investido (ROIC)',{R,fin:'o retorno do capital que realmente opera',
+  formula:'ROIC = resultado operacional ÷ (capital próprio + dívidas onerosas) × 100',
+  comp:['Capital investido: PL + empréstimos e financiamentos (exclui fornecedor e salários, que são funding espontâneo)'],
+  interpreta:'A visão mais justa do retorno da operação: quanto rende cada real “caro” aplicado no negócio, antes de dividir entre banco e sócio.',
+  altoBaixo:'ROIC > custo médio do capital = a empresa cria valor; abaixo, cresce destruindo valor (Assaf Neto, Finanças Corporativas).',
+  fatores:['Margem operacional, giro, disciplina de capital de giro'],
+  junto:'NCG: reduzir NCG aumenta ROIC sem vender um tijolo a mais.',
+  exemplo:'EBIT R$ 600 mil sobre capital investido R$ 2,4 milhões → ROIC 25%, contra dívida a 16%: cada real emprestado adiciona 9 pontos de retorno ao sócio.',
+  fala:'Cada real que banco e sócios colocaram aqui rende 25% ao ano na operação. Enquanto a dívida custar menos que isso, ela é ferramenta, não problema.',
+  prov:['Priorizar projetos com retorno acima do custo do capital','Liberar capital preso em giro e ativo parado']}));
+ h+=bloco('ctlCiclo','D · Eficiência operacional — giros e prazos',`<p>Os prazos vivos estão na aba <a href="#/ctlGiro">Capital de giro</a> (estocagem da lenha, produção, pátio, recebimento, fornecedores, ciclos). Aqui, o significado de cada um:</p>`+
+ indicador(null,'Giro do ativo',{R,fin:'quantas vezes o ativo “vira” em receita no ano',semDado:'Falta o ativo total médio (lance o balanço na aba Índices; com ativo lançado, use RL anualizada ÷ ativo).',
+  formula:'GA = receita líquida do período ÷ ativo total',
+  comp:['Receita líquida anualizada','Ativo total médio do período'],
+  interpreta:'Margem diz quanto sobra por venda; giro diz quantas vezes se vende o próprio tamanho. Rentabilidade = margem × giro.',
+  altoBaixo:'Indústria pesada gira pouco (0,5–1,5×) e compensa na margem; comércio gira muito com margem fina.',
+  fatores:['Capacidade utilizada','Ativo ocioso'],junto:'ROA (decomposição DuPont: ROA = ML × GA).',
+  exemplo:'RL anual R$ 4,8 milhões sobre ativo R$ 3 milhões → giro 1,6×: a empresa “vende a si mesma” 1,6 vez por ano.',
+  fala:'Nosso parque vale X e vendemos Y por ano: cada real de fábrica gera 1,60 de venda. Para crescer, antes de comprar máquina, vamos espremer esse giro.',
+  prov:['Programa de ocupação da capacidade','Desmobilizar o que não produz']})+
+ indicador(null,'Giro de estoque e prazo médio de estocagem (PME)',{R,fin:'em quantos dias o estoque vira venda',semDado:'O sistema mostra os dias de lenha e os prazos na aba Capital de giro; o giro do estoque de tijolo completo pede o estoque médio do período.',
+  formula:'Giro = CPV ÷ estoque médio        PME = 360 ÷ giro (dias)',
+  comp:['CPV do período','Estoque médio (lenha + tijolo valorizados)'],
+  interpreta:'Estoque é custo esperando cliente. PME alto = capital preso e risco (lenha ao tempo, tijolo quebrando no pátio).',
+  altoBaixo:'PME caindo = eficiência; subindo = produção acima da venda ou compra acima do consumo.',
+  fatores:['Política de compra de lenha','Ritmo produção × venda'],junto:'Dias de lenha, PMR e PMP → ciclo financeiro.',
+  exemplo:'CPV anual R$ 3,1 milhões, estoque médio R$ 390 mil → giro 8×, PME 45 dias: da compra da lenha à venda do tijolo, o dinheiro fica 45 dias preso em estoque.',
+  fala:'Entre comprar lenha e vender o tijolo, nosso dinheiro dorme 45 dias no pátio. Cada dia a menos aí é caixa liberado sem precisar de banco.',
+  prov:['Estoque de lenha por dias de queima alvo','Puxar produção pelo pedido, não pelo costume']})+
+ indicador(null,'Prazo médio de recebimento (PMR)',{R,fin:'quantos dias o cliente demora a pagar',semDado:'A aba Capital de giro estima pelo % de vendas a prazo e prazo dos clientes (Premissas); confirme os prazos reais para o número ficar exato.',
+  formula:'PMR = contas a receber médias ÷ receita × dias do período',
+  comp:['Contas a receber médias','Receita do período'],
+  interpreta:'Prazo concedido é desconto disfarçado: a empresa financia o cliente. PMR acima do combinado = inadimplência ou desorganização de cobrança.',
+  altoBaixo:'PMR maior que PMP = a empresa paga antes de receber (gap que a NCG mede).',
+  fatores:['Política de prazo, mix de clientes, cobrança ativa'],junto:'PMP e ciclo financeiro.',
+  exemplo:'A receber médio R$ 160 mil com receita mensal R$ 400 mil → PMR 12 dias.',
+  fala:'Entre entregar o tijolo e ver o dinheiro, passam 12 dias. Se dermos mais prazo para vender mais, esse número sobe — e alguém precisa financiar esses dias.',
+  prov:['Régua de cobrança (lembrete antes do vencimento)','Prazo novo só com limite e análise']})+
+ indicador(null,'Prazo médio de pagamento (PMP)',{R,fin:'quantos dias a empresa leva para pagar fornecedores',semDado:'A aba Capital de giro usa o prazo de fornecedores das Premissas; confirme com os prazos reais de lenha e insumos.',
+  formula:'PMP = fornecedores médios ÷ compras × dias do período',
+  comp:['Saldo médio de fornecedores','Compras do período'],
+  interpreta:'É o financiamento gratuito da operação. Esticar prazo sem estourar a confiança do fornecedor reduz a NCG.',
+  altoBaixo:'PMP maior que o ciclo operacional = fornecedor financia tudo (raro e excelente); PMP curto com PMR longo = aperto estrutural.',
+  fatores:['Poder de negociação, pontualidade, compras concentradas'],junto:'PMR, PME → ciclo financeiro = CO − PMP.',
+  exemplo:'Fornecedores médios R$ 100 mil, compras R$ 250 mil/mês → PMP 12 dias.',
+  fala:'Pagamos a lenha em média 12 dias depois de receber a carga. Cada dia a mais negociado aqui é um dia a menos de dinheiro nosso preso na operação.',
+  prov:['Negociar prazo na compra grande (não na pendura)','Trocar desconto × prazo conforme o caixa do mês']})+
+ indicador('CO','Ciclo operacional',{R,fin:'da compra da lenha ao recebimento da venda',
+  formula:'CO = PME (lenha + produção + pátio) + PMR',
+  comp:['Todos os dias em que o produto “caminha” até virar dinheiro'],
+  interpreta:'O tamanho da travessia. Quanto mais longo, mais capital a operação exige para rodar.',
+  altoBaixo:'Encurtar o ciclo = liberar caixa estrutural, sem depender de banco.',
+  fatores:['Secagem e queima (tecnologia), pátio, prazo de venda'],junto:'Ciclo financeiro (desconta o PMP).',
+  exemplo:'20 dias de lenha + 7 de produção + 5 de pátio + 12 de recebimento → CO de 44 dias.',
+  fala:'Entre pagar a lenha e receber do cliente, o dinheiro viaja 44 dias. Esse é o tamanho do fôlego que a operação exige.',
+  prov:['Atacar o maior trecho do ciclo primeiro','Medir o ciclo todo mês (a aba Capital de giro desenha a linha do tempo)']})+
+ indicador('CF','Ciclo financeiro (ciclo de caixa)',{R,fin:'quantos dias a empresa banca com dinheiro próprio',
+  formula:'CF = ciclo operacional − PMP',
+  comp:['O que falta depois do financiamento espontâneo dos fornecedores'],
+  interpreta:'É o número que conecta operação e caixa: CF × desembolso diário ≈ NCG. Reduzir o CF é a forma mais barata de financiar o crescimento.',
+  altoBaixo:'CF negativo (receber antes de pagar) é o sonho: fornecedor financia o giro. CF longo exige capital — ou banco.',
+  fatores:['Tudo que mexe em PME, PMR e PMP'],junto:'NCG e saldo de tesouraria (Fleuriet).',
+  exemplo:'CO 44 − PMP 12 → CF 32 dias: a empresa financia 32 dias de operação do próprio bolso.',
+  fala:'Dos 44 dias da travessia, o fornecedor banca 12; os outros 32 saem do nosso caixa. É daí que vem a necessidade de capital de giro.',
+  prov:['Meta anual de redução do CF (ex.: −5 dias)','Simular na aba Capital de giro o efeito de cada dia a menos']}));
+ h+=bloco('ctlAlvo','E · Desempenho — EBITDA, contribuição e equilíbrio',
+ indicador('EBITDA','EBITDA e margem EBITDA',{R,fin:'a geração de caixa potencial da operação',
+  formula:'EBITDA = resultado operacional + depreciação        margem EBITDA = EBITDA ÷ RL × 100',
+  comp:['Depreciação volta porque não sai do caixa','Juros e tributos sobre lucro ficam fora'],
+  interpreta:'Aproxima o caixa que a operação gera antes de dívidas e investimentos. É a medida que bancos usam para dimensionar quanto de parcela a empresa aguenta.',
+  altoBaixo:'EBITDA bom com caixa apertado = o dinheiro está indo para giro (NCG), parcelas ou retiradas — ver “do lucro ao caixa”.',
+  fatores:['Tudo da margem operacional; depreciação não afeta'],
+  junto:'Margem EBITDA (viva na aba Índices) e dívida ÷ EBITDA para medir endividamento.',
+  exemplo:'EBIT R$ 50 mil + depreciação R$ 12 mil → EBITDA R$ 62 mil (15,5% da RL): dá para honrar até ~R$ 62 mil/mês entre parcelas e investimentos sem queimar caixa da operação.',
+  fala:'A operação gera cerca de R$ 62 mil por mês antes de parcelas e investimentos. É esse o teto saudável para compromissos fixos novos.',
+  prov:['Limitar parcelas totais a uma fração do EBITDA','Acompanhar dívida total ÷ EBITDA anual']})+
+ indicador('MC','Margem de contribuição e IMC',{R,fin:'o que cada venda deixa para pagar os fixos',
+  formula:'MC = receita − custos e despesas variáveis        IMC = MC ÷ receita × 100',
+  comp:['Variáveis: lenha, barro, energia, combustível, embalagem, comissões, fretes'],
+  interpreta:'É o coração do custeio variável (gerencial — não vale para estoque societário, CPC 16): cada milheiro vendido “contribui” com R$ X para fixos e lucro. Decisões de preço mínimo, desconto e pedido extra nascem aqui.',
+  altoBaixo:'Venda com MC positiva pode valer a pena mesmo “abaixo do custo total” quando há capacidade ociosa; MC negativa nunca.',
+  fatores:['Preço, custo variável, mix'],junto:'Ponto de equilíbrio e GAO.',
+  exemplo:'Preço R$ 700, variáveis de R$ 420 → MC R$ 280/milheiro (IMC 40%): cada milheiro paga R$ 280 dos fixos; com fixos de R$ 84 mil, o equilíbrio é 300 milheiros.',
+  fala:'Cada milheiro vendido deixa R$ 280 para pagar as contas fixas. Precisamos de 300 milheiros no mês só para empatar — a partir daí, cada milheiro é lucro de R$ 280.',
+  prov:['Piso de desconto = nunca zerar a MC','Mix: empurrar o produto de maior MC']})+
+ indicador('PEc','Ponto de equilíbrio contábil, financeiro e econômico',{R,fin:'quanto vender para empatar',
+  formula:'PE contábil = gastos fixos ÷ MC por milheiro · financeiro: fixos sem depreciação + parcelas · econômico: fixos + lucro mínimo desejado',
+  comp:['Fixos: o que não varia com o volume','MC por milheiro: contribuição unitária'],
+  interpreta:'Três réguas: o contábil empata o resultado; o financeiro empata o caixa (tira depreciação, soma parcelas); o econômico inclui o lucro que o sócio exige. A aba Ponto de equilíbrio calcula os três.',
+  altoBaixo:'PE perto da venda média = operar no fio da navalha (ver margem de segurança).',
+  fatores:['Fixos, MC unitária, parcelas de dívida'],junto:'MS e GAO.',
+  exemplo:'Fixos R$ 84 mil ÷ MC R$ 280 → PE 300 milheiros; com parcelas de R$ 20 mil e depreciação de R$ 12 mil, o PE financeiro vai a ~329 milheiros.',
+  fala:'Vendendo 300 milheiros, empatamos no papel; para empatar no caixa, com as parcelas, precisamos de 329. Abaixo disso o mês consome reserva.',
+  prov:['Divulgar o PE em milheiros/dia útil para a equipe','Reduzir fixos ou subir MC para baixar o PE']})+
+ indicador('GAO','Grau de alavancagem operacional',{R,fin:'o quanto o lucro reage ao volume',
+  formula:'GAO = margem de contribuição ÷ resultado operacional',
+  comp:['Quanto maior o fixo, maior a alavanca'],
+  interpreta:'GAO 4 significa: vendas +10% → resultado +40% (e o inverso na queda). Estruturas fixas pesadas amplificam os dois lados.',
+  altoBaixo:'Alto = oportunidade na alta de demanda e perigo na baixa; baixo = resultado estável, menos explosivo.',
+  fatores:['Proporção fixo × variável'],junto:'MS: GAO alto com MS baixa é a combinação mais perigosa.',
+  exemplo:'MC R$ 120 mil ÷ EBIT R$ 30 mil → GAO 4×: um dezembro 10% melhor eleva o resultado em 40%.',
+  fala:'Nosso resultado é sensível: cada 1% a mais de venda vira 4% a mais de lucro — e cada 1% a menos, 4% a menos. Por isso volume estável vale ouro aqui.',
+  prov:['Em alta: acelerar vendas (o lucro responde forte)','Em baixa: flexibilizar fixos rápido']}));
+ c.innerHTML=h});
+
+/* ================= tema: NCG ================= */
+tema('ncg','ctlCiclo','Capital de giro e NCG','Por que empresa lucrativa fica sem dinheiro — e o que fazer',(c,m)=>{
+ const R=RG(m);
+ let h=`<h2>Necessidade de capital de giro (NCG)</h2><p class="gc-sub">O assunto que separa o contador que apura do controller que explica. A aba <a href="#/ctlGiro">Capital de giro</a> calcula tudo isto com os números reais; aqui está o raciocínio por trás, no modelo de Fleuriet.</p>`;
+ h+=bloco('ctlCiclo','O conceito, sem mistério',metod({
+  conceito:'A operação tem um descompasso natural: a empresa paga lenha, folha e energia <b>antes</b> de receber do cliente. A NCG é o dinheiro permanentemente preso nesse intervalo — clientes a receber e estoques, menos o que fornecedores, salários e impostos “emprestam” espontaneamente. Não é despesa: é <b>investimento</b> exigido pelo giro.',
+  pratica:'É a resposta técnica para a frase mais ouvida nas empresas: <i>“deu lucro, mas cadê o dinheiro?”</i>. O lucro pode estar estacionado em estoque de lenha, tijolo no pátio e vendas a receber. Quando as vendas crescem, a NCG cresce junto — crescer <b>consome</b> caixa antes de devolver.',
+  calculo:formula('NCG = ativo circulante operacional − passivo circulante operacional\nCCL (capital circulante líquido) = ativo circulante − passivo circulante\nT (saldo de tesouraria) = CCL − NCG   ⇔   CDG = NCG + T')+
+   (R?vivo('NCG',R)+vivo('T',R):''),
+  interpreta:'<b>Contas operacionais</b> (cíclicas) nascem do giro: clientes, estoques, fornecedores, salários e impostos a pagar. <b>Contas financeiras</b> (erráticas) não dependem do giro: caixa, aplicações, empréstimos de curto prazo. Classificar certo é o passo que muda tudo — empréstimo no passivo circulante NÃO reduz a NCG; ele aparece do lado financeiro, no T. NCG positiva: a operação consome caixa (regra na indústria). NCG negativa: fornecedores financiam mais do que o giro prende (supermercados). NCG nula: o giro se autofinancia.',
+  investiga:['Quem financia a NCG hoje: capital próprio (T ≥ 0) ou banco (T < 0)?','Qual componente mais prende dinheiro: lenha, pátio ou clientes?','A NCG cresce proporcional às vendas ou mais rápido (prazo/estoque piorando)?'],
+  conversa:'Entre pagar a lenha e receber do cliente existe um túnel de alguns dias. Dentro desse túnel fica preso, todos os dias, um caminhão de dinheiro — hoje, cerca de R$ X. Quando a venda cresce, o túnel engorda primeiro e devolve depois. Nosso trabalho é encurtar o túnel: estoque na medida, cobrança em dia e prazo bom com o fornecedor.',
+  decisao:['Encurtar o ciclo financeiro (cada dia a menos libera caixa estrutural)','Financiar NCG permanente com recurso longo, nunca com cheque especial','Antes de aceitar crescer 30%, calcular quanto de NCG extra isso exige'],
+  exemplo:'Vendas sobem de R$ 400 mil para R$ 520 mil/mês (+30%). O cliente novo pede 21 dias de prazo (antes 12), o estoque de lenha sobe para 30 dias e o fornecedor mantém 12. O ciclo financeiro vai de 32 para 46 dias; com desembolso diário de ~R$ 11 mil, a NCG salta de ~R$ 350 mil para ~R$ 505 mil. <b>A empresa lucrou e, no mesmo mês, ficou R$ 155 mil mais “pobre” de caixa</b> — se o T já era pequeno, é empréstimo na certa. Vender mais exige antes perguntar: quem financia a NCG nova?',
+  erros:['Tratar empréstimo de curto prazo como “conta do giro” (ele é tesouraria)','Achar que lucro resolve caixa no mesmo mês','Dar prazo para crescer sem precificar o custo financeiro desse prazo']}));
+ h+=bloco('grafico','Modelo Fleuriet, efeito tesoura e os seis perfis',metod({
+  conceito:'Fleuriet reorganiza o balanço em três blocos: <b>NCG</b> (operação), <b>CDG</b> (recursos longos que sobram para o giro: PL + dívidas longas − ativo fixo) e <b>T</b> (tesouraria = CDG − NCG). A combinação dos sinais gera seis perfis, do excelente (CDG+, NCG−, T+) ao péssimo (CDG−, NCG+, T−). A aba Capital de giro já classifica o perfil do mês.',
+  pratica:'O <b>efeito tesoura</b> é a armadilha do crescimento: vendas crescem, a NCG sobe em rampa; se o CDG não acompanha (lucro retido ou dívida longa), o T despenca — as duas linhas abrem como uma tesoura e a empresa roda no banco caro. Detectar a tesoura abrindo com 3 meses de antecedência é trabalho de controller.',
+  calculo:formula('T = CDG − NCG   →   T < 0: giro financiado por dívida bancária de curto prazo')+(R?vivo('CDG',R):''),
+  interpreta:'T negativo não é sentença de morte — é sinal de estrutura: ou falta CDG (lucro saiu demais, imobilizou demais) ou sobra NCG (prazo e estoque). O remédio certo depende da causa.',
+  investiga:['Série de 6 meses de NCG, CDG e T (a aba mostra a evolução)','O que puxou: NCG subindo ou CDG caindo?','Retiradas e imobilizações recentes contra o lucro gerado'],
+  conversa:'A empresa tem duas torneiras: a operação, que prende dinheiro, e os recursos de longo prazo, que soltam. Quando a primeira corre mais que a segunda, o banco cobre a diferença — e cobra caro por isso. Os números mostram as duas linhas se afastando há N meses; é agora que se corrige barato.',
+  decisao:['Reter lucro até o T voltar ao positivo','Alongar dívida curta','Suspender imobilizações até fechar a tesoura'],
+  erros:['Comemorar lucro com T despencando','Financiar máquina (ativo longo) com dinheiro de giro (curto)']}));
+ c.innerHTML=h});
+
+/* ================= tema: fluxo de caixa ================= */
+tema('caixa','moeda','Fluxo de caixa','Lucro é opinião, caixa é fato: como ler a diferença',(c,m)=>{
+ const R=RG(m);
+ let h=`<h2>Análise do fluxo de caixa</h2><p class="gc-sub">A DRE segue a competência (CPC 26): registra quando o fato acontece. O caixa segue o dinheiro. Entre os dois moram prazos, estoques, parcelas e retiradas — e é aí que empresas lucrativas quebram. A visão “Do lucro ao caixa” da aba <a href="#/ctlGiro">Capital de giro</a> faz essa ponte com os números do mês.</p>`;
+ h+=bloco('moeda','As três famílias do caixa',metod({
+  conceito:'A DFC (CPC 03) separa o caixa em três fluxos: <b>operacional</b> (o que a atividade gera: recebimentos de vendas menos pagamentos a fornecedores, folha, despesas), <b>investimento</b> (compra e venda de máquinas, caminhões, fornos) e <b>financiamento</b> (empréstimos tomados e pagos, aportes e retiradas dos sócios).',
+  pratica:'A saúde de longo prazo tem uma assinatura: <b>operacional positivo</b>, pagando o investimento e o financiamento. Operacional negativo coberto por empréstimo é a empresa “respirando por aparelhos”: funciona por um tempo, custa caro e cobra depois.',
+  calculo:formula('Caixa livre ≈ lucro líquido + depreciação − Δ NCG − parcelas − investimentos − retiradas')+(R?vivo('caixaLivre',R):''),
+  interpreta:'Lucro vira caixa depois de três pedágios: o giro (Δ NCG — vendeu a prazo, estocou), as dívidas (parcelas) e as decisões dos sócios (retiradas, investimentos). Resultado positivo na DRE com caixa minguando tem sempre um desses três sobrenomes.',
+  investiga:['Inadimplência: quanto do “a receber” está vencido?','Estoque: lenha e pátio subiram em R$?','Prazo: demos mais prazo para vender mais?','Compras e despesas: algo foi pago adiantado?','Investimentos: o que foi imobilizado no período?','Endividamento: parcelas somadas cabem no EBITDA?'],
+  conversa:'O lucro do mês foi R$ X, mas o caixa variou R$ Y. A diferença está em três gavetas: R$ A ficaram com clientes e estoque, R$ B foram para parcelas e R$ C saíram de retirada. O lucro existe — só ainda não chegou na conta, ou já saiu dela por decisão nossa.',
+  decisao:['Projetar o caixa 8–12 semanas à frente (vencimentos × recebimentos)','Desconcentrar pagamentos da mesma semana','Regra de retirada: só sobre caixa gerado, não sobre lucro apurado'],
+  exemplo:'Mês com lucro de R$ 36 mil: clientes a receber subiram R$ 28 mil, lenha estocada R$ 15 mil, parcelas R$ 20 mil, retirada R$ 10 mil. Caixa do mês: 36 + 12 (depreciação) − 43 (giro) − 30 = <b>−R$ 25 mil</b>. Nenhum erro contábil: só a vida entre competência e caixa.',
+  erros:['Dizer “o lucro está errado” quando o caixa aperta','Cobrir buraco estrutural (NCG) com empréstimo de 30 dias','Esquecer que depreciação não sai do caixa — e que parcela sai e não passa pela DRE']}));
+ c.innerHTML=h});
+
+/* ================= tema: custos ================= */
+tema('custos','moeda','Custos e formação do resultado','Classificar certo, medir a contribuição e achar o preço',(c,m)=>{
+ const R=RG(m);
+ let h=`<h2>Análise de custos</h2><p class="gc-sub">Metade dos diagnósticos errados nasce de classificação errada. As abas <a href="#/ctlCustos">Custos</a>, <a href="#/ctlPE">Ponto de equilíbrio</a> e <a href="#/ctlPreco">Margem e preço</a> trazem os números; aqui, os conceitos que os sustentam (Eliseu Martins, Contabilidade de Custos; CPC 16).</p>`;
+ h+=bloco('mapa','O vocabulário que evita confusão',`
+  ${li(['<b>Custo</b> — gasto de produzir (lenha, barro, energia da fábrica, folha da produção). Vai ao estoque e só vira resultado na venda (CPV).','<b>Despesa</b> — gasto de vender e administrar (comissão, frete de entrega, escritório). Vai direto ao resultado do mês.','<b>Investimento</b> — gasto que vira ativo (forno, caminhão, maromba). Entra no resultado aos poucos, via depreciação.','<b>Desembolso</b> — a saída de dinheiro, que pode acontecer antes, durante ou depois do gasto. Caixa, não resultado.','<b>Direto</b> — vai ao produto sem rateio (lenha por fornada). <b>Indireto</b> — precisa de critério (energia do galpão, supervisão).','<b>Fixo</b> — não muda com o volume no curto prazo (arrendamento, folha mensal). <b>Variável</b> — acompanha o volume (lenha, barro, embalagem, comissão).'])}
+  <div class="gc-aviso">${svg('aviso')} Classificar folga: chamar investimento de despesa derruba o lucro do mês à toa; chamar custo de despesa bagunça o CPV e o estoque; esquecer que “fixo” também sobe em degraus (contratou, alugou) cria sustos. Em dúvida, pergunte: <i>varia com o milheiro? produz ou administra? dura mais de um ano?</i></div>`);
+ h+=bloco('ctlAlvo','Da margem de contribuição ao preço',metod({
+  conceito:'<b>Custeio por absorção</b> (societário, CPC 16): o produto carrega custos fixos e variáveis de produção — é o custo por milheiro da aba Custos e o CPV da DRE. <b>Custeio variável</b> (gerencial): só os variáveis vão ao produto; os fixos são do período — é a margem de contribuição e o ponto de equilíbrio. Os dois convivem: um responde “quanto custou”, o outro “o que decidir”.',
+  pratica:'Use absorção para estoque, DRE e preço de tabela; use contribuição para desconto, pedido extra, mix e equilíbrio. <b>Capacidade e ociosidade</b>: com a fábrica ociosa, um pedido a preço menor que o custo total — mas acima do variável — pode somar (contribui para fixos já pagos); com a fábrica cheia, o mesmo pedido rouba lugar de venda melhor.',
+  calculo:formula('margem de contribuição unitária = preço − custo variável − despesa variável\nponto de equilíbrio = gastos fixos ÷ MC unitária\nmargem de segurança = (vendas − PE) ÷ vendas\npreço sugerido (markup divisor) = custo ÷ (1 − %despesas − %tributos − %lucro desejado)')+
+   (R?vivo('cpm',R)+vivo('mcMil',R)+vivo('MS',R):''),
+  interpreta:'Custo unitário cai quando o volume sobe (fixos diluídos) — por isso mês fraco “parece” mais caro sem ninguém ter errado. Variação entre custo previsto e realizado pede análise em duas pontas: preço do insumo (pagou mais caro?) e quantidade (consumiu mais lenha por milheiro? perdeu mais?).',
+  investiga:['Lenha por milheiro real × padrão (1,03 abóbada / 0,65 contínuo) — é a “variação de quantidade” da cerâmica','Preço praticado × sugerido na aba Margem e preço','Perdas por etapa valoradas (produzir e perder é o custo mais caro que existe)'],
+  conversa:'Cada milheiro custa R$ X para ficar pronto. Vendendo a R$ Y, sobram R$ Z por milheiro para as contas fixas; as contas fixas somam R$ F — então o empate é F ÷ Z milheiros. O que passar disso é lucro, o que faltar é prejuízo: a fábrica inteira cabe nessa conta de padaria.',
+  decisao:['Piso de preço = custo variável + margem mínima (nunca vender abaixo do variável)','Mix: priorizar o produto de maior MC por hora de forno','Meta de variação: investigar todo desvio de consumo acima de X%'],
+  exemplo:'Pedido extra de 50 milheiros a R$ 600 com custo variável de R$ 420: contribui R$ 9 mil. Fábrica ociosa → aceita (R$ 9 mil que não existiriam). Fábrica cheia, tabela a R$ 700 → recusar: aceitar custaria R$ 5 mil de contribuição perdida.',
+  erros:['Ratear fixo por produto e recusar pedido que “não cobre o custo total” com fábrica parada','Dar desconto pensando na margem líquida (%) e zerar a contribuição (R$)','Comparar custo unitário de meses com volumes muito diferentes sem citar a diluição']}));
+ c.innerHTML=h});
+
+/* ================= tema: diagnóstico ================= */
+function diagLinhas(m){
+ const R=RG(m);if(!R)return null;const d=detectar(m);const A=d.ant;
+ const v=(k)=>VAL(R,k);const f=(k)=>fmtInd(k,v(k));
+ const dim=[];const D=(t,icn,linhas,faltas)=>dim.push({t,icn,linhas,faltas});
+ const forte=[],aten=[],risco=[],oport=[];
+ const ml=v('ml'),LL=v('LL'),mb=v('mb'),MS=v('MS'),T=v('T'),lc=v('lc'),NCG=v('NCG'),CF=v('CF'),pT=v('pTotal'),pDF=v('pDF');
+ D('1 · Situação econômica','moeda',[
+  LL!=null?`Lucro líquido de <b>${fR(LL)}</b> (${LL>=0?'a operação gera resultado':'o mês consumiu patrimônio'}) — margem líquida de <b>${PCT(ml)}</b>.`:null,
+  mb!=null?`Margem bruta de <b>${PCT(mb)}</b>: é o que o produto deixa para a estrutura.`:null,
+  v('lucroMil')!=null?`Cada milheiro vendido deixou <b>${fR(v('lucroMil'))}</b> de lucro.`:null],
+  LL==null?['Faltam receita ou custos do mês para fechar o resultado.']:[]);
+ if(LL!=null&&LL>0&&ml!=null&&ml>=10)forte.push(`Rentabilidade: margem líquida de ${PCT(ml)} (lucro de ${fR(LL)}) — fato dos lançamentos do mês.`);
+ if(ml!=null&&ml<5)aten.push(`Margem líquida de ${PCT(ml)}: fina para o risco de uma indústria — investigar preço × custo antes que um mês fraco vire prejuízo.`);
+ D('2 · Situação financeira','ctlBalanca',[
+  lc!=null?`Liquidez corrente de <b>${fmtInd('lc',lc)}</b> — ${lc>=1.2?'o curto prazo se paga':'curto prazo apertado'}.`:null,
+  T!=null?`Saldo de tesouraria <b>${fR(T)}</b> — ${T>=0?'o giro é financiado por recursos próprios/longos':'parte do giro está no banco de curto prazo'}.`:null,
+  v('caixaLivre')!=null?`Do lucro ao caixa: <b>${fR(v('caixaLivre'))}</b> livres após retiradas, parcelas e investimentos.`:null],
+  lc==null&&T==null?['Faltam os saldos do balanço (caixa, a receber, fornecedores) na aba Índices para medir liquidez.']:[]);
+ if(T!=null&&T<0)risco.push(`Tesouraria negativa em ${fR(T)}: giro dependendo de banco — fato; causa (prazo, estoque ou retirada) é hipótese a investigar.`);
+ if(T!=null&&T>=0&&lc!=null&&lc>=1.2)forte.push(`Folga financeira: liquidez corrente ${fmtInd('lc',lc)} com tesouraria positiva de ${fR(T)}.`);
+ D('3 · Situação operacional','engrenagem',[
+  pT!=null?`Perda total do processo de <b>${PCT(pT)}</b> no mês.`:null,
+  v('lenhaMil')!=null?`Lenha por milheiro de <b>${fNum(v('lenhaMil'),2)} m³</b> (padrão: 1,03 abóbada / 0,65 contínuo).`:null,
+  v('prodFunc')!=null?`Produtividade de <b>${fNum(v('prodFunc'),1)} milheiros por pessoa</b> na produção.`:null],
+  pT==null?['Faltam lançamentos confirmados de produção para medir perdas e produtividade.']:[]);
+ if(pT!=null&&pT>12)risco.push(`Perdas de ${PCT(pT)} no processo: dinheiro queimado sem receita — a aba Perdas valora etapa por etapa (fato).`);
+ if(pT!=null&&pT<=6)forte.push(`Processo sob controle: perda total de ${PCT(pT)}, dentro do aceitável para cerâmica vermelha.`);
+ D('4 · Estrutura de capital','predio',[
+  v('eg')!=null?`Endividamento geral de <b>${PCT(v('eg'))}</b> do ativo.`:null,
+  v('pt')!=null?`Capital de terceiros equivale a <b>${PCT(v('pt'))}</b> do capital próprio.`:null,
+  pDF!=null?`Despesas financeiras consomem <b>${PCT(pDF)}</b> da receita líquida.`:null],
+  v('eg')==null?['Sem o balanço lançado (aba Índices), a estrutura de capital fica sem medida — use os financiamentos conhecidos como aproximação.']:[]);
+ if(pDF!=null&&pDF>5)aten.push(`Financeiro pesado: ${PCT(pDF)} da receita vai para juros/encargos — ranking de dívidas é o próximo passo.`);
+ D('5 · Capital de giro','ctlCiclo',[
+  NCG!=null?`NCG de <b>${fR(NCG)}</b> presos na operação.`:null,
+  CF!=null?`Ciclo financeiro de <b>${fNum(CF,0)} dias</b> bancados com recursos próprios.`:null],
+  NCG==null?['Faltam prazos/saldos para a NCG — confirme as premissas de prazo na aba Premissas.']:[]);
+ if(NCG!=null&&LL!=null&&LL>0&&NCG>6*LL)aten.push(`NCG de ${fR(NCG)} equivale a ${fNum(NCG/LL,1)} meses de lucro: crescimento de vendas vai pedir funding — planejar antes.`);
+ let tend=[];if(A){const seq=[...mesesAntes(m,2).map(x=>({m:x,R:RG(x)})).filter(x=>x.R),{m,R}];
+  const tx=(k,fmt)=>seq.map(x=>`${mesTx(x.m).split(' ')[0]} ${fmt(VAL(x.R,k))}`).join(' → ');
+  tend=[`Receita: ${tx('receita',x=>x==null?'—':fR(x))}`,`Margem líquida: ${tx('ml',x=>PCT(x))}`,`Lucro: ${tx('LL',x=>x==null?'—':fR(x))}`]}
+ D('6 · Tendências','grafico',tend.length?tend:[null],tend.length?[]:['É preciso ao menos dois meses com lançamentos para enxergar tendência.']);
+ d.sits.forEach(s=>{if(!risco.some(r=>r.includes(s.titulo)))aten.push(`${s.titulo} — ver o roteiro em Conversa com o empresário.`)});
+ if(MS!=null&&MS>=25)forte.push(`Margem de segurança de ${PCT(MS)}: as vendas podem cair ${PCT(MS)} antes do prejuízo.`);
+ if(v('precoSug')!=null&&v('pm')!=null&&v('pm')<v('precoSug'))oport.push(`Preço: o praticado (${fR(v('pm'))}) está abaixo do sugerido (${fR(v('precoSug'))}) — recuperar essa diferença é lucro sem custo novo.`);
+ if(CF!=null&&CF>30)oport.push(`Cada dia a menos no ciclo financeiro (hoje ${fNum(CF,0)} dias) libera caixa estrutural — simule na aba Capital de giro.`);
+ if(pT!=null&&pT>8)oport.push(`Reduzir a perda de ${PCT(pT)} para a meta devolve milheiros prontos sem gastar um pau de lenha a mais.`);
+ return{R,dim,forte,aten,risco,oport,sits:d.sits}}
+tema('diagnostico','painel','Diagnóstico do mês','As seis dimensões, com os dados que fundamentam cada conclusão',(c,m)=>{
+ const D=diagLinhas(m);
+ let h=`<h2>Diagnóstico empresarial — ${E(mesTx(m))}</h2><p class="gc-sub">Nenhuma frase aqui é genérica: cada conclusão cita o número que a sustenta, e o que falta aparece como falta. O que os dados comprovam vem como <span class="gc-tag fato">FATO</span>; causa provável é <span class="gc-tag hip">HIPÓTESE</span> até a investigação confirmar.</p>`;
+ if(!D){c.innerHTML=h+bloco('aviso','Sem dados no mês','<p>Este mês ainda não tem lançamentos na Controladoria. Escolha outro mês na barra acima.</p>');return}
+ h+=`<div class="gc-grade2">`+D.dim.map(d=>bloco(d.icn,d.t,(d.linhas.filter(Boolean).map(l=>`<p>• ${l}</p>`).join('')||'')+(d.faltas.length?`<div class="gc-falta">${E(d.faltas[0])}</div>`:''))).join('')+`</div>`;
+ const lista=(t,icn,xs,vazio)=>bloco(icn,t,xs.length?xs.map(x=>`<p>• ${x}</p>`).join(''):`<p class="gc-sub">${E(vazio)}</p>`);
+ h+=`<div class="gc-grade2">`+lista('Pontos fortes','check',D.forte,'Nada se destacou positivamente com os dados atuais — ou faltam dados.')+
+  lista('Pontos de atenção','aviso',D.aten,'Nenhum alerta com os dados do mês.')+
+  lista('Riscos','ctlQueda',D.risco,'Nenhum risco evidenciado pelos números do mês.')+
+  lista('Oportunidades','ctlAlvo',D.oport,'Sem oportunidades mapeadas — rode o mês com mais lançamentos.')+`</div>`;
+ h+=bloco('direita','Próximo passo','<p>Leve este diagnóstico para a reunião com o <a href="#/ctlGuia/relatorio">Relatório gerencial</a> (botão “Imprimir relatório” gera o PDF) e conduza com o roteiro de <a href="#/ctlGuia/conversa">Conversa com o empresário</a>.</p>');
+ c.innerHTML=h});
+
+/* ================= tema: conversa com o empresário ================= */
+tema('conversa','pessoas','Conversa com o empresário','O que foi identificado, como explicar e o que propor',(c,m)=>{
+ const d=detectar(m);
+ let h=`<h2>Guia de conversa com o empresário</h2><p class="gc-sub">A regra de ouro: <b>número na mão, jargão na gaveta, pergunta antes de veredito</b>. O empresário conhece a fábrica melhor que o relatório; o contador leva o espelho, não a sentença. Estrutura de cada conversa: o que identifiquei → o que sustenta → como explicar → o que perguntar → o que pedir → alternativas → condução.</p>`;
+ if(d.sits.length){h+=`<p>${svg('aviso')} <b>${d.sits.length} situação(ões) detectada(s) em ${E(mesTx(m))} com os números do sistema:</b></p>`;
+  d.sits.forEach(s=>{h+=det(s.titulo,'detectada no mês',
+   rot('O que os dados mostram')+`<p><span class="gc-tag fato">FATO</span> ${E(s.fato)}</p>`+
+   rot('Hipóteses (a confirmar)')+li(s.hips.map(x=>`<span class="gc-tag hip">HIPÓTESE</span> ${E(x)}`))+
+   rot('Como explicar em linguagem simples')+fala(s.conduzir)+
+   rot('Perguntas para investigar')+liE(s.pergs)+
+   rot('Documentos e relatórios a pedir')+liE(s.docs)+
+   rot('Alternativas a avaliar')+liE(s.alts))})}
+ else h+=bloco('check','Nenhuma situação crítica detectada em '+mesTx(m),'<p>Com os dados lançados, nenhum dos gatilhos do guia disparou. Use a biblioteca abaixo para se preparar de toda forma — situação boa também se apresenta (“o que estamos fazendo certo e precisamos manter”).</p>');
+ h+=bloco('livro','Biblioteca de conversas prontas',
+  det('Receita cresceu, margem caiu','o exemplo clássico',
+   rot('Interpretação técnica')+'<p>O crescimento da receita não preservou a rentabilidade: custo variável, desconto ou despesa cresceu mais que a venda.</p>'+
+   rot('Como explicar')+fala('A empresa está vendendo mais, porém o lucro não cresce na mesma proporção. Precisamos descobrir juntos se o aumento veio com custos maiores, descontos maiores ou despesas novas — os números indicam por onde começar.')+
+   rot('Perguntas')+liE(['Houve aumento no custo das matérias-primas (lenha, barro)?','Os preços de venda foram reajustados?','Houve contratação ou hora extra?','Os descontos aumentaram para vender mais?','Há produto vendendo abaixo da margem?'])+
+   rot('Possíveis ações')+liE(['Revisar preços e alçadas de desconto','Analisar margem por produto (1ª × 2ª qualidade)','Controlar as despesas que mais cresceram']))+
+  det('Caixa apertado com lucro no papel','a conversa da NCG',
+   rot('Interpretação técnica')+'<p>O lucro está estacionado no giro (clientes + estoque) ou já saiu por parcelas e retiradas; competência × caixa.</p>'+
+   rot('Como explicar')+fala('O lucro existe, mas está dividido em três lugares: com os clientes que ainda vão pagar, no pátio em forma de estoque, e nas parcelas e retiradas que já saíram. A conta “do lucro ao caixa” mostra exatamente quanto está em cada lugar.')+
+   rot('Perguntas')+liE(['Quanto temos a receber vencido?','O estoque de lenha está acima dos dias necessários?','As retiradas seguem alguma regra?'])+
+   rot('Possíveis ações')+liE(['Régua de cobrança semanal','Teto de estoque em dias de queima','Retirada atrelada ao caixa gerado']))+
+  det('É preciso subir o preço','a conversa mais delicada',
+   rot('Interpretação técnica')+'<p>Custo subiu sem repasse; o preço praticado está abaixo do sugerido pelo markup para a margem desejada.</p>'+
+   rot('Como explicar')+fala('Hoje cada milheiro custa R$ X e vendemos a R$ Y. Para manter a margem que o negócio precisa, a conta aponta R$ Z. Podemos subir de uma vez, por degraus, ou começar pelos clientes com frete mais caro — trouxe as três simulações.')+
+   rot('Perguntas')+liE(['Quais clientes aceitam reajuste sem risco?','Algum concorrente já subiu?','Preferimos perder volume ou margem?'])+
+   rot('Possíveis ações')+liE(['Reajuste escalonado com data marcada','Tabela nova para cliente novo desde já','Rever frete cobrado junto']))+
+  det('Investir ou segurar?','a conversa do investimento',
+   rot('Interpretação técnica')+'<p>Investimento se avalia por retorno × custo de capital e pelo efeito no caixa (parcela cabe no EBITDA? NCG vai crescer junto?).</p>'+
+   rot('Como explicar')+fala('A máquina nova promete X milheiros a mais por mês, que valem R$ Y de contribuição. A parcela seria R$ Z. A conta fecha se a produção extra tiver comprador — vamos validar a venda antes de assinar a compra.')+
+   rot('Perguntas')+liE(['Quem compra a produção extra?','O que acontece se atrasar 6 meses?','Há alternativa de arrendar/terceirizar antes de imobilizar?'])+
+   rot('Possíveis ações')+liE(['Payback e parcela ÷ EBITDA antes da decisão','Funding longo para ativo longo','Começar pelo gargalo (ele define o ganho real)'])));
+ c.innerHTML=h});
+
+/* ================= tema: roteiro de perguntas ================= */
+tema('perguntas','lupa','Roteiro de investigação','As perguntas certas, assunto por assunto, para não aceitar número sem história',(c,m)=>{
+ const B=(t,xs)=>det(t,'',liE(xs));
+ c.innerHTML=`<h2>Perguntas que o contador deve fazer</h2><p class="gc-sub">Número sem história é chute com gravata. Antes da reunião, escolha 2–3 assuntos quentes do mês (o <a href="#/ctlGuia/diagnostico">Diagnóstico</a> aponta) e leve as perguntas deles — reunião boa tem foco, não questionário completo.</p>`+bloco('lupa','Por assunto',
+ B('Faturamento e vendas',['O que explica o mês: volume, preço ou mix?','Quais os 5 maiores clientes e quanto pesam?','Há pedido recusado por falta de produto (demanda reprimida)?','Quanto saiu com desconto e quem autorizou?'])+
+ B('Custos e despesas',['Quais os 3 itens que mais subiram e por quê?','O que foi pontual e o que veio para ficar?','Alguma despesa nova entrou sem passar por aprovação?'])+
+ B('Estoques',['Quantos dias de lenha temos e quantos precisamos?','Quanto tijolo pronto há no pátio e há quanto tempo?','Houve perda de estoque (chuva, quebra, sumiço)?'])+
+ B('Clientes e inadimplência',['Quanto está vencido e há quantos dias?','Quem são os devedores e qual a história de cada um?','Vendemos de novo para quem está devendo?'])+
+ B('Fornecedores',['Qual o prazo real de cada fornecedor-chave de lenha?','Dependemos de um único fornecedor em algum insumo?','Há compra sem nota entrando no custo por fora?'])+
+ B('Empréstimos e financiamentos',['Lista completa: saldo, taxa, parcela, fim de cada um','Para que serviu cada dívida (investimento × tapar caixa)?','Alguma dívida cara que dê para trocar?'])+
+ B('Investimentos',['O que foi comprado no período e com que dinheiro?','O investimento entregou o prometido?','O que está parado/ocioso que custou caro?'])+
+ B('Funcionários e folha',['O quadro atual é o necessário para a produção planejada?','Horas extras: causa e autorização','Rotatividade: quantas rescisões e por quê?'])+
+ B('Produção e capacidade',['Qual a capacidade real por etapa e onde está o gargalo?','Quantas horas a maromba parou e por quê?','Perda por etapa: onde e qual a meta?'])+
+ B('Formação de preços',['Quando foi o último reajuste e com que base?','O frete cobrado cobre o frete pago?','Quem pode dar desconto e até quanto?'])+
+ B('Fluxo de caixa',['Quais as 5 maiores saídas dos próximos 30 dias?','Há semana com concentração perigosa de vencimentos?','Qual o caixa mínimo combinado?'])+
+ B('Planejamento financeiro',['Qual a meta de lucro do ano e quanto já caminhamos?','Que decisões dependem de número e estão sem número?','O que tira o sono do empresário hoje? (a melhor pergunta do roteiro)']))});
+
+/* ================= tema: comparativos ================= */
+tema('comparativo','grafico','Comparar e acompanhar','Mês a mês, ano contra ano, realizado × planejado — sem concluir antes de investigar',(c,m)=>{
+ const R=RG(m);const d=detectar(m);const A=d.ant;
+ let h=`<h2>Análise comparativa</h2><p class="gc-sub">Número isolado não diz se melhorou. As ferramentas vivas já existem: <b>comparação de meses na aba DRE</b>, <b>Variações mês a mês</b> em todos os setores e a evolução nas abas de giro. Aqui está o método para usá-las bem.</p>`;
+ h+=bloco('grafico','As cinco comparações',li([
+  '<b>Mês × mês anterior</b> — pega o movimento curto; cuidado com dias úteis diferentes e mês em andamento (compare períodos de mesma duração).',
+  '<b>Mês × mesmo mês do ano anterior</b> — mata a sazonalidade (chuva, safra de obra): dezembro se compara com dezembro.',
+  '<b>Acumulado do exercício</b> — dilui soluços mensais; é a visão de guerra, não de batalha.',
+  '<b>Realizado × orçado</b> — o desvio contra o combinado importa mais que o desvio contra o passado: use as metas das Premissas como orçamento mínimo.',
+  '<b>Evolução de 6–12 meses</b> — margens, endividamento, NCG e caixa em série: três pontos na mesma direção é tendência; um ponto é evento.']))+
+ bloco('aviso','Antes de concluir, pergunte ao dado',metod({
+  interpreta:'Variação ≠ problema. Um salto na despesa pode ser a manutenção que evitou parada; queda na receita pode ser chuva que todo ano vem. O protocolo: <b>1)</b> a variação é relevante (passa de ~10% e de valor que importa)? <b>2)</b> é sazonal (compare com o ano passado)? <b>3)</b> é pontual ou recorrente? <b>4)</b> só então: é problema, e de quem?',
+  investiga:['Variações da DRE detalhada (os subgrupos contam qual item puxou)','Variações por setor (lenha, combustível, vendas por vendedor)','Mesmo mês do ano anterior antes de gritar “caiu!”'],
+  erros:['Tendência com um mês só','Comparar mês cheio com mês pela metade','Esquecer efeito-calendário (feriados, dias úteis)','“Melhorou 200%” sobre base quase zero']}));
+ if(R&&A){const tx=(n,k,fmt)=>{const a=VAL(A.R,k),b=VAL(R,k);return a!=null&&b!=null?`<tr><td>${n}</td><td style="text-align:right">${fmt(a)}</td><td style="text-align:right">${fmt(b)}</td><td style="text-align:right">${PCT(pctVar(b,a))}</td></tr>`:''};
+  h+=bloco('doc','Ao vivo: '+mesTx(A.m)+' × '+mesTx(m),`<table class="gc-tab"><tr><th>Linha</th><th style="text-align:right">${E(mesTx(A.m))}</th><th style="text-align:right">${E(mesTx(m))}</th><th style="text-align:right">Variação</th></tr>`+
+   tx('Receita líquida','RL',fR)+tx('CPV','CPV',fR)+tx('Lucro bruto','LB',fR)+tx('Lucro líquido','LL',fR)+tx('Margem líquida','ml',x=>PCT(x))+`</table><p class="gc-sub">A comparação completa, linha a linha, está na aba DRE (botão Comparar com outro mês).</p>`)}
+ c.innerHTML=h});
+
+/* ================= tema: relatório gerencial ================= */
+function relSecoes(m){
+ const D=diagLinhas(m);if(!D)return null;const R=D.R;const v=k=>VAL(R,k);const f=k=>fmtInd(k,v(k));
+ const linhas=[];const S=(t,corpo)=>linhas.push({t,corpo});
+ S('1 · Resumo executivo',[
+  v('receita')!=null?`Receita bruta de ${fR(v('receita'))} em ${mesTx(m)}${v('vendidos')!=null?`, com ${fNum(v('vendidos'),1)} milheiros vendidos`:''}.`:'Receita do mês ainda sem lançamentos.',
+  v('LL')!=null?`Lucro líquido de ${fR(v('LL'))} (margem de ${PCT(v('ml'))}).`:'Resultado ainda não fechado.',
+  D.risco.length?`Principal alerta: ${D.risco[0].split(':')[0]}.`:(D.aten.length?`Principal atenção: ${D.aten[0].split(':')[0]}.`:'Sem alertas relevantes com os dados atuais.')]);
+ S('2 · Desempenho econômico',[`Margem bruta ${PCT(v('mb'))} · operacional ${PCT(v('mo'))} · líquida ${PCT(v('ml'))}.`,
+  v('cpm')!=null?`Custo de produção por milheiro: ${fR(v('cpm'))}; preço médio: ${v('pm')!=null?fR(v('pm')):'—'}.`:'Custo por milheiro pendente de lançamentos.']);
+ S('3 · Desempenho financeiro',[v('caixaLivre')!=null?`Do lucro ao caixa: ${fR(v('caixaLivre'))} livres no mês após parcelas, retiradas e investimentos.`:'Sem a ponte lucro→caixa (faltam lançamentos).',
+  v('T')!=null?`Saldo de tesouraria: ${fR(v('T'))} (${v('T')>=0?'giro financiado por recursos próprios':'giro parcialmente no banco'}).`:'Tesouraria sem medida (faltam saldos).']);
+ S('4 · Liquidez',[v('lc')!=null?`Corrente ${f('lc')} · seca ${f('ls')} · imediata ${f('li')} · geral ${f('lg')}.`:'Lance os saldos do balanço na aba Índices para medir a liquidez.']);
+ S('5 · Rentabilidade',[v('ROE')!=null?`ROE ${f('ROE')} · ROA ${f('ROA')} · ROIC ${f('ROI')}.`:'Rentabilidade sobre capital pede o balanço (PL e ativo) na aba Índices.',
+  v('lucroMil')!=null?`Lucro por milheiro: ${fR(v('lucroMil'))}.`:null].filter(Boolean));
+ S('6 · Endividamento',[v('eg')!=null?`Endividamento geral ${PCT(v('eg'))} · participação de terceiros ${PCT(v('pt'))} · curto prazo ${PCT(v('comp'))} da dívida.`:'Estrutura de capital sem medida — registrar saldos de dívidas na aba Índices.',
+  v('pDF')!=null?`Despesas financeiras: ${PCT(v('pDF'))} da receita líquida.`:null].filter(Boolean));
+ S('7 · Capital de giro (NCG)',[v('NCG')!=null?`NCG de ${fR(v('NCG'))} · ciclo operacional ${fNum(v('CO'),0)} dias · ciclo financeiro ${fNum(v('CF'),0)} dias.`:'NCG pendente de prazos/saldos (ver Premissas).',
+  v('CDG')!=null?`CDG de ${fR(v('CDG'))}; tesouraria ${fR(v('T'))}.`:null].filter(Boolean));
+ S('8 · Fluxo de caixa',[v('caixaLivre')!=null?`Geração livre de ${fR(v('caixaLivre'))}. Regra da casa: parcelas novas só dentro do EBITDA (${v('EBITDA')!=null?fR(v('EBITDA')):'—'}).`:'Projete 8–12 semanas de vencimentos × recebimentos antes de novos compromissos.']);
+ S('9 · Custos e despesas',[v('CPV')!=null&&v('RL')?`CPV consome ${PCT(v('CPV')/v('RL')*100)} da receita líquida.`:'CPV pendente.',
+  v('pTotal')!=null?`Perdas do processo: ${PCT(v('pTotal'))}${v('lenhaMil')!=null?` · lenha por milheiro ${fNum(v('lenhaMil'),2)} m³`:''}.`:null].filter(Boolean));
+ S('10 · Pontos de atenção',D.aten.length?D.aten:(D.risco.length?D.risco:['Nenhum com os dados do mês.']));
+ S('11 · Oportunidades',D.oport.length?D.oport:['Nenhuma mapeada com os dados do mês.']);
+ S('12 · Recomendações',D.sits.length?D.sits.map(s=>`${s.titulo}: ${s.alts[0]} (base: ${s.fato})`):['Manter o acompanhamento mensal; nenhuma correção urgente indicada pelos números.']);
+ S('13 · Plano de ação (proposta para fechar na reunião)',(D.sits.length?D.sits.slice(0,4).map(s=>`Ação: ${s.alts[0]} · Base: ${s.titulo.toLowerCase()} · Responsável e prazo: definir na reunião`):['Ação: revisar premissas de prazos e metas · Responsável e prazo: definir na reunião']));
+ return{linhas,D}}
+tema('relatorio','ctlImp','Relatório gerencial','As 13 seções da reunião, montadas com os números do mês',(c,m)=>{
+ const rel=relSecoes(m);
+ let h=`<h2>Relatório gerencial — ${E(mesTx(m))}</h2><p class="gc-sub">O modelo de apresentação ao empresário: resumo na frente, números no meio, recomendações e plano no fim — cada recomendação com a base que a sustenta. O botão <b>Imprimir relatório › Esta aba</b> gera o PDF deste conteúdo. Relatório gerencial, não auditado; números das abas do setor.</p>`;
+ if(!rel){c.innerHTML=h+bloco('aviso','Sem dados','<p>O mês escolhido ainda não tem lançamentos.</p>');return}
+ rel.linhas.forEach(s=>{h+=bloco('doc',s.t,s.corpo.map(x=>`<p>• ${x}</p>`).join(''))});
+ c.innerHTML=h});
+
+/* ================= tema: casos práticos ================= */
+tema('casos','ctlAlvo','Casos práticos','Duas empresas simuladas para treinar o olhar — com gabarito comentado',(c,m)=>{
+ let h=`<h2>Casos práticos completos</h2><p class="gc-sub">Números fictícios, situação realista. Leia o enunciado, faça a sua análise no papel e só depois abra o gabarito. É o treino que transforma teoria em reunião bem conduzida.</p>`;
+ h+=bloco('livro','Caso 1 · Cerâmica Boa Vista — cresceu e o caixa sumiu',`
+  <p><b>Enunciado.</b> Dois meses da DRE (R$ mil):</p>
+  <table class="gc-tab"><tr><th>Linha</th><th style="text-align:right">Maio</th><th style="text-align:right">Junho</th></tr>
+  <tr><td>Receita líquida</td><td style="text-align:right">400</td><td style="text-align:right">520</td></tr>
+  <tr><td>CPV</td><td style="text-align:right">(260)</td><td style="text-align:right">(348)</td></tr>
+  <tr><td>Lucro bruto</td><td style="text-align:right">140</td><td style="text-align:right">172</td></tr>
+  <tr><td>Despesas (vendas + adm)</td><td style="text-align:right">(90)</td><td style="text-align:right">(118)</td></tr>
+  <tr><td>Financeiras</td><td style="text-align:right">(14)</td><td style="text-align:right">(18)</td></tr>
+  <tr><td><b>Lucro líquido</b></td><td style="text-align:right"><b>36</b></td><td style="text-align:right"><b>36</b></td></tr></table>
+  <p>Além disso, em junho: clientes a receber subiram de 160 para 260; estoque de lenha de 90 para 150; fornecedores de 100 para 115; caixa caiu de 60 para 12. O sócio quer retirar 25 e comprar um caminhão.</p>
+  <p><b>Sua tarefa:</b> AV e AH das linhas, margens, variação da NCG, diagnóstico em 5 frases e a fala de abertura da reunião.</p>`+
+  det('Gabarito comentado','abra depois de tentar',
+   rot('Análise')+li(['AH: receita +30%, CPV +33,8%, despesas +31%, financeiras +28,6% — <b>tudo cresceu mais que a receita</b>; margem bruta caiu de 35% para 33,1%, líquida de 9% para 6,9%.','AV junho: CPV 66,9% · despesas 22,7% · financeiras 3,5% · lucro 6,9%.','ΔNCG = (260−160) + (150−90) − (115−100) = <b>+145</b>: o crescimento prendeu R$ 145 mil no giro.','Caixa: 36 de lucro + ~10 de depreciação − 145 de giro ≈ <b>−99 antes de parcelas</b> — por isso o caixa derreteu de 60 para 12 com lucro igual.','Veredito: crescimento comprou volume com margem e prazo. FATO: números acima. HIPÓTESES: desconto para o cliente novo, lenha comprada às pressas, prazo de 21 dias concedido.'])+
+   rot('Sobre a retirada e o caminhão')+'<p>Com caixa de 12 e tesouraria estourada, retirada de 25 e entrada do caminhão viram empréstimo caro no mesmo trimestre. Proposta profissional: congelar 60 dias, encurtar o prazo novo e redimensionar a lenha; reavaliar o caminhão com funding longo quando T voltar a positivo.</p>'+
+   rot('Fala de abertura')+fala('Junho vendeu 30% a mais e lucrou o mesmo que maio — e o caixa caiu 48 para 12. O lucro foi para três lugares que vou mostrar: 100 a mais com clientes, 60 a mais de lenha, e o resto nas contas. Antes de decidir retirada e caminhão, quero combinar como trazemos esse dinheiro de volta.')))
+ h+=bloco('livro','Caso 2 · Cerâmica Horizonte — a margem que derretia em silêncio',`
+  <p><b>Enunciado.</b> Quatro meses: margem bruta 36% → 34% → 31% → 28%. Receita estável (~R$ 450 mil). Preço do milheiro parado em R$ 700 há 8 meses. Lenha: custo médio subiu de R$ 58 para R$ 74/m³; consumo de 1,05 para 1,18 m³/milheiro; perdas de forno de 4% para 9% (concentradas num forno). Ponto de equilíbrio subiu de 480 para 580 milheiros; vendas de ~640.</p>
+  <p><b>Sua tarefa:</b> decompor a queda da margem em preço × custo-preço × custo-quantidade × perdas; calcular a margem de segurança nos dois extremos; montar 3 recomendações com base e a condução da conversa.</p>`+
+  det('Gabarito comentado','abra depois de tentar',
+   rot('Decomposição')+li(['Preço: parado 8 meses com insumo subindo → toda a inflação ficou dentro da margem (FATO).','Custo-preço: lenha +27,6% o m³. Custo-quantidade: +12,4% de consumo por milheiro — dois problemas diferentes: um se resolve comprando melhor/repassando, o outro queimando melhor.','Perdas 9% com concentração num forno: defeito localizável (HIPÓTESE: queima irregular, carga, operador) — pedir o relatório de perda por forno.','Margem de segurança: de (640−480)/640 = 25% para (640−580)/640 = 9,4% — a empresa chegou perto do fio da navalha sem vender um milheiro a menos.'])+
+   rot('Recomendações com base')+li(['Reajuste escalonado de 6–8% em 60 dias (base: 8 meses sem repasse com lenha +27,6%).','Força-tarefa no forno fora da curva com meta de perda ≤ 5% (base: perda concentrada; cada ponto de perda vale ~R$ 4 mil/mês).','Padrão de consumo 1,05 m³/milheiro com acompanhamento semanal (base: desvio de quantidade = R$ 12 mil/mês a mais de lenha).'])+
+   rot('Condução')+fala('Nada despencou — por isso ninguém viu. A margem escorregou 8 pontos em quatro meses por três ralos pequenos: preço parado, lenha mais cara e um forno perdendo o dobro dos outros. Cada ralo tem uma torneira própria, e nenhuma depende de vender mais.')))
+ c.innerHTML=h});
+
+/* ================= tema: referências ================= */
+tema('referencias','livro','Referências e regras','De onde vem o conteúdo e o que o guia promete nunca fazer',(c,m)=>{
+ c.innerHTML=`<h2>Regras técnicas e fontes</h2><p class="gc-sub">O guia diferencia sempre: <b>contábil</b> (norma manda), <b>financeiro</b> (caixa manda) e <b>gerencial</b> (decisão manda). Regra gerencial não é obrigação legal; quando algo vem de norma, a norma é citada.</p>`+
+ bloco('livro','Fontes de consulta',li([
+  '<b>CPC 26</b> — apresentação das demonstrações (estrutura da DRE); <b>CPC 16</b> — estoques e absorção; <b>CPC 47</b> — receita; <b>CPC 03</b> — fluxo de caixa; <b>CPC 32</b> — tributos sobre o lucro; <b>CPC 27</b> — imobilizado e depreciação.',
+  '<b>Lei 6.404/1976</b>, art. 187 (DRE) — aplicável subsidiariamente às limitadas de grande porte e referência geral de estrutura.',
+  '<b>NBC TG</b> (convergidas aos CPCs) e resoluções do CFC; <b>LC 123/2006</b> para o Simples Nacional.',
+  '<b>Eliseu Martins</b>, Contabilidade de Custos — custeio, margem de contribuição, decisões.',
+  '<b>Alexandre Assaf Neto</b>, Estrutura e Análise de Balanços e Finanças Corporativas — indicadores, ciclos, criação de valor.',
+  '<b>Michel Fleuriet</b>, A Dinâmica Financeira das Empresas Brasileiras — NCG, CDG, T e o efeito tesoura.',
+  '<b>Matarazzo</b>, Análise Financeira de Balanços — análise vertical/horizontal e leitura conjunta de índices.']))+
+ bloco('check','As dez regras de funcionamento deste módulo',li([
+  'Não inventa valores: todo número vem de window.CONTROLADORIA (os mesmos das abas).',
+  'Não julga indicador sem contexto: limites citados são referências, caladas diante do contexto do setor.',
+  'Não recomenda sem mostrar o raciocínio: toda recomendação carrega a base.',
+  'Toda conta vem com a fórmula.',
+  'O que falta aparece como “falta”, nunca preenchido por estimativa escondida.',
+  'FATO, HIPÓTESE e “a investigar” andam etiquetados.',
+  'Usa primeiro o que o sistema já tem; só pede dado novo quando indispensável.',
+  'Não duplica funcionalidade: onde a aba já calcula, o guia aponta a aba.',
+  'Não altera nenhum módulo existente: é uma camada de leitura.',
+  'Didático no tom, técnico no conteúdo — nessa ordem de prioridade quando as duas brigam.']))});
+
+/* ================= casca, navegação e PDF ================= */
+function telaGuia(c){
+ const C=CT();const m=mesG();const r=lerRota();const id=r&&r.id?String(r.id):'';
+ const t=TEMAS.find(x=>x.id===id)||TEMAS[0];
+ let volta='';
+ if(t.id)volta=`<div class="gc-volta"><a class="btn" href="#/ctlGuia">${svg('esquerda')}Guia do controller</a><span class="ajuda">${E(t.titulo)} · ${E(mesTx(m))}</span></div>`;
+ const box=document.createElement('div');box.className='gc';
+ if(!C){box.innerHTML='<p class="ajuda">A Controladoria ainda está carregando. Volte a esta tela em instantes.</p>';c.appendChild(box);return}
+ try{t.render(box,m)}catch(e){console.warn('guia',e);box.innerHTML='<p class="ajuda">Não foi possível montar esta página do guia agora: '+E(e&&e.message||e)+'</p>'}
+ if(volta)box.insertAdjacentHTML('afterbegin',volta);
+ if(t.id){const i=TEMAS.findIndex(x=>x.id===t.id);const ant=TEMAS[i-1],prox=TEMAS[i+1];
+  box.insertAdjacentHTML('beforeend',`<div class="gc-prox">${ant?`<a class="btn" href="#/ctlGuia${ant.id?'/'+ant.id:''}">${svg('esquerda')}${E(ant.titulo)}</a>`:'<span></span>'}${prox?`<a class="btn" href="#/ctlGuia/${prox.id}">${E(prox.titulo)}${svg('direita')}</a>`:''}</div>`)}
+ c.appendChild(box)}
+function pdfGuia(S,tR,R,m){
+ const rel=relSecoes(m);if(!rel){S('Guia do controller',tR(['Aviso'],[['O mês escolhido ainda não tem lançamentos para o relatório gerencial.']]));return}
+ rel.linhas.forEach(s=>{S(s.t,tR(['Relatório gerencial — '+mesTx(m)],s.corpo.map(x=>[String(x).replace(/<[^>]+>/g,'')]),[0]))})}
+window.GUIA_CTL={tela:telaGuia,pdf:pdfGuia,temas:TEMAS,detectar,diagLinhas,relSecoes};
+})();
+</script>
+
 </body>
 </html>

@@ -2681,6 +2681,32 @@ teste('almox', 'Valor da requisição de saída (V239): saída gravada sem valor
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-saida-valor.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('embalagem-vendas', 'V240: o custo de filme, fita PET e selos acontece na venda (milheiros vendidos × 2 paletes × valores por palete das Premissas → Insumos); requisições de embalagem no almoxarifado ficam fora da Controladoria', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes('embFilmePal:3.95,embFitaPal:4.67,embSeloPal:0.56,'), 'padrões do Relatório de Papel Filme e Fita PET 2026: R$ 3,95 + R$ 4,67 + R$ 0,56 por palete');
+  assert.ok(app.includes("add('insumos',r2(milv*2*v),o,"), 'o custo da embalagem entra em Insumos pelos milheiros vendidos × 2 paletes');
+  assert.ok(app.includes("emb(CE.embFilmePal,'Papel filme');emb(CE.embFitaPal,'Fita PET');emb(CE.embSeloPal,'Selos')"), 'V241: uma linha separada por material na DRE detalhada, com texto curto');
+  assert.ok(app.includes("const ehEmb=it=>/stretch|arquear|fita\\s*pet|selo\\s*pet/i.test(it.nome||'')&&(CAT_ALM[it.categoria]||'')==='insumos';"), 'a Controladoria reconhece os itens de embalagem do almoxarifado');
+  assert.ok(app.includes('não pela requisição'), 'a requisição de embalagem vai para a lista "fora" com explicação');
+  assert.ok(app.includes("if(ehEmb(it))return;") , 'devolução de embalagem também fica fora');
+  assert.ok(app.includes("cmpN('pmEf','Papel filme por palete (R$)'") && app.includes("embFilmePal:g('pmEf'),embFitaPal:g('pmEt'),embSeloPal:g('pmEs')"), 'os três valores são editáveis e salvos nas Premissas');
+  assert.ok(app.includes('Embalagem das vendas → Insumos'), 'a tabela "de onde vêm os números" explica a regra nova');
+});
+
+teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes("'ctlGuia'") && app.includes("{r:'#/ctlGuia',m:'ctlGuia',ic:'livro',l:'Guia do controller'}"), 'rota e aba ctlGuia registradas no setor');
+  assert.ok(app.includes("['Aprendizado',['ctlGuia']]"), 'grupo Aprendizado no menu');
+  assert.ok(app.includes('<script id="guia-controladoria-v242">'), 'bloco aditivo do guia');
+  assert.ok(app.includes('window.GUIA_CTL={tela:telaGuia,pdf:pdfGuia'), 'o guia expõe tela e PDF');
+  assert.ok(app.includes('valInd,mesSel,fechado,') && app.includes('V242: o Guia do controller lê por aqui'), 'CONTROLADORIA exporta valInd/mesSel/fechado para o guia (só leitura)');
+  assert.ok(app.includes("if(aba==='ctlGuia'&&window.GUIA_CTL)"), 'PDF da aba Guia = relatório gerencial');
+  // conteúdo mínimo pedido no prompt do dono
+  ['Guia do controller','DRE linha a linha','Necessidade de capital de giro','efeito tesoura','Liquidez corrente','Retorno sobre o patrimônio líquido','Ciclo financeiro','Margem de contribuição','Guia de conversa com o empresário','Roteiro de investigação','Resumo executivo','Casos práticos completos','Lei 6.404/1976','Fleuriet','Eliseu Martins','Assaf Neto'].forEach(t => assert.ok(app.includes(t), 'conteúdo: ' + t));
+  assert.ok(app.includes('gc-tag fato') && app.includes('gc-tag hip'), 'fato × hipótese etiquetados');
+  assert.ok(app.includes('O sistema ainda não calcula este indicador') || app.includes('O sistema ainda não tem este número'), 'o que falta aparece como falta, nunca inventado');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
