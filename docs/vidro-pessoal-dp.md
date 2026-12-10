@@ -3,7 +3,7 @@
 Continuação da V238 (alicerce) e da V240 (ponto, folha, férias). Mesma regra do dono: as telas iguais às do PDF "Vidro claro" e
 **funcionando de verdade** ("eu não quero só algo visual, eu quero algo funcional"). Só vale com a chave "Vidro claro" ligada e só nas telas do DP
 (`body.vc-dp`); sem a chave as telas são exatamente as de sempre e os números da folha, das férias e da rescisão são os mesmos.
-Os documentos para papel (páginas 297 a 306 do PDF) ficam para a parte 4; a parte 4 acrescenta uma seção a este arquivo.
+Os documentos para papel (páginas 297 a 306 do PDF) são a parte 4 (V244), descrita no fim deste arquivo.
 
 Código: `<style id="vidro-dp-4">` + `<script id="vidro-dp-4">` no fim de `app/jb-gestao.html`. Teste: `scripts/testar-vidro-pessoal-3.mjs`
 (navegador, dados fictícios de `scripts/lib/semente-dp.mjs`: `sementeDP()` + `sementeDP3()`) e a conferência `[vidro]` do `scripts/verificar.mjs`.
@@ -64,9 +64,37 @@ Desempenho: com a tela parada o observador roda zero vezes (3 s) e cada vestir l
 - p. 264, o que o funcionário vê no celular: precisa de login do funcionário e de pedidos (vale, atestado, aviso de férias). Fica como proposta.
 - Simulação: o líquido estimado não inclui férias vencidas, médias de horas extras e adicionais (o programa também não inclui) e o IRRF segue a tabela do programa.
 
-## O que fica para a etapa de documentos (parte 4)
-Páginas 297 a 306: Holerite, Recibo de diarista, Comprovante de marcação de ponto, Aviso e recibo de férias, Advertência, Termo de quitação, Relatório Ponto e horas extras, Contrato de experiência,
-Produção por funcionário, Vales e adiantamentos. Como cada um é gerado hoje (objeto `D`, visualizador `verDoc`, impressão, PDF jsPDF `pdfDoc`, cupom) está anotado no mapa do setor.
+## Parte 4 (V244) · Documentos para papel e PDF (páginas 297 a 306)
+Código: `<style id="vidro-dp-5">` + `<script id="vidro-dp-5">` no fim de `app/jb-gestao.html`. Teste: `scripts/testar-vidro-pessoal-4.mjs` e a conferência `[vidro]` (documentos) do `scripts/verificar.mjs`.
+Documento oficial: **muda só o visual**. O texto, a ordem, os títulos, os totais, as assinaturas, a paginação e o tamanho da folha ficam como estão.
+
+### Como cada documento é gerado hoje (e o que o desenho novo alcança)
+Todo documento do DP é um objeto `D` (`baseRel`, `montarDoc`, `docRegistro`, `docLista`...). A partir dele o programa faz quatro saídas:
+| Saída | Como sai | O desenho novo alcança? |
+|---|---|---|
+| Visualizador (`#/documento`, `#/doc/ID`) | HTML/CSS: `htmlDoc(D)` (folha A4, `article.fvd`) ou `htmlCupom` (cupom 80/58 mm), dentro de `telaDocumento` / `telaDocVer` | **sim** |
+| Impressão pelo navegador | `imprimirDoc()` copia a folha (`#fvdDoc`) para `#printDoc` e chama `window.print()` (`@page jbdoc`, A4 com "Página X de Y"); cupom: página da largura da bobina | **sim** (a cópia leva a classe da folha) |
+| PDF | `pdfDoc(D)` / `pdfCupom` com jsPDF, desenhado por código (`PDF_CC`: azul-petróleo e terracota) | **não**: fica fora, por ser código de desenho de todos os setores |
+| Word | `wordDoc(D)` (HTML para o Word) | **não** |
+O PDF e o Word continuam com o conteúdo de sempre, e os botões continuam chamando as mesmas funções.
+
+### O que foi feito
+- **A folha** (viewer, impressão e prévias): a classe `vdp-papel` é posta na própria `article.fvd`, **só** com a chave ligada e **só** se o documento é do Setor Pessoal (`carimboDoc(D).setor === nomeSetorDoc('dp')`; a tela `#/doc/ID` é toda do DP). O código não mexe no HTML de dentro da folha: o teste confere que o HTML é idêntico, com essa única classe a mais. A pintura (CSS `html.vis-vc .fvd.vdp-papel ...`): faixa vermelha em gradiente no topo, logo e empresa à esquerda, selo do tipo de documento (a linha "setor · família" de sempre) e número em destaque à direita, título grande, blocos em cartão com o título em vermelho maiúsculo, indicadores em caixas (a de destaque em vermelho: a última nos comprovantes, a primeira nos relatórios), tabelas com cabeçalho vermelho e **linha de total em destaque**, faixa de emissão em cinza **depois** do conteúdo (ordem só visual, pelo CSS `order`; o texto no código continua na mesma ordem), assinaturas no pé da folha e rodapé. A folha tem 706 px na tela (A4 do desenho).
+- **Impressão**: mesma folha A4 (`@page jbdoc`), com o desenho novo e um espaçamento mais compacto. O teste imprime os mesmos documentos com e sem a chave (PDF do navegador) e confere: texto igual, folha A4 e **nunca mais páginas** (o holerite passou de 2 para 1 página, o relatório longo de teste de 6 para 5). O fundo cinza do corpo, que a V154 deixava aparecer no papel, sai.
+- **Cupom do DP** (documentos de lançamento: vale, diária, férias, rescisão...): fonte de recibo moderna, pontilhado entre rótulo e valor e o total em moldura; o texto é o mesmo.
+- **Barra do visualizador** (`#/documento` e `#/doc/ID`): quadrado com ícone (cor por tipo de documento), "Visualizar documento · título", **trilha** "Setor Pessoal › área › tela" (cada parte abre a tela de verdade: início, primeira tela da área, tela de origem), **abas de formato**: Cupom 80 mm / 58 mm / Folha A4 (as de sempre, movidas) ou Folha A4 / PDF / Word (as duas últimas apertam os botões de sempre) e, nos relatórios, também **Excel e CSV** (o mesmo arquivo do botão da tela de relatórios), e os botões de sempre (Imprimir, PDF, Word, Compartilhar). O passo a passo de sempre (Abrir, Visualizar, Imprimir, Gerar PDF, Baixar) só duplicava esses botões e fica escondido (continua no documento).
+- **Relatórios** (Ponto e horas extras, Produção por funcionário, Vales e adiantamentos): painel **"Como sai este relatório"** com o período do filtro e os outros relatórios do setor; cada um abre o visualizador dele pelo botão "Visualizar" de sempre da tela de relatórios.
+- **Comprovante de marcação de ponto** (janela do ponto facial, que só imprimia um texto simples): com a chave ligada a janela ganha o botão **"Cupom e folha A4"**, que abre as MESMAS linhas no visualizador (cupom 80/58 mm, A4, PDF, Word, Compartilhar). A janela e o "Imprimir" de sempre ficam como estão.
+
+### O que ficou de fora (e por quê)
+- **PDF (jsPDF) e Word**: desenhados por código, compartilhados por todos os setores. Seguem como sempre.
+- **"Enviar a todos (52)"** do holerite (p. 297): precisaria enviar o holerite a cada funcionário pelo WhatsApp; a função `jb-whatsapp` só manda o resumo diário aos donos. Fica como pendência (serviço novo).
+- **Caixas de indicadores que o desenho mostra e o documento de hoje não tem** (Proventos / Descontos / Líquido do holerite, Dias / Diárias / A receber do recibo, a faixa "Lançado por / Código / Alterações") e o **título em minúsculas** ("Holerite · novembro de 2026", selo "Fechado"): mudariam o texto do documento oficial. O documento mantém o texto de hoje (o título continua em maiúsculas); o resumo está nas tabelas e na faixa de emissão.
+- **"Aviso e recibo de férias" e "Termo de quitação de verbas rescisórias"** (p. 300 e 302): o programa não tem esses dois documentos com esses nomes; tem o comprovante de férias e o de rescisão (documentos de lançamento e comprovante de direito), que já saem com o desenho novo. Criar os dois modelos exige texto jurídico aprovado pelo dono e pelo contador; fica como pendência.
+- **"Página X de Y" na tela**: só existe na impressão (`@page`), como sempre.
+
+### Testes (parte 4)
+`node scripts/testar-vidro-pessoal-4.mjs` (navegador, dados fictícios): fictícios sem nome real; **chave desligada = HTML e estilos iguais aos de uma cópia do programa sem o bloco novo**; chave ligada: HTML da folha igual (só a classe a mais), **texto completo igual**, objeto `D` igual, totais do holerite conferidos contra o cálculo do programa; relatórios; papel (PDF do navegador, A4, texto igual, páginas); documentos de Vendas, Lenha e Financeiro iguais com e sem o bloco; cada controle da barra (trilha, abas, PDF, Word, Excel, CSV, cupom, painel do relatório, janela do ponto, `#/doc/ID`); nada gravado; celular 390 px; observador parado.
 
 ## Como desfazer
 Desligar a chave Vidro claro (cada pessoa, ou o dono para todos) volta tudo ao de sempre. Para tirar o código: apagar os blocos `vidro-dp-4` e o campo `cargosInfo` de `config/empresa`

@@ -75,7 +75,7 @@ const ABRIDORES = `window.__abrir = {
   financeiro: () => { const D = baseRel('RELATÓRIO DE CONTAS A PAGAR', 'Teste', [['Quantidade', '1']]); D.setor = nomeSetorDoc('financeiro'); D.blocos.push({ tipo: 'tabela', head: ['Conta', 'Valor'], body: [['A', 'R$ 1,00']], foot: ['Total', 'R$ 1,00'], dir: [1] }); window.__D.financeiro = D; verDoc(D, { formato: 'a4' }); },
 };
 window.__D = {};
-window.__assin = (sels) => sels.map((sel) => { const e = document.querySelector(sel); if (!e) return sel + ':-'; const cs = getComputedStyle(e); let s = ''; for (let i = 0; i < cs.length; i++) { const p = cs[i]; s += p + ':' + cs.getPropertyValue(p) + ';'; } const b = getComputedStyle(e, '::before'); s += '|before:' + b.content + b.height + b.backgroundImage; return sel + ' ' + s; }).join('\\n');`;
+window.__assin = (sels) => sels.map((sel) => { const e = document.querySelector(sel); if (!e) return sel + ':-'; const cs = getComputedStyle(e); const ps = []; for (let i = 0; i < cs.length; i++) { const p = cs[i]; ps.push(p + ':' + cs.getPropertyValue(p)); } let s = ps.sort().join(';'); const b = getComputedStyle(e, '::before'); s += '|before:' + b.content + b.height + b.backgroundImage; return sel + ' ' + s; }).join('\\n');`;
 const SELS = ['#fvdDoc', '#fvdDoc .fvd-band', '#fvdDoc .fvd-band-tit', '#fvdDoc .fvd-tit', '#fvdDoc .fvd-setor', '#fvdDoc .fvd-meta', '#fvdDoc .fvd-quadro', '#fvdDoc .fvd-rot', '#fvdDoc .fvd-tb th', '#fvdDoc .fvd-tb td', '#fvdDoc .fvd-ind > div', '#fvdDoc .fvd-ass', '#fvdDoc .fvd-rod', '.fv-topo', '.fv-topo .btn', '.fvd-fundo'];
 
 const novaPagina = async (ctx, url, vidro) => {
@@ -164,7 +164,8 @@ try {
     const dados = await ev(page, () => ({ texto: document.querySelector('#printDoc .fvd').textContent.replace(/\s+/g, ' ').trim(), larg: document.querySelector('#printDoc .fvd').getBoundingClientRect().width }));
     const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
     const n = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
-    const a4 = /\/MediaBox\s*\[\s*0\s+0\s+595\.\d+\s+841\.\d+\s*\]/.test(pdf.toString('latin1')) || /\/MediaBox\s*\[\s*0\s+0\s+595/.test(pdf.toString('latin1'));
+    const mb = /\/MediaBox\s*\[\s*0\s+0\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s*\]/.exec(pdf.toString('latin1'));
+    const a4 = !!mb && Math.abs(+mb[1] - 595) < 3 && Math.abs(+mb[2] - 842) < 3;
     await ev(page, () => { document.getElementById('printDoc').remove(); document.body.classList.remove('imprime-doc'); });
     return { n, texto: dados.texto, a4 };
   };
@@ -204,8 +205,8 @@ try {
   ok(barra.pdf === 'PDF' && /Exportar PDF/.test(barra.aria) && barra.word === 'Word', 'botões com o nome curto do desenho; o nome de sempre fica no aria-label');
   // PDF e Word: as MESMAS funções dos botões de sempre
   await ev(A, () => { window.__ch = []; window.emitirPdfDoc = async (D) => { window.__ch.push(['pdf', D === DOC_VER.D]); return true; }; window.baixarWordDoc = async (D) => { window.__ch.push(['word', D === DOC_VER.D]); return true; }; });
-  await A.click('.vdp-abas [data-vdp-ab="pdf"]'); await A.click('.vdp-abas [data-vdp-ab="word"]'); await dormir(300);
-  await A.click('#dxPdf'); await dormir(200);
+  await A.click('.vdp-abas [data-vdp-ab="pdf"]'); await dormir(1800); await A.click('.vdp-abas [data-vdp-ab="word"]'); await dormir(2800);
+  await ev(A, () => document.getElementById('dxPdf').click()); await dormir(500); // o botão de sempre, apertado direto: mesma função, mesmo documento
   ok(JSON.stringify(await ev(A, () => window.__ch)) === JSON.stringify([['pdf', true], ['word', true], ['pdf', true]]), 'as abas PDF e Word chamam a mesma geração do botão de sempre, com o mesmo documento');
   // trilha
   await A.click('.vdp-mig a[data-vdp-cr="ini"]'); await dormir(700);
@@ -257,11 +258,15 @@ try {
   await A.click('.vdp-abas [data-vdp-ab="xlsx"]'); await dormir(700);
   ok((await ev(A, () => window.__arq.length)) === 1, 'aba Excel gera um arquivo (sem a biblioteca de Excel offline, sai em CSV, como o botão de sempre)');
   // outro relatório do painel abre o visualizador dele
-  await A.click('.vdp-lado .vdp-chips button[data-vdp-rel="r19"]'); await dormir(2200);
-  const r19 = await ev(A, () => ({ hash: location.hash, tit: (document.querySelector('#fvdDoc .fvd-tit') || {}).textContent, on: (document.querySelector('.vdp-lado .vdp-chips button.on') || {}).dataset && document.querySelector('.vdp-lado .vdp-chips button.on').dataset.vdpRel }));
-  ok(r19.hash === '#/documento' && /VALES E ADIANTAMENTOS/i.test(r19.tit) && r19.on === 'r19', `o botão "Vales" do painel abre o relatório de vales no visualizador (${r19.tit})`);
+  await A.click('.vdp-lado .vdp-chips button[data-vdp-rel="r1"]'); await dormir(2400);
+  const r1 = await ev(A, () => ({ hash: location.hash, tit: (document.querySelector('#fvdDoc .fvd-tit') || {}).textContent, on: (document.querySelector('.vdp-lado .vdp-chips button.on') || {}).dataset && document.querySelector('.vdp-lado .vdp-chips button.on').dataset.vdpRel }));
+  ok(r1.hash === '#/documento' && /RELAÇÃO COMPLETA DOS FUNCIONÁRIOS/i.test(r1.tit) && r1.on === 'r1', `o botão "Relação de funcionários" do painel abre aquele relatório no visualizador (${r1.tit})`);
   await abrirRel(A, 'r18');
-  ok((await ev(A, () => [...document.querySelectorAll('.vdp-lado .vdp-chips button')].map((b) => b.dataset.vdpRel))).includes('r7') && /Produção/i.test(await ev(A, () => document.querySelector('#fvdDoc .fvd-tit').textContent)), 'Produção por funcionário: painel com os relatórios parentes e a folha do relatório');
+  const chips18 = await ev(A, () => [...document.querySelectorAll('.vdp-lado .vdp-chips button')].map((b) => b.dataset.vdpRel));
+  ok(chips18.includes('r7') && chips18.includes('r19') && /Produção/i.test(await ev(A, () => document.querySelector('#fvdDoc .fvd-tit').textContent)), 'Produção por funcionário: painel com os relatórios parentes (Ponto, Vales, Folha)');
+  await A.click('.vdp-lado .vdp-chips button[data-vdp-rel="r19"]'); await dormir(2400);
+  const r19 = await ev(A, () => ({ hash: location.hash, tit: (document.querySelector('#fvdDoc .fvd-tit') || {}).textContent }));
+  ok(r19.hash === '#/documento' && /VALES E ADIANTAMENTOS/i.test(r19.tit), `o botão "Vales" do painel abre o relatório de vales no visualizador (${r19.tit})`);
 
   console.log('\n9. comprovante de marcação de ponto: a janela do ponto facial ganha o documento (cupom 80/58 e A4)');
   await ev(A, () => JBNAV.ir('#/pontoGestao/historico')); await dormir(1800);
@@ -271,7 +276,7 @@ try {
   await A.click('[data-vdp-doc]'); await dormir(1600);
   const dm = await ev(A, () => ({ hash: location.hash, cupom: !!document.querySelector('.cupom'), texto: (document.querySelector('.cupom') || document.getElementById('fvdDoc')).textContent.replace(/\s+/g, ' '), tit: document.querySelector('.fv-topo .dc-tt b').textContent }));
   ok(dm.hash === '#/documento' && dm.cupom && /Comprovante de marcação de ponto/i.test(dm.tit + ' ' + dm.texto), 'abre o visualizador, no cupom, com o título do comprovante');
-  const semEmpresa = modal.pares.filter(([a]) => !/^(Empregador|Contratante)$/.test(a)); // a empresa já está no alto do cupom
+  const semEmpresa = modal.pares.filter(([a, b]) => !/^(Empregador|Contratante)$/.test(a) && b !== '—'); // a empresa já está no alto do cupom e o cupom de sempre não imprime linha sem valor
   ok(semEmpresa.every(([a, b]) => dm.texto.includes(a) && dm.texto.includes(b)), `as ${semEmpresa.length} linhas da janela (rótulo e valor) estão no cupom`);
   await ev(A, () => { const D = DOC_VER.D; verDoc(D, { formato: 'a4' }); }); await dormir(900);
   const a4 = await ev(A, () => ({ txt: document.getElementById('fvdDoc').textContent.replace(/\s+/g, ' '), papel: document.getElementById('fvdDoc').classList.contains('vdp-papel') }));

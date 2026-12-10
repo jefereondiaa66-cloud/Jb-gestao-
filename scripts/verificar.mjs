@@ -1367,6 +1367,33 @@ teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, s
   if (ci) assert.ok(ci.includes('node scripts/testar-vidro-pessoal-3.mjs'), 'teste da parte 3 (rescisões, pessoas, documentos, relatórios, empresa, janelas e celular) roda na conferência automática');
 });
 
+teste('vidro', 'Documentos do Setor Pessoal no Vidro claro (V244): só a pintura da folha e atalhos do visualizador; só com a chave, só nos documentos do DP; o texto e a ordem do documento não mudam; nada é gravado', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const m = /<style id="vidro-dp-5">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'aparência do vidro-dp-5');
+  const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
+  const regras = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length > 120, 'regras lidas em vidro-dp-5');
+  const PREFIXOS = [/^html\.vis-vc \.fvd\.vdp-papel(\.[\w-]+|:not\([^)]*\))*(\s|$|:|>)/, /^html\.vis-vc #printDoc \.fvd\.vdp-papel(\.[\w-]+)*(\s|$|:|>)/, /^html\.vis-vc body\.vc-dpdoc(\.imprime-doc)?(\s|$|:)/];
+  for (const r of regras) for (const sel of partes(r[1])) assert.ok(PREFIXOS.some((re) => re.test(sel)), 'regra fora da chave e dos documentos do DP: ' + sel);
+  assert.ok(!/visibility\s*:|pointer-events|opacity\s*:|url\(|@import/.test(css), 'nada travado nem buscado de fora');
+  const lista = regras.filter((r) => /display\s*:\s*none/.test(r[2])).flatMap((r) => partes(r[1]).map((x) => x.replace(/^html\.vis-vc (body\.vc-dpdoc|\.fvd\.vdp-papel)\s*/, '')));
+  assert.deepEqual([...new Set(lista)].sort(), ['.dc-fluxo', '.fvd-rod-l b:before', '.fvd-rot:before', '.vdp-so'].sort(), 'só enfeite ou duplicata exata some (o passo a passo duplica os botões; o rótulo de sempre fica no aria-label; marcadores)');
+  assert.ok(/html\.vis-vc \.fvd\.vdp-papel::before\{content:""/.test(css) && /linear-gradient\(90deg,#ff333d/.test(css), 'faixa vermelha no topo da folha');
+  assert.ok(/@media print\{[\s\S]*html\.vis-vc #printDoc \.fvd\.vdp-papel\{[^}]*font-size:9\.6pt/.test(m[1]), 'a impressão tem a regra própria (mesma folha A4)');
+  const j = /<script id="vidro-dp-5">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco vidro-dp-5'); const b = j[1];
+  assert.ok(b.includes("const ligado=()=>document.documentElement.matches('.vis-vc');"), 'só com a chave');
+  assert.ok(!/classList\.(add|toggle|remove)\(\s*['"]vis-vc|className\s*\+?=[^;\n]*vis-vc/.test(b), 'não liga a chave por conta própria');
+  assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
+  assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|gravarVersao|chamar|fetch)\s*\(/.test(b) && !/\.set\(|localStorage|jbcore|execute_sql/.test(b), 'não grava nada: só lê o que o programa já tem');
+  assert.ok(b.includes("a.classList.add('vdp-papel')") && b.includes("carimboDoc(D).setor===nomeSetorDoc('dp')"), 'a folha só recebe a classe, e só se o documento é do Setor Pessoal');
+  assert.ok(!/#fvdDoc[^;\n]*(innerHTML|textContent|innerText|insertBefore|appendChild|remove\()/.test(b) && !/a\.(innerHTML|textContent)\s*=/.test(b), 'o código não mexe no texto da folha');
+  assert.ok(b.includes('const exp0=exportar;') && b.includes('return r};') && b.includes('exp0(k,a.nome,a.cols,a.rows,a.titulo,a.opc)'), 'o embrulho do exportar devolve o mesmo resultado; Excel e CSV chamam a mesma função de sempre');
+  assert.ok(b.includes("p.click()") && b.includes("'#dxPdf,#dvPdf'") && b.includes("'#dxWord,#dvBaixar'"), 'as abas PDF e Word apertam os botões de sempre');
+  assert.ok(b.includes('obs.observe(document.body,{childList:true})') && b.includes('if(obs)obs.disconnect();') && b.includes('queueMicrotask(vestir)'), 'um observador só, agendado e desligado enquanto veste');
+  assert.ok(/class="dc-fluxo|dc-fluxo/.test(css) && !b.includes('dc-fluxo'), 'o passo a passo de sempre não é removido: só escondido pela folha de estilo');
+  if (ci) assert.ok(ci.includes('node scripts/testar-vidro-pessoal-4.mjs'), 'teste da parte 4 (documentos) roda na conferência automática');
+});
+
 teste('producao-mes', 'Maromba, Paradas e Desenforna abrem no mês atual e a média por hora usa só os dias com horário (V208); só o filtro inicial e o texto dos cartões mudam', () => {
   const app = ler('app/jb-gestao.html');
   const j = /<script id="prod-mes-v208">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco da V208'); const b = j[1];
