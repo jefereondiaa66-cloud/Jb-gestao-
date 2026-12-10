@@ -21,8 +21,10 @@ import { sementeDP, sementeDP3 } from './lib/semente-dp.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const servidorFalso = readFileSync(join(RAIZ, 'scripts/lib/servidor-falso.mjs'), 'utf8').replace(/^export /m, '');
+const ARQ_ALT = process.env.JB_HTML || '';   // testa outra cópia do programa (usado para provar que o teste pega o defeito); sem isso, saida/claude.html
 const http = createServer((rq, res) => {
   const u = decodeURIComponent(rq.url.split('?')[0]);
+  if (ARQ_ALT && u === '/saida/claude.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(readFileSync(ARQ_ALT)); return; }
   const p = join(RAIZ, u === '/' ? 'saida/claude.html' : u);
   if (!p.startsWith(RAIZ) || !existsSync(p) || statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'content-type': p.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' });
@@ -117,6 +119,16 @@ try {
   const m1 = await pesquisar('jul/');
   const m2 = await pesquisar('nov/');
   ok(m0.length >= 2 && m1.length === 1 && /^jul\//.test(m1[0]) && m2.length >= 1 && m2.every((t) => /^nov\//.test(t)), `Relatório r26: pesquisar o mês ("jul/", "nov/") filtra as linhas (${m0.length} → ${m1.length} e ${m2.length})`);
+  /* V246: a pesquisa tem de achar o que está escrito em QUALQUER coluna (valor em reais, situação), não só a primeira */
+  const todas26 = await pesquisar('');
+  const val26 = (todas26.map((t) => (/R\$[\s\u00a0]?([1-9][\d.]*,\d{2})/.exec(t) || [])[1]).find(Boolean)) || '';
+  const v26 = await pesquisar('R$ ' + val26);   // o valor digitado com espaço normal
+  const nVal = todas26.filter((t) => t.replace(/\u00a0/g, ' ').includes(val26)).length;
+  ok(val26 && v26.length >= 1 && v26.length === nVal, `Relatório r26: o valor "R$ ${val26}" (coluna de valor, digitado com espaço normal) acha as ${nVal} linhas que o mostram (achou ${v26.length})`);
+  const nFech = todas26.filter((t) => /fechada/i.test(t)).length;
+  const f26 = await pesquisar('Fechada');
+  ok(nFech >= 1 && f26.length === nFech, `Relatório r26: o texto da coluna "Folha" ("Fechada") acha as ${nFech} linhas (achou ${f26.length})`);
+  await pesquisar('');
 
   console.log('\n5. alertas: abrir a tela não grava nada');
   await chave(true); await ir('painel', 1200);

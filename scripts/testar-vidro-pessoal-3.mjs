@@ -323,14 +323,15 @@ try {
   }
   await ev(() => definirVidro(true)); await page.waitForTimeout(1000);
   await ir('afastamentos/novo', 1300);
-  ok((await q('#camada .gaveta[data-vdp="afastamentos"] .vdp-jseg')) && (await q('#camada .vdp-jrose')) && (await q('#camada .vdp-jdica')) && (await q('#camada [data-vdp-pend]')), 'a janela tem seletor segmentado, faixa rosada, dica e "Salvar como pendente"');
+  ok((await q('#camada .gaveta[data-vdp="afastamentos"] .vdp-jseg')) && (await q('#camada .vdp-jrose')) && (await q('#camada .vdp-jdica')) && !(await q('#camada [data-vdp-pend]')), 'a janela tem seletor segmentado, faixa rosada e dica; sem "Salvar como pendente" (V246: em afastamento "Em andamento" é o afastamento em curso, não uma pendência)');
   ok(await ev(() => document.querySelector('#camada [data-k="tipo"]').classList.contains('vdp-selhid') && document.querySelectorAll('#camada [data-k="tipo"]').length === 1), 'o seletor de sempre continua no formulário (só escondido): o valor é o dele');
   await ev(() => fecharRota()); await page.waitForTimeout(400);
-  await ir('afastamentos/novo', 1300);
-  await page.selectOption('#camada [data-k="funcionarioId"]', 'f06'); await page.selectOption('#camada [data-k="tipo"]', 'Doença (atestado ou INSS)'); await page.fill('#camada [data-k="inicio"]', '2026-12-03'); await page.dispatchEvent('#camada [data-k="inicio"]', 'change');
-  await page.selectOption('#camada [data-k="situacao"]', 'Encerrado');
+  await ir('desligamentos/novo', 1300);
+  await page.selectOption('#camada [data-k="funcionarioId"]', 'f08'); await page.fill('#camada [data-k="data"]', '2026-12-04'); await page.dispatchEvent('#camada [data-k="data"]', 'change');
+  await ev(() => { const dispara = (x) => { x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); }; const t = document.querySelector('#camada [data-k="tipo"]'); t.value = [...t.options].find((o) => o.value).value; dispara(t); const sit = document.querySelector('#camada [data-k="situacao"]'); sit.value = 'Concluído'; dispara(sit); });
+  ok(await q('#camada [data-vdp-pend]'), 'rescisão nova: oferece "Salvar como pendente" (Em andamento = ainda não concluída)');
   await page.click('#camada [data-vdp-pend]'); await page.waitForTimeout(1500);
-  ok((await ev(() => (DATA.afastamentos.find((r) => r.funcionarioId === 'f06' && r.inicio === '2026-12-03') || {}).situacao)) === 'Em andamento', '"Salvar como pendente" grava com a situação Em andamento');
+  ok((await ev(() => (DATA.desligamentos.find((r) => r.funcionarioId === 'f08') || {}).situacao)) === 'Em andamento', '"Salvar como pendente" grava com a situação Em andamento');
   if (await q('#camada .gaveta')) await ev(() => fecharRota());
 
   /* faixas rosadas de férias e de rescisão: o que o formulário calcula, conferido por fora */

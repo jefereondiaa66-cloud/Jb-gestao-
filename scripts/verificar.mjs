@@ -1395,6 +1395,46 @@ teste('vidro', 'Documentos do Setor Pessoal no Vidro claro (V244): só a pintura
   if (ci) assert.ok(ci.includes('node scripts/testar-vidro-pessoal-4.mjs'), 'teste da parte 4 (documentos) roda na conferência automática');
 });
 
+teste('vidro', 'Setor Pessoal no Vidro claro, parte 6 (V246): impressão em A4 deitada sem cortar colunas, tabelas com "Mostrar mais" de verdade, pesquisa por qualquer coluna, janelas que cabem no celular e painel da inteligência que fecha', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const bloco = (id) => { const j = new RegExp('<script id="' + id + '">([\\s\\S]*?)</script>').exec(app); assert.ok(j, 'bloco ' + id); return j[1]; };
+  const est = (id) => { const j = new RegExp('<style id="' + id + '">([\\s\\S]*?)</style>').exec(app); assert.ok(j, 'aparência ' + id); return j[1]; };
+  /* 1. impressão: documento largo sai deitado (a página nomeada vale mais que a regra de sempre), a tabela cabe na folha e nenhuma palavra é cortada no meio */
+  const css5 = est('vidro-dp-5');
+  assert.ok(/html\.vis-vc body\.vc-dpdoc\.imprime-doc #printDoc\.folha:has\(\.fvd\.vdp-papel\.paisagem\)\{page:jbpaisagem\}/.test(css5), 'documento do DP em paisagem imprime em A4 deitada (page:jbpaisagem)');
+  assert.ok(/#printDoc \.fvd\.vdp-papel \.fvd-tw\{overflow:visible;max-width:100%\}/.test(css5) && /\.fvd-tb th,html\.vis-vc #printDoc \.fvd\.vdp-papel \.fvd-tb td\{overflow-wrap:break-word\}/.test(css5) && !/overflow-wrap:anywhere/.test(css5), 'a tabela impressa cabe na folha e só quebra palavra que não cabe sozinha');
+  assert.ok(!/\.fvd-tw\{[^}]*overflow-x:auto/.test(css5.slice(css5.indexOf('@media print'))), 'na impressão a tabela não rola (não corta)');
+  const b5 = bloco('vidro-dp-5');
+  assert.ok(b5.includes("s.className='vdp-dest-sit';s.setAttribute('aria-hidden','true')") && /\.vdp-dest-sit\{display:none\}/.test(css5), 'o selo "Aberta/Fechada" é só visual: aria-hidden e some na impressão');
+  /* 2. tabelas: quem monta as linhas passa TODAS e a tabela corta uma vez só pelo limite (não se corta antes) */
+  const b3 = bloco('vidro-dp-3'), b4r = bloco('vidro-dp-4');
+  assert.equal((b3.match(/\.slice\(0,\s*st\.lim\)/g) || []).length, 1, 'a tabela corta pelo limite uma única vez, dentro dela');
+  assert.ok(!/\.slice\(0,\s*st\.lim/.test(b4r) && !/\.slice\(0,\s*\(?st\.lim/.test(bloco('vidro-dp-2')), 'ninguém corta as linhas antes de entregar à tabela (o "Mostrar mais" funciona)');
+  assert.ok(b3.includes('const semResultado=') && b3.includes('data-vdp-limpar') && b3.includes('Limpar busca'), 'pesquisa sem resultado diz que nada bate e oferece "Limpar busca"');
+  assert.ok(bloco('vidro-dp').includes('\\u00a0') && b5.includes('\\u00a0'), 'a pesquisa trata o espaço sem quebra dos valores em reais como espaço comum');
+  /* 3. janelas: no celular a janela é a tela inteira (corpo rola, rodapé fixo) e no computador respeita a altura visível */
+  const c4 = est('vidro-dp-4');
+  assert.ok(/\[data-vdp-compact\][^{}]*\{[^{}]*width:100%!important;height:100%!important;max-height:100%!important/.test(c4), 'celular: janela compacta ocupa a tela, sem sobrar');
+  assert.ok(/\.gav-pe\{padding:10px 16px calc\(12px \+ env\(safe-area-inset-bottom,0px\)\)!important\}/.test(c4), 'celular: o rodapé respeita a área segura');
+  assert.ok(/max-height:calc\(100vh - var\(--abas-h,0px\) - 16px\)/.test(c4), 'computador: a janela nunca passa da altura visível');
+  /* 4. painel da inteligência: camada do programa (o Voltar fecha antes de sair), Esc de qualquer lugar, fecha ao trocar de tela, botão do alto vira "Fechar" */
+  const ia = bloco('vidro-dp-4');
+  assert.ok(ia.includes("a.className='veu vdp-iad'") && ia.includes('data-vdp-iad-x data-r="0"'), 'o painel é uma camada do programa e o X fecha pelo caminho de sempre');
+  assert.ok(ia.includes("window.addEventListener('hashchange',aoRota)") && ia.includes("document.addEventListener('keydown',aoEsc,true)") && ia.includes("'Fechar o painel da inteligência'"), 'fecha ao trocar de tela, com Esc de qualquer lugar, e o botão do alto vira "Fechar"');
+  /* 5. janelas de registro já salvo, ficha, navegação */
+  const j4 = bloco('vidro-dp-4');
+  assert.ok(j4.includes("window.__vdpJanObs=true") && j4.includes('const PEND={desligamentos:1,admissoes:1};') && j4.includes("(novo||(salvo&&salvo.situacao==='Em andamento'))"), 'janela de registro salvo recebe o desenho; "Salvar como pendente" só onde Em andamento é pendência e nunca em registro encerrado');
+  assert.ok(j4.includes('function extraFunc(g,form)') && j4.includes("k:'valeTransporte'"), 'funcionário já cadastrado mostra e grava o vale-transporte');
+  const b2 = bloco('vidro-dp-2');
+  assert.ok(b2.includes('function fpSecao(f,fx,k)') && b2.includes('vdp-pisca'), '"Contrato e salário" leva e rola até o contrato');
+  const b1 = bloco('vidro-dp');
+  assert.ok(b1.includes("'pontoFacial'") && b1.includes('const clicado=m=>') && b1.includes('MSIM.area=a.g'), 'Ponto facial com faixa e trilha; a tela de dois setores marca o setor de onde se veio');
+  assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b1 + b2 + b3 + b4r + b5), 'navegação só pelo JBNAV');
+  const b212 = bloco('v212-lanc-geral');
+  assert.ok(b212.includes("new DOMParser().parseFromString(String(h==null?'':h),'text/html').body.textContent.trim()") && !b212.includes("d.innerHTML=String(h==null"), 'o texto puro do quadro "Lançamentos do setor" lê num documento inerte (DOMParser), não num <div> solto');
+  if (ci) { for (const n of ['5', '6']) assert.ok(ci.includes('node scripts/testar-vidro-pessoal-' + n + '.mjs'), 'teste da parte ' + n + ' roda na conferência automática'); }
+});
+
 teste('producao-mes', 'Maromba, Paradas e Desenforna abrem no mês atual e a média por hora usa só os dias com horário (V208); só o filtro inicial e o texto dos cartões mudam', () => {
   const app = ler('app/jb-gestao.html');
   const j = /<script id="prod-mes-v208">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco da V208'); const b = j[1];
