@@ -285,7 +285,7 @@ try {
 
   console.log('\n12. JB Inteligência: atalhos');
   await ir('ia', 1200);
-  await ev(() => { UIIA.msgs = [{ r: 'u', txt: 'quem fez mais hora extra?' }, { r: 'a', txt: 'José fez 38 h de hora extra.' }]; JB_VIDRO_DP4.ia.abrir(); }); await page.waitForTimeout(1000);   /* V245: com a chave a IA é um painel lateral por cima da tela */
+  await ev(() => { UIIA.msgs = [{ r: 'u', txt: 'quem fez mais hora extra?' }, { r: 'a', txt: 'José fez 38 h de hora extra.' }]; JB_VIDRO_DP4.ia.fechar(); JB_VIDRO_DP4.ia.abrir(); }); await page.waitForTimeout(1000);   /* V245: com a chave a IA é um painel lateral por cima da tela */
   ok(await q('.vdp-iad'), 'a IA abre como painel lateral (por cima do Início) e não troca de tela');
   if (await q('.vdp-iad .vdp-iach .vdp-bt')) { await page.click('.vdp-iad .vdp-iach .vdp-bt'); await page.waitForTimeout(900); ok((await ev(() => location.hash)) === '#/horasExtras', 'o atalho "Ver horas extras" abre a tela de horas extras'); }
   else ok(false, 'IA: o atalho da resposta apareceu');
@@ -335,7 +335,7 @@ try {
 
   /* faixas rosadas de férias e de rescisão: o que o formulário calcula, conferido por fora */
   await ir('ferias/novo', 1300);
-  await page.selectOption('#camada [data-k="funcionarioId"]', 'f01'); await page.fill('#camada [data-k="dias"]', '30'); await page.dispatchEvent('#camada [data-k="dias"]', 'change'); await page.waitForTimeout(500);
+  await page.selectOption('#camada [data-k="funcionarioId"]', 'f01'); await ev(() => { const e = document.querySelector('#camada [data-k="dias"]'); e.value = '30'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(500);   /* V245: os dias viram abas (30 / 20 + abono / 15 + 15); o campo de sempre continua lá, só escondido */
   const FER = await ev(() => { const sal = salarioF('f01'); const base = sal / 30 * 30, terco = base / 3, tot = base + terco; const inss = calcINSS(tot).valor; const ir = calcIRRF(tot, depsIRRF('f01'), inss).valor; return { base, terco, tot, liq: tot - inss - ir }; });
   const rosaF = await ev(() => [...document.querySelectorAll('#camada .vdp-jrose b')].map((b) => b.textContent));
   ok(nb(rosaF[0]) === nb(await moeda(FER.base)) && nb(rosaF[1]) === nb(await moeda(FER.terco)) && nb(rosaF[2]) === nb(await moeda(FER.tot)), 'férias: faixa rosada = salário ÷ 30 × dias, 1/3 constitucional e total bruto (conta por fora)');

@@ -100,6 +100,34 @@ Resultado (10/12/2026): `verificar.mjs` 166/166; `testar-vidro-pessoal-4.mjs` 11
 `testar-pendencias` e `testar-ponto-facial` tudo certo. Com a chave FORÇADA (cópia fora do repositório com `aplicarVidro` sempre ligada): documentos, comprovante do lançamento, contratos, adicionais, pendências e ponto facial passam;
 `testar-relatorios-documentos` falha nas mesmas 2 conferências de OUTROS setores de antes (Almoxarifado/Paletes/Barro e aba Relatórios do Fiscal). Desempenho: com a tela parada o observador roda zero vezes (3 s) e cada vestir leva 0 a 1 ms.
 
+## Parte 5 (V245) · Correção depois da revisão independente das partes 1 a 4 (10/12/2026)
+Uma revisão independente achou 13 problemas. Tudo o que é código novo continua só com a chave "Vidro claro" ligada, só no Setor Pessoal, e sem nenhum dado novo guardado fora dos campos aditivos citados abaixo.
+
+### O que foi corrigido
+1. **Conferência da folha: ícones esticados.** A regra do checklist do desligamento (`.vdp-ck span{flex:1}`) pegava os ícones da conferência. Agora vale só para `label.vdp-ck`; os `.vdp-cki` medem 30 x 30 px (teste novo, também no celular).
+2. **Relatórios › Lançamentos do setor: menu "Ações do lançamento" perdido.** A tabela nova ganhou a coluna "Ações" com o botão "⋯", que abre o MESMO menu da tela de sempre (`JB_LANC_FILTROS.itensMenu` e `abrirMenuMais`). O teste confere que os itens são idênticos aos da tela sem a chave.
+3. **Pesquisa só olhava o nome do funcionário.** Nas tabelas novas (Dependentes, Contratos, relatórios r20/r21/r26...) a pesquisa agora olha o texto de TODAS as colunas (e o nome do funcionário). Ex.: nome do dependente, "C-001", "jul/".
+4. **Alertas gravava só por abrir a tela.** `registrarResolvidas` agora só guarda na memória; a data de "resolvida" vai para o banco junto com a próxima ação da pessoa (marcar como lido), como a tela antiga. Abrir `#/alertas` não grava mais nada (teste novo e frase da `verificar.mjs` ajustada).
+5. **Janelas do desenho** (Nova admissão, Cálculo de férias, Alteração salarial, Novo afastamento, Lançar exame, Nova rescisão): janela compacta de 782 px sobre os MESMOS campos (mesmos `data-k`, mesmo `form#frm`, mesmo Salvar). Escolhas viram abas, o resumo (volta ao trabalho, pagar até, dias, custo) é calculado ao vivo, a admissão tem 4 passos (Dados pessoais, Contrato, Jornada e pagamento, Conferir) e o que o desenho não mostra de cara fica em "Mais campos". Campos novos, só aditivos (ficam no próprio registro, mesmo gravador e mesma permissão): `comunicadoEm` (rescisão), `cid` e `beneficioInss` (afastamento), `adiantar13` e `avisoEm` (férias), `valeTransporte` (admissão). Registro aberto pela lista usa a janela de sempre e não perde esses campos ao salvar. Desligar a chave com a janela aberta devolve cada campo ao lugar de sempre. Arquivo-fonte: `vidro-dp-4-jan2.js`.
+6. **JB Inteligência (p. 231).** Com a chave, o botão da IA do alto e a rota `#/ia` abrem o painel lateral de 558 px por cima da tela (o mesmo chat: `telaIA`, `perguntarIA`, `UIIA`), com chips, botões que abrem a tela certa e campo fixo no rodapé. Sem a chave, a tela de IA de sempre.
+7. **Documentos (p. 297 a 302).** Holerite e recibo ganham, só na tela do visualizador, os quadros do desenho (Proventos / Descontos / Líquido; Dias / Diárias / A receber) e o selo da situação (Aberta/Fechada). Eles só REPETEM valores que já estão no texto da folha (cada valor é conferido contra o texto antes de aparecer), não fazem conta nenhuma e somem na impressão: o papel, o PDF e o Word são o documento de sempre.
+10. **Gestão do ponto › Marcações de hoje.** Clicar na linha agora abre o mesmo destino do olho.
+11. **Botões renomeados.** "Fechar a folha" voltou a dizer o mês ("Fechar folha de dezembro de 2026"); os demais nomes do desenho ficam (mesmo botão, mesma função, conferido nos testes).
+13. **Cabeçalho.** Em Gestão do ponto e Cadastros faciais o seletor do alto diz "Setor Pessoal"; a faixa de Exames marca "Pessoas".
+
+### O que foi contestado ou ficou pendente (e por quê)
+- **8. Páginas ao imprimir (holerite 2 para 1, relatório longo 6 para 5):** é de propósito. O desenho (p. 297) mostra o holerite em "Página 1 de 1". O texto impresso é idêntico (teste da parte 4); só o espaçamento ficou mais justo.
+- **12. Ouvintes de `hashchange` crescendo (28 para 57 em 30 trocas):** não vem do Setor Pessoal. O revisor mediu o mesmo numa cópia sem os blocos do DP e com a chave desligada. Cada bloco novo registra o seu ouvinte uma única vez, na carga. Pendência do programa-base, fora desta área.
+- **7. "Enviar a todos (52)":** precisa de um serviço de WhatsApp por funcionário (a função `jb-whatsapp` só manda o resumo diário aos donos). Pendência de serviço.
+- **7. "Aviso e recibo de férias" e "Termo de quitação":** dependem de texto jurídico aprovado pelo dono/contador. Não foram criados.
+- **Ponto facial (p. 240), p. 264 (celular do funcionário), p. 230 (só abre para 2 usuários) e câmera de Cadastros faciais (p. 270):** dependem de câmera real, de login do funcionário e de coleção nova de pedidos; ficam pendentes.
+- **13. Novo e Dez/26 no alto de Gestão do ponto e Cadastros faciais:** esses dois botões só existem no cabeçalho do modo Setor Pessoal completo; mexer nisso é mexer no cabeçalho de todos os setores.
+- **Importar planilha, Cargos e telas de listas pequenas** (p. 238, 239 e outras): continuam como na parte anterior.
+
+### Testes (parte 5)
+`node scripts/testar-vidro-pessoal-5.mjs` (navegador, dados fictícios): ícones de 30 px; menu de ações das linhas igual ao da tela de sempre; pesquisa por coluna que não é o nome; abrir alertas não grava; as seis janelas (mesmos campos, Salvar grava o mesmo registro, campos novos gravados, 4 passos, sem a chave a janela de sempre); painel da IA (abre, botão da resposta, fecha, sem chave); clique na linha do ponto; chip e faixa; celular de 390 px. `testar-vidro-pessoal-4.mjs` ganhou a conferência dos quadros (números iguais à conta do programa, somem na impressão). `testar-janelas.mjs` e `testar-lanc-filtros.mjs` passaram a aceitar o layout novo e rolam antes de clicar, para rodar também com a chave forçada.
+RESULTADO_P5
+
 ## Como desfazer
 Desligar a chave Vidro claro (cada pessoa, ou o dono para todos) volta tudo ao de sempre. Para tirar o código: apagar os blocos `vidro-dp-5` e `vidro-dp-4` e o campo `cargosInfo` de `config/empresa`
 (opcional: o campo é ignorado por todo o resto do programa).

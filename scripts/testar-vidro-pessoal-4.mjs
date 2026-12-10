@@ -152,13 +152,13 @@ try {
   const sitH = await ev(A, () => { const f = folhaDo(COMP.mes); return f ? f.situacao : 'Aberta'; });
   ok(guarda.holerite.on.destaque[0] === sitH, `holerite: o selo mostra a situação da folha do mês ("${sitH}")`);
   ok(CASOS.filter((c) => c !== 'holerite').every((c) => guarda[c].on.destaque.length === 0), 'os outros documentos (vale, diária, férias, advertência, rescisão, contrato, quinzena) não ganham quadro nenhum');
-  const rec = await ev(A, () => { definirVidro(true); const todos = itensFolha(COMP.mes, {}); const i = todos.find((x) => x.diasTrab > 0) || todos[0]; verDoc(docRecibo(i, COMP.mes, null), { formato: 'a4' }); return { total: fMoeda(i.total), dias: i.diasTrab, diarias: fMoeda(i.diarias) }; });
+  const rec = await ev(A, () => { definirVidro(true); const todos = itensFolha(COMP.mes, {}); const i = todos.find((x) => x.diasTrab > 0) || todos[0]; verDoc(docRecibo(i, COMP.mes, null), { formato: 'a4' }); return { total: fMoeda(i.total), dias: i.diasTrab, diarias: fMoeda(i.diarias), temDiarias: !!i.diarias }; });
   await dormir(1500);
   const dR = await ev(A, () => [...document.querySelectorAll('#fvdDoc .vdp-dest')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()).join('|'));
-  ok(dR.includes('A receber ' + nb(rec.total)) && (!rec.dias || (dR.includes('Dias ' + rec.dias) && dR.includes('Diárias ' + nb(rec.diarias)))), `recibo: quadros Dias / Diárias / A receber com os números do recibo (${dR})`);
+  ok(dR.includes('A receber ' + nb(rec.total)) && (!rec.dias || !rec.temDiarias || (dR.includes('Dias ' + rec.dias) && dR.includes('Diárias ' + nb(rec.diarias)))), `recibo: quadros Dias / Diárias / A receber com os números do recibo (${dR})`);
   await A.emulateMedia({ media: 'print' });
   const dImp = await ev(A, () => { const f = document.getElementById('fvdDoc'); const c = f.cloneNode(true); c.removeAttribute('id'); const box = document.createElement('div'); box.id = 'printDoc'; box.style.display = 'block'; box.appendChild(c); document.body.appendChild(box); const r = [...box.querySelectorAll('.vdp-dest,.vdp-dest-sit')].map((x) => getComputedStyle(x).display); box.remove(); return r; });
-  await A.emulateMedia({ media: 'screen' });
+  await A.emulateMedia({ media: null });
   ok(dImp.length >= 1 && dImp.every((d) => d === 'none'), 'na impressão os quadros de destaque somem (o papel é o documento de sempre)');
 
   console.log('\n4. relatórios: Ponto e horas extras, Produção por funcionário, Vales e adiantamentos');
@@ -178,7 +178,7 @@ try {
     await ev(page, (m) => definirVidro(m), modo === 'on'); await dormir(1200);
     await ev(page, (c) => { const D = window.__D[c]; verDoc(D, { formato: 'a4' }); }, caso); await dormir(1000);
     await ev(page, () => { const src = document.getElementById('fvdDoc'); const box = document.createElement('div'); box.id = 'printDoc'; const cp = src.cloneNode(true); cp.removeAttribute('id'); box.appendChild(cp); box.classList.add('folha'); if (src.classList.contains('paisagem')) box.classList.add('paisagem'); document.body.appendChild(box); document.body.classList.add('imprime-doc'); });
-    const dados = await ev(page, () => ({ texto: document.querySelector('#printDoc .fvd').textContent.replace(/\s+/g, ' ').trim(), larg: document.querySelector('#printDoc .fvd').getBoundingClientRect().width }));
+    const dados = await ev(page, () => ({ texto: (() => { const c = document.querySelector('#printDoc .fvd').cloneNode(true); c.querySelectorAll('.vdp-dest,.vdp-dest-sit').forEach((x) => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); })(), larg: document.querySelector('#printDoc .fvd').getBoundingClientRect().width }));
     const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
     const n = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
     const mb = /\/MediaBox\s*\[\s*0\s+0\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s*\]/.exec(pdf.toString('latin1'));

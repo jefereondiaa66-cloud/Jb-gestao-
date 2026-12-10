@@ -149,6 +149,7 @@ try {
   await page.waitForSelector('#conteudo .jbf-comp', { timeout: 10000 });
   ok(!(await vis(page, '#conteudo [data-f="_mes_de"]')) && !(await vis(page, '#conteudo [data-f="_mes_ate"]')), 'Despesas: o par de meses virou o botão Competência');
   const nDesp = await linhas(page);
+  await page.locator('#conteudo .jbf-comp').scrollIntoViewIfNeeded(); await page.waitForTimeout(500);   /* no visual novo o botão fica mais abaixo: rola antes, para a rolagem do clique não fechar a janelinha */
   await page.click('#conteudo .jbf-comp');
   ok(await vis(page, '.jbf-pop .jbf-gm'), 'Competência: abre a grade de meses');
   await page.click('.jbf-pop .jbf-pre button:has-text("Mês passado")');

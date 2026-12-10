@@ -78,7 +78,7 @@ try {
   const ck = await ev(() => [...document.querySelectorAll('.vdp-cki')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
   ok(ck.length >= 5 && ck.every(([w, h]) => w === 30 && h === 30), `os ${ck.length} ícones da lista de conferência medem 30 x 30 px (sem esticar)` + (ck.length ? ' [' + [...new Set(ck.map((x) => x.join('x')))].join(', ') + ']' : ''));
   await ir('folha', 1600);
-  const bf = await ev(() => { const b = document.querySelectorAll('#bFechar'); return { n: b.length, t: b[0] ? b[0].innerText.replace(/\s+/g, ' ').trim() : '', mes: typeof fMes === 'function' ? fMes(UIF.mes) : '' }; });
+  const bf = await ev(() => { const b = document.querySelectorAll('#bFechar'); return { n: b.length, t: b[0] ? b[0].innerText.replace(/\s+/g, ' ').trim() : '', mes: typeof mesLongo === 'function' ? mesLongo(UIF.mes) : '' }; });
   ok(bf.n === 1 && /^Fechar folha de /i.test(bf.t) && bf.t.toLowerCase().includes(String(bf.mes).toLowerCase()), `o botão de sempre (#bFechar) diz o mês que vai fechar: "${bf.t}"`);
   await chave(false); await ir('folha', 1400);
   const ck0 = await ev(() => ({ n: document.querySelectorAll('.vdp-cki').length, bt: (document.querySelector('#bFechar') || {}).innerText }));
@@ -147,20 +147,21 @@ try {
     await fecharJanela();
     await chave(true); await ir(J.rota, 1500);
     const kOn = await chaves(); const gOn = await gav();
-    ok(gOn && gOn.compacta && gOn.w >= 740 && gOn.w <= 800 && gOn.trilho === 'none', `${mod}: janela compacta de ${gOn && gOn.w} px, sem o trilho de seções de sempre`);
+    ok(gOn && gOn.compacta && gOn.w >= 740 && gOn.w <= 800 && (gOn.trilho === 'none' || gOn.trilho === 'sem'), `${mod}: janela compacta de ${gOn && gOn.w} px, sem o trilho de seções de sempre`);
     ok(kOff.every((k) => kOn.includes(k)) && gOn.fora === 0 && gOn.salvar === 1, `${mod}: todos os ${kOff.length} campos de sempre (data-k) continuam DENTRO do formulário e há um só Salvar` + (kOff.filter((k) => !kOn.includes(k)).length ? ' [faltou: ' + kOff.filter((k) => !kOn.includes(k)).join(', ') + ']' : ''));
     ok(gOn.mais, `${mod}: o que o desenho não mostra de cara fica em "Mais campos" (nada some)`);
     const antes = await ev((c) => DATA[c].map((r) => r.id), J.col);
     for (const [k, v] of Object.entries(J.set)) { const feito = await setar(k, v); if (!feito) ok(false, `${mod}: campo ${k} existe`); }
     for (const [k, v] of Object.entries(J.novos)) { const feito = await setar(k, v); if (!feito) ok(false, `${mod}: campo novo ${k} existe`); }
     await dormir(500);
-    const res = await ev(() => { const g = document.querySelector('#camada .gaveta'); return [...g.querySelectorAll('output, .vdp-jresumo b, .vdp-jat b')].map((o) => o.textContent.trim()).filter(Boolean); });
+    const res = await ev(() => { const g = document.querySelector('#camada .gaveta'); return [...g.querySelectorAll('output, .vdp-jresumo b, .vdp-jat b, .vdp-jrose b')].map((o) => o.textContent.trim()).filter(Boolean); });
     if (mod === 'ferias') {
       const volta = await ev(([i, d]) => { const x = new Date(i + 'T12:00:00'); x.setDate(x.getDate() + +d); return x.toLocaleDateString('pt-BR'); }, [J.set.inicio, J.set.dias]);
       ok(res.some((r) => r.includes(volta)), `férias: o resumo ao vivo mostra a volta ao trabalho (${volta}) calculada pelas datas` + (res.length ? ' [' + res.join(' | ') + ']' : ''));
     }
     if (mod === 'afastamentos') ok(res.length >= 1, `afastamentos: resumo ao vivo (${res.join(' | ')})`);
-    await page.click('#camada [data-acao="salvar"]'); await dormir(1800);
+    await page.click('#camada [data-acao="salvar"]'); await dormir(900);
+    await ev(() => { const b = [...document.querySelectorAll('.veu:not(.jan) button')].find((x) => /assim mesmo/.test(x.textContent)); if (b) b.click(); }); await dormir(1500);
     const rec = await ev(([c, a]) => { const r = DATA[c].find((x) => !a.includes(x.id)); return r ? JSON.parse(JSON.stringify(r)) : null; }, [J.col, antes]);
     const erro = rec ? '' : await ev(() => [...document.querySelectorAll('#camada .cmp.erro .msg, .toast')].map((m) => m.innerText.slice(0, 90)).join(' | '));
     ok(!!rec, `${mod}: Salvar grava o registro pelo gravador de sempre` + (erro ? ' [' + erro + ']' : ''));
@@ -168,9 +169,14 @@ try {
       const dif = Object.entries({ ...J.set, ...J.novos }).filter(([k, v]) => k !== 'salarioNovo' && String(rec[k]) !== String(v));
       ok(dif.length === 0, `${mod}: o registro tem o que foi preenchido, inclusive os campos novos ${Object.keys(J.novos).join(', ') || '(nenhum)'}` + (dif.length ? ' [diferente: ' + dif.map((x) => x[0] + '=' + rec[x[0]]).join(', ') + ']' : ''));
       await fecharJanela();
-      await ir(J.col + '/' + rec.id, 1500);
-      const rel = await ev((ks) => Object.fromEntries(ks.map((k) => { const e = document.querySelector(`#camada [data-k="${k}"]`); return [k, e ? e.value : null]; })), Object.keys(J.novos));
-      ok(Object.entries(J.novos).every(([k, v]) => rel[k] === v), `${mod}: ao abrir o registro de novo, os campos novos voltam preenchidos` + (Object.keys(J.novos).length ? ' (' + Object.entries(rel).map((x) => x.join('=')).join(', ') + ')' : ''));
+      if (Object.keys(J.novos).length) {
+        /* o registro aberto pela lista usa a janela de sempre: salvar de novo NÃO pode perder os campos novos */
+        await ev(([m, i]) => abrirRegistro(m, i), [J.col, rec.id]); await dormir(1500);
+        await ev(() => { const s = document.querySelector('#camada [data-acao="salvar"]'); if (s) s.click(); }); await dormir(900);
+        await ev(() => { const b = [...document.querySelectorAll('.veu:not(.jan) button')].find((x) => /assim mesmo/.test(x.textContent)); if (b) b.click(); }); await dormir(1500);
+        const rec2 = await ev(([c, i]) => { const r = DATA[c].find((x) => x.id === i); return r ? JSON.parse(JSON.stringify(r)) : null; }, [J.col, rec.id]);
+        ok(!!rec2 && Object.entries(J.novos).every(([k, v]) => rec2[k] === v), `${mod}: abrir o registro pela janela de sempre e salvar de novo mantém os campos novos (${Object.keys(J.novos).join(', ')})`);
+      }
     }
     await fecharJanela();
   }
@@ -180,16 +186,17 @@ try {
   const kA0 = await chaves(); await fecharJanela();
   await chave(true); await ir('funcionarios/novo', 1600);
   const kA1 = await chaves(); const gA = await gav();
-  ok(gA && gA.compacta && gA.passos === 1 && (await n('#camada .vdp-jstep li, #camada .vdp-jstep [data-p]')) >= 4, 'a admissão mostra "Passo 1 de 4" com os quatro passos do desenho');
+  ok(gA && gA.compacta && gA.passos === 1 && (await n('#camada .vdp-jstep button[data-vdp-passo]')) >= 4, 'a admissão mostra "Passo 1 de 4" com os quatro passos do desenho');
   ok(kA0.every((k) => kA1.includes(k)) && gA.fora === 0, `todos os ${kA0.length} campos de sempre continuam no formulário`);
-  const nomesPassos = await ev(() => [...document.querySelectorAll('#camada .vdp-jstep li, #camada .vdp-jstep [data-p]')].map((e) => e.textContent.replace(/[0-9]/g, '').trim()));
+  const nomesPassos = await ev(() => [...document.querySelectorAll('#camada .vdp-jstep button[data-vdp-passo]')].map((e) => e.textContent.replace(/[0-9]/g, '').trim()));
   ok(['Dados pessoais', 'Contrato', 'Jornada e pagamento', 'Conferir'].every((p) => nomesPassos.some((x) => x.includes(p))), 'passos: Dados pessoais, Contrato, Jornada e pagamento, Conferir');
   await page.fill('#camada [data-k="nome"]', 'Pessoa Passo Teste (fictício)');
-  await ev(() => { const b = [...document.querySelectorAll('#camada button')].find((x) => /Próximo/.test(x.textContent)); if (b) b.click(); }); await dormir(500);
+  await dormir(800); await ev(() => { const b = document.querySelector('#camada [data-vdp-prox]'); if (b) b.click(); }); await dormir(500);
   const p1 = await ev(() => { const g = document.querySelector('#camada .gaveta'); return { passo: g.dataset.vdpPasso, nome: (g.querySelector('[data-k="nome"]') || {}).value, nomeVis: !!(g.querySelector('[data-k="nome"]') || {}).offsetParent }; });
   ok(p1.passo === '1' && !p1.nomeVis && p1.nome === 'Pessoa Passo Teste (fictício)', 'Próximo vai ao passo 2; o campo do passo 1 fica guardado (só escondido), sem perder o que foi digitado');
   const antesF = await ev(() => DATA.funcionarios.length);
-  await ev(() => { for (let i = 0; i < 4; i++) { const b = [...document.querySelectorAll('#camada button')].find((x) => /Próximo/.test(x.textContent)); if (b) b.click(); } }); await dormir(500);
+  for (let i = 0; i < 3; i++) { await dormir(800); await ev(() => { const b = document.querySelector('#camada [data-vdp-prox]'); if (b && !b.hidden) b.click(); }); }   /* o programa ignora clique repetido em menos de 0,7 s */
+  await dormir(500);
   const p3 = await ev(() => { const g = document.querySelector('#camada .gaveta'); const s = g.querySelector('[data-acao="salvar"]'); return { passo: g.dataset.vdpPasso, salvarVis: !!(s && s.offsetParent), sec: s ? s.classList.contains('vdp-sec') : null }; });
   ok(p3.passo === '3' && p3.salvarVis && !p3.sec, 'no último passo (Conferir) o Salvar de sempre fica em destaque');
   await fecharJanela();
@@ -202,10 +209,11 @@ try {
   await ev(() => { const a = document.querySelector('a.c2-op[href="#/ia"]'); if (a) a.click(); }); await dormir(900);
   const ia = await ev(() => { const p = document.querySelector('.vdp-iad'); if (!p) return null; const r = p.getBoundingClientRect(); return { w: Math.round(r.width), hash: location.hash, lista: !!p.querySelector('#iaLista'), txt: !!p.querySelector('#iaTxt'), env: !!p.querySelector('#iaEnviar'), pop: !!document.querySelector('.c2-w.ab') }; });
   ok(temLink && ia && ia.w === 558 && ia.hash === '#/painel' && ia.lista && ia.txt && ia.env && !ia.pop, 'o botão da IA do alto abre o painel de 558 px por cima da tela em que a pessoa está (o mesmo chat: #iaLista, #iaTxt, #iaEnviar)' + (ia ? ' [' + JSON.stringify(ia) + ']' : ''));
-  await ev(() => { UIIA.msgs = [{ r: 'u', txt: 'quem fez mais hora extra?' }, { r: 'a', txt: 'José fez 38 h de hora extra.' }]; JB_VIDRO_DP4.ia.abrir(); }); await dormir(900);
-  ok(await q('.vdp-iad .vdp-iach .vdp-bt'), 'a resposta traz o botão que abre a tela certa (Ver horas extras)');
-  await page.click('.vdp-iad .vdp-iach .vdp-bt'); await dormir(900);
-  ok((await ev(() => location.hash)) === '#/horasExtras', 'o botão da resposta abre a tela de horas extras (pela navegação de sempre)');
+  await ev(() => { UIIA.msgs = [{ r: 'u', txt: 'quem fez mais hora extra?' }, { r: 'a', txt: 'José fez 38 h de hora extra.' }]; JB_VIDRO_DP4.ia.fechar(); JB_VIDRO_DP4.ia.abrir(); }); await dormir(900);
+  const temBt = await q('.vdp-iad .vdp-iach .vdp-bt');
+  ok(temBt, 'a resposta traz o botão que abre a tela certa (Ver horas extras)');
+  if (temBt) await page.click('.vdp-iad .vdp-iach .vdp-bt', { timeout: 5000 }); await dormir(900);
+  ok(temBt && (await ev(() => location.hash)) === '#/horasExtras', 'o botão da resposta abre a tela de horas extras (pela navegação de sempre)');
   ok(!(await q('.vdp-iad')), 'ao abrir outra tela o painel se fecha');
   await ir('ia', 1500);
   ok((await ev(() => location.hash)) === '#/painel' && (await q('.vdp-iad')), 'a rota #/ia abre o painel por cima do Início');

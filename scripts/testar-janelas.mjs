@@ -62,8 +62,10 @@ try {
   const { ctx, page, erros, nav, ev } = await abrir(1600, 900);
   await nav('#/vales/novo');
   const caixa = await page.$eval('#camada .gaveta', (g) => { const r = g.getBoundingClientRect(); return { esq: r.left, dir: innerWidth - r.right, larg: r.width }; });
-  ok(caixa.larg >= 900 && Math.abs(caixa.esq - caixa.dir) < 4, `formulário centralizado e largo (largura ${Math.round(caixa.larg)}px, sobra ${Math.round(caixa.esq)}/${Math.round(caixa.dir)})`);
-  ok(await ev(() => getComputedStyle(document.querySelector('#camada .campos')).gridTemplateColumns.split(' ').length === 2), 'campos em duas colunas');
+  /* com o visual "Vidro claro" ligado, as janelas do Setor Pessoal têm a largura do desenho (782 px) e a grade de 3 colunas */
+  const vidro = await ev(() => document.documentElement.matches('.vis-vc') && document.body.classList.contains('vc-dp'));
+  ok(caixa.larg >= (vidro ? 760 : 900) && Math.abs(caixa.esq - caixa.dir) < 4, `formulário centralizado e largo (largura ${Math.round(caixa.larg)}px, sobra ${Math.round(caixa.esq)}/${Math.round(caixa.dir)}${vidro ? '; visual Vidro claro' : ''})`);
+  ok(await ev((v) => { const n = getComputedStyle(document.querySelector('#camada .campos')).gridTemplateColumns.split(' ').length; return v ? n >= 2 && n <= 3 : n === 2; }, vidro), 'campos em duas colunas' + (vidro ? ' (ou três, no visual Vidro claro)' : ''));
 
   await page.selectOption('#camada [data-k="funcionarioId"]', 'f1');
   await page.fill('#camada [data-k="valor"]', '150,00');
