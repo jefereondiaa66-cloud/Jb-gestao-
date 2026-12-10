@@ -106,3 +106,33 @@ export function sementeDP(agora) {
   ['f01', 'f03', 'f05'].forEach((fid) => docs.push(['rostos', fid, { id: fid, cods: [[0.11, 0.22, 0.33], [0.12, 0.21, 0.35], [0.1, 0.24, 0.31]], ativo: true, cadastradoPor: 'u_DONO', cadastradoEm: D(-30) + 'T10:00:00.000Z' }]));
   return docs;
 }
+
+// PARTE 3 (rescisões, pessoas, documentos, relatórios, empresa): dados extras FICTÍCIOS, só acrescentados (nada do que a parte 1 e 2 usam muda).
+// Uso: [...sementeDP(), ...sementeDP3()]
+export function sementeDP3(agora) {
+  const hoje = agora ? new Date(agora) : new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const iso = (d) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  const D = (k) => { const d = new Date(hoje); d.setDate(hoje.getDate() + k); return iso(d); };
+  const docs = [];
+  // dois desligados antigos (rescisão paga) e um em andamento já existente (de1, da parte 2)
+  [['f13', 'Mário Antigo (fictício)', 'Produção', 'Auxiliar de produção', -700, -400, 'Pedido de demissão', 'pg1'], ['f14', 'Nair Passada (fictício)', 'Queima', 'Forneiro', -300, -150, 'Dispensa sem justa causa', 'pg2']].forEach(([id, nome, setor, cargo, adm, sai, tipo, rid], i) => {
+    docs.push(['funcionarios', id, { id, nome, matricula: '9' + p2(i + 1), situacao: 'Desligado', departamento: 'Produção', setor, cargo, tipoContratacao: 'Empregado CLT', formaRemuneracao: 'Mensal fixo', admissao: D(adm), dataDesligamento: D(sai), entrada: '07:00', saida: '17:00', intervalo: 60, cargaSemanal: 44, periodicidade: 'Mensal' }]);
+    docs.push(['sensivel', id, { id, cpf: '000.000.9' + p2(i + 1) + '-00', nascimento: '1988-02-0' + (i + 1), salario: 1800 }]);
+    docs.push(['desligamentos', rid, { id: rid, funcionarioId: id, data: D(sai), tipo, situacao: 'Concluído', valorEstimado: 3000 + i * 800, valorPago: 3100 + i * 800, aviso: 'Indenizado', checklist: {} }]);
+  });
+  // admissões: uma em andamento (faltam documentos) e uma concluída
+  docs.push(['admissoes', 'ad_a', { id: 'ad_a', funcionarioId: 'f11', data: D(-45), tipo: 'Contrato por prazo determinado', situacao: 'Em andamento', responsavel: 'Encarregado Exemplo', checklist: { 'RG e CPF': true, 'Comprovante de residência': true } }]);
+  docs.push(['admissoes', 'ad_b', { id: 'ad_b', funcionarioId: 'f09', data: D(-120), tipo: 'Sem carteira assinada (diarista ou informal)', situacao: 'Concluída', responsavel: 'Encarregado Exemplo', checklist: {} }]);
+  // alterações salariais e de cargo
+  docs.push(['alteracoes', 'al1', { id: 'al1', funcionarioId: 'f01', tipo: 'Aumento salarial', vigencia: D(-60), motivo: 'Reajuste anual', salarioAnterior: 2400, salarioNovo: 2600, autorizadoPor: 'Dono Exemplo', situacao: 'Aplicada no cadastro', aplicadaEm: D(-60) + 'T10:00:00.000Z' }]);
+  docs.push(['alteracoes', 'al2', { id: 'al2', funcionarioId: 'f04', tipo: 'Mudança de cargo', vigencia: D(-30), motivo: 'Promoção', cargoAnterior: 'Auxiliar de produção', cargoNovo: 'Motorista', autorizadoPor: 'Dono Exemplo', situacao: 'Aplicada no cadastro', aplicadaEm: D(-30) + 'T10:00:00.000Z' }]);
+  docs.push(['alteracoes', 'al3', { id: 'al3', funcionarioId: 'f03', tipo: 'Mudança de setor', vigencia: D(-90), motivo: 'Remanejamento', setorAnterior: 'Produção', setorNovo: 'Queima', autorizadoPor: 'Dono Exemplo', situacao: 'Aplicada no cadastro' }]);
+  // dependentes
+  docs.push(['dependentes', 'dp1', { id: 'dp1', funcionarioId: 'f01', nome: 'Ana Pequena (fictício)', nascimento: '2019-05-04', parentesco: 'Filho ou filha', irrf: true, salarioFamilia: true }]);
+  docs.push(['dependentes', 'dp2', { id: 'dp2', funcionarioId: 'f04', nome: 'Maria Cônjuge (fictício)', nascimento: '1990-03-03', parentesco: 'Cônjuge ou companheiro', irrf: true }]);
+  // documentos dos funcionários
+  docs.push(['documentos', 'dc1', { id: 'dc1', nome: 'CNH categoria D (fictício)', funcionarioId: 'f04', categoria: 'Documentos pessoais', emissao: D(-700), vencimento: D(20) }]);
+  docs.push(['documentos', 'dc2', { id: 'dc2', nome: 'Certificado de treinamento (fictício)', funcionarioId: 'f01', categoria: 'Outros documentos', emissao: D(-200), vencimento: D(300) }]);
+  return docs;
+}

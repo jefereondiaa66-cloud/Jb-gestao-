@@ -63545,9 +63545,9 @@ const REG={};
 const vestirRota=(c,r)=>{(REG[r.mod]||[]).forEach(f=>{try{f(c,r)}catch(e){console.warn('V240 vidro DP '+r.mod,e)}})};   /* V240: várias partes podem vestir a mesma rota (ex.: config) */
 
 /* ---------- quando vestir: depois de cada desenho da tela ---------- */
-let obs=null,agendado=false,tent=0;
+let obs=null,agendado=false,tent=0,nVest=0,msVest=0;
 function vestir(){
- agendado=false;
+ agendado=false;nVest++;
  const r=lerRota();const on=ligado()&&ROTAS.includes(r.mod);
  const b=document.body;
  b.classList.toggle('vc-dp',on);
@@ -63556,13 +63556,14 @@ function vestir(){
  if(!on)return;
  const c=document.getElementById('conteudo');if(!c||!APP.carregado||!APP.pronto)return;
  if(obs)obs.disconnect();
+ const t0=performance.now();
  try{
   vestirFaixa(c,r);
   if(r.mod==='painel'&&!r.id){montarInicio(c,r)}
   else vestirCab(c,r);
   vestirRota(c,r);
  }catch(e){console.warn('V238 vidro DP',e)}
- finally{ligarObs()}
+ finally{msVest=Math.round((performance.now()-t0)*10)/10;ligarObs()}
 }
 function agendar(){if(agendado)return;agendado=true;queueMicrotask(vestir)}
 function ligarObs(){const c=document.getElementById('conteudo');if(!c)return;if(!obs)obs=new MutationObserver(agendar);obs.observe(c,{childList:true,subtree:true})}
@@ -63578,7 +63579,7 @@ document.addEventListener('click',e=>{
  const a=e.target.closest&&e.target.closest('a[data-vdp-ir]');if(!a||a.closest('.vdp-home'))return;
  if(!ligado())return;e.preventDefault();JBNAV.ir(a.getAttribute('href'));
 });
-window.JB_VIDRO_DP=Object.freeze({rotas:ROTAS.slice(),vestir:agendar,reg:(rota,f)=>{(REG[rota]=REG[rota]||[]).push(f);agendar()},tom:TOM,abas:ABAS.map(x=>x.slice()),spark,areaGrande,dadosRapidos,dadosPesados,alertasAgrupados,abrirModulos,abrirAba,abrirAcao,abrirFuncionarios,N,seguro});
+window.JB_VIDRO_DP=Object.freeze({contagem:()=>({vestir:nVest,ms:msVest}),rotas:ROTAS.slice(),vestir:agendar,reg:(rota,f)=>{(REG[rota]=REG[rota]||[]).push(f);agendar()},tom:TOM,abas:ABAS.map(x=>x.slice()),spark,areaGrande,dadosRapidos,dadosPesados,alertasAgrupados,abrirModulos,abrirAba,abrirAcao,abrirFuncionarios,N,seguro});
 })();
 </script>
 <style id="vidro-dp-2">
@@ -64246,7 +64247,7 @@ const btnExp=(k,rot)=>`<button type="button" class="vdp-bt vdp-bexp" data-vdp-ex
 const pesq=(l,q,f)=>{const s=N(q);return s?l.filter(x=>N(f(x)).includes(s)):l};
 
 /* ---------- onde ficam as peças: antes da tela de sempre, que vai inteira para dentro de details.vdp-antigo ---------- */
-const FICA='.vdp-faixa,.vdp-home,.vdp-topo,.vdp-antigo,nav.pg-trilha,nav.ms-area,.ms-secoes,.sec-cab,nav.pg-abas,.vdp-fsub';
+const FICA='.vdp-faixa,.vdp-home,.vdp-topo,.vdp-func,.barra-salvar,.vdp-antigo,nav.pg-trilha,nav.ms-area,.ms-secoes,.sec-cab,nav.pg-abas,.vdp-fsub';
 function antigo(c,rot){
  let d=c.querySelector(':scope>.vdp-antigo');
  if(!d){d=document.createElement('details');d.className='vdp-antigo vdp-todo';d.open=true;d.innerHTML=`<summary>${esc(rot||'Tela de sempre · todas as funções, filtros e colunas')}</summary>`;c.appendChild(d)}
@@ -64265,7 +64266,8 @@ function peca(c,cls,sig,fn){
 /* cabeçalho: título, descrição, botões extras (acrescenta uma vez) e texto de botão da tela de sempre */
 function cab(c,o){
  const h=c.querySelector(':scope>.sec-cab');if(!h)return;
- const h1=h.querySelector('h1'),p=h.querySelector('.sec-id p'),ac=h.querySelector('.acoes');
+ const h1=h.querySelector('h1'),p=h.querySelector('.sec-id p');let ac=h.querySelector('.acoes');
+ if(!ac&&(o.antes||o.depois)){ac=document.createElement('div');ac.className='acoes';h.appendChild(ac)}   /* V243: telas sem botões ganham a área de botões do desenho */
  if(o.titulo&&h1&&h1.textContent!==o.titulo)h1.textContent=o.titulo;
  if(o.desc&&p&&p.textContent!==o.desc)p.textContent=o.desc;
  if(ac&&o.antes)o.antes.slice().reverse().forEach(([id,html,tag,href])=>{if(ac.querySelector('[data-vdp-x="'+id+'"]'))return;const b=document.createElement(tag||'button');b.className='btn';if(tag==='a'){b.href=href||'#/painel';b.dataset.vdpIr=''}else b.type='button';b.dataset.vdpX=id;b.innerHTML=html;ac.insertBefore(b,ac.firstChild)});
@@ -64872,12 +64874,12 @@ function listaMod(c,o){
  return peca(c,'vdp-l-'+k,sig,()=>{
   const noMes=o.mes===false||!st.mes?todas:todas.filter(r=>mesDe(o.data(r))===st.mes);
   const pill=st.pill;const pf=(o.pills||[]).find(p=>p[0]===pill);
-  const lista=pesq(noMes.filter(r=>!pf||pf[2](r)),st.q,o.busca||(r=>nomeDe(r.funcionarioId))).sort(o.ordem||((a,b)=>String(o.data(b)).localeCompare(String(o.data(a)))));
+  const lista=pesq(noMes.filter(r=>(!pf||pf[2](r))&&(!o.filtro||o.filtro(r,st))),st.q,o.busca||(r=>nomeDe(r.funcionarioId))).sort(o.ordem||((a,b)=>String(o.data(b)).localeCompare(String(o.data(a)))));
   const linhas=lista.map(r=>({go:o.go?o.go(r):'#/'+o.mod+'/'+r.id,cels:o.linha(r).concat(o.vcr===false?[]:[vcrBtns(o.mod,r.id)])}));
   EXP[k]=()=>({nome:o.exp.nome+(st.mes?'_'+st.mes:''),titulo:o.exp.titulo+(st.mes?' · '+mesTxt(st.mes):''),cols:o.exp.cols,rows:lista.map(o.exp.row)});
   return (o.ind?fks(o.ind(noMes,todas,st.mes),o.nInd):'')
    +tabela(k,{tit:o.tabTit,nota:o.nota?o.nota(st):'',pills:(o.pills||[]).map(p=>({k:p[0],l:p[1],n:noMes.filter(p[2]).length})),
-    extra:`<span class="vdp-fsp"></span>${o.mes===false?'':mesSel(k)}${btnExp(k,'Exportar')}`,cols:o.cols.concat(o.vcr===false?[]:[{l:''}]),linhas,vazio:o.vazio||['Nada neste período','Mude o mês ou a aba para ver os outros.'],rodD:o.rodD?o.rodD(noMes,lista):noMes.length+' no período'});
+    extra:`<span class="vdp-fsp"></span>${o.mes===false?'':mesSel(k)}${o.extraHtml?o.extraHtml(st,noMes):''}${btnExp(k,'Exportar')}`,cols:o.cols.concat(o.vcr===false?[]:[{l:''}]),linhas,vazio:o.vazio||['Nada neste período','Mude o mês ou a aba para ver os outros.'],rodD:o.rodD?o.rodD(noMes,lista):noMes.length+' no período'});
  });
 }
 const dot=(t,c)=>`<span class="vdp-tp" data-c="${c}">${esc(t)}</span>`;
@@ -64966,6 +64968,7 @@ G.reg('alimentacao',vestirAlim);
 G.reg('diarias',vestirDiarias);
 G.reg('vales',vestirVales);
 G.reg('afastamentos',vestirAfast);
+window.JB_VIDRO_DP3L=Object.freeze({listaMod,dot,diasEntre,trocaTexto,nomeDe,plural});
 })();
 
 /* ================= PONTO E FOLHA: Direitos do empregado, Adicional noturno, Jornadas e feriados, Tabelas de INSS e IRRF, Cadastros faciais ================= */
@@ -64987,6 +64990,7 @@ function vestirDireitos(c){
  cab(c,f?{titulo:'Direitos do empregado · '+f.nome,desc:'O que ele já tem direito hoje, calculado na hora. Serve para responder o funcionário e planejar o caixa. Não grava nada.',depois:[['impd',ic('imprimir')+'Imprimir','button','','']]}:{titulo:'Direitos do empregado',desc:'Escolha a pessoa e veja, assunto por assunto, a que ela tem direito, por quê, em que período, quanto e qual a situação.'});
  const bi=c.querySelector('[data-vdp-x=impd]');if(bi)bi.onclick=()=>{try{window.print()}catch(e){}};
  if(noturno)return;
+ if(f&&seguro(()=>DIR.aba,'')==='rescisao'){const o=c.querySelector(':scope>.vdp-dir');if(o)o.remove();return}   /* V243: a Simulação de rescisão (parte 3) toma o lugar da tabela */
  const sig=JSON.stringify([DIR.fid,DIR.de,DIR.ate,DIR.aba,(DATA.diario||[]).length,(DATA.horasExtras||[]).length,(DATA.ferias||[]).length]);
  peca(c,'vdp-dir',sig,()=>{
   if(!f){const ps=seguro(()=>optsAtivos(),[]).slice(0,16);
@@ -66208,5 +66212,1175 @@ window.GUIA_CTL={tela:telaGuia,pdf:pdfGuia,temas:TEMAS,detectar,diagLinhas,relSe
 })();
 </script>
 
+<style id="vidro-dp-4">
+/* ===== V243 · "Vidro claro" · Setor Pessoal, parte 3: rescisões, pessoas, documentos, relatórios, empresa, janelas e navegação · só aparência · html.vis-vc body.vc-dp ===== */
+html.vis-vc body.vc-dp .vdp-lk{all:unset;cursor:pointer;font-size:12px;font-weight:600;color:#3f3f46;padding:2px 6px;border-radius:8px}
+html.vis-vc body.vc-dp .vdp-lk:hover{background:rgba(0,0,0,.05);color:#d1121f}
+html.vis-vc body.vc-dp .vdp-lk:focus-visible{outline:2px solid #d1121f;outline-offset:2px}
+html.vis-vc body.vc-dp .vdp-bt.pri{background:linear-gradient(135deg,#e8303a,#c4101d);color:#fff;box-shadow:0 12px 24px -12px rgba(225,29,42,.8)}
+html.vis-vc body.vc-dp .vdp-bt.pri:hover{background:linear-gradient(135deg,#ef3a44,#cf1320);color:#fff}
+html.vis-vc body.vc-dp .vdp-bt[disabled]{filter:grayscale(.6);cursor:not-allowed;box-shadow:none}
+html.vis-vc body.vc-dp .vdp-bt svg{width:14px;height:14px;vertical-align:-2px;margin-right:6px}
+html.vis-vc body.vc-dp .vdp-dsl{order:0;margin:0 0 12px}
+html.vis-vc body.vc-dp .vdp-dsl-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin:0 0 10px;flex-wrap:wrap}
+html.vis-vc body.vc-dp .vdp-dsl-cab h2{margin:0;font-size:19px;font-weight:760;letter-spacing:-.025em;color:#111114}
+html.vis-vc body.vc-dp .vdp-dsl-cab p{margin:3px 0 0;font-size:12px;color:#676771}
+html.vis-vc body.vc-dp .vdp-dsl-ac{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+html.vis-vc body.vc-dp .vdp-ck{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid rgba(20,20,30,.07);cursor:pointer;font-size:12.8px;color:#1f1f23}
+html.vis-vc body.vc-dp .vdp-ck:last-child{border-bottom:0}
+html.vis-vc body.vc-dp .vdp-ck input{appearance:none;-webkit-appearance:none;flex:none;width:26px;height:26px;margin:0;border-radius:8px;border:1.5px solid rgba(20,20,30,.22);background:#fff;display:grid;place-items:center;cursor:pointer;font:700 14px/1 inherit}
+html.vis-vc body.vc-dp .vdp-ck input:checked{background:linear-gradient(135deg,#4ade80,#16a34a);border-color:#16a34a;box-shadow:0 6px 12px -6px rgba(22,163,74,.6)}
+html.vis-vc body.vc-dp .vdp-ck input:checked::after{content:"✓";color:#fff;font-size:14px;font-weight:800}
+html.vis-vc body.vc-dp .vdp-ck input:focus-visible{outline:2px solid #d1121f;outline-offset:2px}
+html.vis-vc body.vc-dp .vdp-ck input:disabled{cursor:not-allowed}
+html.vis-vc body.vc-dp .vdp-ck span{flex:1;min-width:0}
+html.vis-vc body.vc-dp .vdp-ck.on span{color:#3f3f46}
+html.vis-vc body.vc-dp .vdp-lig{display:flex;align-items:center;gap:12px;padding:10px 12px;margin:0 0 7px;border-radius:15px;background:rgba(255,255,255,.78);box-shadow:0 8px 20px -18px rgba(80,40,40,.5)}
+html.vis-vc body.vc-dp .vdp-lig .vdp-ali{flex:none;width:35px;height:35px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 8px 14px -8px var(--sh)}
+html.vis-vc body.vc-dp .vdp-lig .vdp-alt small{white-space:normal}
+html.vis-vc body.vc-dp .vdp-func-des>.vdp-card{display:none}
+html.vis-vc body.vc-dp .vdp-seg-rot{font-size:11.5px;color:#676771;margin-right:2px}
+html.vis-vc body.vc-dp .vdp-seg{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:rgba(20,20,30,.07)}
+html.vis-vc body.vc-dp .vdp-seg button{all:unset;cursor:pointer;box-sizing:border-box;padding:6px 14px;border-radius:9px;font-size:12px;font-weight:600;color:#52525b;text-align:center}
+html.vis-vc body.vc-dp .vdp-seg button.on{background:#fff;color:#111114;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+html.vis-vc body.vc-dp .vdp-seg button:focus-visible{outline:2px solid #d1121f;outline-offset:1px}
+html.vis-vc body.vc-dp .vdp-seg button[disabled]{cursor:not-allowed;color:#a1a1aa}
+html.vis-vc body.vc-dp .vdp-sim>.vdp-pills,html.vis-vc body.vc-dp .vdp-topo>.vdp-pills{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+html.vis-vc body.vc-dp .vdp-sub[disabled]{cursor:not-allowed;color:#a1a1aa}
+html.vis-vc body.vc-dp .vdp-tab tr.vdp-neg-l td{color:#3f3f46}
+html.vis-vc body.vc-dp .vdp-sim .vdp-tab td.num,html.vis-vc body.vc-dp .vdp-sim .vdp-tab th.num{text-align:right}
+@media (max-width:760px){
+html.vis-vc body.vc-dp .vdp-dsl-ac{width:100%}
+html.vis-vc body.vc-dp .vdp-dsl-ac .vdp-bt{flex:1;text-align:center}
+html.vis-vc body.vc-dp .vdp-sim>.vdp-pills .vdp-fsp{flex:0 0 0;width:0;min-width:0}
+}
+/* quadro de etapas (Processos de admissão) */
+html.vis-vc body.vc-dp .vdp-kan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 14px;align-items:start}
+html.vis-vc body.vc-dp .vdp-kc{padding:12px 12px 14px;border-radius:22px;background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.95);box-shadow:0 14px 30px -24px rgba(80,40,40,.5);min-height:150px}
+html.vis-vc body.vc-dp .vdp-kh{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 10px}
+html.vis-vc body.vc-dp .vdp-kh b{font-size:13px;font-weight:700;color:#111114}
+html.vis-vc body.vc-dp .vdp-kh em{font-style:normal;font-size:11.5px;color:#676771}
+html.vis-vc body.vc-dp .vdp-kcard{display:block;margin:0 0 8px;padding:11px 13px;border-radius:15px;background:#fff;box-shadow:0 8px 20px -16px rgba(80,40,40,.55);text-decoration:none;color:inherit;cursor:pointer}
+html.vis-vc body.vc-dp .vdp-kcard:hover{box-shadow:0 12px 26px -14px rgba(80,40,40,.6)}
+html.vis-vc body.vc-dp .vdp-kcard:focus-visible{outline:2px solid #d1121f;outline-offset:2px}
+html.vis-vc body.vc-dp .vdp-kcard b{display:block;font-size:13px;font-weight:700;color:#111114}
+html.vis-vc body.vc-dp .vdp-kcard span{display:block;margin-top:3px;font-size:11.5px;color:#676771}
+html.vis-vc body.vc-dp .vdp-kcard div{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px;font-size:11.5px;color:#52525b}
+html.vis-vc body.vc-dp .vdp-kcard div i{font-style:normal}
+html.vis-vc body.vc-dp .vdp-kcard div strong{font-size:12.5px;color:#111114}
+html.vis-vc body.vc-dp .vdp-kv{padding:14px 6px;font-size:11.5px;color:#9a9aa3;text-align:center}
+/* janela pequena de edição */
+html.vis-vc body.vc-dp .vdp-mj-p{width:min(520px,100%)}
+html.vis-vc body.vc-dp .vdp-mjc{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:0 0 12px}
+html.vis-vc body.vc-dp .vdp-mjc h2{margin:0;font-size:18px;font-weight:760;letter-spacing:-.02em}
+html.vis-vc body.vc-dp .vdp-mjc p{margin:3px 0 0;font-size:12px;color:#676771}
+html.vis-vc body.vc-dp .vdp-mjr{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+html.vis-vc body.vc-dp .vdp-fcmp{display:grid;gap:10px}
+html.vis-vc body.vc-dp .vdp-fcmp label{display:grid;gap:5px;font-size:11.5px;font-weight:600;color:#52525b}
+html.vis-vc body.vc-dp .vdp-fcmp input,html.vis-vc body.vc-dp .vdp-fcmp select,html.vis-vc body.vc-dp .vdp-fcmp textarea{height:38px;padding:0 12px;border-radius:12px;border:1px solid rgba(0,0,0,.1);background:rgba(255,255,255,.9);font:inherit;font-size:13px;color:#18181b}
+@media (max-width:1100px){
+html.vis-vc body.vc-dp .vdp-kan{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:760px){
+html.vis-vc body.vc-dp .vdp-kan{grid-template-columns:minmax(0,1fr)}
+}
+/* Contratos com inteligência artificial: caixa de pedido no jeito do desenho */
+html.vis-vc body.vc-dp .ct-heroi{padding:18px 20px 16px;border-radius:22px;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.95);box-shadow:0 14px 30px -24px rgba(80,40,40,.5)}
+html.vis-vc body.vc-dp .ct-heroi .ct-heroi-t h2{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#52525b}
+html.vis-vc body.vc-dp .ct-heroi textarea{border-radius:14px;border:1.5px solid rgba(225,29,42,.35);background:#fff;font-size:13.5px}
+/* Relatórios do Setor */
+html.vis-vc body.vc-dp .relgrid{gap:14px;align-items:start;grid-template-columns:minmax(220px,270px) minmax(0,1fr)}
+html.vis-vc body.vc-dp .relgrid>.painel.rel-lista{padding:10px;border-radius:24px;background:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.95);box-shadow:0 14px 30px -24px rgba(80,40,40,.5)}
+html.vis-vc body.vc-dp .rel-itens a{display:flex;align-items:center;gap:11px;padding:8px 10px;margin:0 0 2px;border-radius:15px;font-size:12.6px;font-weight:600;color:#3f3f46;text-decoration:none;line-height:1.25}
+html.vis-vc body.vc-dp .rel-itens a:hover{background:rgba(255,255,255,.8)}
+html.vis-vc body.vc-dp .rel-itens a.on{background:#fff;color:#111114;box-shadow:0 6px 16px -10px rgba(80,40,40,.5)}
+html.vis-vc body.vc-dp .vdp-ri{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgba(0,0,0,.06);color:#52525b;font-style:normal}
+html.vis-vc body.vc-dp .vdp-ri svg{width:15px;height:15px}
+html.vis-vc body.vc-dp .rel-itens a.on .vdp-ri{background:linear-gradient(135deg,#f85c5f,#d12331);color:#fff}
+html.vis-vc body.vc-dp .rel-itens a.on .vdp-ri svg{stroke:#fff}
+html.vis-vc body.vc-dp .vdp-rs{margin-left:auto;font-weight:400;color:#9a9aa3;font-size:16px}
+html.vis-vc body.vc-dp .relgrid>.painel:not(.rel-lista){background:transparent;border:0;box-shadow:none;padding:0}
+html.vis-vc body.vc-dp .relgrid .filtros{padding:10px 12px;margin:0 0 12px;border-radius:20px;background:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.95);box-shadow:0 14px 30px -24px rgba(80,40,40,.5);gap:8px;align-items:center}
+html.vis-vc body.vc-dp .relgrid .filtros .btn.min{height:32px;border-radius:99px;font-size:11.8px;font-weight:650;background:rgba(255,255,255,.9);border:1px solid rgba(0,0,0,.08);color:#18181b}
+html.vis-vc body.vc-dp .relgrid .filtros .btn.min[data-x=ver]{background:#111114!important;color:#fff!important;border-color:#111114!important}
+html.vis-vc body.vc-dp .relgrid .filtros .btn.min[data-x=ver] svg{stroke:#fff!important}
+html.vis-vc body.vc-dp .vdp-rk{margin:0 0 12px}
+html.vis-vc body.vc-dp .vdp-rk .vdp-fks4{margin:0 0 12px}
+html.vis-vc body.vc-dp .vdp-rt{display:flex;justify-content:space-between;align-items:baseline;padding:2px 6px 8px}
+html.vis-vc body.vc-dp .vdp-rt h2{margin:0;font-size:15px;font-weight:720;letter-spacing:-.015em;color:#111114}
+html.vis-vc body.vc-dp .vdp-rt span{font-size:11.8px;color:#676771}
+html.vis-vc body.vc-dp .vdp-mov{margin:0 0 12px}
+html.vis-vc body.vc-dp .vdp-mvb{margin:0 0 10px}
+html.vis-vc body.vc-dp .vdp-mvb .vdp-str{margin:0 0 5px}
+html.vis-vc body.vc-dp .vdp-rc{margin:0 0 12px}
+@media (max-width:960px){
+html.vis-vc body.vc-dp .relgrid{grid-template-columns:minmax(0,1fr)}
+}
+
+}
+html.vis-vc body.vc-dp details.vdp-antigo-rel{margin:0 0 12px;border-radius:18px;background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.9)}
+html.vis-vc body.vc-dp details.vdp-antigo-rel>summary{cursor:pointer;padding:10px 14px;font-size:11.8px;font-weight:650;color:#52525b;list-style:none}
+html.vis-vc body.vc-dp details.vdp-antigo-rel[open]>.tabwrap,html.vis-vc body.vc-dp details.vdp-antigo-rel[open] .tabwrap{margin:0 8px 8px}
+html.vis-vc body.vc-dp .vdp-rtab{margin:0 0 12px}
+html.vis-vc body.vc-dp .vdp-rtab .vdp-tabcard{margin:0}
+/* Empresa e sistema */
+html.vis-vc body.vc-dp .vdp-cfggrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;margin:0 0 12px}
+html.vis-vc body.vc-dp .vdp-cfgc{margin:0}
+html.vis-vc body.vc-dp .vdp-cfgwide{grid-column:1/-1}
+html.vis-vc body.vc-dp .vdp-cfgl{display:grid;gap:0}
+html.vis-vc body.vc-dp .vdp-cfgrow.cmp,html.vis-vc body.vc-dp .vdp-cfgrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,190px);align-items:center;gap:4px 12px;padding:10px 4px;margin:0;border-bottom:1px solid rgba(20,20,30,.07)}
+html.vis-vc body.vc-dp .vdp-cfgrow.cmp>label,html.vis-vc body.vc-dp .vdp-cfgrow>div>b{font-size:12.6px;font-weight:600;color:#1f1f23}
+html.vis-vc body.vc-dp .vdp-cfgrow.cmp>.ajuda{grid-column:1/2;grid-row:2;font-size:11px;margin:0;color:#7a7a84}
+html.vis-vc body.vc-dp .vdp-cfgrow.cmp>input,html.vis-vc body.vc-dp .vdp-cfgrow.cmp>select{grid-column:2;grid-row:1;height:34px;padding:0 12px;border-radius:99px;border:0;background:rgba(0,0,0,.05);text-align:right;font-weight:650;font-size:12.4px;color:#111114}
+html.vis-vc body.vc-dp .vdp-cfgrow.cmp>.msg{grid-column:1/-1}
+html.vis-vc body.vc-dp .vdp-cfgro{padding:10px 4px}
+html.vis-vc body.vc-dp .vdp-cfgro small{display:block;font-size:11px;color:#7a7a84;margin-top:1px}
+html.vis-vc body.vc-dp .vdp-pilula{display:inline-block;max-width:100%;justify-self:end;padding:7px 13px;border-radius:99px;background:rgba(0,0,0,.05);font-size:12.2px;font-weight:650;color:#111114;text-align:right}
+html.vis-vc body.vc-dp .vdp-cfgmov{border:0!important;padding:0!important;margin:0!important;background:transparent!important;box-shadow:none!important;border-radius:0!important}
+html.vis-vc body.vc-dp .vdp-cfgmov>legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html.vis-vc body.vc-dp .vdp-cfgchk .cfg-sec{margin:0 0 14px}
+html.vis-vc body.vc-dp .vdp-cfgchk .cfg-sec h3{display:flex;justify-content:space-between;align-items:center;font-size:13.5px}
+html.vis-vc body.vc-dp .vdp-cfgchk .lista-ed{display:flex;flex-direction:column;gap:0;margin:0 0 8px}
+html.vis-vc body.vc-dp .vdp-cfgchk .lista-ed>span{display:flex;justify-content:space-between;align-items:center;padding:9px 4px;border-radius:0;background:transparent;border:0;border-bottom:1px solid rgba(20,20,30,.07);font-size:12.6px}
+html.vis-vc body.vc-dp .vdp-pm{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;border:1.5px solid rgba(20,20,30,.2);background:#fff}
+html.vis-vc body.vc-dp .vdp-pm.on{background:linear-gradient(135deg,#4ade80,#16a34a);border-color:#16a34a}
+html.vis-vc body.vc-dp .vdp-pm svg{width:14px;height:14px;stroke:#fff}
+html.vis-vc body.vc-dp .vdp-pmc{display:flex;justify-content:center}
+html.vis-vc body.vc-dp .vdp-pas{list-style:none;margin:0;padding:0}
+html.vis-vc body.vc-dp .vdp-pas li{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid rgba(20,20,30,.07);font-size:12.8px;color:#1f1f23}
+html.vis-vc body.vc-dp .vdp-pas li:last-child{border-bottom:0}
+html.vis-vc body.vc-dp .vdp-pas i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.06);font-style:normal;font-size:11px;font-weight:700;color:#3f3f46}
+@media (max-width:900px){
+html.vis-vc body.vc-dp .vdp-cfggrid{grid-template-columns:minmax(0,1fr)}
+html.vis-vc body.vc-dp .vdp-cfgrow.cmp,html.vis-vc body.vc-dp .vdp-cfgrow{grid-template-columns:minmax(0,1fr) minmax(100px,150px)}
+}
+/* Janelas de lançamento (só as que a parte 3 vestiu: .gaveta[data-vdp]) */
+html.vis-vc body.vc-dp #camada .veu.jan>.gaveta[data-vdp]{width:min(780px,calc(100vw - 24px))!important;height:auto!important;max-height:92vh!important;border-radius:26px!important;background:rgba(255,255,255,.97)!important;box-shadow:0 40px 90px -30px rgba(40,20,20,.55)!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-cab{gap:12px;padding:18px 22px 14px!important;background:transparent!important;border-bottom:1px solid rgba(20,20,30,.07)!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-cab .v218-ic{flex:none;width:40px!important;height:40px!important;border-radius:12px!important;display:grid;place-items:center;background:linear-gradient(135deg,var(--g1,#b291fe),var(--g2,#8b51ee))!important;box-shadow:0 10px 18px -10px var(--sh,rgba(139,81,238,.6))!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-cab .v218-ic svg{width:19px;height:19px;stroke:#fff!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-cab h2{font-family:inherit!important;font-size:17px!important;font-weight:760!important;letter-spacing:-.02em!important;white-space:normal!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .jan-sub{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jsub{display:block;margin-top:2px;font-size:11.8px;font-weight:400;color:#676771;line-height:1.35}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .jan-bt{width:30px;height:30px;border-radius:9px}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-corpo{padding:16px 22px 6px!important;background:transparent!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] fieldset.sec,html.vis-vc body.vc-dp #camada .gaveta[data-vdp] #frm fieldset.sec.vc-aqui{outline:0!important;border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;margin:0 0 8px!important;border-radius:0!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] fieldset.sec>legend{display:block;background:none!important;padding:0 0 8px!important;margin:6px 0 0!important;font-size:10.8px!important;font-weight:700!important;letter-spacing:.07em!important;text-transform:uppercase;color:#8a8a94!important;background:transparent!important;border:0!important;box-shadow:none!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] fieldset.sec>legend::before,html.vis-vc body.vc-dp #camada .gaveta[data-vdp] #frm fieldset.sec.vc-aqui>legend::before,html.vis-vc body.vc-dp #camada .gaveta[data-vdp] fieldset.sec>legend::after{content:none!important;display:none!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .campos{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px 14px!important;padding:0!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp{margin:0!important;min-width:0}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp:has(select[data-k=funcionarioId]),html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp.w2,html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp:has(textarea),html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp:has(.vdp-jseg){grid-column:span 2}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp.w2:has(textarea){grid-column:1/-1}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp>label,html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp .rot{font-size:11.5px!important;font-weight:650!important;color:#52525b!important;margin:0 0 5px!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp input:not([type=checkbox]):not([type=radio]),html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp select,html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp textarea{border-radius:13px!important;border:1px solid rgba(0,0,0,.1)!important;background:#fff!important;font-size:13px!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp input:not([type=checkbox]):not([type=radio]),html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp select{height:40px!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp .ajuda{font-size:10.8px;color:#7a7a84}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-selhid{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;border:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jseg{display:flex;flex-wrap:wrap;width:100%;padding:3px;border-radius:13px;background:rgba(20,20,30,.07)}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jseg button{flex:1 1 auto;min-height:34px;padding:6px 12px;line-height:1.2}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jseg.vdp-ro{filter:grayscale(.5)}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jrose{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;margin:6px 22px 14px;padding:14px 18px;border-radius:17px;background:linear-gradient(135deg,rgba(255,226,228,.95),rgba(255,238,228,.95));border:1px solid rgba(240,150,150,.35)}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jrose small{display:block;font-size:11px;color:#6b5a5a}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jrose b{display:block;margin-top:2px;font-size:19px;font-weight:760;letter-spacing:-.02em;color:#111114}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 22px 16px!important;border-top:1px solid rgba(20,20,30,.07)!important;background:transparent!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jdica{display:flex;align-items:center;gap:8px;flex:1 1 220px;min-width:0;font-size:11.5px;color:#7a7a84;line-height:1.3}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jdica svg{flex:none;width:15px;height:15px}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe .btn{height:38px;border-radius:99px;font-size:12.4px;font-weight:650}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe .btn.pri{background:linear-gradient(135deg,#e8303a,#c4101d)!important;color:#fff!important;border-color:transparent!important;box-shadow:0 12px 24px -12px rgba(225,29,42,.8)!important;padding:0 20px}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe .btn svg{width:14px;height:14px;margin-right:6px;vertical-align:-2px}
+@media (max-width:760px){
+html.vis-vc body.vc-dp #camada .veu.jan>.gaveta[data-vdp]{width:100vw!important;max-height:100vh!important;border-radius:0!important;height:100vh!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .campos{grid-template-columns:minmax(0,1fr)!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp:has(select[data-k=funcionarioId]),html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp.w2,html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp:has(textarea),html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .cmp:has(.vdp-jseg){grid-column:1/-1}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jrose{margin:6px 16px 12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-corpo{padding:14px 16px 6px!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe .btn{flex:1 1 auto}
+}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .jan-dica{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp]>.vdp-jrose{margin:0 22px 12px;flex:none}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe .btn{padding:0 14px}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pend{font-size:11px!important;padding:4px 10px!important;white-space:nowrap}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jdica{flex:1 1 140px}
+html.vis-vc body.vc-dp #camada .veu.jan>.gaveta[data-vdp][data-vdp-rail]{width:min(980px,calc(100vw - 24px))!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp][data-vdp-rail] .campos{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jseg button{white-space:nowrap;min-width:0;padding:6px 8px}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jseg.vdp-jwrap button{white-space:normal}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jdica{flex-wrap:wrap;align-content:center}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jdica .vdp-jtx{flex:1 1 150px;min-width:0}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jdica .gav-pend{flex:none;margin-left:23px}
+/* JB Inteligência · DP: balões e atalhos */
+html.vis-vc body.vc-dp .ia-lista{display:flex;flex-direction:column;gap:10px}
+html.vis-vc body.vc-dp .ia-msg.ia-eu{align-self:flex-end;background:linear-gradient(135deg,#e8303a,#c4101d)!important;color:#fff!important;border-radius:18px 18px 4px 18px;box-shadow:0 12px 24px -14px rgba(225,29,42,.8)}
+html.vis-vc body.vc-dp .ia-msg.ia-ia{align-self:flex-start;background:rgba(255,255,255,.9)!important;color:#1f1f23!important;border:1px solid rgba(255,255,255,.95);border-radius:18px 18px 18px 4px;box-shadow:0 10px 24px -18px rgba(80,40,40,.5)}
+html.vis-vc body.vc-dp .vdp-iach{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+html.vis-vc body.vc-dp .ia-barra .btn.pri,html.vis-vc body.vc-dp .ia-barra button.pri{background:linear-gradient(135deg,#e8303a,#c4101d)!important;color:#fff!important}
+</style>
+<script id="vidro-dp-4">
+/* ================= V243 · "Vidro claro" · Setor Pessoal (DP), parte 3: rescisões, pessoas, documentos, relatórios, empresa, janelas e navegação (10/12/2026) =================
+   Só com a chave Vidro claro e só nas telas do DP (body.vc-dp). Entra pelo gancho window.JB_VIDRO_DP.reg e usa o núcleo da parte 2 (JB_VIDRO_DP3).
+   Método: depois de cada tela desenhada, o motor acrescenta as peças do desenho (indicadores, cartões, tabelas, janelas) sobre os dados que o
+   programa já tem; a tela de sempre fica inteira logo abaixo (details.vdp-antigo). Gravações: só as da tela antiga (gravarRegistro do próprio
+   módulo, com a mesma permissão), em dois pontos: marcar item do checklist do desligamento e concluir o desligamento. */
+(()=>{
+'use strict';
+const G=window.JB_VIDRO_DP,D3=window.JB_VIDRO_DP3,L3=window.JB_VIDRO_DP3L;if(!G||!D3||!L3||window.JB_VIDRO_DP4)return;
+const {seguro,N,soma,hojeISO,sens,pd,nf,R,dm,dmy,mesTxt,mesNome,mesDe,bol,corAv,avatar,selo,pessoas,ativosDP,emp,est,fk,fks,ind,inds,card,duo,vazio,tabela,EXP,btnExp,pesq,antigo,peca,cab,refazer,ACAO,quem,addD,mesSel,vcrBtns,baseMod,MESES}=D3;
+const {listaMod,dot,diasEntre,trocaTexto,nomeDe,plural}=L3;
+const ligado=()=>document.documentElement.matches('.vis-vc')&&document.body.classList.contains('vc-dp');
+const ESC=s=>typeof esc==='function'?esc(s):String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dif=(a,b)=>seguro(()=>diasEntre(a,b),0);
+const iso=d=>d.toISOString().slice(0,10);
+const hojeD=()=>new Date(hojeISO()+'T12:00');
+const fun=id=>seguro(()=>F(id),null);
+const tempoCasa=(f,ate)=>{const a=f&&f.admissao;if(!a)return'—';const b=ate||hojeISO();const d=dif(a,b);if(d<60)return d+' dias';const m=Math.floor(d/30.4375);if(m<12)return m+' meses';const y=Math.floor(m/12),mm=m%12;return y+(y===1?' ano':' anos')+(mm?' e '+mm+' m':'')};
+const libSetor=id=>seguro(()=>typeof liberadoV==='function'&&liberadoV(id),false);
+const irDireitos=(fid,aba)=>{try{if(fid)DIR.fid=fid;if(aba)DIR.aba=aba}catch(e){}JBNAV.ir('#/direitos')};
+const irLista=(mod,filtro)=>{try{const s=ui(mod);s.f=Object.assign({},filtro||{});s.q='';s.pag=0}catch(e){}JBNAV.ir('#/'+mod)};
+const irNovo=(mod,dados)=>{try{PREFILL=dados?{mod,dados}:null}catch(e){}JBNAV.ir('#/'+mod+'/novo')};
+const clonar=x=>typeof clone==='function'?clone(x):JSON.parse(JSON.stringify(x));
+const toastOk=(t,k)=>{try{toast(t,k||'ok')}catch(e){}};
+const regravar=async(mod,rec,ant)=>{await gravarRegistro(mod,rec,clonar(ant),false)};
+const podeE=mod=>pd(mod,'e');
+const travado=r=>!!(r&&r.travado===true&&!seguro(()=>podeDestravar(),false));
+const KPI=(rot,val,sub,o)=>Object.assign({rot,val,sub},o||{});
+
+window.JB_VIDRO_DP4={seguro,ligado,ESC,dif,iso,hojeD,fun,tempoCasa,libSetor,irDireitos,irLista,irNovo,clonar,toastOk,regravar,podeE,travado,KPI,D3,L3,G};
+})();
+
+/* ================= DOCUMENTOS: Documentos (visão geral), Comprovantes de pagamento, Advertências, Controle de contratos, Contratos com IA ================= */
+(()=>{
+const X=window.JB_VIDRO_DP4;if(!X)return;
+const {G,D3,L3,seguro,ligado,fun,irNovo,irLista,podeE}=X;
+const {soma,hojeISO,sens,pd,R,dm,dmy,mesDe,mesNome,mesTxt,selo,fks,card,vazio,tabela,EXP,btnExp,pesq,peca,cab,est,refazer,ACAO,quem,addD,mesSel,vcrBtns}=D3;
+const {listaMod,dot,diasEntre,nomeDe,plural,trocaTexto}=L3;
+const E=X.ESC;
+const H=hojeISO;
+
+/* linha de tabela com abas, pesquisa e pessoa, sobre linhas já prontas (documentos de vários módulos) */
+function tabelaUniao(c,k,o){
+ const st=est(k,{});
+ const sig=JSON.stringify([st,o.chave()]);
+ return peca(c,'vdp-u-'+k,sig,()=>{
+  const todas=o.linhas();
+  const pf=(o.pills||[]).find(p=>p[0]===st.pill);
+  const lista=pesq(todas.filter(r=>(!pf||pf[2](r))&&(!st.func||r.fid===st.func)),st.q,o.busca).sort(o.ordem);
+  EXP[k]=()=>({nome:o.exp.nome,titulo:o.exp.titulo,cols:o.exp.cols,rows:lista.map(o.exp.row)});
+  const pessoasSel=[...new Map(todas.filter(r=>r.fid).map(r=>[r.fid,nomeDe(r.fid)])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
+  const linhas=lista.map(r=>({go:r.go,cels:o.linha(r).concat(r.vcr?[r.vcr]:[''])}));
+  return (o.ind?fks(o.ind(todas),o.nInd):'')+tabela(k,{tit:o.tabTit,nota:o.nota||'',pills:(o.pills||[]).map(p=>({k:p[0],l:p[1],n:todas.filter(p[2]).length})),
+   extra:`<span class="vdp-fsp"></span>${o.func===false?'':`<label class="vdp-sel"><select data-vdp-sel="${E(k)}|func" aria-label="Funcionário"><option value="">Funcionário</option>${pessoasSel.map(([id,n])=>`<option value="${E(id)}" ${st.func===id?'selected':''}>${E(n)}</option>`).join('')}</select></label>`}${btnExp(k,'Exportar')}`,
+   cols:o.cols.concat([{l:''}]),linhas,vazio:o.vazio||['Nada por aqui','Mude a aba ou limpe a pesquisa.'],rodD:o.rodD?o.rodD(todas,lista):todas.length+' no total'});
+ });
+}
+const arqTxt=a=>a&&(a.nome||a.id)?'<b>'+E(String(a.nome||'anexado').slice(0,22))+'</b>':'—';
+
+/* ---------- Documentos (#/documentos) ---------- */
+const CATS_PES=['Documentos pessoais','Documentos de admissão','Outros documentos','Férias','Afastamentos','Aditivos contratuais'];
+const CATS_COMP=['Comprovantes de pagamento','Recibos','Rescisões'];
+const TIPO_DOC=t=>({pen:['Pendente','ambar'],pes:['Pessoal','cinza'],con:['Contrato','roxo'],com:['Comprovante','verde'],adv:['Advertência','vermelho']}[t]||['Outro','cinza']);
+function linhasDocs(){
+ const o=[];const adm=D3.baseMod('admissoes').filter(a=>a.situacao!=='Concluída');
+ adm.forEach(a=>{(seguro(()=>pendAdm(a),[])||[]).forEach(i=>o.push({t:'pen',doc:i,fid:a.funcionarioId,quem:'',data:a.data,val:'',arq:'falta',go:'#/admissoes/'+a.id,id:'adm'+a.id+i}))});
+ D3.baseMod('documentos').forEach(d=>{const t=CATS_COMP.includes(d.categoria)?'com':/Advert/.test(d.categoria||'')?'adv':/Contrato|Aditivo/.test(d.categoria||'')?'con':'pes';o.push({t,doc:d.nome,fid:d.funcionarioId,quem:d.lancadoPor||d.criadoPor,data:d.emissao,val:d.vencimento,arq:d.arquivo,go:'#/documentos/'+d.id,id:d.id,vcr:vcrBtns('documentos',d.id)})});
+ D3.baseMod('contratos').forEach(r=>o.push({t:'con',doc:(r.numero?r.numero+' · ':'')+(r.tipo||'Contrato'),fid:r.funcionarioId,quem:r.criadoPor,data:r.inicio,val:r.termino,arq:r.arquivo,go:'#/contratos/'+r.id,id:r.id,vcr:vcrBtns('contratos',r.id)}));
+ D3.baseMod('advertencias').forEach(r=>o.push({t:'adv',doc:r.tipo||'Advertência',fid:r.funcionarioId,quem:r.lancadoPor||r.criadoPor,data:r.data,val:'',arq:r.arquivo||(r.ciencia==='Assinada'?{nome:'assinada'}:null),go:'#/advertencias/'+r.id,id:r.id,vcr:vcrBtns('advertencias',r.id)}));
+ return o;
+}
+function vestirDocumentos(c,r){
+ if(r.id)return;
+ const f=seguro(()=>ui('documentos').f||{},{});
+ const comp=f.categoria==='Comprovantes de pagamento';
+ const ex=c.querySelector(':scope>.vdp-u-docs');const ex2=c.querySelector(':scope>.vdp-comp');
+ if(comp){if(ex)ex.remove();return vestirComprovantes(c)}
+ if(ex2)ex2.remove();
+ cab(c,{titulo:'Documentos',desc:'Tudo de cada funcionário guardado e com prazo: documentos pessoais, contratos, comprovantes, advertências e pendências.',vermelho:'#bNovo',antes:[['dig',ic('camera')+'Digitalizar','button','']]});
+ const bd=c.querySelector('[data-vdp-x=dig]');if(bd)bd.onclick=()=>{if(!podeE('documentos'))return;irNovo('documentos');setTimeout(()=>{const i=document.querySelector('.gaveta [data-k=arquivo], .gaveta input[type=file]');if(i){i.scrollIntoView({block:'center'});try{i.focus()}catch(e){}}},700)};
+ const bn=c.querySelector(':scope>.sec-cab #bNovo');if(bn)trocaTexto(bn,'Novo documento');
+ tabelaUniao(c,'docs',{chave:()=>JSON.stringify([D3.baseMod('documentos').length,D3.baseMod('contratos').length,D3.baseMod('advertencias').length,D3.baseMod('admissoes').map(a=>[a.id,a.situacao,a.checklist||{}]),sens()]),
+  linhas:linhasDocs,nInd:4,
+  ind:todas=>{const rs=todas.filter(x=>x.t!=='pen');const pen=todas.filter(x=>x.t==='pen');const lim=addD(H(),30);
+   const ven=[...D3.baseMod('documentos').map(d=>d.vencimento),...D3.baseMod('contratos').map(d=>d.termino),...D3.baseMod('exames').map(e=>seguro(()=>validadeExame(e),''))].filter(v=>v&&v>=H()&&v<=lim).length;
+   const nc=D3.baseMod('documentos').filter(d=>CATS_COMP.includes(d.categoria)&&String(d.emissao||'').slice(0,4)===H().slice(0,4)).length;
+   return[{pri:1,rot:'Documentos arquivados',val:rs.length,sub:plural(new Set(rs.map(x=>x.fid).filter(Boolean)).size,'funcionário','funcionários')},{rot:'Pendentes',cor:'#ea7a0b',val:pen.length,sub:'cobrar'},{rot:'Vencem em 30 dias',cor:'#e02933',val:ven,sub:'documentos, ASO e contratos'},{rot:'Comprovantes de pagamento',cor:'#16a34a',val:nc,sub:H().slice(0,4)}]},
+  tabTit:'Documentos',pills:[['','Todos',()=>true],['pen','Pendentes',x=>x.t==='pen'],['con','Contratos',x=>x.t==='con'],['com','Comprovantes',x=>x.t==='com'],['adv','Advertências',x=>x.t==='adv'],['pes','Pessoais',x=>x.t==='pes']],
+  busca:x=>x.doc+' '+nomeDe(x.fid),ordem:(a,b)=>(a.t==='pen'?0:1)-(b.t==='pen'?0:1)||String(b.data||'').localeCompare(String(a.data||'')),
+  cols:[{l:'Tipo'},{l:'Documento'},{l:'Funcionário'},{l:'Quem lançou'},{l:'Data'},{l:'Validade'},{l:'Arquivo',num:1}],
+  linha:x=>{const t=TIPO_DOC(x.t);return[dot(t[0],t[1]),'<b>'+E(x.doc)+'</b>',E(nomeDe(x.fid)),E(x.quem?quem(x.quem):'sistema'),x.data?dm(x.data):'—',x.val?dm(x.val)+'/'+String(x.val).slice(2,4):'—',x.arq==='falta'?'<b>falta</b>':arqTxt(x.arq)]},
+  exp:{nome:'Documentos',titulo:'Documentos dos funcionários',cols:[{k:'t',l:'Tipo'},{k:'d',l:'Documento'},{k:'f',l:'Funcionário'},{k:'a',l:'Data',t:'data'},{k:'v',l:'Validade',t:'data'}],row:x=>({t:TIPO_DOC(x.t)[0],d:x.doc,f:nomeDe(x.fid),a:x.data,v:x.val})},
+  rodD:(todas)=>todas.length+' documentos'});
+}
+G.reg('documentos',vestirDocumentos);
+
+/* ---------- Comprovantes de pagamento (#/documentos, categoria Comprovantes de pagamento): holerites, diaristas, vales, férias e rescisões do mês ---------- */
+function linhasComp(m){
+ const o=[];
+ const itens=seguro(()=>{const fc=folhaFechada(m);return fc?(fc.itens||[]):itensFolha(m,{})},[])||[];
+ const dia=m+'-28';
+ itens.forEach(i=>{const dia_=!seguro(()=>temCarteira(i.contratacao),true)||/di[aá]ria|produ/i.test(i.forma||'');
+  const liq=+i.total||0;
+  o.push({t:dia_?'dia':'hol',fid:i.funcionarioId,ref:mesTxt(m),data:(seguro(()=>folhaFechada(m).fechadoEm,'')||'').slice(0,10)||'',val:liq,go:'#/holerite',hol:i.funcionarioId,id:'h'+i.funcionarioId})});
+ (DATA.vales||[]).filter(v=>mesDe(v.data)===m).forEach(v=>o.push({t:'val',fid:v.funcionarioId,ref:v.tipo||'vale',data:v.data,val:+v.valor||0,go:'#/vales/'+v.id,id:v.id}));
+ (DATA.ferias||[]).filter(v=>v.situacao!=='Cancelada'&&mesDe(v.inicio)===m).forEach(v=>o.push({t:'fer',fid:v.funcionarioId,ref:(v.dias||'')+' dias',data:v.inicio,val:+v.valorEstimado||0,go:'#/ferias/'+v.id,id:v.id}));
+ (DATA.desligamentos||[]).filter(v=>mesDe(v.data)===m).forEach(v=>o.push({t:'res',fid:v.funcionarioId,ref:'rescisão',data:v.data,val:+v.valorPago||+v.valorEstimado||0,go:'#/desligamentos/'+v.id,id:v.id}));
+ return o;
+}
+const TIPO_COMP={hol:['Holerite','verde'],dia:['Diarista','ambar'],val:['Vale','cinza'],fer:['Férias','azul'],res:['Rescisão','vermelho']};
+function vestirComprovantes(c){
+ const k='comp',st=est(k,{mes:H().slice(0,7)});
+ cab(c,{titulo:'Comprovantes de pagamento',desc:'Holerites, recibos de diarista, vales, férias e rescisões, de todos os funcionários.',depois:[['zip',ic('baixar')+'Baixar do mês','button','','']]});
+ const bz=c.querySelector('[data-vdp-x=zip]');if(bz)bz.onclick=()=>{const rows=linhasComp(st.mes).map(x=>({t:TIPO_COMP[x.t][0],f:nomeDe(x.fid),r:x.ref,d:x.data,v:sens()?x.val:''}));try{exportar('xlsx','Comprovantes_'+st.mes,[{k:'t',l:'Tipo'},{k:'f',l:'Funcionário'},{k:'r',l:'Referência'},{k:'d',l:'Data',t:'data'},{k:'v',l:'Valor',t:'moeda'}],rows,'Comprovantes de pagamento · '+mesTxt(st.mes))}catch(e){}};
+ const sig=JSON.stringify([st,sens(),(DATA.vales||[]).length,(DATA.ferias||[]).length,(DATA.desligamentos||[]).length,(DATA.folhas||[]).length]);
+ peca(c,'vdp-comp',sig,()=>{
+  const todas=linhasComp(st.mes);
+  const pf=st.pill;const lista=pesq(todas.filter(x=>!pf||x.t===pf),st.q,x=>nomeDe(x.fid)+' '+x.ref);
+  EXP[k]=()=>({nome:'Comprovantes_'+st.mes,titulo:'Comprovantes de pagamento · '+mesTxt(st.mes),cols:[{k:'t',l:'Tipo'},{k:'f',l:'Funcionário'},{k:'r',l:'Referência'},{k:'d',l:'Data',t:'data'},{k:'v',l:'Valor',t:'moeda'}],rows:lista.map(x=>({t:TIPO_COMP[x.t][0],f:nomeDe(x.fid),r:x.ref,d:x.data,v:sens()?x.val:''}))});
+  const n=t=>todas.filter(x=>x.t===t).length;
+  const linhas=lista.map(x=>({go:x.go,cels:[dot(TIPO_COMP[x.t][0],TIPO_COMP[x.t][1]),'<b>'+E(nomeDe(x.fid))+'</b>',E(x.ref),x.data?dm(x.data):'—','<b>'+(sens()?R(x.val):'—')+'</b>','']}));
+  return fks([{pri:1,rot:'Comprovantes no mês',val:todas.length,sub:E(mesTxt(st.mes))},{rot:'Holerites e diaristas',cor:'#16a34a',val:n('hol')+n('dia'),sub:'da folha do mês'},{rot:'Vales, férias e rescisões',cor:'#ea7a0b',val:n('val')+n('fer')+n('res'),sub:'lançados no mês'}],3)
+   +tabela(k,{tit:'Comprovantes',nota:'',ph:'Pesquisar',pills:[{k:'',l:'Todos',n:todas.length},{k:'hol',l:'Holerites',n:n('hol')},{k:'dia',l:'Diaristas',n:n('dia')},{k:'val',l:'Vales',n:n('val')},{k:'fer',l:'Férias',n:n('fer')},{k:'res',l:'Rescisões',n:n('res')}],
+    extra:`<span class="vdp-fsp"></span>${mesSel(k)}${btnExp(k,'Exportar')}`,cols:[{l:'Tipo'},{l:'Funcionário'},{l:'Referência'},{l:'Data'},{l:'Valor',num:1},{l:''}],linhas,vazio:['Nenhum comprovante neste mês','Mude o mês ou a aba.'],rodD:todas.length+' no mês'});
+ });
+}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('tr[data-vdp-go="#/holerite"]');if(!t||!ligado())return;
+ /* o holerite abre na pessoa certa: mesmo estado que a tela de sempre usa */
+ const i=[...t.parentNode.children].indexOf(t);const k='comp';const st=est(k,{mes:H().slice(0,7)});const todas=linhasComp(st.mes);const pf=st.pill;const lista=pesq(todas.filter(x=>!pf||x.t===pf),st.q,x=>nomeDe(x.fid)+' '+x.ref);const x=lista[i];
+ if(x&&x.hol){try{UIH.func=x.hol;UIH.mes=st.mes}catch(er){}}},true);
+
+/* ---------- Advertências (#/advertencias) ---------- */
+const MED=t=>{t=String(t||'');if(/verbal|orienta/i.test(t))return['Verbal','ambar','ver'];if(/suspens/i.test(t))return['Suspensão','vermelho','sus'];if(/escrit|1|2/i.test(t)&&/advert/i.test(t))return['Escrita','vermelho','esc'];if(/justa causa/i.test(t))return['Justa causa','vermelho','jc'];if(/desligamento|última/i.test(t))return['Última medida','vermelho','ult'];return[t||'Outra','cinza','out']};
+function vestirAdvertencias(c,r){
+ listaMod(c,{mod:'advertencias',mes:false,titulo:'Advertências e medidas disciplinares',desc:'Verbal, por escrito e suspensão, com o fato, a testemunha e a assinatura. Mostra a escala de cada funcionário.',novo:'Nova advertência',data:x=>x.data||'',
+  tabTit:'Registro',nota:()=>E(H().slice(0,4)),pills:[['','Todas',()=>true],['ver','Verbal',x=>MED(x.tipo)[2]==='ver'],['esc','Escrita',x=>MED(x.tipo)[2]==='esc'],['sus','Suspensão',x=>MED(x.tipo)[2]==='sus']],
+  cols:[{l:'Medida'},{l:'Funcionário'},{l:'Fato'},{l:'Quem lançou'},{l:'Data'},{l:'Testemunha'},{l:'Assinou',num:1}],
+  linha:x=>{const m=MED(x.tipo);const ass=/assin|ciente/i.test(x.ciencia||'')&&!/pendente/i.test(x.ciencia||'');return[dot(m[0],m[1]),'<b>'+E(nomeDe(x.funcionarioId))+'</b>',E(x.descricao||x.motivo||'—'),E(quem(x.lancadoPor||x.criadoPor)),dm(x.data),E(x.testemunhas||'—'),'<b>'+(ass?'sim':'—')+'</b>']},
+  exp:{nome:'Advertencias',titulo:'Advertências e medidas disciplinares',cols:[{k:'f',l:'Funcionário'},{k:'m',l:'Medida'},{k:'d',l:'Data',t:'data'},{k:'t',l:'Fato'}],row:x=>({f:nomeDe(x.funcionarioId),m:MED(x.tipo)[0],d:x.data,t:x.descricao||x.motivo||''})},
+  rodD:rows=>rows.length+' medidas',ordem:(a,b)=>String(b.data).localeCompare(String(a.data))});
+}
+G.reg('advertencias',vestirAdvertencias);
+
+/* ---------- Controle de contratos e vencimentos (#/contratos) ---------- */
+const GR_CT=t=>{t=String(t||'');if(/experi/i.test(t))return['Experiência','vermelho','exp'];if(/aut[oô]nomo|presta|mei|pj/i.test(t))return['Autônomo','azul','aut'];if(/acordo|banco de horas|aditivo|prorroga/i.test(t))return['Acordo','roxo','aco'];return[t||'Contrato','cinza','out']};
+const fimCt=x=>x.termino||'';
+const vigente=x=>!/encerr|cancel/i.test(x.situacao||'')&&(!fimCt(x)||fimCt(x)>=H());
+const proximo=x=>{if(!vigente(x)||!fimCt(x))return false;const d=diasEntre(H(),fimCt(x));return d<=(+x.diasAlerta||seguro(()=>+CFG.alertas.contratos,30)||30)||d<=30};
+const decisao=x=>{if(!fimCt(x))return'vigente';if(GR_CT(x.tipo)[2]==='exp'&&proximo(x))return'efetivar?';return vigente(x)?'vigente':'encerrado'};
+function vestirContratos(c,r){
+ listaMod(c,{mod:'contratos',mes:false,titulo:'Controle de contratos e vencimentos',desc:'Experiências que acabam, contratos de autônomo, acordos e prorrogações, com aviso antes do prazo.',novo:'',depois:[['relct',ic('baixar')+'Relatório de contratos','button','','']],verm:'#bNovo',data:x=>x.inicio||'',
+  nInd:3,ind:(rows,todas)=>{const ps=todas.filter(proximo);return[{pri:1,rot:'Vencem em 30 dias',val:ps.length,sub:ps.length?ps.slice(0,2).map(x=>nomeDe(x.funcionarioId).split(' ')[0]).join(', '):'nenhum vencendo'},{rot:'Experiências em curso',cor:'#ea7a0b',val:todas.filter(x=>vigente(x)&&GR_CT(x.tipo)[2]==='exp').length,sub:'ainda no prazo'},{rot:'Autônomos vigentes',cor:'#2563eb',val:todas.filter(x=>vigente(x)&&GR_CT(x.tipo)[2]==='aut').length,sub:'prestadores com contrato'}]},
+  tabTit:'Vencimentos',pills:[['','Próximos',x=>proximo(x)],['exp','Experiência',x=>GR_CT(x.tipo)[2]==='exp'],['aut','Autônomos',x=>GR_CT(x.tipo)[2]==='aut'],['aco','Acordos',x=>GR_CT(x.tipo)[2]==='aco'],['todos','Todos',()=>true]],
+  cols:[{l:'Tipo'},{l:'Contrato'},{l:'Parte'},{l:'Quem lançou'},{l:'Início'},{l:'Fim'},{l:'Decisão',num:1}],
+  linha:x=>{const g=GR_CT(x.tipo);return[dot(g[0],g[1]),'<b>'+E((x.numero?x.numero+' · ':'')+(x.tipo||'Contrato'))+'</b>',E(nomeDe(x.funcionarioId)),E(quem(x.criadoPor||x.lancadoPor)),dm(x.inicio),x.termino?dm(x.termino):'—','<b>'+E(decisao(x))+'</b>']},
+  exp:{nome:'Contratos_vencimentos',titulo:'Controle de contratos e vencimentos',cols:[{k:'c',l:'Contrato'},{k:'f',l:'Parte'},{k:'i',l:'Início',t:'data'},{k:'t',l:'Fim',t:'data'},{k:'d',l:'Decisão'}],row:x=>({c:x.tipo,f:nomeDe(x.funcionarioId),i:x.inicio,t:x.termino,d:decisao(x)})},
+  rodD:rows=>rows.filter(proximo).length+' vencendo',ordem:(a,b)=>String(fimCt(a)||'9999').localeCompare(String(fimCt(b)||'9999'))});
+ const b=c.querySelector('[data-vdp-x=relct]');if(b)b.onclick=()=>{try{UIR.id='r5'}catch(e){}JBNAV.ir('#/relatorios')};
+}
+G.reg('contratos',vestirContratos);
+
+/* ---------- Contratos com inteligência artificial (#/central): só estilo; a IA e as regras são as de sempre ---------- */
+function vestirCentral(c,r){
+ cab(c,{titulo:'Contratos com inteligência artificial',desc:'Descreva o que precisa. A IA escolhe o documento certo, pergunta só o que falta e redige o texto completo. Os modelos prontos continuam na biblioteca.'});
+}
+G.reg('central',vestirCentral);
+window.JB_VIDRO_DP4.docs={linhasDocs,linhasComp,MED,GR_CT,proximo,decisao,TIPO_DOC};
+})();
+
+/* ================= EMPRESA E SISTEMA: Parâmetros, Dados da empresa, Setores e cargos, Checklists, Categorias, Backup, Usuários, Autodiagnóstico, Instalar ================= */
+(()=>{
+const X=window.JB_VIDRO_DP4;if(!X)return;
+const {G,D3,L3,seguro,ligado,fun,podeE}=X;
+const {soma,hojeISO,sens,pd,nf,R,dm,dmy,mesDe,selo,fks,card,vazio,tabela,EXP,btnExp,peca,cab,est,refazer,ACAO,quem,avatar,N}=D3;
+const {nomeDe,plural,trocaTexto}=L3;
+const E=X.ESC;
+const itemAtual=()=>seguro(()=>(MITENS[MI_AT]||{}).l||'','');
+const SECS=(c)=>[...c.querySelectorAll(':scope>fieldset.sec, :scope>.vdp-antigo>fieldset.sec')];
+const legenda=f=>(f.querySelector(':scope>legend')||{textContent:''}).textContent.trim();
+const achaSec=(c,re)=>SECS(c).find(f=>re.test(legenda(f)));
+const CMP=(c,k)=>{const i=c.querySelector('[data-c="'+k+'"]');return i?i.closest('.cmp'):null};
+/* qual tela do desenho cada item das configurações mostra */
+const QUAL=l=>/dados da empresa|identidade/i.test(l)?'empresa':/departamento|^setores/i.test(l)?'estrutura':/checklist/i.test(l)?'checks':/categoria/i.test(l)?'categ':/backup/i.test(l)?'backup':/^configura|par[aâ]metros/i.test(l)?'param':'';
+const TELA={
+ param:['Parâmetros do Setor Pessoal','Regras que valem para todo o DP. Cada mudança fica no histórico de alterações.'],
+ empresa:['Dados da empresa','Os dados que saem nos holerites, contratos e documentos do DP.'],
+ estrutura:['Departamentos, setores e cargos','A estrutura da cerâmica: cada funcionário pertence a um setor e tem um cargo.'],
+ checks:['Checklists','Os passos de admissão e de desligamento. Edite aqui e todos os processos novos seguem.'],
+ categ:['Categorias de despesa','As categorias das despesas com pessoal e o orçamento mensal de cada uma.'],
+ backup:['Backup e restauração','Baixe uma cópia do DP, receba dados de outra pessoa ou restaure uma cópia. Restaurar só depois de uma cópia nova.']};
+const cartaoCfg=(tit,corpo,cls)=>`<section class="vdp-card vdp-cfgc ${cls||''}"><div class="vdp-ch"><h2>${E(tit)}</h2></div><div class="vdp-cfgl">${corpo}</div></section>`;
+function vestirConfigTela(c,r){
+ const q=QUAL(itemAtual());
+ const ex=c.querySelector(':scope>.vdp-cfg');
+ if(!q){if(ex)ex.remove();c.classList.remove('vdp-cfg-on');return}
+ const [t,d]=TELA[q];
+ cab(c,{titulo:t,desc:d});
+ const ac=c.querySelector(':scope>.sec-cab .acoes');
+ if(ac){const bd=ac.querySelector('#cDesc'),bs=ac.querySelector('#cSalvar');if(bd)trocaTexto(bd,'Desfazer');if(bs){trocaTexto(bs,'Salvar configurações');bs.classList.add('vdp-red')}}
+ if(ex&&ex.dataset.q===q)return;
+ if(ex)ex.remove();
+ const wrap=document.createElement('section');wrap.className='vdp-cfg vdp-topo';wrap.dataset.q=q;
+ let html='';
+ /* os campos de sempre são MOVIDOS (o mesmo elemento) para os cartões do desenho: eventos, validações e o "salvar" ficam como estão */
+ const mover=(chaves)=>chaves.map(k=>CMP(c,k)).filter(Boolean);
+ const linha=(cmp)=>{if(!cmp)return null;const lab=(cmp.querySelector('label')||{}).textContent||'';const aj=cmp.querySelector('.ajuda');cmp.classList.add('vdp-cfgrow');return cmp};
+ const cards=[];
+ const montar=(tit,nos,extra,cls)=>{const sec=document.createElement('section');sec.className='vdp-card vdp-cfgc '+(cls||'');sec.innerHTML=`<div class="vdp-ch"><h2>${E(tit)}</h2></div><div class="vdp-cfgl"></div>`;const L=sec.querySelector('.vdp-cfgl');nos.forEach(n=>{n.classList.add('vdp-cfgrow');L.appendChild(n)});if(extra)L.insertAdjacentHTML('beforeend',extra);cards.push(sec);return sec};
+ const grade=document.createElement('div');grade.className='vdp-cfggrid';
+ if(q==='param'){
+  montar('Folha e quinzena',mover(['quinzena.corte','quinzena.pag1','quinzena.pag2']),`<div class="vdp-cfgrow vdp-cfgro"><div><b>Fator de encargos</b><small>usado pela Controladoria; fixo no programa</small></div><span class="vdp-pilula">${E(nf(seguro(()=>FATOR_FOLHA,1.29),2))}</span></div>`);
+  montar('Ponto e horas extras',mover(['ponto.tolMarcacao','ponto.tolDiaria','ponto.divisor','ponto.pctNormal','ponto.pctDomingo','ponto.pctFeriado','ponto.pctNoturno','ponto.noturnoIni','ponto.noturnoFim']));
+  montar('Avisos',mover(['alertas.diasContrato','alertas.diasFerias','alertas.diasDocumento']));
+  const pap=seguro(()=>PAPEIS,{});const sensiveis=Object.keys(pap).filter(p=>seguro(()=>PAPEL_SENSIVEL(p),false)).map(p=>pap[p]);
+  montar('Dados sigilosos e histórico',mover(['retencaoLogMeses']),`<div class="vdp-cfgrow vdp-cfgro"><div><b>Salário, CPF e conta bancária</b><small>quem vê, pelo perfil de cada pessoa</small></div><span class="vdp-pilula">${E(sensiveis.join(', ')||'—')}</span></div>`);
+ }else if(q==='empresa'){
+  montar('Empresa',mover(['empresa.razao','empresa.fantasia','empresa.cnpj','empresa.telefone','empresa.endereco','empresa.cidade']));
+  montar('Responsáveis',mover(['empresa.responsavel']),`<div class="vdp-cfgrow vdp-cfgro"><div><b>Quem assina termos e contratos</b><small>aparece nos documentos do DP</small></div><span class="vdp-pilula">${E(seguro(()=>CFG.empresa.responsavel,'')||'não informado')}</span></div>`);
+  const id=achaSec(c,/^Identidade visual/);if(id){const sec=document.createElement('section');sec.className='vdp-card vdp-cfgc vdp-cfgwide';sec.innerHTML='<div class="vdp-ch"><h2>Documentos · logo, cabeçalho e rodapé</h2></div>';id.classList.add('vdp-cfgmov');sec.appendChild(id);cards.push(sec)}
+ }else if(q==='checks'){
+  const s=achaSec(c,/^Checklists/);if(s){const sec=document.createElement('section');sec.className='vdp-card vdp-cfgc vdp-cfgwide';sec.innerHTML='<div class="vdp-ch"><h2>Passos dos processos</h2></div>';s.classList.add('vdp-cfgmov','vdp-cfgchk');sec.appendChild(s);cards.push(sec)}
+ }else if(q==='categ'){
+  [/^Categorias de despesa/,/^Or[cç]amento mensal/].forEach(re=>{const s=achaSec(c,re);if(s){const sec=document.createElement('section');sec.className='vdp-card vdp-cfgc vdp-cfgwide';s.classList.add('vdp-cfgmov');sec.appendChild(s);cards.push(sec)}});
+ }else if(q==='backup'){
+  const s=achaSec(c,/backup/i);if(s){const sec=document.createElement('section');sec.className='vdp-card vdp-cfgc vdp-cfgwide';s.classList.add('vdp-cfgmov');sec.appendChild(s);cards.push(sec)}
+ }else if(q==='estrutura'){
+  [/^Estrutura da empresa/,/^Tipos adicionais/].forEach(re=>{const s=achaSec(c,re);if(s){const sec=document.createElement('section');sec.className='vdp-card vdp-cfgc vdp-cfgwide';s.classList.add('vdp-cfgmov');sec.appendChild(s);cards.push(sec)}});
+ }
+ cards.forEach(x=>grade.appendChild(x));wrap.appendChild(grade);
+ const alvo=antigoRef(c);alvo.insertAdjacentElement('beforebegin',wrap);
+ c.classList.add('vdp-cfg-on');
+}
+const antigoRef=c=>D3.antigo(c,'Outras configurações · todas as demais seções, como sempre');
+/* a barra de salvar e a lista de seções ficam de fora do "tela de sempre" */
+G.reg('config',vestirConfigTela);
+
+/* Departamentos, setores e cargos: tabela dos setores, calculada dos funcionários */
+function vestirSetores(c){
+ const ex=c.querySelector(':scope>.vdp-setores');
+ if(QUAL(itemAtual())!=='estrutura'){if(ex)ex.remove();return}
+ cab(c,{depois:[['set-novo',ic('mais')+'Novo setor','button','','pri']],vermelho:'[data-vdp-x=set-novo]'});
+ const bn=c.querySelector('[data-vdp-x=set-novo]');if(bn)bn.onclick=()=>{const i=document.querySelector('#conteudo [data-novo="setores"]');if(i){const fs=i.closest('fieldset');if(fs)fs.scrollIntoView({block:'center'});i.focus()}};
+ const fs=D3.pessoas().filter(f=>f.situacao!=='Desligado');
+ const sig=JSON.stringify([seguro(()=>CFG.setores,[]),fs.map(f=>[f.setor,f.cargo,f.responsavel,f.departamento].join()).join('|')]);
+ const s=peca(c,'vdp-setores',sig,()=>{
+  const nomes=[...new Set([...(seguro(()=>CFG.setores,[])||[]),...fs.map(f=>f.setor).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const mais=(arr)=>{const m={};arr.filter(Boolean).forEach(x=>m[x]=(m[x]||0)+1);return Object.entries(m).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'pt-BR'))};
+  const linhas=nomes.map(s=>{const ps=fs.filter(f=>f.setor===s);const cg=mais(ps.map(f=>f.cargo)).slice(0,3).map(x=>x[0]).join(', ');const rs=mais(ps.map(f=>f.responsavel))[0];const dp=mais(ps.map(f=>f.departamento))[0];return{cels:['<b>'+E(s)+'</b>',E(rs?rs[0]:'—'),'<b>'+ps.length+'</b>',E(cg||'—'),E(dp?dp[0]:'—')]}});
+  EXP.setores=()=>({nome:'Setores',titulo:'Departamentos, setores e cargos',cols:[{k:'s',l:'Setor'},{k:'r',l:'Responsável'},{k:'n',l:'Funcionários',t:'num'},{k:'c',l:'Cargos'},{k:'d',l:'Departamento'}],rows:nomes.map(s=>{const ps=fs.filter(f=>f.setor===s);return{s,r:(mais(ps.map(f=>f.responsavel))[0]||[''])[0],n:ps.length,c:mais(ps.map(f=>f.cargo)).slice(0,3).map(x=>x[0]).join(', '),d:(mais(ps.map(f=>f.departamento))[0]||[''])[0]}})});
+  return tabela('setores',{tit:'Setores',nota:nomes.length+' setores',busca:false,extra:`<span class="vdp-fsp"></span>${btnExp('setores','Exportar')}`,cols:[{l:'Setor'},{l:'Responsável'},{l:'Funcionários',num:1},{l:'Cargos'},{l:'Departamento'}],linhas,vazio:['Nenhum setor cadastrado','Use Novo setor para começar.'],rodD:'o responsável e o departamento vêm das fichas'});
+ });
+ if(s){const w=c.querySelector(':scope>.vdp-cfg');if(w)w.insertAdjacentElement('beforebegin',s)}
+}
+G.reg('config',vestirSetores);
+
+/* Checklists: contagem de passos em cada lista */
+function vestirChecks(c){
+ if(QUAL(itemAtual())!=='checks')return;
+ c.querySelectorAll('.vdp-cfgchk .cfg-sec').forEach(s=>{const n=s.querySelectorAll('.lista-ed>span').length;const h=s.querySelector('h3');if(!h)return;let b=h.querySelector('.vdp-n');if(!b){b=document.createElement('span');b.className='vdp-n';h.appendChild(b)}const t=n+(n===1?' passo':' passos');if(b.textContent!==t)b.textContent=t});
+}
+G.reg('config',vestirChecks);
+
+/* Backup: números do que o programa guarda hoje */
+function vestirBackup(c){
+ const ex=c.querySelector(':scope>.vdp-bkp');if(QUAL(itemAtual())!=='backup'){if(ex)ex.remove();return}
+ cab(c,{depois:[['bkp',ic('baixar')+'Baixar cópia do DP','button','','pri']],vermelho:'[data-vdp-x=bkp]'});
+ const b=c.querySelector('[data-vdp-x=bkp]');if(b)b.onclick=()=>{const o=document.querySelector('#conteudo #bBackup');if(o)o.click()};
+ const sig=JSON.stringify([Object.keys(DATA).length,(DATA.funcionarios||[]).length,sens()]);
+ const s=peca(c,'vdp-bkp',sig,()=>{
+  const cols=Object.keys(DATA).filter(k=>Array.isArray(DATA[k]));const reg=soma(cols,k=>DATA[k].length);
+  const kb=seguro(()=>Math.round(JSON.stringify(cols.map(k=>DATA[k])).length/1024),0);
+  const ret=seguro(()=>CFG.retencaoLogMeses,0);
+  return fks([{pri:1,rot:'Registros guardados',val:nf(reg,0),sub:cols.length+' coleções carregadas'},{rot:'Tamanho dos dados',cor:'#16a34a',val:kb>=1024?nf(kb/1024,1)+' MB':nf(kb,0)+' KB',sub:'fotos e anexos ficam à parte'},{rot:'Histórico de alterações',cor:'#64748b',val:ret?ret+' meses':'—',sub:'prazo de guarda configurado'}],3)
+   +card('Atenção','1',`<div class="vdp-al" data-tom="red"><span class="vdp-ali">${ic('escudo')}</span><div class="vdp-alt"><b>Dados sigilosos</b><small>${sens()?'a cópia inclui salário, CPF e dados bancários: guarde em lugar seguro e nunca em repositório público':'a cópia não inclui dados sigilosos para o seu acesso'}</small></div></div>`);
+ });
+ if(s){const w=c.querySelector(':scope>.vdp-cfg');if(w)w.insertAdjacentElement('beforebegin',s)}
+}
+G.reg('config',vestirBackup);
+
+/* ---------- Quem usa o Setor Pessoal (#/usuarios): quadro de permissões lido do PERM do programa ---------- */
+const COLS_PERM=[['Ver fichas',p=>PERM.funcionarios.v.includes(p)],['Lançar',p=>(PERM.lancar||PERM.diario).e.includes(p)||PERM.diario.e.includes(p)],['Ponto',p=>PERM.ponto.v.includes(p)],['Folha',p=>PERM.folha.v.includes(p)],['Salários',(p,u)=>PAPEL_SENSIVEL(p)&&!(u&&u.ficha&&u.ficha.podeEditar===false)],['Rescisões',p=>PERM.desligamentos.v.includes(p)],['Contratos',p=>PERM.contratos.v.includes(p)]];
+const caixa=on=>`<span class="vdp-pm ${on?'on':''}" role="img" aria-label="${on?'pode':'não pode'}">${on?ic('escudo').replace(/<svg/,'<svg')+'':''}</span>`;
+function vestirUsuarios(c,r){
+ if(!seguro(()=>souDono(),false)||seguro(()=>APP.modo,'')==='local'){cab(c,{titulo:'Quem usa o Setor Pessoal',desc:'Quem vê e quem lança no DP, e o que cada um pode ver dos dados sigilosos.'});return}
+ cab(c,{titulo:'Quem usa o Setor Pessoal',desc:'Quem vê e quem lança no DP, e o que cada um pode ver dos dados sigilosos.',depois:[['lib',ic('mais')+'Liberar acesso','button','','pri']],vermelho:'[data-vdp-x=lib]'});
+ const bl=c.querySelector('[data-vdp-x=lib]');if(bl)bl.onclick=()=>{const b=document.querySelector('#conteudo .vdp-antigo [data-lib]');if(b){b.click();return}const k=document.querySelector('#conteudo .vdp-antigo .inst-cartao');if(k)k.scrollIntoView({block:'center'})};
+ const lista=seguro(()=>listaUsuarios(),[]);
+ const sig=JSON.stringify([lista.map(u=>[u.id,u.estado,u.papel,u.setor,u.ficha&&u.ficha.podeEditar]),sens()]);
+ peca(c,'vdp-usu',sig,()=>{
+  const ativos=lista.filter(u=>u.estado==='ativo'||u.estado==='dono');
+  const pap=seguro(()=>PAPEIS,{});
+  const linhas=ativos.map(u=>{const p=u.estado==='dono'?'admin':u.papel;const cels=COLS_PERM.map(([l,f])=>`<span class="vdp-pmc">${caixa(seguro(()=>f(p,u),false))}</span>`);
+   return{cels:['<span class="vdp-pes">'+avatar(u.nome)+'<span><b>'+E(u.nome)+'</b><small>'+E(u.estado==='dono'?'dono':(pap[p]||'—')+(u.setor?' · '+u.setor:''))+'</small></span></span>',...cels]}});
+  const pend=lista.filter(u=>u.estado==='pendente').length;
+  return tabela('usu',{tit:'Permissões no DP',nota:pend?pend+(pend===1?' pessoa aguardando liberação':' pessoas aguardando liberação'):'',busca:false,cols:[{l:'Usuário'},...COLS_PERM.map(([l])=>({l,num:0}))],linhas,vazio:['Ninguém liberado ainda','Use Liberar acesso para começar.'],rodD:'o quadro mostra as regras do perfil de cada pessoa; para mudar, use a lista de sempre abaixo'});
+ });
+}
+G.reg('usuarios',vestirUsuarios);
+
+/* ---------- Autodiagnóstico do DP (#/diagnostico) ---------- */
+const AREA_IC={Folha:['folha','orange'],Ponto:['relogio','orange'],Pessoas:['pessoas','blue'],Documentos:['doc','blue']};
+function vestirDiagnostico(c){
+ cab(c,{titulo:'Autodiagnóstico do DP',desc:'O sistema procura dados estranhos antes que virem problema na folha. Só aponta; quem corrige é você.'});
+ const br=c.querySelector(':scope>.sec-cab #dgRodar');if(br){trocaTexto(br,'Procurar de novo');br.classList.add('vdp-red')}
+ const Rr=seguro(()=>DIAG.res,null);if(!Rr)return;
+ const sig=JSON.stringify([Rr.ts,Rr.total,Rr.itens.map(i=>i.id+':'+i.achados.length).join()]);
+ peca(c,'vdp-diag',sig,()=>{
+  const com=Rr.itens.filter(i=>i.achados.length).sort((a,b)=>(seguro(()=>ORD_SEV[a.sev],0)-seguro(()=>ORD_SEV[b.sev],0))||(b.achados.length-a.achados.length));
+  const sev=Rr.porSev||{};
+  const lin=com.map(i=>{const a=i.achados[0]||{};const tom=i.sev==='alta'?'red':i.sev==='media'?'orange':'blue';const ver=a.mod&&a.id;
+   const acao=i.corrigir&&pd('config','e')?`<button type="button" class="vdp-bt" data-vdp-ac="dg-fix" data-id="${E(i.id)}">Corrigir</button>`:`<button type="button" class="vdp-bt" data-vdp-ac="dg-ver" data-id="${E(i.id)}">${ver?'Ver':'Abrir'}</button>`;
+   return `<div class="vdp-al" data-tom="${tom}"><span class="vdp-ali">${ic(i.sev==='alta'?'aviso':'lupa')}</span><div class="vdp-alt"><b>${E(i.n)}${i.achados.length>1?' ('+i.achados.length+')':''}</b><small>${E(a.txt||i.oque)}</small></div>${acao}</div>`}).join('');
+  return fks([{pri:1,rot:'Achados',val:Rr.total,sub:Rr.total?'a conferir':'tudo em ordem'},{rot:'Graves',cor:'#e02933',val:sev.alta||0,sub:'críticos'},{rot:'Médios',cor:'#ea7a0b',val:sev.media||0,sub:'importantes'},{rot:'Leves',cor:'#2563eb',val:sev.baixa||0,sub:'melhorias'}],4)
+   +card('O que foi encontrado',com.length,lin||vazio('Nada encontrado','As '+Rr.verificacoes+' verificações rodaram e não acharam nada.'));
+ });
+}
+ACAO['dg-fix']=b=>{const x=document.querySelector('#conteudo .vdp-antigo [data-dgfix="'+b.dataset.id+'"]');if(x){x.click();return}const t=document.querySelector('#conteudo .vdp-antigo [data-dgaba="achados"]');if(t)t.click();setTimeout(()=>{const y=document.querySelector('#conteudo .vdp-antigo [data-dgfix="'+b.dataset.id+'"]');if(y)y.click()},200)};
+ACAO['dg-ver']=b=>{const i=(DIAG.res.itens||[]).find(x=>x.id===b.dataset.id);const a=i&&i.achados.find(x=>x.mod&&x.id);if(a){JBNAV.ir(refMod(a.mod,a.id));return}const x=document.querySelector('#conteudo .vdp-antigo [data-dgver="'+b.dataset.id+'"]');if(x){x.click();x.scrollIntoView({block:'center'})}};
+G.reg('diagnostico',vestirDiagnostico);
+
+/* ---------- Instalar o aplicativo (#/instalar) ---------- */
+function vestirInstalar(c){
+ cab(c,{titulo:'Instalar o aplicativo',desc:'O JB Gestão vira um app no celular e no tablet da portaria (para o ponto facial), sem loja.'});
+ peca(c,'vdp-inst','1',()=>{
+  const pas=(t,l)=>card(t,'',`<ol class="vdp-pas">${l.map((x,i)=>`<li><i>${i+1}</i><span>${E(x)}</span></li>`).join('')}</ol>`);
+  return `<div class="vdp-duo">${pas('Android (Chrome)',['Abra o sistema no Chrome','Toque nos três pontinhos','Toque em Instalar aplicativo','Pronto: o ícone fica na tela'])}${pas('iPhone (Safari)',['Abra o sistema no Safari','Toque em Compartilhar','Toque em Adicionar à Tela de Início','Pronto'])}</div>`
+   +`<div class="vdp-duo">${pas('Tablet do ponto',['Instale como acima','Entre com o usuário do ponto','Abra o Ponto facial e deixe a tela na portaria','Deixe carregando na portaria'])}<div></div></div>`;
+ });
+}
+G.reg('instalar',vestirInstalar);
+window.JB_VIDRO_DP4.emp={QUAL,COLS_PERM};
+})();
+
+/* ================= JB INTELIGÊNCIA · DP (#/ia): atalhos para a tela de cada resposta; a IA e as regras são as de sempre ================= */
+(()=>{
+const X=window.JB_VIDRO_DP4;if(!X)return;
+const {G,seguro,ligado}=X;
+const E=X.ESC;
+/* tema da resposta → botão que abre a tela certa (só abre; não grava nada) */
+const TEMAS=[
+ [/hora.? extra|banco de horas/i,'Ver horas extras',()=>JBNAV.ir('#/horasExtras')],
+ [/rescis|desligament|aviso pr[eé]vio/i,'Abrir a simulação',()=>G.abrirAba('Rescisões','direitos','Simulação')],
+ [/f[eé]rias/i,'Ver férias',()=>JBNAV.ir('#/ferias')],
+ [/folha|sal[aá]rio|pagar/i,'Abrir a folha',()=>JBNAV.ir('#/folha')],
+ [/exame|aso\b/i,'Ver exames',()=>JBNAV.ir('#/exames')],
+ [/vale|adiantamento/i,'Ver vales',()=>JBNAV.ir('#/vales')],
+ [/falta|atraso|ponto/i,'Ver o ponto',()=>JBNAV.ir('#/ponto')],
+ [/contrato|experi[eê]ncia/i,'Ver contratos',()=>JBNAV.ir('#/contratos')],
+ [/advert/i,'Ver advertências',()=>JBNAV.ir('#/advertencias')],
+ [/afasta/i,'Ver afastamentos',()=>JBNAV.ir('#/afastamentos')]];
+const PODE={'#/horasExtras':'horasExtras','#/ferias':'ferias','#/folha':'folha','#/exames':'exames','#/vales':'vales','#/ponto':'ponto','#/contratos':'contratos','#/advertencias':'advertencias','#/afastamentos':'afastamentos'};
+function vestirIA(c){
+ const L=c.querySelector('#iaLista');if(!L)return;
+ const msgs=[...L.querySelectorAll(':scope>.ia-msg')];
+ msgs.forEach((m,i)=>{
+  if(!m.classList.contains('ia-ia')||m.dataset.vdpCh||m.querySelector('.ia-pensa'))return;
+  const pergunta=(msgs[i-1]&&msgs[i-1].classList.contains('ia-eu')?msgs[i-1].textContent:'');
+  const txt=pergunta+' '+m.textContent;
+  const achados=TEMAS.filter(t=>t[0].test(txt)).slice(0,2);
+  m.dataset.vdpCh='1';if(!achados.length)return;
+  const box=document.createElement('div');box.className='vdp-iach';
+  achados.forEach(([,rot,fn],k)=>{const b=document.createElement('button');b.type='button';b.className='vdp-bt';b.textContent=rot;b.addEventListener('click',()=>{try{fn()}catch(e){}});box.appendChild(b)});
+  m.appendChild(box);
+ });
+}
+G.reg('ia',vestirIA);
+window.JB_VIDRO_DP4.ia={TEMAS};
+})();
+
+/* ================= JANELAS DE LANÇAMENTO do setor no desenho: ícone em gradiente + título + subtítulo, campos com rótulo em cima, escolhas em seletor segmentado,
+   faixa rosada com o que o formulário já calcula, rodapé com a dica e os botões. SÓ aparência: os campos, as validações e o que é gravado são os de sempre. ================= */
+(()=>{
+const X=window.JB_VIDRO_DP4;if(!X)return;
+const {G,D3,seguro,ligado,fun,dif}=X;
+const {hojeISO,sens,R,nf,dm,dmy,addD}=D3;
+const E=X.ESC;
+const SUB={
+ afastamentos:'Os primeiros 15 dias são pagos pela empresa; do 16º em diante, pelo INSS.',
+ desligamentos:'Abre o checklist de desligamento e a simulação já preenchida.',
+ funcionarios:'Ficha do funcionário: cadastro, contrato e jornada. Os valores abaixo saem das regras da folha.',
+ ferias:'Período de férias com o valor estimado. O aviso e o recibo saem em Documentos.',
+ alteracoes:'O cadastro só muda quando você manda aplicar. A data e o motivo ficam registrados.',
+ exames:'Quando foi feito, quando vence e onde está o ASO.',
+ admissoes:'Cada admissão anda por etapas: documentos, exame, contrato, cadastro facial e primeiro dia.',
+ dependentes:'Dependente para salário-família e dedução no IRRF.',
+ advertencias:'Registro disciplinar com o fato, a testemunha e a assinatura.',
+ contratos:'Contrato com prazo e aviso antes do vencimento.',
+ documentos:'Arquivo do funcionário com data de emissão e vencimento.',
+ vales:'O desconto entra sozinho na folha do mês marcado.',diario:'Ocorrência do dia: falta, atraso, atestado ou observação.',horasExtras:'Horas extras com a autorização e o valor da hora.',
+ producao:'Produção paga por unidade, com o valor combinado.',alimentacao:'Refeições da cozinha por funcionário.',diarias:'Viagem com diária, alimentação e pernoite.'};
+const DICA={afastamentos:'Avisa o ponto (não conta falta) e a folha do mês',desligamentos:'Desativa o cadastro facial no dia seguinte ao último dia',funcionarios:'Depois de salvar: contrato e exame admissional ficam pendentes até chegarem',
+ ferias:'Gera o aviso e o recibo de férias para assinar',alteracoes:'Fica no histórico salarial e nos relatórios',exames:'O ASO vencendo vira alerta no início do setor',admissoes:'O checklist mostra o que falta chegar'};
+const BOTAO={afastamentos:'Salvar afastamento',desligamentos:'Abrir desligamento',ferias:'Confirmar férias',alteracoes:'Salvar alteração',exames:'Salvar exame',admissoes:'Salvar admissão',dependentes:'Salvar dependente',advertencias:'Salvar advertência',contratos:'Salvar contrato'};
+const val=(g,k)=>{const e=g.querySelector('[data-k="'+k+'"]');return e?e.value:''};
+const num=(g,k)=>{const e=g.querySelector('[data-k="'+k+'"]');if(!e)return NaN;const v=seguro(()=>lerMoeda(e.value),NaN);return v===''?NaN:+v};
+const dias=(a,b)=>a&&b?dif(a,b):0;
+/* faixa rosada por módulo: [rótulo, valor]; só lê o que o formulário já tem e usa as mesmas funções do programa */
+const ROSA={
+ afastamentos:g=>{const i=val(g,'inicio'),f=val(g,'retornoEfetivo')||val(g,'retornoPrevisto');const d=dias(i,f);const t=val(g,'tipo');
+  return[['Dias',d?String(d):'—'],['Pela empresa',d?Math.min(15,d)+' dias':'—'],['Pelo INSS',d?Math.max(0,d-15)+' dias':'—'],['Exame de retorno',d?(/paternid/i.test(t)||d<30?'não precisa':'obrigatório'):'—']]},
+ desligamentos:g=>{const fid=val(g,'funcionarioId');const dt=val(g,'data');const e=fid&&dt?seguro(()=>estimarRescisao({funcionarioId:fid,data:dt,tipo:val(g,'tipo'),aviso:val(g,'aviso')}),null):null;
+  const pg=val(g,'dataEncerramento')||(dt?addD(dt,10):'');
+  return[['Estimado',e&&!e.erro?(sens()?R(e.total):'—'):'—'],['Pagar até',pg?dmy(pg):'—'],['Vai para','Despesas com pessoal']]},
+ funcionarios:g=>{const s=num(g,'salario');const t=val(g,'tipoContratacao');const car=seguro(()=>temCarteira(t),false);const fator=seguro(()=>FATOR_FOLHA,1.29);
+  const ok=sens()&&!isNaN(s)&&s>0;const term=val(g,'terminoContrato');
+  return[['Salário',ok?R(s):'—'],['Encargos (fator '+nf(fator,2)+')',ok?(car?'+ '+R(s*(fator-1)):'sem carteira'):'—'],['Custo por mês',ok?R(car?s*fator:s):'—'],['Contrato até',term?dmy(term):'—']]},
+ alteracoes:g=>{const a=num(g,'salarioAnterior'),n=num(g,'salarioNovo');const ok=sens()&&!isNaN(a)&&!isNaN(n);const d=n-a;
+  return[['Salário anterior',ok?R(a):'—'],['Salário novo',ok?R(n):'—'],['Diferença',ok?(d>=0?'+ ':'– ')+R(Math.abs(d)):'—'],['Em percentual',ok&&a?(d>=0?'+ ':'– ')+nf(Math.abs(d)/a*100,1)+'%':'—']]},
+ ferias:g=>{const fid=val(g,'funcionarioId');const dd=+val(g,'dias')||0;const sal=fid?seguro(()=>salarioF(fid),0):0;const ok=sens()&&sal>0&&dd>0;
+  const base=sal/30*dd,terco=base/3,tot=base+terco;const inss=ok?seguro(()=>calcINSS(tot).valor,0):0;const ir=ok?seguro(()=>calcIRRF(tot,seguro(()=>depsIRRF(fid),0),inss).valor,0):0;
+  return[['Férias '+(dd||'—')+' dias',ok?R(base):'—'],['1/3 constitucional',ok?R(terco):'—'],['Total bruto',ok?R(tot):'—'],['Líquido (após INSS e IRRF)',ok?R(tot-inss-ir):'—']]},
+ exames:g=>{const dt=val(g,'data'),v=val(g,'validade');return[['Data do exame',dt?dmy(dt):'—'],['Vence em',v?dmy(v):'automático (12 meses)'],['Tipo',val(g,'tipo')||'—']]}
+};
+const TITULO={desligamentos:['Nova rescisão',null],ferias:['Cálculo de férias',null],alteracoes:['Alteração salarial',null],funcionarios:['Nova admissão',null]};
+const SEL_MAX=6;
+function segmentar(g){
+ g.querySelectorAll('.cmp select[data-k]').forEach(sel=>{
+  if(sel.dataset.vdpSeg||sel.disabled)return;
+  const ops=[...sel.options].filter(o=>o.value!=='');
+  if(ops.length<2||ops.length>SEL_MAX||ops.reduce((a,o)=>a+o.text.length,0)>110||/funcionarioId|jornadaId|setor|cargo|departamento/i.test(sel.dataset.k))return;
+  sel.dataset.vdpSeg='1';
+  const box=document.createElement('div');box.className='vdp-seg vdp-jseg';box.setAttribute('role','group');box.setAttribute('aria-label',(sel.closest('.cmp').querySelector('label')||{textContent:''}).textContent.trim());
+  box.innerHTML=ops.map(o=>`<button type="button" data-v="${E(o.value)}">${E(o.text)}</button>`).join('');
+  if(ops.reduce((a,o)=>a+o.text.length,0)>56)box.classList.add('vdp-jwrap');sel.insertAdjacentElement('afterend',box);sel.classList.add('vdp-selhid');sel.tabIndex=-1;sel.setAttribute('aria-hidden','true');
+  box.addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b||sel.disabled)return;sel.value=b.dataset.v;sel.dispatchEvent(new Event('input',{bubbles:true}));sel.dispatchEvent(new Event('change',{bubbles:true}));sincSeg(g)});
+ });
+ sincSeg(g);
+}
+function sincSeg(g){g.querySelectorAll('select.vdp-selhid').forEach(sel=>{const box=sel.nextElementSibling;if(!box||!box.classList.contains('vdp-jseg'))return;const ro=sel.disabled;box.querySelectorAll('button').forEach(b=>{const on=b.dataset.v===sel.value;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.disabled=ro});box.classList.toggle('vdp-ro',ro);const w=sel.closest('.cmp');if(w)box.hidden=w.hidden})}
+function rosa(g,mod){
+ const f=ROSA[mod];if(!f)return;
+ const corpo=g.querySelector('.gav-corpo');if(!corpo)return;
+ let r=g.querySelector('.vdp-jrose');
+ if(!r){r=document.createElement('div');r.className='vdp-jrose';r.setAttribute('aria-live','polite');corpo.insertAdjacentElement('afterend',r)}
+ const itens=seguro(()=>f(g),[]);
+ const h=itens.map(([l,v])=>`<div><small>${E(l)}</small><b>${E(v)}</b></div>`).join('');
+ if(r.dataset.h!==h){r.dataset.h=h;r.innerHTML=h}
+}
+function rodape(g,mod,novo){
+ const pe=g.querySelector('.gav-pe');if(!pe)return;
+ if(!pe.querySelector('.vdp-jdica')){const d=document.createElement('span');d.className='vdp-jdica';d.innerHTML=ic('escudo')+'<span class="vdp-jtx"></span>';pe.insertAdjacentElement('afterbegin',d)}
+ const pend=pe.querySelector('.gav-pend');const dc=pe.querySelector('.vdp-jdica');if(pend&&dc&&pend.parentNode!==dc)dc.appendChild(pend);
+ const t=DICA[mod]||'Os dados são gravados como sempre; nada muda sem salvar';const sp=pe.querySelector('.vdp-jdica>.vdp-jtx');if(sp&&sp.textContent!==t)sp.textContent=t;
+ const sv=pe.querySelector('[data-acao="salvar"]');
+ if(sv&&BOTAO[mod]&&!sv.disabled&&!sv.classList.contains('aguarde')){const tn=[...sv.childNodes].reverse().find(n=>n.nodeType===3);if(tn&&tn.textContent.trim()==='Salvar')tn.textContent=BOTAO[mod]}
+ /* "Salvar como pendente": o mesmo salvar de sempre, com a situação "Em andamento" (um valor que o campo já tem) */
+ const sit=g.querySelector('[data-k="situacao"]');const temPend=sit&&[...sit.options].some(o=>o.value==='Em andamento');
+ let bp=pe.querySelector('[data-vdp-pend]');
+ if(sv&&temPend&&!sit.disabled&&!bp){bp=document.createElement('button');bp.type='button';bp.className='btn';bp.dataset.vdpPend='';bp.innerHTML=ic('doc')+'Salvar como pendente';sv.insertAdjacentElement('beforebegin',bp);
+  bp.addEventListener('click',()=>{const s=g.querySelector('[data-k="situacao"]');if(!s)return;s.value='Em andamento';s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));sincSeg(g);const b=g.querySelector('[data-acao="salvar"]');if(b)b.click()})}
+}
+function cabecalho(g,mod,novo){
+ const cab=g.querySelector('.gav-cab');if(!cab)return;
+ cab.dataset.vdpTom=seguro(()=>G.tom[mod],'purple')||'purple';
+ const tit=cab.querySelector('.jan-tit');
+ const h2=tit&&tit.querySelector('h2');const T=TITULO[mod];if(h2&&T&&novo&&h2.textContent!==T[0])h2.textContent=T[0];
+ if(tit&&!tit.querySelector('.vdp-jsub')){const s=document.createElement('small');s.className='vdp-jsub';tit.appendChild(s)}
+ const s=tit&&tit.querySelector('.vdp-jsub');
+ let t=SUB[mod]||'';
+ if(mod==='ferias'||mod==='desligamentos'||mod==='afastamentos'){const fid=val(g,'funcionarioId');const f=fid&&fun(fid);if(f&&!novo)t=f.nome+' · '+t}
+ if(s&&s.textContent!==t)s.textContent=t;
+}
+function skin(g){
+ const mod=seguro(()=>GAV.mod,'');const novo=seguro(()=>!!GAV.novo,false);
+ if(!MODS[mod])return;
+ g.dataset.vdp=mod;if(g.querySelector('.v82-secoes'))g.dataset.vdpRail='1';else delete g.dataset.vdpRail;
+ cabecalho(g,mod,novo);segmentar(g);rosa(g,mod);rodape(g,mod,novo);
+}
+let OBS=null,AG=false,ALVO=null;
+function agendar(g){if(AG)return;AG=true;queueMicrotask(()=>{AG=false;if(!g.isConnected||!ligado())return;try{if(OBS)OBS.disconnect();skin(g)}catch(e){console.warn('V243 janela',e)}finally{if(OBS&&g.isConnected)OBS.observe(g,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','disabled','value']})}})}
+function janela(){
+ if(!ligado())return;
+ const g=document.querySelector('#camada .veu.jan>.gaveta');if(!g)return;
+ if(ALVO!==g){ALVO=g;if(OBS)OBS.disconnect();OBS=new MutationObserver(()=>agendar(g));
+  const quando=()=>agendar(g);g.addEventListener('input',quando);g.addEventListener('change',quando);}
+ skin(g);
+ if(OBS)OBS.observe(g,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','disabled']});
+}
+/* a janela abre junto com a tela da rota: depois de cada vestir, confere se há uma janela de lançamento aberta */
+const rotas=G.rotas.filter(r=>seguro(()=>MODS[r]&&MODS[r].fields,false));
+rotas.forEach(r=>G.reg(r,()=>janela()));
+window.JB_VIDRO_DP4.jan={ROSA,SUB,segmentar,skin};
+})();
+
+/* ================= PESSOAS: Processos de admissão, Exames (ASO), Histórico salarial, Dependentes, Cargos, Importar planilha ================= */
+(()=>{
+const X=window.JB_VIDRO_DP4;if(!X)return;
+const {G,D3,L3,seguro,ligado,fun,irNovo,podeE,toastOk,clonar}=X;
+const {soma,hojeISO,sens,pd,R,dm,dmy,mesDe,selo,fks,card,duo,vazio,tabela,EXP,btnExp,pesq,peca,cab,est,refazer,ACAO,quem,addD,avatar,N}=D3;
+const {listaMod,dot,diasEntre,nomeDe,plural,trocaTexto}=L3;
+const E=X.ESC;
+
+/* ---------- Processos de admissão (#/admissoes): quadro de etapas calculado dos dados ---------- */
+const GRP=[['doc','Documentos'],['exa','Exame (ASO)'],['con','Contrato'],['fac','Cadastro facial e 1º dia'],['conc','Concluída']];
+const ehEx=i=>/exame|aso\b/i.test(i),ehCt=i=>/contrato/i.test(i),ehFc=i=>/facial|rosto|biometr/i.test(i);
+function etapaAdm(a){
+ const f=fun(a.funcionarioId)||{};const H=hojeISO();
+ const itens=seguro(()=>CFG.checklistAdmissao||[],[]);const ck=a.checklist||{};
+ const docs=itens.filter(i=>!ehEx(i)&&!ehCt(i)&&!ehFc(i));const falt=docs.filter(i=>!ck[i]);
+ const ex=(DATA.exames||[]).filter(e=>e.funcionarioId===a.funcionarioId&&/admission/i.test(e.tipo||'')).sort((x,y)=>String(y.data).localeCompare(String(x.data)))[0];
+ const exOk=(!!ex&&String(ex.data)<=H)||itens.filter(ehEx).some(i=>ck[i]);
+ const exAg=ex&&String(ex.data)>H?ex.data:'';
+ const precisaCt=/experi|prazo|aprendiz|estag|tempor/i.test(f.tipoContratacao||'')||itens.some(ehCt);
+ const ct=(DATA.contratos||[]).some(c=>c.funcionarioId===a.funcionarioId&&!/cancel/i.test(c.situacao||''));
+ const ctOk=!precisaCt||ct||itens.filter(ehCt).some(i=>ck[i]);
+ const rost=seguro(()=>window.JB_PONTO&&JB_PONTO.rostos().find(x=>x.id===a.funcionarioId),null);const fcOk=!!(rost&&rost.ativo);
+ let g;
+ if(a.situacao==='Concluída')g='conc';else if(falt.length)g='doc';else if(!exOk)g='exa';else if(!ctOk)g='con';else g='fac';
+ const cur=(f.cargo||'').toLowerCase();
+ const info={doc:falt.length?'faltam '+falt.slice(0,2).join(' e ')+(falt.length>2?' e mais '+(falt.length-2):''):'documentos completos',
+  exa:exAg?'agendado para '+dmy(exAg):'exame admissional ainda não lançado',con:'falta o contrato'+(f.tipoContratacao?' · '+String(f.tipoContratacao).toLowerCase():''),
+  fac:fcOk?'rosto cadastrado · pronto para concluir':'cadastrar o rosto no 1º dia',conc:cur||'processo concluído'}[g];
+ const base={doc:docs.length?(docs.length-falt.length)+' de '+docs.length:'—',exa:exAg?dm(exAg):'a lançar',con:'assinar',fac:fcOk?'pronto':'a cadastrar',conc:'concluída'}[g];
+ return{g,info,base,a,f};
+}
+function vestirAdmissoes(c,r){
+ cab(c,{titulo:'Processos de admissão',desc:'Cada admissão anda por etapas: documentos, exame, contrato, cadastro facial e primeiro dia.',vermelho:'#bNovo'});
+ const bn=c.querySelector(':scope>.sec-cab #bNovo');if(bn)trocaTexto(bn,'Nova admissão');
+ const todas=D3.baseMod('admissoes');
+ const sig=JSON.stringify([todas.map(a=>[a.id,a.situacao,a.checklist||{}]),(DATA.exames||[]).length,(DATA.contratos||[]).length,(DATA.rostos||[]).length,seguro(()=>CFG.checklistAdmissao,[])]);
+ peca(c,'vdp-adm',sig,()=>{
+  const L=todas.map(etapaAdm);
+  const col=([k,t])=>{const xs=L.filter(x=>x.g===k).sort((a,b)=>String(b.a.data).localeCompare(String(a.a.data)));
+   return `<section class="vdp-kc" data-g="${k}"><div class="vdp-kh"><b>${E(t)}</b><em>${xs.length}</em></div>${xs.length?xs.map(x=>`<a href="#/admissoes/${E(x.a.id)}" class="vdp-kcard" data-vdp-ir><b>${E(x.f.nome||nomeDe(x.a.funcionarioId))}</b><span>${E(x.info)}</span><div><i>${E(x.base)}</i><strong>${dm(x.a.data)}</strong></div></a>`).join(''):'<div class="vdp-kv">nenhuma admissão nesta etapa</div>'}</section>`};
+  return `<div class="vdp-kan">${GRP.map(col).join('')}</div>`;
+ });
+}
+G.reg('admissoes',vestirAdmissoes);
+
+/* ---------- Exames (ASO) (#/exames) ---------- */
+const sitEx=r=>seguro(()=>sitExame(r),{s:'—',t:''});
+const venceDe=r=>seguro(()=>validadeExame(r),'');
+const kindEx=r=>{const s=sitEx(r).s;if(String(r.data||'')>hojeISO())return['Agendado','azul','ag'];if(s==='Vencido')return['Vencido','vermelho','ve'];if(/^Vence/.test(s))return['Vence','ambar','av'];if(s==='Aguardando resultado')return['Aguardando','azul','ag'];return['Em dia','verde','ok']};
+function vestirExames(c,r){
+ listaMod(c,{mod:'exames',mes:false,titulo:'Exames (ASO)',desc:'Admissional, periódico, de retorno, de mudança de função e demissional. Avisa antes de vencer.',novo:'Lançar exame',data:x=>x.data||'',
+  nInd:4,ind:(rows,todas)=>{const k=x=>kindEx(x)[2];const n=t=>todas.filter(x=>k(x)===t).length;
+   return[{pri:1,rot:'Vencidos',val:n('ve'),sub:n('ve')?'renovar já':'nenhum vencido'},{rot:'Vencem em '+(seguro(()=>+(CFG.alertas&&CFG.alertas.exames)||30,30))+' dias',cor:'#ea7a0b',val:n('av'),sub:'agendar a renovação'},{rot:'Em dia',cor:'#16a34a',val:n('ok'),sub:'dentro do prazo'},{rot:'Agendados',cor:'#2563eb',val:n('ag'),sub:'ainda por fazer ou sem resultado'}]},
+  tabTit:'Exames',pills:[['','Todos',()=>true],['ve','Vencidos',x=>kindEx(x)[2]==='ve'],['av','A vencer',x=>kindEx(x)[2]==='av'],['ag','Agendados',x=>kindEx(x)[2]==='ag']],
+  extraHtml:(st,todas)=>{const ts=[...new Set(todas.map(x=>x.tipo).filter(Boolean))].sort();return `<label class="vdp-sel"><select data-vdp-sel="exames|tipo" aria-label="Tipo de exame"><option value="">Tipo</option>${ts.map(t=>`<option ${st.tipo===t?'selected':''}>${E(t)}</option>`).join('')}</select></label>`},
+  filtro:(x,st)=>!st.tipo||x.tipo===st.tipo,
+  cols:[{l:'Situação'},{l:'Funcionário'},{l:'Tipo'},{l:'Quem lançou'},{l:'Validade'},{l:'Resultado'},{l:'Clínica'}],
+  linha:x=>{const k=kindEx(x);const v=venceDe(x);const res=sens()?(seguro(()=>resExame(x.id),'')||x.resultado||'—'):'—';return[dot(k[0],k[1]),'<b>'+E(nomeDe(x.funcionarioId))+'</b>',E(x.tipo||'—'),E(quem(x.criadoPor||x.lancadoPor)),v?dm(v)+'/'+String(v).slice(2,4):'—',E(String(res).toLowerCase()),'<b>'+E(x.clinica||'—')+'</b>']},
+  exp:{nome:'Exames',titulo:'Exames ocupacionais (ASO)',cols:[{k:'f',l:'Funcionário'},{k:'t',l:'Tipo'},{k:'d',l:'Data do exame',t:'data'},{k:'v',l:'Validade',t:'data'},{k:'s',l:'Situação'},{k:'c',l:'Clínica'}],row:x=>({f:nomeDe(x.funcionarioId),t:x.tipo,d:x.data,v:venceDe(x),s:kindEx(x)[0],c:x.clinica||''})},
+  rodD:rows=>D3.ativosDP().length+' funcionários',ordem:(a,b)=>String(venceDe(a)||'9999').localeCompare(String(venceDe(b)||'9999'))});
+}
+G.reg('exames',vestirExames);
+
+/* ---------- Histórico salarial e alterações (#/alteracoes) ---------- */
+const TIPO_ALT=t=>{t=String(t||'');if(/sal[aá]rio|salarial|corre/i.test(t)&&!/forma/i.test(t))return['Salário','verde','sal'];if(/cargo/i.test(t))return['Cargo','roxo','car'];if(/setor|departamento|centro/i.test(t))return['Setor','cinza','set'];if(/jornada/i.test(t))return['Jornada','azul','jor'];if(/forma/i.test(t))return['Forma de pagamento','ambar','for'];return[t||'Outro','cinza','out']};
+const dePara=a=>{const t=a.tipo||'';const mo=v=>v==null||v===''?'—':R(+v);
+ if(/Aumento|Redu|Corre/i.test(t))return sens()?mo(a.salarioAnterior)+' → '+mo(a.salarioNovo):'—';
+ if(/cargo/i.test(t))return(a.cargoAnterior||'—')+' → '+(a.cargoNovo||'—');
+ if(/setor/i.test(t))return(a.setorAnterior||'—')+' → '+(a.setorNovo||'—');
+ if(/departamento/i.test(t))return(a.departamentoAnterior||'—')+' → '+(a.departamentoNovo||'—');
+ if(/jornada/i.test(t))return seguro(()=>nomeJornada(a.jornadaAnterior),'—')+' → '+seguro(()=>nomeJornada(a.jornadaNova),'—');
+ if(/forma/i.test(t))return(a.formaAnterior||'—')+' → '+(a.formaNova||'—');
+ if(/centro/i.test(t))return(a.centroAnterior||'—')+' → '+(a.centroNovo||'—');return'—'};
+const difAlt=a=>{if(!/Aumento|Redu|Corre/i.test(a.tipo||'')||!sens()||a.salarioAnterior==null||a.salarioNovo==null)return null;return+a.salarioNovo-+a.salarioAnterior};
+function vestirAlteracoes(c,r){
+ listaMod(c,{mod:'alteracoes',mes:false,titulo:'Histórico salarial e alterações',desc:'Reajustes, promoções e mudanças de cargo, setor e jornada, com data, motivo e quem aprovou.',novo:'Lançar alteração salarial',data:x=>x.vigencia||'',
+  tabTit:'Alterações',nota:()=>E(hojeISO().slice(0,4)),pills:[['','Todas',()=>true],['sal','Salário',x=>TIPO_ALT(x.tipo)[2]==='sal'],['car','Cargo',x=>TIPO_ALT(x.tipo)[2]==='car'],['set','Setor',x=>TIPO_ALT(x.tipo)[2]==='set'],['jor','Jornada',x=>TIPO_ALT(x.tipo)[2]==='jor']],
+  cols:[{l:'Tipo'},{l:'Funcionário'},{l:'De → para'},{l:'Quem lançou'},{l:'Vigência'},{l:'Motivo'},{l:'Diferença',num:1}],
+  linha:x=>{const t=TIPO_ALT(x.tipo);const d=difAlt(x);return[dot(t[0],t[1]),'<b>'+E(nomeDe(x.funcionarioId))+'</b>',E(dePara(x)),E(quem(x.criadoPor||x.lancadoPor||x.autorizadoPor)),dm(x.vigencia),E(String(x.motivoDetalhe||x.motivo||'—').toLowerCase()),'<b>'+(d==null?'—':(d>=0?'+ ':'– ')+R(Math.abs(d)))+'</b>']},
+  exp:{nome:'Historico_salarial',titulo:'Histórico salarial e alterações',cols:[{k:'f',l:'Funcionário'},{k:'t',l:'Tipo'},{k:'p',l:'De → para'},{k:'v',l:'Vigência',t:'data'},{k:'m',l:'Motivo'}],row:x=>({f:nomeDe(x.funcionarioId),t:x.tipo,p:dePara(x),v:x.vigencia,m:x.motivo||''})},
+  rodD:rows=>rows.length+' alterações',ordem:(a,b)=>String(b.vigencia).localeCompare(String(a.vigencia))});
+}
+G.reg('alteracoes',vestirAlteracoes);
+
+/* ---------- Dependentes (#/dependentes) ---------- */
+const sim=v=>!!(v&&(v===true||v.Sim));
+const paren=r=>{const p=String(r.parentesco||'');if(/filh|ente/i.test(p))return['Filho','azul','fil'];if(/c[oô]njuge|compan/i.test(p))return['Cônjuge','roxo','con'];return[p||'Outro','cinza','out']};
+function vestirDependentes(c,r){
+ listaMod(c,{mod:'dependentes',mes:false,titulo:'Dependentes',desc:'Filhos e dependentes de cada funcionário, para salário-família e dedução no IRRF.',novo:'Novo dependente',data:x=>x.nascimento||'',
+  nInd:3,ind:(rows,todas)=>{const fs=new Set(todas.map(x=>x.funcionarioId));const sf=new Set(todas.filter(x=>sim(x.salarioFamilia)).map(x=>x.funcionarioId));return[{pri:1,rot:'Dependentes',val:todas.length,sub:plural(fs.size,'funcionário','funcionários')},{rot:'Salário-família',cor:'#16a34a',val:sf.size,sub:'funcionários com direito'},{rot:'Dedução IRRF',cor:'#2563eb',val:todas.filter(x=>sim(x.irrf)).length,sub:'dependentes que deduzem'}]},
+  tabTit:'Dependentes',pills:[['','Todos',()=>true],['fil','Filhos',x=>paren(x)[2]==='fil'],['con','Cônjuges',x=>paren(x)[2]==='con'],['sf','Salário-família',x=>sim(x.salarioFamilia)]],
+  cols:[{l:'Parentesco'},{l:'Dependente'},{l:'Funcionário'},{l:'Quem lançou'},{l:'Nascimento'},{l:'Salário-família'},{l:'IRRF'}],
+  linha:x=>{const p=paren(x);return[dot(p[0],p[1]),'<b>'+E(x.nome||'—')+'</b>',E(nomeDe(x.funcionarioId)),E(quem(x.criadoPor||x.lancadoPor)),E(String(x.nascimento||'').slice(0,4)||'—',),sim(x.salarioFamilia)?'sim':'—','<b>'+(sim(x.irrf)?'deduz':'—')+'</b>']},
+  exp:{nome:'Dependentes',titulo:'Dependentes',cols:[{k:'n',l:'Dependente'},{k:'f',l:'Funcionário'},{k:'p',l:'Parentesco'},{k:'a',l:'Nascimento',t:'data'},{k:'s',l:'Salário-família'},{k:'i',l:'IRRF'}],row:x=>({n:x.nome,f:nomeDe(x.funcionarioId),p:x.parentesco,a:x.nascimento,s:sim(x.salarioFamilia)?'sim':'',i:sim(x.irrf)?'deduz':''})},
+  rodD:rows=>rows.length+' dependentes',ordem:(a,b)=>nomeDe(a.funcionarioId).localeCompare(nomeDe(b.funcionarioId),'pt-BR')});
+}
+G.reg('dependentes',vestirDependentes);
+
+/* ---------- Cargos (#/config, item Cargos): contagem e faixa dos dados; CBO, EPIs e exames em campo novo (cargosInfo) ---------- */
+const itemAtual=()=>seguro(()=>(MITENS[MI_AT]||{}).l||'','');
+const cargosDe=()=>{const l=seguro(()=>CFG.cargos||[],[]);const extra=D3.pessoas().map(f=>f.cargo).filter(Boolean);return[...new Set([...l,...extra])].sort((a,b)=>a.localeCompare(b,'pt-BR'))};
+function vestirCargos(c,r){
+ const ex=c.querySelector(':scope>.vdp-cargos');
+ if(itemAtual()!=='Cargos'){if(ex)ex.remove();return}
+ cab(c,{titulo:'Cargos',desc:'Cargos com CBO, faixa de salário, EPIs obrigatórios e exames do cargo.',depois:[['cargo-novo',ic('mais')+'Novo cargo','button','','pri']],vermelho:'[data-vdp-x=cargo-novo]'});
+ const bn=c.querySelector('[data-vdp-x=cargo-novo]');if(bn)bn.onclick=()=>{const i=document.querySelector('#conteudo [data-novo="cargos"]');if(i){const fs=i.closest('fieldset');if(fs)fs.scrollIntoView({block:'center'});i.focus()}};
+ const info=seguro(()=>CFG.cargosInfo||{},{});
+ const sig=JSON.stringify([cargosDe(),info,D3.pessoas().length,sens(),pd('config','e')]);
+ peca(c,'vdp-cargos',sig,()=>{
+  const fs=D3.pessoas().filter(f=>f.situacao!=='Desligado');
+  const linhas=cargosDe().map(cg=>{const ps=fs.filter(f=>f.cargo===cg);const sal=ps.map(f=>seguro(()=>salarioF(f.id),0)).filter(v=>v>0);const i=info[cg]||{};
+   const faixa=!sens()?'—':sal.length?(Math.min(...sal)===Math.max(...sal)?R(Math.min(...sal)):R(Math.min(...sal))+' a '+R(Math.max(...sal))):'—';
+   return{cels:['<b>'+E(cg)+'</b>',E(i.cbo||'—'),'<b>'+ps.length+'</b>',faixa,E(i.epis||'—'),E(i.exames||'—'),pd('config','e')?`<button type="button" class="vdp-bt" data-vdp-ac="cargo-ed" data-cargo="${E(cg)}">Editar</button>`:'']}});
+  EXP.cargos=()=>({nome:'Cargos',titulo:'Cargos',cols:[{k:'c',l:'Cargo'},{k:'b',l:'CBO'},{k:'n',l:'Funcionários',t:'num'},{k:'e',l:'EPIs obrigatórios'},{k:'x',l:'Exames'}],rows:cargosDe().map(cg=>({c:cg,b:(info[cg]||{}).cbo||'',n:fs.filter(f=>f.cargo===cg).length,e:(info[cg]||{}).epis||'',x:(info[cg]||{}).exames||''}))});
+  return tabela('cargos',{tit:'Cargos',nota:cargosDe().length+' cargos',busca:false,extra:`<span class="vdp-fsp"></span>${btnExp('cargos','Exportar')}`,cols:[{l:'Cargo'},{l:'CBO'},{l:'Funcionários',num:1},{l:'Faixa salarial'},{l:'EPIs obrigatórios'},{l:'Exames'},{l:''}],linhas,vazio:['Nenhum cargo cadastrado','Use Novo cargo para começar.'],rodD:'CBO, EPIs e exames ficam guardados no cadastro da empresa'});
+ });
+}
+ACAO['cargo-ed']=b=>{const cg=b.dataset.cargo;const i=(seguro(()=>CFG.cargosInfo,{})||{})[cg]||{};
+ const veu=document.createElement('div');veu.className='vdp-veu';veu.setAttribute('role','dialog');veu.setAttribute('aria-modal','true');veu.setAttribute('aria-label','Editar cargo');
+ veu.innerHTML=`<div class="vdp-mj vdp-mj-p"><div class="vdp-mjc"><div><h2>Cargo · ${E(cg)}</h2><p>Dados do cargo para consulta. Não mudam salário nem ficha de ninguém.</p></div><button type="button" class="vdp-ib" data-x aria-label="Fechar">${ic('fechar')}</button></div>
+  <div class="vdp-fcmp"><label>CBO<input data-f="cbo" value="${E(i.cbo||'')}" maxlength="12" placeholder="ex.: 8281-05"></label><label>EPIs obrigatórios<input data-f="epis" value="${E(i.epis||'')}" maxlength="160" placeholder="ex.: luva, bota"></label><label>Exames do cargo<input data-f="exames" value="${E(i.exames||'')}" maxlength="160" placeholder="ex.: periódico, audiometria"></label></div>
+  <div class="vdp-mjr"><button type="button" class="vdp-bt" data-x>Cancelar</button><button type="button" class="vdp-bt pri" data-s>Salvar</button></div></div>`;
+ document.body.appendChild(veu);const fim=()=>veu.remove();
+ veu.addEventListener('click',e=>{if(e.target===veu||e.target.closest('[data-x]'))fim()});
+ veu.addEventListener('keydown',e=>{if(e.key==='Escape')fim()});
+ veu.querySelector('[data-s]').onclick=async()=>{
+  const ant=clonar(CFG);const n=clonar(CFG);n.cargosInfo={...(n.cargosInfo||{})};
+  const v={cbo:veu.querySelector('[data-f=cbo]').value.trim(),epis:veu.querySelector('[data-f=epis]').value.trim(),exames:veu.querySelector('[data-f=exames]').value.trim()};
+  if(v.cbo||v.epis||v.exames)n.cargosInfo[cg]=v;else delete n.cargosInfo[cg];
+  try{await salvarCfg(n);CFG=n;try{await registrarLog('config','empresa','alterou',semImagens(ant),semImagens(n))}catch(e){}toastOk('Cargo salvo.');fim();refazer()}catch(err){try{toast('Não foi possível salvar o cargo.','erro')}catch(e){}}};
+ const p=veu.querySelector('input');if(p)p.focus()};
+G.reg('config',vestirCargos);
+
+/* ---------- Importar planilha (#/importar) ---------- */
+const mascaraCpf=v=>{const d=String(v||'').replace(/\D/g,'');return d.length===11?'***.***.***-'+d.slice(9):''};
+function vestirImportar(c,r){
+ const passo=seguro(()=>IMP.passo,1);const temGrade=seguro(()=>IMP.grade.length,0)>0;
+ const confere=passo===2||(temGrade&&passo!==1&&passo!==3);
+ cab(c,{titulo:'Importar planilha de funcionários',desc:'Traga a lista de uma planilha. O sistema confere CPF, datas e cargos e mostra o que corrigir antes de gravar.',depois:[['imp-modelo',ic('baixar')+'Baixar modelo','button','','']]});
+ const bm=c.querySelector('[data-vdp-x=imp-modelo]');if(bm)bm.onclick=modeloCsv;
+ const ex=c.querySelector(':scope>.vdp-imp');
+ if(!confere||passo===3||!temGrade){if(ex)ex.remove();return}
+ const rows=seguro(()=>linhasImp(),[]);
+ const ok=rows.filter(x=>!x.erro);const bad=rows.filter(x=>x.erro);const nov=ok.filter(x=>x.acao==='novo');const atu=ok.filter(x=>x.acao==='atualiza');
+ const sig=JSON.stringify([IMP.nome,IMP.aba,IMP.cab,IMP.soNovos,IMP.blocos,rows.length,rows.map(x=>x.erro||x.acao).join('')]);
+ const bo=c.querySelector(':scope>.sec-cab #impOk');if(bo)bo.classList.add('vdp-red');
+ peca(c,'vdp-imp',sig,()=>{
+  const lin=rows.map(x=>{const st=x.erro?selo('corrigir: '+x.erro,'vermelho'):x.acao==='novo'?selo('✓ ok','verde'):selo('já cadastrado · atualiza','ambar');
+   return{cels:[String(x.linha),'<b>'+E(x.nome||'—')+'</b>',x.cpf?(/^\d{11}$/.test(x.cpf)?E(mascaraCpf(x.cpf)):selo('CPF inválido','vermelho')):'—',x.admissao?dmy(x.admissao):'—',E(x.cargo||'—'),st]}});
+  return fks([{pri:1,rot:'Linhas lidas',val:rows.length,sub:E(IMP.nome||'planilha')},{rot:'Prontas',cor:'#16a34a',val:nov.length,sub:'novas, prontas para gravar'},{rot:'Com erro',cor:'#e02933',val:bad.length,sub:bad.length?'corrija na planilha':'nenhuma'},{rot:'Já cadastrado',cor:'#64748b',val:atu.length,sub:IMP.soNovos?'fica de fora':'serão atualizados'}],4)
+   +tabela('imp',{tit:'Conferência',nota:'',busca:false,cols:[{l:'Linha'},{l:'Nome'},{l:'CPF'},{l:'Admissão'},{l:'Cargo'},{l:'Situação'}],linhas:lin,vazio:['Nada para conferir','A planilha não trouxe linhas com nome.'],rodD:rows.length+' linhas'});
+ });
+}
+function modeloCsv(){
+ const cols=seguro(()=>CAMPOS_IMP.map(f=>f.l),[]);if(!cols.length)return;
+ const csv='﻿'+cols.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')+'\r\n';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='modelo-funcionarios.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
+}
+G.reg('importar',vestirImportar);
+window.JB_VIDRO_DP4.pess={etapaAdm,kindEx,dePara,difAlt,TIPO_ALT,paren,cargosDe};
+})();
+
+/* ================= RELATÓRIOS DO SETOR (#/relatorios): lista à esquerda, barra de período e botões, indicadores e tabela; r4 e r25 como nas páginas do desenho ================= */
+(()=>{
+const X=window.JB_VIDRO_DP4;if(!X)return;
+const {G,D3,L3,seguro,ligado,fun,dif,tempoCasa}=X;
+const {soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesDe,mesNome,mesTxt,selo,fks,card,vazio,tabela,EXP,btnExp,peca,cab,est,refazer,ACAO,quem,addD,bol}=D3;
+const {nomeDe,plural,diasEntre,trocaTexto}=L3;
+const E=X.ESC;
+const ICON_REL={r1:'pessoas',r2:'pessoas',r3:'pessoas',r4:'saida',r29:'saida',r5:'contrato',r6:'doc',r7:'relogio',r28:'relogio',r8:'prato',r9:'mapa',r10:'calendario',r11:'escudo',r12:'moeda',r13:'moeda',r14:'moeda',r15:'clip',r16:'painel',r17:'aviso',r18:'caixa',r19:'carteira',r22:'grafico',r23:'cruz',r27:'cruz',r24:'folha',r26:'grafico',r25:'saida',r21:'calendario',r20:'folha'};
+const fmt=(c,v)=>v==null||v===''?'—':c.t==='moeda'?R(v):c.t==='num'?nf(v,Number.isInteger(+v)?0:2):c.t==='hm'?hmin(v):c.t==='data'?dmy(v):String(v);
+const periodoTxt=()=>seguro(()=>typeof periodoTxtV==='function'?periodoTxtV(UIR):'',''),temPeriodo=R0=>R0&&R0.f&&R0.f.includes('periodo');
+const naoSoma=c=>seguro(()=>naoSomaRel(c),false);
+function doAno(f){const Y=hojeISO().slice(0,4);const rot=(()=>{const a=UIR.ini,b=UIR.fim;try{UIR.ini=Y+'-01-01';UIR.fim=hojeISO();const r29=RELS.find(x=>x.id==='r29');const g=r29&&r29.b();return g&&g.total&&g.total.taxa}catch(e){return null}finally{UIR.ini=a;UIR.fim=b}})();return rot}
+function kpisGerais(R0,g){
+ const rows=g.rows||[];const cols=g.cols||[];const out=[{pri:1,rot:'Linhas',val:rows.length,sub:E(R0.n)}];
+ const tot=g.total&&typeof g.total==='object'?g.total:null;
+ cols.filter(c=>['moeda','num','hm'].includes(c.t)&&!naoSoma(c)).slice(0,3).forEach((c,i)=>{const v=tot&&c.k in tot?tot[c.k]:soma(rows,r=>+r[c.k]||0);out.push({rot:c.l,cor:['#16a34a','#ea7a0b','#2563eb'][i],val:c.t==='moeda'&&!sens()?'—':fmt(c,v),sub:'total no período'})});
+ return out.slice(0,4);
+}
+function kpisFuncionarios(){
+ const Y=hojeISO().slice(0,4);const fs=D3.pessoas();const at=fs.filter(f=>f.situacao!=='Desligado');
+ const clt=at.filter(f=>seguro(()=>temCarteira(f.tipoContratacao),false)).length;
+ const adm=fs.filter(f=>String(f.admissao||'').slice(0,4)===Y).length,des=fs.filter(f=>String(f.dataDesligamento||'').slice(0,4)===Y).length;
+ const rot=doAno();
+ return[{pri:1,rot:'Ativos',val:at.length,sub:clt+' com carteira + '+(at.length-clt)+' sem carteira'},{rot:'Admissões no ano',cor:'#16a34a',val:adm,sub:Y},{rot:'Desligamentos no ano',cor:'#e02933',val:des,sub:Y},{rot:'Rotatividade',cor:'#7c3aed',val:rot||'—',sub:'no ano, pelo relatório de rotatividade'}];
+}
+function vestirRelatorios(c,r){
+ const id=seguro(()=>UIR.id,'');const R0=RELS.find(x=>x.id===id);
+ const grid=c.querySelector(':scope>.relgrid');
+ const mine=/^r(20|21|26)$/.test(id);
+ if(!mine)cab(c,{titulo:'Relatórios do Setor Pessoal',desc:'Funcionários, ponto, folha, férias, afastamentos e documentos. Visualize, imprima ou exporte.'});
+ if(!grid||!R0)return;
+ /* lista: ícone e seta em cada relatório */
+ grid.querySelectorAll('.rel-itens a[data-rel]').forEach(a=>{if(a.querySelector('.vdp-ri'))return;const k=a.dataset.rel;const i=document.createElement('i');i.className='vdp-ri';i.innerHTML=ic(ICON_REL[k]||'doc');a.insertBefore(i,a.firstChild);const s=document.createElement('b');s.className='vdp-rs';s.setAttribute('aria-hidden','true');s.textContent='›';a.appendChild(s)});
+ /* barra: nomes curtos nos botões */
+ const nomes={ver:'Visualizar',pdf:'PDF',imprimir:'Imprimir',compartilhar:'Compartilhar',xlsx:'Excel',csv:'CSV'};
+ grid.querySelectorAll('.filtros [data-x]').forEach(b=>{const t=nomes[b.dataset.x];if(t)trocaTexto(b,t)});
+ const pane=[...grid.children].find(x=>x.classList.contains('painel')&&!x.classList.contains('rel-lista'));if(!pane||mine)return;
+ const tw=pane.querySelector('.tabwrap');if(!tw)return;
+ let ex=pane.querySelector(':scope>.vdp-rk');
+ const g=seguro(()=>R0.b(UIR),null);if(!g||!g.rows)return;
+ const st=est('relt',{});if(st.id!==id){st.id=id;st.q='';st.lim=30}
+ const sig=JSON.stringify([id,g.rows.length,UIR.ini,UIR.fim,UIR.mes,UIR.setor,UIR.func,UIR.extra,UIR._q,UIR._sit,UIR._resp,st.q,st.lim,sens(),g.rows.length&&g.rows[g.rows.length-1]]);
+ if(ex&&ex.dataset.sig===sig)return;if(ex)ex.remove();
+ pane.querySelectorAll(':scope>.vdp-rtab').forEach(x=>x.remove());
+ let ks;
+ if(id==='r1')ks=kpisFuncionarios();
+ else if(id==='r4')ks=null;
+ else ks=kpisGerais(R0,g);
+ const box=document.createElement('div');box.className='vdp-rk';box.dataset.sig=sig;
+ if(ks)box.innerHTML=fks(ks,4);
+ /* a tela de sempre (tabela em cartões) vai inteira para "Tabela de sempre"; a tabela do desenho lê o mesmo resultado do relatório */
+ let det=pane.querySelector(':scope>details.vdp-antigo-rel');
+ if(!det){det=document.createElement('details');det.className='vdp-antigo-rel';det.open=false;det.innerHTML='<summary>Tabela de sempre · cartões, abrir lançamento e documento</summary>'}
+ const tab=document.createElement('div');tab.className='vdp-rtab';tab.dataset.sig=sig;
+ if(id!=='r25'){
+  const cols=g.cols||[];const q=D3.N(st.q);
+  const todas=g.rows.map((x,i)=>({x,i}));
+  const vis=q?todas.filter(({x})=>D3.N(cols.map(c=>fmt(c,x[c.k])).join(' ')).includes(q)):todas;
+  const tot=g.total&&typeof g.total==='object'?g.total:g.total?Object.fromEntries(cols.filter(c=>['moeda','num','hm'].includes(c.t)&&!naoSoma(c)).map(c=>[c.k,soma(g.rows,r=>+r[c.k]||0)])):null;
+  const celula=(c,x,j)=>{const v=fmt(c,x[c.k]);const t=c.t==='moeda'&&!sens()?'—':v;return j===0?'<b>'+E(t)+'</b>':E(t)};
+  const linhas=vis.slice(0,st.lim||30).map(({x,i})=>{const ab=seguro(()=>linhaAbreRel(x),false);return{go:'',id:ab?'ri'+i:'',cels:cols.map((c,j)=>celula(c,x,j)),cls:ab?'vdp-abre':''}});
+  EXP.relt=()=>({nome:R0.n,titulo:R0.n,cols,rows:vis.map(({x})=>x)});
+  tab.innerHTML=tabela('relt',{tit:R0.n,nota:E(temPeriodo(R0)?periodoTxt():id==='r1'?'em '+dmy(hojeISO()):''),ph:'Pesquisar nos resultados',cols:cols.map(c=>({l:c.l,num:['moeda','num','hm'].includes(c.t)})),linhas,
+   total:tot?cols.map((c,i)=>i===0?'Total':c.k in tot?'<b>'+E(c.t==='moeda'&&!sens()?'—':fmt(c,tot[c.k]))+'</b>':''):null,vazio:['Sem dados para estes filtros','Ajuste o período ou os filtros acima.'],rodE:'Mostrando '+Math.min(vis.length,st.lim||30)+' de '+vis.length,rodD:plural(g.rows.length,'linha','linhas')});
+ }
+ pane.insertBefore(box,pane.firstElementChild&&pane.firstElementChild.matches('.filtros')?pane.firstElementChild.nextSibling:pane.firstChild);
+ box.insertAdjacentElement('afterend',tab);
+ tab.insertAdjacentElement('afterend',det);
+ if(!det.contains(tw))det.appendChild(tw);
+}
+document.addEventListener('click',e=>{const tr=e.target.closest&&e.target.closest('.vdp-rtab tr.vdp-abre');if(!tr||!ligado()||e.target.closest('a,button,input,select'))return;
+ const i=String(tr.dataset.id||'').replace(/^ri/,'');const o=document.querySelector('#conteudo details.vdp-antigo-rel tr[data-ri="'+i+'"]');if(o){e.preventDefault();o.click()}});
+G.reg('relatorios',vestirRelatorios);
+
+/* ---------- Admissões e desligamentos (relatório r4, página 286): indicadores com mini-gráfico e "Por que saíram" ---------- */
+const mesesAno=Y=>Array.from({length:12},(_,i)=>Y+'-'+String(i+1).padStart(2,'0'));
+function dadosMov(Y){
+ const fs=D3.pessoas();
+ const adm=m=>fs.filter(f=>mesDe(f.admissao)===m).length,des=m=>fs.filter(f=>mesDe(f.dataDesligamento)===m).length;
+ const ativosEm=d=>fs.filter(f=>f.admissao&&f.admissao<=d&&(!f.dataDesligamento||f.dataDesligamento>d)).length;
+ const ms=mesesAno(Y).filter(m=>m<=hojeISO().slice(0,7));
+ const A=ms.map(adm),Dd=ms.map(des);
+ const rotM=ms.map(m=>{const ini=ativosEm(m+'-01'),fim=ativosEm(m+'-31');const med=(ini+fim)/2;return med?((adm(m)+des(m))/2/med*100):0});
+ const tempos=fs.filter(f=>f.situacao!=='Desligado'&&f.admissao).map(f=>diasEntre(f.admissao,hojeISO()));
+ const medTempo=tempos.length?Math.round(tempos.reduce((a,b)=>a+b,0)/tempos.length):0;
+ const ant=(Number(Y)-1)+'';const admAnt=fs.filter(f=>String(f.admissao||'').slice(0,4)===ant).length,desAnt=fs.filter(f=>String(f.dataDesligamento||'').slice(0,4)===ant).length;
+ const motivos={};fs.filter(f=>String(f.dataDesligamento||'').slice(0,4)===Y).forEach(f=>{const d=(DATA.desligamentos||[]).find(x=>x.funcionarioId===f.id);const t=d?X.resc.TIPO_DESL(d.tipo)[0]:'Sem registro';motivos[t]=(motivos[t]||0)+1});
+ return{ms,A,Dd,rotM,medTempo,admAno:soma(A,x=>x),desAno:soma(Dd,x=>x),admAnt,desAnt,motivos};
+}
+const tempoTxt=d=>{const m=Math.floor(d/30.4375);const y=Math.floor(m/12);return y?y+(y===1?' ano':' anos')+(m%12?' e '+(m%12)+' m':''):(m?m+' meses':d+' dias')};
+function vestirMov(c){
+ const id=seguro(()=>UIR.id,'');const grid=c.querySelector(':scope>.relgrid');
+ const ex=c.querySelector(':scope>.vdp-mov');if(id!=='r4'){if(ex)ex.remove();return}
+ cab(c,{titulo:'Admissões e desligamentos',desc:'Entradas e saídas por mês e a rotatividade da cerâmica.',depois:[['movpdf',ic('baixar')+'PDF','button','','pri']],vermelho:'[data-vdp-x=movpdf]'});
+ const bp=c.querySelector('[data-vdp-x=movpdf]');if(bp)bp.onclick=()=>{const b=document.querySelector('#conteudo .relgrid [data-x=pdf]');if(b)b.click()};
+ const Y=hojeISO().slice(0,4);const sig=JSON.stringify([id,Y,D3.pessoas().length,(DATA.desligamentos||[]).length,D3.pessoas().map(f=>(f.admissao||'')+(f.dataDesligamento||'')).join('').length]);
+ if(ex&&ex.dataset.sig===sig)return;if(ex)ex.remove();
+ const M=dadosMov(Y);const lab=M.ms.map(m=>m.slice(5,7));
+ const dd=(a,b,u)=>{const d=a-b;return d===0?'igual a '+u:(d>0?'▲ ':'▼ ')+Math.abs(d)+(d>0?' a mais que ':' a menos que ')+u};
+ const mx=Math.max(1,...Object.values(M.motivos));const cores=['linear-gradient(90deg,#fbbf24,#ea7a0b)','linear-gradient(90deg,#94a3b8,#475569)','linear-gradient(90deg,#f86a6d,#d12331)','linear-gradient(90deg,#c4b5fd,#7c3aed)','linear-gradient(90deg,#86efac,#16a34a)'];
+ const barras=Object.entries(M.motivos).sort((a,b)=>b[1]-a[1]).map(([t,n],i)=>`<div class="vdp-mvb"><div class="vdp-str"><b>${E(t)}</b><span>${n}</span></div><span class="vdp-stb"><i style="width:${Math.round(n/mx*100)}%;background:${cores[i%cores.length]}"></i></span></div>`).join('')||vazio('Nenhum desligamento neste ano','Os motivos aparecem aqui quando alguém sair.');
+ const sec=document.createElement('section');sec.className='vdp-mov vdp-topo';sec.dataset.sig=sig;
+ sec.innerHTML=`<div class="vdp-inds">${D3.ind({rot:'Admissões em '+Y,cor:'#16a34a',val:M.admAno,dif:dd(M.admAno,M.admAnt,Number(Y)-1),dir:M.admAno>=M.admAnt?'up':'down',serie:M.A,sc:'ver2',sr:'admissões por mês'})}${D3.ind({rot:'Desligamentos em '+Y,cor:'#e02933',val:M.desAno,dif:dd(M.desAno,M.desAnt,Number(Y)-1),dir:M.desAno<=M.desAnt?'up':'down',serie:M.Dd,sc:'ver',sr:'desligamentos por mês'})}${D3.ind({rot:'Rotatividade',cor:'#16a34a',val:M.rotM.length?nf(M.rotM.reduce((a,b)=>a+b,0)/M.rotM.length,1)+'%':'—',dif:'ao mês, média do ano',dir:'zero',serie:M.rotM,sc:'vio',sr:'rotatividade por mês'})}${D3.ind({rot:'Tempo médio de casa',cor:'#16a34a',val:M.medTempo?tempoTxt(M.medTempo):'—',dif:'dos que estão ativos',dir:'zero'})}</div>`
+  +card('Por que saíram',E(Y),barras);
+ const alvo=grid||c.lastElementChild;if(alvo)alvo.insertAdjacentElement('beforebegin',sec);else c.appendChild(sec);
+}
+G.reg('relatorios',vestirMov);
+
+/* ---------- Rescisões no custo (relatório r25, página 285) ---------- */
+function vestirRescCusto(c){
+ const id=seguro(()=>UIR.id,'');const ex=c.querySelector(':scope>.vdp-rc');
+ if(id!=='r25'){if(ex)ex.remove();return}
+ cab(c,{titulo:'Rescisões no custo',desc:'Separa o que já estava guardado (provisão de férias e 13º) do custo novo da rescisão, para a Controladoria não contar duas vezes.',depois:[['rcpdf',ic('baixar')+'PDF','button','','pri']],vermelho:'[data-vdp-x=rcpdf]'});
+ const bp=c.querySelector('[data-vdp-x=rcpdf]');if(bp)bp.onclick=()=>{const b=document.querySelector('#conteudo .relgrid [data-x=pdf]');if(b)b.click()};
+ const R0=RELS.find(x=>x.id==='r25');const g=seguro(()=>R0.b(UIR),null);if(!g)return;
+ const sig=JSON.stringify([id,UIR.ini,UIR.fim,UIR.setor,g.rows.length,sens(),g.rows.map(x=>x.custo+'/'+x.guardado).join()]);
+ if(ex&&ex.dataset.sig===sig)return;if(ex)ex.remove();
+ const sec=document.createElement('section');sec.className='vdp-rc vdp-topo';sec.dataset.sig=sig;
+ const lin=g.rows.map(x=>({cels:['<b>'+E(x.nome)+'</b>',sens()?R(x.folha+x.guardado+x.custo):'—',sens()?R(x.guardado):'—',sens()?'<b>'+R(x.custo)+'</b>':'—',dm(x.data)+'/'+String(x.data).slice(2,4)]}));
+ const tot=[plural(g.rows.length,'rescisão','rescisões'),sens()?'<b>'+R(soma(g.rows,x=>x.folha+x.guardado+x.custo))+'</b>':'—',sens()?'<b>'+R(soma(g.rows,x=>x.guardado))+'</b>':'—',sens()?'<b>'+R(soma(g.rows,x=>x.custo))+'</b>':'—',''];
+ EXP.rc=()=>({nome:'Rescisoes_no_custo',titulo:'Rescisões no custo',cols:[{k:'nome',l:'Funcionário'},{k:'tot',l:'Total pago',t:'moeda'},{k:'guardado',l:'Já provisionado',t:'moeda'},{k:'custo',l:'Custo novo',t:'moeda'},{k:'data',l:'Mês'}],rows:g.rows.map(x=>({nome:x.nome,tot:x.folha+x.guardado+x.custo,guardado:x.guardado,custo:x.custo,data:mesDe(x.data)}))});
+ sec.innerHTML=tabela('rc',{tit:'Rescisões de '+(String(UIR.fim||hojeISO()).slice(0,4)),busca:false,cols:[{l:'Funcionário'},{l:'Total pago',num:1},{l:'Já provisionado',num:1},{l:'Custo novo',num:1},{l:'Mês'}],linhas:lin,total:tot,vazio:['Nenhuma rescisão no período','Mude o período na tela de sempre, logo abaixo.'],rodD:'só o "custo novo" entra no lançamento de rescisões',extra:`<span class="vdp-fsp"></span>${btnExp('rc','PDF')}`});
+ const grid=c.querySelector(':scope>.relgrid');if(grid)grid.insertAdjacentElement('beforebegin',sec);else c.appendChild(sec);
+}
+G.reg('relatorios',vestirRescCusto);
+window.JB_VIDRO_DP4.rel={kpisGerais,kpisFuncionarios,dadosMov};
+})();
+
+/* ================= RESCISÕES: Rescisões em andamento + Desligamento (checklist e ligações), Simulação, Funcionários desligados ================= */
+(()=>{
+const X=window.JB_VIDRO_DP4;if(!X)return;
+const {G,D3,L3,seguro,ligado,irLista,irNovo,irDireitos,fun,tempoCasa,libSetor,regravar,podeE,travado,toastOk,clonar}=X;
+const {soma,hojeISO,sens,pd,R,dm,dmy,mesDe,selo,fks,card,duo,vazio,tabela,EXP,btnExp,pesq,peca,cab,est,refazer,ACAO,quem,addD,avatar,N}=D3;
+const {listaMod,dot,diasEntre,nomeDe,plural}=L3;
+const E=X.ESC;
+const TIPO_DESL=t=>{t=String(t||'');
+ if(/sem justa/i.test(t))return['Sem justa causa','vermelho','sjc'];
+ if(/justa causa/i.test(t))return['Justa causa','vermelho','jc'];
+ if(/pedido/i.test(t))return['Pedido','ambar','ped'];
+ if(/acordo/i.test(t))return['Acordo','roxo','aco'];
+ if(/experi/i.test(t))return['Fim de experiência','cinza','exp'];
+ if(/prazo|term/i.test(t))return['Fim de contrato','cinza','exp'];
+ return[t||'Outro','cinza','out']};
+const itensCk=()=>seguro(()=>CFG.checklistDesligamento||[],[]);
+const ckFeitos=r=>itensCk().filter(i=>(r.checklist||{})[i]).length;
+const pagarAte=r=>r.dataEncerramento||(r.data?addD(r.data,10):'');
+const valRes=r=>+r.valorPago||+r.valorEstimado||0;
+const emAnd=r=>r.situacao!=='Concluído';
+const pagaRes=r=>!emAnd(r)||+r.valorPago>0;
+const ckTxt=r=>{const n=itensCk().length;return n?ckFeitos(r)+' de '+n:'—'};
+const baseDesl=()=>D3.baseMod('desligamentos');
+const prazoTxt=d=>{if(!d)return'—';const o=hojeISO()<=d;const n=o?diasEntre(hojeISO(),d):diasEntre(d,hojeISO());return o?(n===0?'vence hoje':'em '+n+(n===1?' dia':' dias')):'atrasado '+n+(n===1?' dia':' dias')};
+
+/* ---------- Rescisões em andamento (#/desligamentos) ---------- */
+function vestirDesligamentos(c,r){
+ if(r.id&&r.id!=='novo'&&false)return;
+ const st=est('desl',{});
+ const rows=baseDesl();const andamento=rows.filter(emAnd);
+ const sel=st.sel&&rows.find(x=>x.id===st.sel)?st.sel:'';
+ listaMod(c,{k:'desligamentos',mod:'desligamentos',mes:false,titulo:'Rescisões em andamento',desc:'Desligamentos abertos, com o checklist, o prazo de pagamento e o valor.',novo:'Nova rescisão',data:x=>x.data||'',
+  chave:()=>JSON.stringify([st.sel,seguro(()=>CFG.checklistDesligamento,[]),sens()]),
+  nInd:3,ind:(_,todas)=>{const a=todas.filter(emAnd);const pr=a.map(pagarAte).filter(Boolean).sort()[0]||'';const v=soma(a,valRes);
+   return[{pri:1,rot:'Em andamento',val:a.length,sub:a.length?a.slice(0,2).map(x=>nomeDe(x.funcionarioId).split(' ')[0]).join(', '):'nenhuma rescisão aberta'},
+    {rot:'Prazo de pagamento',cor:'#ea7a0b',val:pr?dm(pr):'—',sub:pr?'10 dias após o último dia · '+prazoTxt(pr):'sem prazo em aberto'},
+    {rot:'Valor',cor:'#e02933',val:sens()?R(v):'—',sub:'estimado nas rescisões abertas'}]},
+  tabTit:'Rescisões',pills:[['','Em andamento',emAnd],['conc','Concluídas',x=>!emAnd(x)],['todas','Todas',()=>true]],
+  cols:[{l:'Tipo'},{l:'Funcionário'},{l:'Checklist'},{l:'Quem lança'},{l:'Último dia'},{l:'Pagar até'},{l:'Valor',num:1}],
+  linha:x=>{const t=TIPO_DESL(x.tipo);return[dot(t[0],t[1]),'<b>'+E(nomeDe(x.funcionarioId))+'</b>',`<button type="button" class="vdp-lk" data-vdp-ac="dsl-sel" data-id="${E(x.id)}" title="Abrir o checklist deste desligamento">${E(ckTxt(x))}</button>`,E(quem(x.criadoPor||x.lancadoPor)),dm(x.data),dm(pagarAte(x)),'<b>'+(sens()?R(valRes(x)):'—')+'</b>']},
+  exp:{nome:'Rescisoes',titulo:'Rescisões',cols:[{k:'f',l:'Funcionário'},{k:'t',l:'Tipo'},{k:'u',l:'Último dia',t:'data'},{k:'p',l:'Pagar até',t:'data'},{k:'c',l:'Checklist'},{k:'v',l:'Valor',t:'moeda'}],row:x=>({f:nomeDe(x.funcionarioId),t:TIPO_DESL(x.tipo)[0],u:x.data,p:pagarAte(x),c:ckTxt(x),v:sens()?valRes(x):''})},
+  rodD:rows=>andamento.length+' em andamento',ordem:(a,b)=>String(b.data).localeCompare(String(a.data))});
+ /* painel "Desligamento · nome": checklist e ligações com os outros setores */
+ const ex=c.querySelector(':scope>.vdp-dsl');
+ if(!sel){if(ex)ex.remove();return}
+ const rec=rows.find(x=>x.id===sel);
+ const sig=JSON.stringify([sel,rec.checklist||{},rec.situacao,rec.valorEstimado,rec.valorPago,rec.data,itensCk(),pd('desligamentos','e'),(DATA.almEmprestimos||[]).length,(DATA.rostos||[]).length]);
+ const s=peca(c,'vdp-dsl',sig,()=>painelDesligamento(rec));
+ const lp=c.querySelector(':scope>.vdp-l-desligamentos');if(s&&lp)lp.insertAdjacentElement('beforebegin',s);
+}
+function ligacoes(rec){
+ const f=fun(rec.funcionarioId);const L=[];
+ /* Almoxarifado: ferramentas ainda emprestadas e EPIs entregues, ligados pelo nome (o cadastro do almoxarifado é separado do DP) */
+ const nome=N(f&&f.nome);
+ const afs=(DATA.almFuncionarios||[]).filter(a=>N(a.nome)===nome).map(a=>a.id);
+ const emp=(DATA.almEmprestimos||[]).filter(e=>afs.includes(e.funcId)&&!e.devData);
+ const epi=(DATA.almEpis||[]).filter(e=>afs.includes(e.funcId));
+ L.push({tom:'purple',ic:'caixa',t:'Almoxarifado',s:(emp.length||epi.length)?(emp.length?emp.length+(emp.length===1?' ferramenta ainda emprestada':' ferramentas ainda emprestadas'):'nenhuma ferramenta emprestada')+' · '+epi.length+(epi.length===1?' EPI entregue':' EPIs entregues')+' · registrar a devolução':'nada registrado no almoxarifado para esta pessoa',go:'#/setor-almox',ok:libSetor('almox')});
+ const prazo=pagarAte(rec);
+ L.push({tom:'green',ic:'recibo',t:'Despesas com pessoal',s:'a rescisão entra como conta a pagar (categoria Rescisões), com vencimento em '+(prazo?dmy(prazo):'—')+(sens()?' · previsto '+R(+rec.valorEstimado||0):''),go:'#/despesas',ok:seguro(()=>pd('despesas'),true)});
+ const cl=seguro(()=>classificarRescisao(rec),null);
+ L.push({tom:'blue',ic:'grafico',t:'Controladoria',s:cl&&cl.fonte?'entra como custo novo de rescisão'+(sens()?' de '+R(cl.custo):'')+' (o que já estava guardado'+(sens()?', '+R(cl.guardado):'')+', não conta duas vezes)':'preencha as verbas do TRCT para separar o que já estava guardado do custo novo',go:'#/relatorios',rel:'r25',ok:seguro(()=>pd('relatorios'),true)});
+ const rost=seguro(()=>window.JB_PONTO&&JB_PONTO.rostos().find(x=>x.id===rec.funcionarioId),null);
+ L.push({tom:'red',ic:'relogio',t:'Ponto facial',s:rost&&rost.ativo?'o rosto deixa de ser reconhecido no dia seguinte ao último dia ('+(rec.data?dmy(addD(rec.data,1)):'—')+')':'sem cadastro facial ativo para esta pessoa',go:'#/pontoGestao/funcionarios',ok:seguro(()=>pd('pontoGestao'),true)});
+ return L;
+}
+function painelDesligamento(rec){
+ const f=fun(rec.funcionarioId);const itens=itensCk();const ck=rec.checklist||{};const feitos=itens.filter(i=>ck[i]).length;
+ const pode_=podeE('desligamentos')&&!travado(rec);const concl=rec.situacao==='Concluído';
+ const t=TIPO_DESL(rec.tipo);
+ const lista=itens.length?itens.map(i=>`<label class="vdp-ck ${ck[i]?'on':''}"><input type="checkbox" data-vdp-ck="${E(rec.id)}|${E(i)}" ${ck[i]?'checked':''} ${pode_?'':'disabled'}><span>${E(i)}</span></label>`).join(''):vazio('Sem itens no checklist','Cadastre os itens em Empresa e sistema › Checklists.');
+ const lig=ligacoes(rec).map(l=>`<div class="vdp-lig"><span class="vdp-ali" data-tom="${l.tom}">${ic(l.ic)}</span><div class="vdp-alt"><b>${E(l.t)}</b><small>${E(l.s)}</small></div>${l.ok===false?'':`<button type="button" class="vdp-bt" data-vdp-ac="dsl-ver" data-go="${E(l.go)}" ${l.rel?`data-rel="${l.rel}"`:''}>Ver</button>`}</div>`).join('');
+ return `<div class="vdp-dsl-cab"><div><h2>Desligamento · ${E(f?f.nome:'—')}</h2><p>${E(t[0])} · último dia ${rec.data?dm(rec.data):'—'}. O checklist garante que nada fica para trás.</p></div>
+  <div class="vdp-dsl-ac"><button type="button" class="vdp-bt" data-vdp-ac="dsl-docs">${ic('doc')}Documentos da rescisão</button><button type="button" class="vdp-bt pri" data-vdp-ac="dsl-fim" data-id="${E(rec.id)}" ${concl||!pode_?'disabled':''}>${ic('escudo')}${concl?'Desligamento concluído':'Concluir desligamento'}</button><button type="button" class="vdp-ib" data-vdp-ac="dsl-fechar" title="Fechar o checklist" aria-label="Fechar o checklist">${ic('fechar')}</button></div></div>
+  <div class="vdp-duo vdp-duo11">${card('Checklist',itens.length?feitos+' de '+itens.length:'',lista,'vdp-ckcard')}${card('Ligações','com os outros setores',lig,'vdp-ligcard')}</div>`;
+}
+ACAO['dsl-sel']=b=>{const s=est('desl',{});s.sel=s.sel===b.dataset.id?'':b.dataset.id;refazer()};
+ACAO['dsl-fechar']=()=>{est('desl',{}).sel='';refazer()};
+ACAO['dsl-ver']=b=>{if(b.dataset.rel){try{UIR.id=b.dataset.rel}catch(e){}}JBNAV.ir(b.dataset.go)};
+ACAO['dsl-docs']=()=>JBNAV.ir('#/termos');
+ACAO['dsl-fim']=async b=>{const id=b.dataset.id;const rec=(DATA.desligamentos||[]).find(x=>x.id===id);if(!rec||!podeE('desligamentos')||travado(rec))return;
+ const falta=itensCk().filter(i=>!(rec.checklist||{})[i]).length;
+ if(falta&&!await confirmar('Concluir com itens pendentes?','Ainda há '+falta+(falta===1?' item':' itens')+' sem marcar no checklist. Concluir mesmo assim?',{ok:'Concluir assim mesmo'}))return;
+ if(!falta&&!await confirmar('Concluir o desligamento?','O desligamento de '+nomeDe(rec.funcionarioId)+' passa para Concluído.',{ok:'Concluir'}))return;
+ await regravar('desligamentos',{...rec,situacao:'Concluído'},rec);toastOk('Desligamento concluído.')};
+document.addEventListener('change',async e=>{
+ const i=e.target.closest&&e.target.closest('input[data-vdp-ck]');if(!i||!ligado())return;
+ const [id,item]=i.dataset.vdpCk.split('|');const rec=(DATA.desligamentos||[]).find(x=>x.id===id);
+ if(!rec||!podeE('desligamentos')||travado(rec)){i.checked=!i.checked;return}
+ const ck={...(rec.checklist||{}),[item]:i.checked};
+ await regravar('desligamentos',{...rec,checklist:ck},rec);toastOk('Checklist atualizado.');
+});
+
+/* ---------- Funcionários desligados (#/funcionarios, situação Desligado) ---------- */
+function vestirDesligados(c,r){
+ if(r.id)return;
+ const f0=seguro(()=>ui('funcionarios').f||{},{});
+ const on=f0.situacao==='Desligado';
+ const ex=c.querySelector(':scope>.vdp-desl');
+ const fn=c.querySelector(':scope>.vdp-func');
+ if(fn)fn.classList.toggle('vdp-func-des',on);
+ if(!on){if(ex)ex.remove();return}
+ const st=est('desl2',{});
+ const des=D3.pessoas().filter(x=>x.situacao==='Desligado');
+ const sig=JSON.stringify([st,des.length,(DATA.desligamentos||[]).length,des.reduce((a,x)=>a+String(x.dataDesligamento||'').length,0)]);
+ cab(c,{titulo:'Funcionários desligados',desc:'Quem saiu, quando, por quê e se a rescisão já foi paga. A ficha continua guardada.'});
+ const H=hojeISO(),Y=H.slice(0,4);
+ const dl=x=>(DATA.desligamentos||[]).filter(d=>d.funcionarioId===x.id).sort((a,b)=>String(b.data).localeCompare(String(a.data)))[0]||null;
+ const ult=x=>x.dataDesligamento||(dl(x)&&dl(x).data)||'';
+ peca(c,'vdp-desl',sig,()=>{
+  const info=des.map(x=>({f:x,d:dl(x),u:ult(x)}));
+  const aPagar=info.filter(i=>i.d&&emAnd(i.d));
+  const anos=info.map(i=>String(i.u).slice(0,4)).filter(Boolean).sort();
+  const pill=st.pill||'';
+  const tipoDe=i=>i.d?TIPO_DESL(i.d.tipo):['Sem registro','cinza','out'];
+  const pf=pill==='y'?(i=>String(i.u).slice(0,4)===Y):['ped','sjc','aco','exp'].includes(pill)?(i=>tipoDe(i)[2]===pill):()=>true;
+  const lista=pesq(info.filter(pf),st.q,i=>i.f.nome+' '+(i.f.cargo||'')).sort((a,b)=>String(b.u).localeCompare(String(a.u)));
+  const linhas=lista.map(i=>{const t=tipoDe(i);const res=i.d?(pagaRes(i.d)?'paga':'a pagar'):'—';
+   return{go:'#/ficha/'+i.f.id,cels:[dot(t[0],t[1]),'<b>'+E(i.f.nome)+'</b>',E(i.f.cargo||'—'),E(i.d?quem(i.d.criadoPor||i.d.lancadoPor):'—'),dm(i.u),res==='a pagar'?selo('a pagar','ambar'):res,'<b>'+E(tempoCasa(i.f,i.u||H))+'</b>']}});
+  EXP.desl2=()=>({nome:'Funcionarios_desligados',titulo:'Funcionários desligados',cols:[{k:'m',l:'Motivo'},{k:'f',l:'Funcionário'},{k:'c',l:'Cargo'},{k:'u',l:'Último dia',t:'data'},{k:'r',l:'Rescisão'},{k:'t',l:'Tempo de casa'}],rows:lista.map(i=>({m:tipoDe(i)[0],f:i.f.nome,c:i.f.cargo||'',u:i.u,r:i.d?(pagaRes(i.d)?'paga':'a pagar'):'—',t:tempoCasa(i.f,i.u||H)}))});
+  const nY=info.filter(i=>String(i.u).slice(0,4)===Y).length;
+  return fks([{pri:1,rot:'Desligados',val:info.length,sub:anos.length?'desde '+anos[0]:'nenhum até agora'},
+   {rot:'Em '+Y,cor:'#e02933',val:nY,sub:'último dia neste ano'},
+   {rot:'Rescisão a pagar',cor:'#ea7a0b',val:aPagar.length,sub:aPagar.length?E(aPagar.slice(0,2).map(i=>i.f.nome.split(' ')[0]+' · '+dm(i.u)).join(', ')):'nenhuma pendente',go:'#/desligamentos'}],3)
+   +tabela('desl2',{tit:'Desligados',nota:info.length+' no total',ph:'Pesquisar',
+    pills:[{k:'',l:'Todos',n:info.length},{k:'y',l:Y,n:nY},{k:'ped',l:'Pedido',n:info.filter(i=>tipoDe(i)[2]==='ped').length},{k:'sjc',l:'Sem justa causa',n:info.filter(i=>tipoDe(i)[2]==='sjc').length},{k:'aco',l:'Acordo',n:info.filter(i=>tipoDe(i)[2]==='aco').length},{k:'exp',l:'Fim de experiência',n:info.filter(i=>tipoDe(i)[2]==='exp').length}],
+    extra:`<span class="vdp-fsp"></span>${btnExp('desl2','Exportar')}`,cols:[{l:'Motivo'},{l:'Funcionário'},{l:'Cargo'},{l:'Quem lançou'},{l:'Último dia'},{l:'Rescisão'},{l:'Tempo de casa',num:1}],linhas,
+    vazio:['Nenhum desligado neste filtro','Mude a aba ou limpe a pesquisa.'],rodD:info.length+' desligados'});
+ });
+ /* a peça nova fica logo abaixo das abas de situação, no lugar da tabela genérica */
+ const s2=c.querySelector(':scope>.vdp-desl');if(s2&&fn&&fn.nextElementSibling!==s2)fn.insertAdjacentElement('afterend',s2);
+}
+
+/* ---------- Simulação de rescisão (#/direitos, item Simulação de rescisão) ---------- */
+const TIPOS_SIM=[['Dispensa sem justa causa','Sem justa causa'],['Pedido de demissão','Pedido de demissão'],['Acordo entre as partes (art. 484-A)','Acordo (484-A)'],['Dispensa por justa causa','Justa causa'],['Término de contrato por prazo determinado','Fim de contrato']];
+const AVISOS_SIM=['Indenizado','Trabalhado','Dispensado'];
+const parte=l=>{const m=/^(.*?)\s*\((.*)\)\s*$/.exec(l);return m?[m[1],m[2]]:[l,'']};
+/* o cálculo da simulação: as verbas são as de estimarRescisao (mesma conta da tela de sempre); descontos estimados pelas tabelas do programa */
+function dadosSim(fid,tipo,aviso,data){
+ const f=fun(fid);if(!f)return null;
+ const est0=seguro(()=>estimarRescisao({funcionarioId:fid,data,tipo,aviso}),null);if(!est0)return null;
+ if(est0.erro)return{erro:est0.erro,f};
+ const itens=est0.itens;const sal=seguro(()=>salarioF(fid),0);
+ const saldo=(itens.find(i=>/^Saldo de salário/.test(i[0]))||[0,0])[1];
+ const dec=(itens.find(i=>/^13º/.test(i[0]))||[0,0])[1];
+ const multa=soma(itens.filter(i=>/^Multa/.test(i[0])),i=>i[1]);
+ const avisoItem=itens.find(i=>/^Aviso prévio/.test(i[0]));
+ const anos=f.admissao?Math.floor(diasEntre(f.admissao,data)/365.25):0;
+ const diasAv=Math.min(30+3*anos,90);
+ const vales=soma((DATA.vales||[]).filter(v=>v.funcionarioId===fid&&v.situacao==='A descontar'),v=>+v.valor||0);
+ const nd=seguro(()=>depsIRRF(fid),0);
+ const dsc=base=>{if(!(base>0))return 0;const i=calcINSS(base).valor;return i+calcIRRF(base,nd,i).valor};
+ const descontos=Math.round((dsc(saldo)+dsc(dec))*100)/100;
+ const total=est0.total;const liquido=Math.round((total-vales-descontos)*100)/100;
+ return{f,itens,total,saldo,dec,multa,avisoItem,diasAv,vales,descontos,liquido,sal,pagar:addD(data,10)};
+}
+function vestirSimulacao(c){
+ if(seguro(()=>DIR.aba,'')!=='rescisao'){const o=c.querySelector(':scope>.vdp-sim');if(o)o.remove();return}
+ const fid=DIR.fid;const f=fun(fid);
+ const o0=c.querySelector(':scope>.vdp-dir');
+ if(!f){const o=c.querySelector(':scope>.vdp-sim');if(o)o.remove();cab(c,{titulo:'Simulação de rescisão',desc:'Simula qualquer tipo de desligamento antes de decidir. Não grava nada.'});return}
+ const desl=(DATA.desligamentos||[]).filter(r=>r.funcionarioId===fid).sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')))[0];
+ const tipo=desl&&desl.tipo?desl.tipo:DIR.tipoResc||TIPOS_SIM[0][0];const aviso=desl&&desl.aviso?desl.aviso:DIR.avisoResc||'Indenizado';
+ const data=desl&&desl.data?desl.data:hojeISO();
+ const bloqueado=!!desl;
+ if(o0)o0.remove();
+ cab(c,{titulo:'Simulação de rescisão',desc:'Simula qualquer tipo de desligamento antes de decidir. Não grava nada.',
+  depois:[['sim-imp',ic('imprimir')+'Imprimir simulação','button',''],['sim-virar',ic('mais')+'Virar rescisão','button','','pri']],vermelho:'[data-vdp-x=sim-virar]'});
+ const bi=c.querySelector('[data-vdp-x=sim-imp]');if(bi)bi.onclick=()=>{const b=document.querySelector('#conteudo .vdp-antigo [data-verdir="rescisao"]');if(b)b.click();else{try{window.print()}catch(e){}}};
+ const bv=c.querySelector('[data-vdp-x=sim-virar]');if(bv){bv.disabled=!podeE('desligamentos')||bloqueado;bv.title=bloqueado?'Esta pessoa já tem um desligamento registrado':'';bv.onclick=()=>irNovo('desligamentos',{funcionarioId:fid,tipo,aviso,data})}
+ const sig=JSON.stringify([fid,tipo,aviso,data,bloqueado,sens(),(DATA.vales||[]).length,(DATA.dependentes||[]).length,seguro(()=>LG(),{}).inss&&1]);
+ peca(c,'vdp-sim',sig,()=>{
+  const S=dadosSim(fid,tipo,aviso,data);
+  const pills=`<div class="vdp-pills" role="group" aria-label="Tipo de desligamento">${TIPOS_SIM.map(([v,l])=>`<button type="button" class="vdp-sub ${tipo===v?'on':''}" data-vdp-ac="sim-tipo" data-v="${E(v)}" ${bloqueado?'disabled':''} aria-pressed="${tipo===v}">${E(l)}</button>`).join('')}<span class="vdp-fsp"></span><span class="vdp-seg-rot">Aviso prévio</span><span class="vdp-seg" role="group" aria-label="Aviso prévio">${AVISOS_SIM.map(a=>`<button type="button" class="${aviso===a?'on':''}" data-vdp-ac="sim-aviso" data-v="${a}" ${bloqueado?'disabled':''}>${a}</button>`).join('')}</span></div>`;
+  if(!S||S.erro)return pills+card('Verbas · '+(f.nome),'',vazio('Não dá para simular ainda',S&&S.erro||'Escolha a pessoa.'));
+  const lin=S.itens.map(([l,v])=>{const p=parte(l);return `<tr><td data-l="Verba">${E(p[0])}</td><td data-l="Referência" class="vdp-mu">${E(p[1])}</td><td data-l="Valor" class="num">${sens()?R(v):'—'}</td></tr>`}).join('');
+  const neg=(l,v,ref)=>`<tr class="vdp-neg-l"><td data-l="Verba">${l}</td><td data-l="Referência" class="vdp-mu">${E(ref||'')}</td><td data-l="Valor" class="num vdp-neg">${sens()?(v?'– '+R(v):R(0)):'—'}</td></tr>`;
+  return pills+fks([{pri:1,rot:'Total bruto',val:sens()?R(S.total):'—',sub:'estimado'},
+   {rot:'Multa FGTS',cor:'#e02933',val:sens()?R(S.multa):'—',sub:S.multa?'depositar':'não se aplica neste tipo'},
+   {rot:'Aviso prévio',cor:'#ea7a0b',val:/Dispensado/.test(aviso)||/justa causa/i.test(tipo)&&!/sem/i.test(tipo)?'—':S.diasAv+' dias',sub:aviso.toLowerCase()},
+   {rot:'Pagar até',cor:'#2563eb',val:'10 dias',sub:'após o último dia · '+dm(S.pagar)}],4)
+   +`<section class="vdp-card vdp-tabcard"><div class="vdp-tch"><h2>Verbas · ${E(f.nome)}</h2><span class="vdp-n">${f.admissao?'admitido '+dmy(f.admissao):''}${sens()&&S.sal?' · salário '+R(S.sal):''}</span></div><div class="vdp-twrap"><table class="vdp-tab"><thead><tr><th>Verba</th><th>Referência</th><th class="num">Valor</th></tr></thead><tbody>${lin}${neg('(–) Vale',S.vales,S.vales?'a descontar':'')}${neg('(–) INSS e IRRF',S.descontos,'estimado sobre saldo e 13º')}<tr class="vdp-tot"><td data-l="Verba"><b>Líquido estimado</b></td><td></td><td data-l="Valor" class="num"><b>${sens()?R(S.liquido):'—'}</b></td></tr></tbody></table></div><div class="vdp-trod"><span>${bloqueado?'Esta pessoa já tem desligamento registrado: a simulação usa o tipo e a data dele.':'Estimativa simplificada de controle interno. Não substitui o TRCT.'}</span><span>${E(dmy(data))}</span></div></section>`;
+ });
+}
+ACAO['sim-tipo']=b=>{try{DIR.tipoResc=b.dataset.v}catch(e){}renderTela()};
+ACAO['sim-aviso']=b=>{try{DIR.avisoResc=b.dataset.v}catch(e){}renderTela()};
+
+G.reg('desligamentos',vestirDesligamentos);
+G.reg('funcionarios',vestirDesligados);
+G.reg('direitos',vestirSimulacao);
+window.JB_VIDRO_DP4.resc={TIPO_DESL,dadosSim,itensCk,ckFeitos,pagarAte,valRes,emAnd};
+})();
+</script>
 </body>
 </html>

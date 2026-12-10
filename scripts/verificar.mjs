@@ -1333,8 +1333,8 @@ teste('vidro', 'Produção no visual "Vidro claro", parte 3 (V206): janela de la
 teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, só nas telas do DP, só aparência e leitura; a única gravação é a de sempre (marcar alerta como lido)', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
-  const somem = { 'vidro-dp': ['.c2-home .c2-ola', '.vdp-faixa::-webkit-scrollbar'], 'vidro-dp-2': ['#resumoMod', '.fx-abas', '.vdp-tab:not(.vdp-semana) thead'], 'vidro-dp-3': ['.vdp-fsp'] };
-  for (const id of ['vidro-dp', 'vidro-dp-2', 'vidro-dp-3']) {
+  const somem = { 'vidro-dp': ['.c2-home .c2-ola', '.vdp-faixa::-webkit-scrollbar'], 'vidro-dp-2': ['#resumoMod', '.fx-abas', '.vdp-tab:not(.vdp-semana) thead'], 'vidro-dp-3': ['.vdp-fsp'], 'vidro-dp-4': ['#camada .gaveta[data-vdp] #frm fieldset.sec.vc-aqui>legend::before', '#camada .gaveta[data-vdp] fieldset.sec>legend::after', '#camada .gaveta[data-vdp] fieldset.sec>legend::before', '.vdp-func-des>.vdp-card'] };
+  for (const id of ['vidro-dp', 'vidro-dp-2', 'vidro-dp-3', 'vidro-dp-4']) {
     const m = new RegExp('<style id="' + id + '">([\\s\\S]*?)</style>').exec(app); assert.ok(m, 'aparência do ' + id);
     const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
     const regras = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length > 40, 'regras lidas em ' + id);
@@ -1346,7 +1346,9 @@ teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, s
     assert.ok(!/classList\.(add|toggle|remove)\(\s*['"]vis-vc|className\s*\+?=[^;\n]*vis-vc/.test(b), 'não liga a chave por conta própria');
     assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
     /* única gravação nova (V240): a data em que um alerta foi resolvido, num campo NOVO e aditivo das preferências da própria pessoa ("resolvidas"); "lidas" não muda */
-    const bl = id === 'vidro-dp-2' ? b.replace('salvarPrefs({alertasVistos:atuais,resolvidas:res})', '') : b;
+    /* única gravação nova da parte 3 (V243): o checklist e a conclusão do desligamento e os dados do cargo (cargosInfo), pelos gravadores da tela antiga, com a permissão de quem já lança ali */
+    const bl = id === 'vidro-dp-2' ? b.replace('salvarPrefs({alertasVistos:atuais,resolvidas:res})', '') : id === 'vidro-dp-4' ? b.replace('await gravarRegistro(mod,rec,clonar(ant),false)', '').replace('await salvarCfg(n);', '') : b;
+    if (id === 'vidro-dp-4') { assert.equal((b.match(/gravarRegistro\(/g) || []).length, 1, 'um só gravador de registro (regravar)'); assert.equal((b.match(/regravar\('/g) || []).length, 2, 'regravar só no checklist e na conclusão do desligamento'); assert.ok(/regravar\('desligamentos'/.test(b) && !/regravar\('(?!desligamentos)/.test(b), 'só o módulo desligamentos'); assert.equal((b.match(/salvarCfg\(/g) || []).length, 1, 'salvarCfg só para os dados do cargo'); assert.ok(b.includes('n.cargosInfo={...(n.cargosInfo||{})}'), 'dado novo e aditivo: cargosInfo'); }
     assert.ok(id !== 'vidro-dp-2' || b.includes('salvarPrefs({alertasVistos:atuais,resolvidas:res})'), 'a data de "resolvida" é guardada em campo novo');
     assert.ok(!/\b(gravar|apagar|atualizar|gravarRegistro|salvarCfg|salvarPrefs|gravarVersao|chamar|fetch)\s*\(/.test(bl) && !/\.set\(|localStorage|jbcore|execute_sql/.test(bl), 'só chama funções que leem (ou a gravação de sempre da tela antiga)');
   }

@@ -1,0 +1,67 @@
+# V243 · Setor Pessoal no visual "Vidro claro", parte 3: rescisões, pessoas, documentos, relatórios, empresa, janelas e navegação (10/12/2026)
+
+Continuação da V238 (alicerce) e da V240 (ponto, folha, férias). Mesma regra do dono: as telas iguais às do PDF "Vidro claro" e
+**funcionando de verdade** ("eu não quero só algo visual, eu quero algo funcional"). Só vale com a chave "Vidro claro" ligada e só nas telas do DP
+(`body.vc-dp`); sem a chave as telas são exatamente as de sempre e os números da folha, das férias e da rescisão são os mesmos.
+Os documentos para papel (páginas 297 a 306 do PDF) ficam para a parte 4; a parte 4 acrescenta uma seção a este arquivo.
+
+Código: `<style id="vidro-dp-4">` + `<script id="vidro-dp-4">` no fim de `app/jb-gestao.html`. Teste: `scripts/testar-vidro-pessoal-3.mjs`
+(navegador, dados fictícios de `scripts/lib/semente-dp.mjs`: `sementeDP()` + `sementeDP3()`) e a conferência `[vidro]` do `scripts/verificar.mjs`.
+
+## O que muda (página do PDF → rota → o que foi feito)
+| Pág. | Tela | Rota | O que foi feito |
+|---|---|---|---|
+| 283 / 257 | Rescisões em andamento / Desligamento | `#/desligamentos` | 3 indicadores (em andamento, prazo de pagamento = último dia + 10 dias, valor), tabela com abas Em andamento, Concluídas e Todas; ao tocar em "6 de 11" abre o painel **Desligamento · nome** com o checklist de sempre (`CFG.checklistDesligamento`, marcar grava o MESMO registro que o formulário grava), **Concluir desligamento** e as ligações com Almoxarifado (ferramentas e EPIs ainda com a pessoa), Despesas com pessoal, Controladoria (custo novo × já guardado, de `classificarRescisao`) e Ponto facial |
+| 258 | Simulação de rescisão | `#/direitos` (item Simulação) | abas por tipo (as 5 do desenho) e escolha do aviso; total, multa do FGTS, dias de aviso e prazo de pagamento; tabela de verbas = a estimativa de sempre (`estimarRescisao`) + vales a descontar + INSS e IRRF (`calcINSS`/`calcIRRF` sobre saldo e 13º, cada um à parte) + líquido; "Virar rescisão" abre a janela com a pessoa, o tipo, o aviso e a data já preenchidos; "Imprimir simulação" usa o Visualizar de sempre |
+| 285 / 286 | Rescisões no custo / Admissões e desligamentos | `#/relatorios` (r25 e r4) | tabela do r25 (total pago, já provisionado, custo novo, mês); r4 com admissões e desligamentos do ano (mini-gráfico por mês), rotatividade e tempo médio de casa, "Por que saíram" por tipo de desligamento |
+| 267 | Funcionários desligados | `#/funcionarios` (situação Desligado) | desligados, em 2026, rescisão a pagar; tabela com motivo, cargo, último dia, rescisão e tempo de casa; abas por ano e por tipo |
+| 235 | Processos de admissão | `#/admissoes` | quadro de 5 etapas (Documentos, Exame, Contrato, Cadastro facial e 1º dia, Concluída) calculado dos dados: checklist de admissão, exame admissional, contrato e cadastro facial; cada carta abre a admissão |
+| 236 / 237 / 265 | Exames, Histórico salarial, Dependentes | `#/exames`, `#/alteracoes`, `#/dependentes` | indicadores e tabela com abas, busca, tipo e Exportar; ícones por linha como nas outras listas |
+| 238 | Cargos | `#/config` (item Cargos) | contagem de funcionários e faixa salarial (só com permissão) calculadas; CBO, EPIs e exames do cargo em **campo novo e aditivo** `cargosInfo` (config/empresa), editado pela janela "Editar" por quem pode salvar configurações |
+| 239 | Importar planilha | `#/importar` | "Baixar modelo" (CSV com as colunas que o programa lê) e, na conferência, indicadores e tabela (CPF mascarado) lidos da mesma conferência de sempre |
+| 259 / 287 | Documentos / Comprovantes de pagamento | `#/documentos` | visão geral que junta documentos, contratos, advertências e os documentos que faltam (itens do checklist de admissão); a categoria Comprovantes de pagamento mostra holerites, diaristas, vales, férias e rescisões do mês |
+| 260 | Contratos com IA | `#/central` | só o estilo (a IA e as regras são as de sempre) |
+| 261 / 288 | Advertências / Controle de contratos | `#/advertencias`, `#/contratos` | tabelas com abas, indicadores de vencimento e a decisão de cada experiência |
+| 262 | Relatórios do Setor | `#/relatorios` | lista com ícones, barra com os botões de sempre (Visualizar em preto, PDF, Imprimir, Compartilhar, Excel, CSV), indicadores e a tabela do desenho lendo o mesmo resultado do relatório; a tabela de sempre fica em "Tabela de sempre" |
+| 263 / 289 / 290 / 291 / 292 / 293 | Parâmetros, Dados da empresa, Setores, Checklists, Categorias, Backup | `#/config` | os campos de sempre são MOVIDOS (mesmo elemento) para os cartões do desenho; as demais seções ficam em "Outras configurações"; tabela de setores calculada; Backup com registros e tamanho dos dados |
+| 294 / 295 / 296 | Quem usa, Autodiagnóstico, Instalar | `#/usuarios`, `#/diagnostico`, `#/instalar` | quadro de permissões lido do `PERM` do programa; achados do diagnóstico com Corrigir/Ver pelos botões de sempre; passos de instalação |
+| 231 | JB Inteligência · DP | `#/ia` | balões no desenho e botões de cada resposta que abrem a tela certa (horas extras, simulação, folha, férias...). A IA não mudou |
+| 234 / 255 / 266 / 280 / 282 / 284 | Janelas Nova admissão, Cálculo de férias, Alteração salarial, Novo afastamento, Lançar exame, Nova rescisão (e os outros formulários do DP) | `#/<módulo>/novo` | ícone em gradiente, título e subtítulo, campos com rótulo em cima, escolhas curtas em seletor segmentado (o `<select>` de sempre continua no formulário, escondido, e é ele que guarda o valor), faixa rosada com o que o formulário calcula e rodapé com a dica; "Salvar como pendente" é o mesmo salvar com a situação "Em andamento" |
+
+### Navegação por dentro
+Faixa de módulos, subabas, trilha clicável "Setor Pessoal › Módulo › Tela" (o primeiro toque volta ao início do setor), botão Módulos com todas as funções e
+atalhos da ficha para Ponto, Folha, Férias, Documentos e Direitos DELE já existiam (partes 1 e 2). O teste percorre TODAS as funções do menu do setor: cada uma abre com a
+trilha clicável e a faixa. Nenhuma rota mudou; tudo passa pelo `JBNAV`.
+
+## O que não muda
+- Nenhum cálculo: folha, férias, rescisão, INSS/IRRF, 13º, fator 1,29, ponto. A Simulação usa `estimarRescisao`, `calcINSS` e `calcIRRF` e acrescenta só leitura de vales.
+- Permissões e rotas. Salário, CPF e advertência aparecem para quem já via; peça nova nunca mostra o que a tela antiga esconderia (`veSensivel()`).
+- Nenhum botão, coluna, filtro ou campo some: a tela de sempre fica logo abaixo (`details.vdp-antigo`) ou os próprios campos são movidos para os cartões.
+- Gravações: só as da tela antiga, pelo mesmo caminho. Novas, aditivas e com a permissão de quem já lança ali: marcar item do checklist do desligamento e concluir o desligamento
+  (`gravarRegistro('desligamentos', ...)`), e os dados do cargo (`cargosInfo`, campo novo de `config/empresa`). Sem migração SQL.
+
+## Como funciona
+Um observador só (`#conteudo`), agendado por microtarefa e desligado enquanto veste; com a tela parada ele não roda (o teste confere zero execuções em 3 s e mede o tempo de cada vestir).
+As janelas têm um observador próprio, só enquanto a janela está aberta. Núcleo: `JB_VIDRO_DP3` (indicadores, cartões, tabela com abas, pesquisa, Exportar) e `JB_VIDRO_DP4`.
+
+## Testes
+`node scripts/testar-vidro-pessoal-3.mjs`: chave desligada sem peça nova; números conferidos contra o dado cru ou contra conta independente (INSS progressivo por fora, saldo de salário, contagens);
+cada aba, busca e botão com o efeito real; registro gravado igual com e sem a chave em 4 janelas; celular em 390 px; desempenho. Também rodados com a chave FORÇADA
+os testes antigos do setor (adicionais, documentos, pendências, ponto facial, relatórios de documentos, contratos, filtros de lançamento).
+
+## Funções novas pendentes (precisam de dado ou serviço que o programa não tem)
+- Backup: "última cópia automática" e "cópias guardadas" (a cópia diária está no banco central; o programa não a lê). A tela mostra registros, tamanho e prazo do histórico.
+- Comprovantes de pagamento: coluna "assinatura" e os indicadores Assinados / Sem assinatura (hoje o programa não guarda quem assinou o holerite ou o recibo).
+- Checklists: marcar passo como obrigatório ou opcional e arrastar para reordenar (a lista é a de sempre: acrescentar e remover).
+- JB Inteligência: painel lateral de 558 px sobre o Início e botões gerados pela própria IA (os botões atuais vêm do assunto da pergunta).
+- Contratos com IA: o pedido por voz continua o de sempre; nenhum serviço novo.
+- p. 264, o que o funcionário vê no celular: precisa de login do funcionário e de pedidos (vale, atestado, aviso de férias). Fica como proposta.
+- Simulação: o líquido estimado não inclui férias vencidas, médias de horas extras e adicionais (o programa também não inclui) e o IRRF segue a tabela do programa.
+
+## O que fica para a etapa de documentos (parte 4)
+Páginas 297 a 306: Holerite, Recibo de diarista, Comprovante de marcação de ponto, Aviso e recibo de férias, Advertência, Termo de quitação, Relatório Ponto e horas extras, Contrato de experiência,
+Produção por funcionário, Vales e adiantamentos. Como cada um é gerado hoje (objeto `D`, visualizador `verDoc`, impressão, PDF jsPDF `pdfDoc`, cupom) está anotado no mapa do setor.
+
+## Como desfazer
+Desligar a chave Vidro claro (cada pessoa, ou o dono para todos) volta tudo ao de sempre. Para tirar o código: apagar os blocos `vidro-dp-4` e o campo `cargosInfo` de `config/empresa`
+(opcional: o campo é ignorado por todo o resto do programa).
