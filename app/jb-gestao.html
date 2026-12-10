@@ -23070,8 +23070,21 @@ const at=()=>{o.textContent=c.value?'Código: '+proxCodigo(c.value):''};c.onchan
 }
 /* ===== V226 (09/12/2026, pedido do Jeferson): toda entrada de produto do almoxarifado leva a foto do produto (a do cupom ou da nota é opcional);
    produto igual cai no cadastro que já existe; produto novo nasce já dentro de um grupo. Cozinha e Limpeza: foto opcional, como no cadastro por foto. ===== */
-const itemSemFoto=i=>!!i&&escCat(i.categoria)==='alm'&&!(i.foto&&i.foto.id);
-const fotoItemUrl=i=>{const f=i&&i.foto&&i.foto.id?i.foto.id:'';return f?((window.JB_BLOB_URL&&window.JB_BLOB_URL(f))||'/_blob/'+f):''};
+/* V246 (10/12/2026): a foto que o produto JÁ TEM em qualquer lugar vale e não é pedida de novo na entrada do almoxarifado.
+   Procura, nesta ordem de preferência: a do cadastro do item; a da entrada do mesmo produto no estoque do Combustível
+   (estoqueMov, a mais recente); a do ajuste que o Almoxarifado fez para o Combustível. SÓ LÊ: nada é gravado nem muda nos
+   lançamentos do setor. Sem foto em nenhum desses lugares, continua pedindo (Cozinha e Limpeza seguem opcionais). */
+function fotoJaExiste(i){
+ if(!i)return null;if(i.foto&&i.foto.id)return i.foto;
+ try{
+  const pid=i.produtoSetorId||((DATA.produtos||[]).find(p=>p&&p.almItemId===i.id)||{}).id||'';
+  let melhor=null,chave='';
+  const ver=(f,d,h)=>{if(!f||!f.id)return;const k=String(d||'')+' '+String(h||'');if(!melhor||k>chave){melhor=f;chave=k}};
+  (DATA.estoqueMov||[]).forEach(m=>{if(m&&m.tipo==='Entrada'&&m.foto&&((m.origemAlmItem&&m.origemAlmItem===i.id)||(pid&&m.produtoId===pid)))ver(m.foto,m.data,m.hora)});
+  (DATA.alm||[]).forEach(t=>{if(t&&t.jbt==='ajuste'&&t.itemId===i.id)ver(t.foto,t.data,t.hora)});
+  return melhor}catch(e){return null}}
+const itemSemFoto=i=>!!i&&escCat(i.categoria)==='alm'&&!fotoJaExiste(i);
+const fotoItemUrl=i=>{const fm=fotoJaExiste(i);const f=fm&&fm.id?fm.id:'';return f?((window.JB_BLOB_URL&&window.JB_BLOB_URL(f))||'/_blob/'+f):''};
 async function subirFotoProduto(blob){const pq=await prepFotoPr(blob,900,.78);const r=await APP.assets.upload(new File([pq],'produto.jpg',{type:'image/jpeg'}));
  return{id:r.id,nome:'produto.jpg',tipo:r.contentType||'image/jpeg',tam:r.sizeBytes||pq.size}}
 /* a foto tirada na entrada vira a foto do cadastro do produto (se ele ainda não tinha ou se a pessoa trocou) */
@@ -25407,7 +25420,7 @@ if(typeof pqEntradas==='function'&&typeof PQ_ORDEM!=='undefined'){
   catch(e){console.warn('V176 busca do topo',e)}
   return E}}
 /* ================= para os testes e para as telas ================= */
-window.ALMOX_V52={escolherItem:escolherItemAlm,abrirProduto:abrirProdutoAlm,ultimoPreco:ultimoPrecoAlm,conteudoNome,porConteudo:porConteudoPr,tokItem,calcAlm,estI,finDe,movsAlm,sitItem,abaixoMin,parcelasDe,conferirE,calcE,rascunhoE,conferirS,docEntrada,docSaida,proxCodigo,
+window.ALMOX_V52={fotoJaExiste,escolherItem:escolherItemAlm,abrirProduto:abrirProdutoAlm,ultimoPreco:ultimoPrecoAlm,conteudoNome,porConteudo:porConteudoPr,tokItem,calcAlm,estI,finDe,movsAlm,sitItem,abaixoMin,parcelasDe,conferirE,calcE,rascunhoE,conferirS,docEntrada,docSaida,proxCodigo,
  consumoAlm,repI,aRepor,novoItemGrupo,variosItens:modalVariosItens,
  GRUPO,nomeGrupo,optsGrupos,temMin,un,ativo,ITEM,rotItem,rotItemM,nomeItem,CAT_NOMES,UNIDS,setoresAlm,valorSaida,fReq,
  saidaRapida:saidaRapidaAlm,contagem:{itens:itensDaContagem,difs:difsContagem,salvar:salvarContagemAlm,fechar:fecharContagemAlm},
@@ -26280,7 +26293,7 @@ function telaCaptura(){
 /* V216: pela nota, cada produto só entra no estoque com a foto do produto (Cozinha e Limpeza: opcional, como no cadastro por foto) */
 const catDeLinha=l=>l.alvo==='novo'?(l.catNovo||''):((B.ITEM(l.alvo)||{}).categoria||'');
 const exigeFotoL=l=>{const c=catDeLinha(l);return c!=='Cozinha'&&c!=='Limpeza'};
-const fotoDoItemL=l=>{const it=l.alvo!=='novo'?B.ITEM(l.alvo):null;return it&&it.foto&&it.foto.id?it.foto:null};
+const fotoDoItemL=l=>{const it=l.alvo!=='novo'?B.ITEM(l.alvo):null;const AXF=window.ALMOX_V52||{};const f=it?(AXF.fotoJaExiste?AXF.fotoJaExiste(it):(it.foto&&it.foto.id?it.foto:null)):null;return f&&f.id?f:null};   /* V246: vale também a foto que o produto já tem no estoque do Combustível */
 const temFotoL=l=>!!(l.fotoBlob||fotoDoItemL(l));
 function fotoLinhaH(l){const ex=fotoDoItemL(l);const src=l.fotoUrl||(ex?((window.JB_BLOB_URL&&window.JB_BLOB_URL(ex.id))||'/_blob/'+ex.id):'');
  return `<div class="lia-foto" style="margin-top:6px"><label class="btn min v56-cam" style="cursor:pointer">${ic('camera')}<span>${src?'Trocar a foto do produto':'Tirar foto do produto'}</span><input type="file" accept="image/*" capture="environment" hidden data-lial-foto="${l.k}"></label>${src?`<img src="${esc(src)}" alt="Foto do produto da linha ${l.k+1}" style="height:44px;border-radius:6px;vertical-align:middle;margin-left:8px">`:`<span class="ajuda" style="margin-left:6px">${exigeFotoL(l)?'obrigatória para dar entrada no estoque':'opcional'}</span>`}</div>`}

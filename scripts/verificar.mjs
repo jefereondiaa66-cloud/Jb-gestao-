@@ -1623,7 +1623,8 @@ teste('almox-foto-grupo', 'V226: todo lançamento do almoxarifado exige a foto d
   const app = ler('app/jb-gestao.html');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
   /* a regra: só o almoxarifado exige; Cozinha e Limpeza seguem opcionais (V216) */
-  assert.ok(app.includes("const itemSemFoto=i=>!!i&&escCat(i.categoria)==='alm'&&!(i.foto&&i.foto.id);"), 'a regra da foto vale só para o almoxarifado e o cadastro que já tem foto vale');
+  /* V246: a regra continua só do almoxarifado e o cadastro que já tem foto vale; agora vale também a foto que o produto já tem no estoque do Combustível (teste 'almox-foto-ja-existe') */
+  assert.ok(app.includes("const itemSemFoto=i=>!!i&&escCat(i.categoria)==='alm'&&!fotoJaExiste(i);") && app.includes('if(i.foto&&i.foto.id)return i.foto;'), 'a regra da foto vale só para o almoxarifado e o cadastro que já tem foto vale');
   /* Entrada de compra digitada: bloqueia sem foto, mostra o botão na linha e envia a foto antes de gravar qualquer registro */
   assert.ok(app.includes('tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.') && app.includes('data-eprodfoto'), 'a Entrada de compra não confirma sem a foto do produto e mostra o botão da câmera na linha');
   assert.ok(app.includes('Não foi possível guardar a foto do produto. Nada foi gravado. Tente de novo.'), 'se a foto falhar, nada fica lançado pela metade');
@@ -1637,6 +1638,46 @@ teste('almox-foto-grupo', 'V226: todo lançamento do almoxarifado exige a foto d
   /* o que já existia continua: a exigência da V216 e o formulário clássico de ajustes */
   assert.ok(app.includes("if(comFoto&&escCat(st.categoria)==='alm'&&!blobN){toast('Tire a foto do produto"), 'a regra da V216 do item novo foi mantida');
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-foto-grupo-v226.mjs'), 'o teste da V226 roda na conferência automática');
+});
+
+teste('almox-foto-ja-existe', 'V246: a entrada do almoxarifado não pede de novo a foto que o produto já tem (no cadastro do item ou no estoque do Combustível); sem foto em lugar nenhum continua pedindo; só leitura, nada é gravado', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('function fotoJaExiste(i){'), f = app.indexOf('const itemSemFoto=', i);
+  assert.ok(i > 0 && f > i, 'a função existe antes da regra');
+  const trecho = app.slice(i, f);
+  assert.ok(!/\bgravar|gravarRegistro|registrarLog|DATA\.[A-Za-z]+\s*=[^=]|\.push\(|\.splice\(/.test(trecho), 'a busca só lê: não grava, não muda nem acrescenta nada');
+  const mk = (DATA) => new Function('DATA', trecho + ';return fotoJaExiste;')(DATA);
+  const F = (id) => ({ id, nome: 'produto.jpg' });
+  const item = { id: 'i1', nome: 'Desengripante', categoria: 'Combustíveis e lubrificantes', produtoSetorId: 'p1' };
+  /* 1. foto do próprio cadastro: vale e tem preferência */
+  assert.equal(mk({})({ ...item, foto: F('cad') }).id, 'cad');
+  /* 2. sem foto no cadastro, mas a entrada do Combustível tem: usa a mais recente */
+  const D = { produtos: [{ id: 'p1', almItemId: 'i1' }],
+    estoqueMov: [ { tipo: 'Entrada', produtoId: 'p1', foto: F('velha'), data: '2026-11-25', hora: '08:00' },
+                  { tipo: 'Entrada', produtoId: 'p1', foto: F('nova'), data: '2026-12-08', hora: '09:30' },
+                  { tipo: 'Entrada', produtoId: 'p1', foto: null, data: '2026-12-09', hora: '10:00' },
+                  { tipo: 'Saída', produtoId: 'p1', foto: F('saida'), data: '2026-12-09', hora: '11:00' },
+                  { tipo: 'Entrada', produtoId: 'outro', foto: F('de-outro'), data: '2026-12-09', hora: '12:00' } ],
+    alm: [] };
+  assert.equal(mk(D)(item).id, 'nova', 'usa a foto mais recente da entrada do mesmo produto, ignora saída, entrada sem foto e produto de outro item');
+  /* 3. ligação só pelo produto (item sem produtoSetorId, produto aponta para o item) */
+  assert.equal(mk(D)({ id: 'i1', nome: 'Desengripante', categoria: 'Peças e manutenção' }).id, 'nova');
+  /* 4. entrada do Combustível guardou o item de origem */
+  assert.equal(mk({ estoqueMov: [{ tipo: 'Entrada', produtoId: 'x', origemAlmItem: 'i9', foto: F('origem'), data: '2026-12-01' }] })({ id: 'i9' }).id, 'origem');
+  /* 5. ajuste feito pelo Almoxarifado para o Combustível */
+  assert.equal(mk({ alm: [{ jbt: 'ajuste', itemId: 'i2', foto: F('aj'), data: '2026-12-02', hora: '07:00' }, { jbt: 'ajuste', itemId: 'i3', foto: F('outro-item') }] })({ id: 'i2' }).id, 'aj');
+  /* 6. sem foto em lugar nenhum: continua sem (a entrada segue pedindo a foto) */
+  assert.equal(mk({ produtos: [], estoqueMov: [{ tipo: 'Entrada', produtoId: 'p9', data: '2026-12-01' }], alm: [{ jbt: 'ajuste', itemId: 'i5' }] })({ id: 'i5', produtoSetorId: 'p9' }), null);
+  assert.equal(mk({})(null), null);
+  /* dados incompletos não derrubam a tela */
+  assert.equal(mk({ estoqueMov: [null, {}, { tipo: 'Entrada' }], alm: [null, {}], produtos: [null] })({ id: 'i7' }), null);
+  /* as telas usam a mesma busca: regra do almoxarifado, miniatura e a entrada pela foto da nota */
+  assert.ok(app.includes("const fotoItemUrl=i=>{const fm=fotoJaExiste(i);"), 'a miniatura mostra a foto que existe');
+  assert.ok(app.includes('window.ALMOX_V52={fotoJaExiste,') && app.includes('AXF.fotoJaExiste?AXF.fotoJaExiste(it)'), 'a entrada pela foto da nota usa a mesma busca');
+  /* Cozinha e Limpeza seguem opcionais e a mensagem de quem realmente não tem foto não mudou */
+  assert.ok(app.includes("const exigeFotoL=l=>{const c=catDeLinha(l);return c!=='Cozinha'&&c!=='Limpeza'};") && app.includes('tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.'), 'Cozinha e Limpeza opcionais; mensagem igual para quem não tem foto');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
+  if (ci) assert.ok(ci.includes('node scripts/testar-almox-foto-ja-existe-v246.mjs'), 'o teste no navegador da V246 roda na conferência automática');
 });
 
 teste('almox-funcionarios', 'V229: cadastro próprio de Funcionários do almoxarifado (nada vem do Setor Pessoal); a saída de EPI digita o nome, o nome ou o sobrenome e vai direto para a ficha da pessoa; material comum pode ou não ter pessoa; entrega antiga com funcionário do Pessoal continua aparecendo', () => {
