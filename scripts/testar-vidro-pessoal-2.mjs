@@ -253,7 +253,7 @@ try {
   await page.evaluate(() => document.querySelector('.vdp-fol tbody tr.clic').click()); await page.waitForTimeout(1200);
   ok(/#\/holerite/.test(await page.evaluate(() => location.hash)) && !!(await page.evaluate(() => UIH.func)), 'a linha abre o holerite daquela pessoa');
   await ir('folha', 1500);
-  ok(await page.evaluate(() => { const b = document.querySelector('.sec-cab #bFechar'); return !!b && b.classList.contains('vdp-red') && /Fechar a folha/.test(b.innerText); }), '"Fechar a folha" é o botão de sempre (mesmo elemento, mesma ação)');
+  ok(await page.evaluate(() => { const b = document.querySelector('.sec-cab #bFechar'); return !!b && b.classList.contains('vdp-red') && /^Fechar folha de /.test(b.innerText); }), '"Fechar folha de <mês>" é o botão de sempre (mesmo elemento, mesma ação, com o mês que vai fechar)');
   await clicar('.vdp-fol [data-vdp-ac="fol-aba"][data-i="1"]', 1400);
   ok(/#\/quinzena/.test(await page.evaluate(() => location.hash)), 'aba Quinzenal abre a folha quinzenal');
   await ir('conferencia', 1700);

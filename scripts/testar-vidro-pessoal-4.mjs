@@ -131,7 +131,7 @@ try {
     // o mesmo objeto D, mostrado com a chave desligada e depois ligada
     await abrirDoc(A, c);
     const off = await ev(A, (c0) => { const D = window.__D[c0]; const json = JSON.stringify(D); definirVidro(false); return new Promise((res) => setTimeout(() => { verDoc(D, c0 === 'adv' || c0 === 'contrato' || c0 === 'quinzena' ? {} : { formato: 'a4' }); setTimeout(() => { const el = document.getElementById('fvdDoc'); res({ html: el.outerHTML, texto: el.textContent.replace(/\s+/g, ' ').trim(), inner: el.innerText.replace(/\s+/g, ' ').trim().toLowerCase(), json }); }, 700); }, 600)); }, c);
-    const on = await ev(A, (c0) => { const D = window.__D[c0]; definirVidro(true); return new Promise((res) => setTimeout(() => { verDoc(D, c0 === 'adv' || c0 === 'contrato' || c0 === 'quinzena' ? {} : { formato: 'a4' }); setTimeout(() => { const el = document.getElementById('fvdDoc'); const o = { html: el.outerHTML, texto: el.textContent.replace(/\s+/g, ' ').trim(), inner: el.innerText.replace(/\s+/g, ' ').trim().toLowerCase(), json: JSON.stringify(D), papel: el.classList.contains('vdp-papel'), corpo: document.body.classList.contains('vc-dpdoc'), barra: !!document.querySelector('.fv-topo .vdp-pi'), topo: getComputedStyle(el, '::before').content }; res(o); }, 900); }, 600)); }, c);
+    const on = await ev(A, (c0) => { const D = window.__D[c0]; definirVidro(true); return new Promise((res) => setTimeout(() => { verDoc(D, c0 === 'adv' || c0 === 'contrato' || c0 === 'quinzena' ? {} : { formato: 'a4' }); setTimeout(() => { const el = document.getElementById('fvdDoc'); const cl = el.cloneNode(true); cl.querySelectorAll('.vdp-dest,.vdp-dest-sit').forEach((x) => x.remove()); const ex = [...el.querySelectorAll('.vdp-dest,.vdp-dest-sit')]; ex.forEach((x) => { x.style.display = 'none'; }); const inner = el.innerText.replace(/\s+/g, ' ').trim().toLowerCase(); ex.forEach((x) => { x.style.display = ''; }); const o = { html: cl.outerHTML, texto: cl.textContent.replace(/\s+/g, ' ').trim(), inner, json: JSON.stringify(D), papel: el.classList.contains('vdp-papel'), destaque: ex.map((x) => x.innerText.replace(/\s+/g, ' ').trim()), corpo: document.body.classList.contains('vc-dpdoc'), barra: !!document.querySelector('.fv-topo .vdp-pi'), topo: getComputedStyle(el, '::before').content }; res(o); }, 900); }, 600)); }, c);
     guarda[c] = { off, on };
     ok(on.papel && on.corpo && on.barra, `${nomeCaso[c]}: folha pintada (vdp-papel), barra do visualizador e classe do corpo`);
     ok(on.html.replace(' vdp-papel', '') === off.html, `${nomeCaso[c]}: o HTML da folha é o mesmo (só a classe vdp-papel a mais)`);
@@ -145,6 +145,21 @@ try {
   const holTxt = await ev(A, () => document.getElementById('fvdDoc').textContent.replace(/\s+/g, ' '));
   const moeda = async (v) => nb(await ev(A, (x) => fMoeda(x), v));
   ok(holTxt.includes(await moeda(hol.liquido)) && holTxt.includes(await moeda(hol.bruto)) && holTxt.includes(await moeda(hol.desc)), 'holerite: líquido, proventos e descontos da folha aparecem iguais aos da conta do programa');
+
+  // destaque de números (V245): os quadros do desenho só repetem valores que JÁ estão na folha (conferidos contra a conta do programa); só na tela
+  const dH = guarda.holerite.on.destaque.join(' | ');
+  ok(dH.includes('Proventos ' + await moeda(hol.bruto)) && dH.includes('Descontos ' + await moeda(hol.desc)) && dH.includes('Líquido ' + await moeda(hol.liquido)), `holerite: os quadros Proventos / Descontos / Líquido mostram os números da conta do programa (${dH})`);
+  const sitH = await ev(A, () => { const f = folhaDo(COMP.mes); return f ? f.situacao : 'Aberta'; });
+  ok(guarda.holerite.on.destaque[0] === sitH, `holerite: o selo mostra a situação da folha do mês ("${sitH}")`);
+  ok(CASOS.filter((c) => c !== 'holerite').every((c) => guarda[c].on.destaque.length === 0), 'os outros documentos (vale, diária, férias, advertência, rescisão, contrato, quinzena) não ganham quadro nenhum');
+  const rec = await ev(A, () => { definirVidro(true); const todos = itensFolha(COMP.mes, {}); const i = todos.find((x) => x.diasTrab > 0) || todos[0]; verDoc(docRecibo(i, COMP.mes, null), { formato: 'a4' }); return { total: fMoeda(i.total), dias: i.diasTrab, diarias: fMoeda(i.diarias) }; });
+  await dormir(1500);
+  const dR = await ev(A, () => [...document.querySelectorAll('#fvdDoc .vdp-dest')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()).join('|'));
+  ok(dR.includes('A receber ' + nb(rec.total)) && (!rec.dias || (dR.includes('Dias ' + rec.dias) && dR.includes('Diárias ' + nb(rec.diarias)))), `recibo: quadros Dias / Diárias / A receber com os números do recibo (${dR})`);
+  await A.emulateMedia({ media: 'print' });
+  const dImp = await ev(A, () => { const f = document.getElementById('fvdDoc'); const c = f.cloneNode(true); c.removeAttribute('id'); const box = document.createElement('div'); box.id = 'printDoc'; box.style.display = 'block'; box.appendChild(c); document.body.appendChild(box); const r = [...box.querySelectorAll('.vdp-dest,.vdp-dest-sit')].map((x) => getComputedStyle(x).display); box.remove(); return r; });
+  await A.emulateMedia({ media: 'screen' });
+  ok(dImp.length >= 1 && dImp.every((d) => d === 'none'), 'na impressão os quadros de destaque somem (o papel é o documento de sempre)');
 
   console.log('\n4. relatórios: Ponto e horas extras, Produção por funcionário, Vales e adiantamentos');
   const REL = {};

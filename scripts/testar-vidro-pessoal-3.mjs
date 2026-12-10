@@ -285,8 +285,9 @@ try {
 
   console.log('\n12. JB Inteligência: atalhos');
   await ir('ia', 1200);
-  await ev(() => { UIIA.msgs = [{ r: 'u', txt: 'quem fez mais hora extra?' }, { r: 'a', txt: 'José fez 38 h de hora extra.' }]; renderTela(); }); await page.waitForTimeout(1000);
-  if (await q('.vdp-iach .vdp-bt')) { await page.click('.vdp-iach .vdp-bt'); await page.waitForTimeout(900); ok((await ev(() => location.hash)) === '#/horasExtras', 'o atalho "Ver horas extras" abre a tela de horas extras'); }
+  await ev(() => { UIIA.msgs = [{ r: 'u', txt: 'quem fez mais hora extra?' }, { r: 'a', txt: 'José fez 38 h de hora extra.' }]; JB_VIDRO_DP4.ia.abrir(); }); await page.waitForTimeout(1000);   /* V245: com a chave a IA é um painel lateral por cima da tela */
+  ok(await q('.vdp-iad'), 'a IA abre como painel lateral (por cima do Início) e não troca de tela');
+  if (await q('.vdp-iad .vdp-iach .vdp-bt')) { await page.click('.vdp-iad .vdp-iach .vdp-bt'); await page.waitForTimeout(900); ok((await ev(() => location.hash)) === '#/horasExtras', 'o atalho "Ver horas extras" abre a tela de horas extras'); }
   else ok(false, 'IA: o atalho da resposta apareceu');
 
   console.log('\n13. Janelas de lançamento: o registro gravado é o mesmo com e sem a chave');

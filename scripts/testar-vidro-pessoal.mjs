@@ -49,11 +49,11 @@ const ROTAS = ['painel', 'alertas', 'ia', 'lancar', 'funcionarios', 'ficha/f01',
   'afastamentos', 'desligamentos', 'admissoes', 'exames', 'alimentacao', 'diarias', 'config', 'usuarios', 'instalar', 'diagnostico'];
 /* o que a pessoa vê na tela; o que está na "Lista completa de sempre" (mesma tela, um toque) conta como alcançável */
 const ver = () => {
-  const c = document.getElementById('conteudo');
+  const c = document.getElementById('conteudo'), raizes = [c, ...document.querySelectorAll('.vdp-iad')];   /* o JB Inteligência, com a chave ligada, é o painel lateral por cima do Início (V245) */
   const vis = (e) => (e.offsetParent !== null || !!e.closest('details.vdp-antigo')) && !e.closest('.abas-trab');
   const tx = (e) => { const d = e.closest('details.vdp-antigo'); return d && !d.open ? e.textContent : e.innerText; };   /* a tela de sempre fica aberta: o texto sai como na tela; fechada, só pelo textContent */
   /* o contador no fim do rótulo ("Ativos 9") não conta: muda com os dados e com o jeito de quebrar a linha */
-  const t = (s) => [...new Set([...c.querySelectorAll(s)].filter(vis).map((e) => tx(e).replace(/\s+/g, ' ').trim().toLowerCase().replace(/[\s\d]+$/, '')).filter((x) => x && x.length < 70))];
+  const t = (s) => [...new Set(raizes.flatMap((r0) => [...r0.querySelectorAll(s)]).filter(vis).map((e) => tx(e).replace(/\s+/g, ' ').trim().toLowerCase().replace(/[\s\d]+$/, '')).filter((x) => x && x.length < 70))];
   return { h: t('h1,h2,h3'), b: t('button,a.btn,.btn'), a: t('[role=tab],.pm-sub a,.dir-aba,.sv-abas a,.ms-area a'), th: t('th'), l: t('label') };
 };
 /* peças que a tela nova troca de nome ou de lugar de propósito (o desenho pede): a função continua, conferida abaixo */
@@ -64,7 +64,9 @@ const TROCADAS = new Set(['cadastro', 'resumo', 'lançamentos', 'direitos', 'doc
   'nova férias', 'novo lançamento de alimentação', 'nova diária', 'gestão do ponto', 'abrir o ponto facial',
   /* parte 3 (V243): títulos e rótulos de botão que o desenho troca (o botão é o mesmo elemento e faz o mesmo; conferido em testar-vidro-pessoal-3.mjs) */
   'contratos', 'alterações salariais e contratuais', 'nova alteração', 'advertências', 'relatórios gerenciais', 'exportar pdf', 'exportar excel', 'desligamentos', 'novo desligamento', 'admissões', 'exames ocupacionais e aso', 'novo exame',
-  'controle de usuários', 'autodiagnóstico do sistema', 'verificar agora']);
+  'controle de usuários', 'autodiagnóstico do sistema', 'verificar agora',
+  /* parte 5 (V245): o título do JB Inteligência vira o cabeçalho do painel lateral ("JB Inteligência · DP") */
+  'jb inteligência']);
 const escritas = (page) => page.evaluate(() => JSON.stringify([...window.__srv.estado.docs.entries()].map(([k, v]) => [k, JSON.stringify(v).length])));
 
 const browser = await chromium.launch();
