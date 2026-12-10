@@ -66,8 +66,8 @@ export function sementeDP(agora) {
     { id: 'he2', funcionarioId: 'f04', data: D(-5), horas: 3, tipoDia: 'Dia útil', percentual: 50, valorHora: 14, situacao: 'Aprovada', autorizadoPor: 'Encarregado Exemplo', motivo: 'Entrega (exemplo)' },
     { id: 'he3', funcionarioId: 'f03', data: D(-1), horas: 1.5, tipoDia: 'Dia útil', percentual: 50, valorHora: 11, situacao: 'Prevista', autorizadoPor: 'Encarregado Exemplo', motivo: 'Forno (exemplo)' }]);
   bal('vales', 2, [
-    { id: 'va1', data: D(-4), funcionarioId: 'f02', tipo: 'Vale', valor: 150, natureza: 'Desconto em folha', competenciaDesconto: mes(0), situacao: 'A descontar', autorizadoPor: 'Dono Exemplo', formaPagamento: 'Dinheiro' },
-    { id: 'va2', data: D(-6), funcionarioId: 'f08', tipo: 'Adiantamento', valor: 200, natureza: 'Desconto em folha', competenciaDesconto: mes(0), situacao: 'A descontar', autorizadoPor: 'Dono Exemplo', formaPagamento: 'PIX' }]);
+    { id: 'va1', data: D(-4), funcionarioId: 'f02', tipo: 'Dinheiro', valor: 150, natureza: 'Desconta do pagamento', competenciaDesconto: mes(0), situacao: 'A descontar', autorizadoPor: 'Dono Exemplo', formaPagamento: 'Dinheiro' },
+    { id: 'va2', data: D(-6), funcionarioId: 'f08', tipo: 'PIX', valor: 200, natureza: 'Desconta do pagamento', competenciaDesconto: mes(0), situacao: 'A descontar', autorizadoPor: 'Dono Exemplo', formaPagamento: 'PIX' }]);
   bal('producao', 4, [
     { id: 'pr1', data: D(-2), funcionarioId: 'f10', unidade: 'Milheiro', referencia: 'Tijolo 8 furos', quantidade: 6, valorUnitario: 35, situacao: 'A pagar' }]);
   bal('alimentacao', 2, [
