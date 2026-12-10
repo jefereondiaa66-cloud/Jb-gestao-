@@ -62148,7 +62148,8 @@ const CFG={painel:{rota:'',mods:['diario','horasExtras','vales','diarias','alime
 const PAL=['#e02933','#16a34a','#ea580c','#2563eb','#7c3aed','#0891b2','#ca8a04','#db2777','#475569','#059669','#9333ea','#dc2626','#0284c7'];
 const seguro=(f,pad)=>{try{const v=f();return v==null?pad:v}catch(e){return pad}};
 const Nn=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const txt=h=>{const d=document.createElement('div');d.innerHTML=String(h==null?'':h);return d.textContent.trim()};
+/* V246: texto puro de um trecho de HTML. Lê num documento inerte (DOMParser): num <div> solto, um <img onerror> digitado num cadastro executaria. */
+const txt=h=>new DOMParser().parseFromString(String(h==null?'':h),'text/html').body.textContent.trim();
 const UL={};
 const campoData=(M,r)=>{const f=(M.filtros||[]).find(x=>x.t==='periodo');const k=f&&f.campo;const c=[k,'data','dataSaida','inicio','dataInicio','dataAdmissao','dataDesligamento','admissao'].filter(Boolean).find(x=>r[x]);return c?String(r[c]).slice(0,10):''};
 function linhas(cfg){const out=[];
@@ -63192,6 +63193,8 @@ html.vis-vc body.vc-dp .vdp-mjc{flex-wrap:wrap}
 html.vis-vc body.vc-dp #conteudo{padding-left:21px;padding-right:21px}
 @media (max-width:760px){
 html.vis-vc body.vc-dp #conteudo{padding-left:12px;padding-right:12px}
+html.vis-vc body.vc-dp .vdp-trilha{gap:0 2px}
+html.vis-vc body.vc-dp .vdp-trilha a,html.vis-vc body.vc-dp .vdp-trilha b{display:inline-flex;align-items:center;min-height:32px;padding:0 6px}
 }
 </style>
 <script id="vidro-dp">
@@ -63210,10 +63213,11 @@ html.vis-vc body.vc-dp #conteudo{padding-left:12px;padding-right:12px}
    Outros blocos do DP (partes 2 e 3) acrescentam telas pelo gancho window.JB_VIDRO_DP.reg(rota, função). */
 (()=>{
 if(typeof TELAS_V==='undefined'||typeof aplicarVidro!=='function'||typeof JBNAV==='undefined'||typeof lerRota!=='function'||typeof AREAS_MS==='undefined'||typeof msAbrirAba!=='function')return;
-const ROTAS=['painel','alertas','ia','dpvariacoes','lancar','funcionarios','ficha','dependentes','documentos','contratos','importar','alteracoes','termos','disciplinar','relatdocs','advertencias','direitos','pontoGestao','cadastrarRosto','ponto','diario','horasExtras','folha','holerite','quinzena','extrato','vales','producao','adicionais','despesas','relatorios','conferencia','feriasctrl','feriasvenc','ferias','afastamentos','desligamentos','admissoes','exames','alimentacao','diarias','config','usuarios','instalar','diagnostico','central','doc'];
+const ROTAS=['painel','alertas','ia','dpvariacoes','lancar','funcionarios','ficha','dependentes','documentos','contratos','importar','alteracoes','termos','disciplinar','relatdocs','advertencias','direitos','pontoGestao','cadastrarRosto','ponto','pontoFacial','diario','horasExtras','folha','holerite','quinzena','extrato','vales','producao','adicionais','despesas','relatorios','conferencia','feriasctrl','feriasvenc','ferias','afastamentos','desligamentos','admissoes','exames','alimentacao','diarias','config','usuarios','instalar','diagnostico','central','doc'];
 const ligado=()=>document.documentElement.matches('.vis-vc');   /* a classe só entra pela V154 (aplicarVidro) */
 const seguro=(f,pad)=>{try{const v=f();return v==null?pad:v}catch(e){return pad}};
-const N=s=>(typeof semAcento==='function'?semAcento(String(s||'')):String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'')).toLowerCase();
+/* V246: a pesquisa compara o que está escrito na tela: espaço fixo (R$ 18.800,00), "dia(s)" = "dias", "R$150" = "R$ 150" e espaços repetidos não atrapalham */
+const N=s=>(typeof semAcento==='function'?semAcento(String(s||'')):String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'')).replace(/[\u00a0\u202f\u2007]/g,' ').replace(/\(s\)/gi,'s').toLowerCase().replace(/r\$\s*/g,'r$').replace(/\s+/g,' ').trim();
 const nf=(v,d)=>typeof fNum==='function'?fNum(+v||0,d):String(+v||0);
 const soma=(l,f)=>l.reduce((a,x)=>a+(+f(x)||0),0);
 const hojeISO=()=>typeof hoje==='function'?hoje():new Date().toISOString().slice(0,10);
@@ -63232,10 +63236,12 @@ const ABAS=[['inicio','Início','painel','Início'],['pessoas','Pessoas','pessoa
  ['docs','Documentos','clip','Documentos'],['rel','Relatórios','grafico','Relatórios'],['emp','Empresa e sistema','engrenagem','Empresa e sistema']];
 const MODS_LANC=['lancar','producao','vales'];
 const GKEY={'Início':'inicio','Pessoas':'pessoas','Folha de pagamento':'folha','Férias':'ferias','Afastamentos':'afast','Rescisões':'resc','Documentos':'docs','Relatórios':'rel','Empresa e sistema':'emp'};
+/* a aba que a pessoa clicou (a base guarda o item do menu e o setor dele): telas que existem em dois setores marcam o setor de onde a pessoa veio */
+const clicado=m=>{try{const it=MITENS[MI_AT];return !!(it&&it.m===m)}catch(e){return false}};
 function chaveAba(r){
  const m=r.mod;
- if(m==='pontoGestao'||m==='cadastrarRosto')return 'ponto';
- if(m==='exames')return 'pessoas';   /* no desenho, Exames (ASO) é uma tela de Pessoas */
+ if(m==='pontoGestao'||m==='cadastrarRosto'||m==='pontoFacial')return 'ponto';
+ if(m==='exames'&&!clicado('exames'))return 'pessoas';   /* sem clicar numa aba: no desenho, Exames (ASO) é uma tela de Pessoas; vindo de Afastamentos, marca Afastamentos */
  let g='';try{const a=msAreaDe(m);g=a?a.g:''}catch(e){}
  if(!g&&m==='ficha')g='Pessoas';
  if(g==='Ponto e lançamentos')return MODS_LANC.includes(m)?'lanc':'ponto';
@@ -63286,7 +63292,7 @@ function trilhaHtml(r){
  let g='',rot='';
  try{const a=msAreaDe(r.mod);if(a){g=a.g;rot=msRotuloTela(r)}}catch(e){}
  if(r.mod==='ficha'){g='Pessoas';rot=''}
- if(r.mod==='exames')g='Pessoas';
+ if(r.mod==='exames'&&!clicado('exames'))g='Pessoas';
  const aba=ABAS.find(x=>x[0]===chaveAba(r));const gl=aba?aba[1]:g;
  const raiz='<a href="#/painel" data-vdp-ir>Setor Pessoal</a>';
  if(r.mod==='ficha'){const f=seguro(()=>F(r.id),null);return `<div class="vdp-trilha">${raiz}<span aria-hidden="true">›</span><a href="#/funcionarios" data-vdp-ir>Funcionários</a><span aria-hidden="true">›</span><b>${esc(f&&f.matricula?'matrícula '+f.matricula:'ficha')}</b></div>`}
@@ -63295,7 +63301,10 @@ function trilhaHtml(r){
  return `<div class="vdp-trilha">${raiz}${meio}${rot?`<span aria-hidden="true">›</span><b>${esc(rot)}</b>`:''}</div>`;
 }
 function vestirCab(c,r){
- const cab=c.querySelector(':scope>.sec-cab');if(!cab)return;
+ const cab=c.querySelector(':scope>.sec-cab');
+ if(!cab){   /* Ponto facial é um cartão sem cabeçalho de seção: só ganha a trilha (Setor Pessoal › Ponto › Ponto facial), logo abaixo da faixa */
+  if(r.mod==='pontoFacial'&&!c.querySelector(':scope>.vdp-trilha')){const f=c.querySelector(':scope>.vdp-faixa');if(f)f.insertAdjacentHTML('afterend',trilhaHtml(r))}
+  return}
  cab.dataset.vdpTom=TOM[r.mod]||'purple';
  if(!cab.querySelector('.vdp-trilha')&&r.mod!=='ficha'){const d=cab.querySelector('.sec-id>div');if(d)d.insertAdjacentHTML('afterbegin',trilhaHtml(r))}
 }
@@ -63596,6 +63605,15 @@ const av1=aplicarVidro;
 aplicarVidro=function(){const a=ligado();const r=av1.apply(this,arguments);
  if(a!==ligado()&&!window.JB_VIDRO_PROD&&typeof APP!=='undefined'&&APP.pronto&&typeof renderTela==='function')setTimeout(()=>{try{renderTela()}catch(e){console.warn('V238',e)}agendar()},0);else agendar();
  return r};
+/* uma aba aberta por código (alerta, atalho, teste) também diz de que setor veio: a base só guardava isso no clique do menu */
+(()=>{
+ if(typeof msAbrirAba!=='function'||window.__vdpMsAbrir)return;window.__vdpMsAbrir=true;
+ const o=msAbrirAba;
+ msAbrirAba=function(x){
+  if(ligado()){try{const a=AREAS_MS.find(y=>y.A.includes(x));if(a&&typeof MSIM!=='undefined'&&MSIM)MSIM.area=a.g}catch(e){}}
+  return o.apply(this,arguments);
+ };
+})();
 /* links de dentro das peças novas: só pelo JBNAV */
 document.addEventListener('click',e=>{
  const a=e.target.closest&&e.target.closest('a[data-vdp-ir]');if(!a||a.closest('.vdp-home'))return;
@@ -63714,6 +63732,7 @@ html.vis-vc body.vc-dp .vdp-filtros{padding:0 14px 12px}
 html.vis-vc body.vc-dp .vdp-chk{margin-left:0}
 }
 html.vis-vc body.vc-dp .fx-topo .acoes a.btn.pri svg,html.vis-vc body.vc-dp .vc-d-funcionarios .sec-cab .acoes #bNovo svg{stroke:#16161a!important}
+html.vis-vc body.vc-dp .vdp-vz .vdp-bt{margin-top:10px}
 </style>
 <script id="vidro-dp-2">
 "use strict";
@@ -63801,8 +63820,13 @@ function desenharFuncionarios(c,r){
  if(sec&&sec.dataset.sig===sig)return;
  if(sec)sec.remove();
  const P=base();const ativa=SUBS.find(s=>mesmoFiltro(st.f,presetDe(s)));
- const rows=seguro(()=>linhasFiltradas('funcionarios'),[]);
  const H=hojeISO(),M=mapaPonto(H),mostraSal=sens();
+ const rowsBase=seguro(()=>linhasFiltradas('funcionarios'),[]);
+ let rows=rowsBase;
+ /* V246: a pesquisa da lista de sempre olha as colunas dela; a tabela nova mostra também jornada, contrato, ponto de hoje e salário: quem aparece nesses textos entra também (o salário só para quem pode vê-lo) */
+ if(String(st.q||'').trim()){const q0=st.q;let todos=[];st.q='';try{todos=linhasFiltradas('funcionarios')}catch(er){todos=rowsBase}finally{st.q=q0}
+  const s=N(q0),ja=new Set(rowsBase);
+  rows=todos.filter(f=>ja.has(f)||N([f.nome,f.matricula?'matrícula '+f.matricula:'',f.cargo,f.setor,seguro(()=>contratoSelo(f)[0],''),seguro(()=>jornadaTxt(f),''),seguro(()=>pontoHoje(f,M)[0],''),mostraSal?seguro(()=>salarioTxt(f),''):'',f.situacao].join(' ')).includes(s))}
  const n=rows.length;
  const tit=ativa?(ativa[0]==='todos'?n+' funcionário'+(n===1?'':'s')+' (todos, sem desligados)':n+' funcionário'+(n===1?'':'s')+' '+ativa[4]):n+' funcionário'+(n===1?'':'s')+' com os filtros escolhidos';
  const ord=st.ord||[];const th=(k,l)=>`<th><button type="button" class="vdp-ord" data-vdp-ord="${k}" aria-label="Ordenar por ${esc(l)}">${esc(l)}${ord[0]===k?`<i>${ord[1]==='desc'?'▼':'▲'}</i>`:''}</button></th>`;
@@ -63815,7 +63839,7 @@ function desenharFuncionarios(c,r){
    return `<tr class="clic" tabindex="0" data-vdp-f="${esc(f.id)}"><td data-l="Funcionário"><span class="vdp-pes">${avatar(f.nome)}<span><b>${esc(f.nome)}</b><small>${f.matricula?'matrícula '+esc(f.matricula):'sem matrícula'}</small></span></span></td>
    <td data-l="Cargo">${esc(f.cargo||'—')}</td><td data-l="Setor">${esc(f.setor||'—')}</td><td data-l="Contrato">${selo(cs[0],cs[1])}</td><td data-l="Jornada">${esc(jornadaTxt(f))}</td><td data-l="Ponto hoje">${ph[1]==='muted'?'<span class="vdp-mu">—</span>':selo(ph[0],ph[1])}</td>${mostraSal?`<td data-l="Salário" class="num"><b>${esc(sal)}</b></td>`:''}<td data-l="Situação">${esc(f.situacao||'—')}</td></tr>`}).join('')}</tbody></table></div>
   <div class="vdp-trod"><span>Mostrando ${vis.length} de ${n} · toque num funcionário para abrir a ficha${mostraSal?'':' · salário oculto para o seu acesso'}</span>${n>vis.length?`<button type="button" class="vdp-bt" data-vdp-mais>Mostrar mais ${Math.min(30,n-vis.length)}</button>`:''}</div>`
-  :`<div class="vdp-vz"><b>Nenhum funcionário${st.q||ativa&&ativa[0]!=='todos'?' com estes filtros':''}</b><span>Mude a aba ou limpe a pesquisa para ver os outros.</span></div>`}</div>`;
+  :String(st.q||'').trim()?`<div class="vdp-vz"><b>Nenhum resultado para “${esc(String(st.q).trim())}”</b><span>Nenhum funcionário desta aba bate com a pesquisa. Mude o texto, limpe a busca ou troque a aba.</span><button type="button" class="vdp-bt" data-vdp-limpar-f>Limpar busca</button></div>`:`<div class="vdp-vz"><b>Nenhum funcionário${ativa&&ativa[0]!=='todos'?' com estes filtros':''}</b><span>Mude a aba para ver os outros.</span></div>`}</div>`;
  /* a lista de sempre vai para dentro de "Lista completa de sempre": o mesmo elemento, com todos os filtros, colunas e ações */
  let det=c.querySelector(':scope>.vdp-antigo');
  if(!det){det=document.createElement('details');det.className='vdp-antigo';det.open=true;det.innerHTML='<summary>Lista completa de sempre · todas as colunas, filtros e ações</summary>';
@@ -63824,6 +63848,7 @@ function desenharFuncionarios(c,r){
  sec.addEventListener('click',e=>{
   const b=e.target.closest('[data-vdp-sub]');
   if(b){const s=SUBS.find(x=>x[0]===b.dataset.vdpSub);if(!s)return;st.f=presetDe(s);st.pag=0;LIM=30;renderTela();return}
+  if(e.target.closest('[data-vdp-limpar-f]')){st.q='';st.pag=0;LIM=30;renderTela();return}
   if(e.target.closest('[data-vdp-mais]')){LIM+=30;sec.dataset.sig='';desenharFuncionarios(c,r);return}
   const o=e.target.closest('[data-vdp-ord]');
   if(o){const k=o.dataset.vdpOrd;const a=st.ord&&st.ord[0]===k&&st.ord[1]==='asc'?'desc':'asc';st.ord=[k,a];LIM=30;renderTela();return}
@@ -63848,8 +63873,10 @@ function vestirFuncionarios(c,r){
 /* ---------- Ficha ---------- */
 const PILLS=[['resumo','Resumo'],['cad','Dados pessoais'],['ctr','Contrato e salário'],['ponto','Ponto','ponto'],['lanc','Lançamentos'],['hol','Folha e holerites','holerite'],['fer','Férias','feriasvenc'],
  ['afa','Afastamentos e exames','afastamentos'],['epi','EPI e ferramentas','almEpis'],['doc','Documentos'],['his','Histórico'],['dir','Direitos','direitos'],['dis','Histórico disciplinar']];
+/* V246: "Dados pessoais" e "Contrato e salário" são duas partes da mesma aba Cadastro: cada botão leva (e rola) até a sua parte */
+let FPSEC={id:'',k:''};
 const pillsFicha=(f,aba)=>{
- const ativo={resumo:'resumo',cadastro:'cad',lancamentos:'lanc',documentos:'doc',historico:'his',direitos:'dir',disciplinar:'dis'}[aba]||'resumo';
+ const ativo=(aba==='cadastro'&&FPSEC.id===f.id&&FPSEC.k==='ctr')?'ctr':({resumo:'resumo',cadastro:'cad',lancamentos:'lanc',documentos:'doc',historico:'his',direitos:'dir',disciplinar:'dis'}[aba]||'resumo');
  return PILLS.filter(x=>!x[2]||seguro(()=>pode(x[2]),false)).map(x=>`<button type="button" class="vdp-sub ${x[0]===ativo?'on':''}" data-vdp-fp="${x[0]}">${esc(x[1])}</button>`).join('');
 };
 function dadosFicha(f){
@@ -63935,9 +63962,19 @@ function vestirFicha(c,r){
   corpo.insertBefore(h,corpo.firstChild);
  }
 }
+function fpSecao(f,fx,k){
+ FPSEC={id:f.id,k};
+ const alvo=()=>{const c=document.querySelector('#fxCorpo');if(!c)return null;return k==='ctr'?c.querySelector('.vdp-fctr'):([...c.querySelectorAll('.painel')].find(p=>/identifica/i.test((p.textContent||'').slice(0,40)))||c.firstElementChild)};
+ const marca=()=>document.querySelectorAll('[data-vdp-fp]').forEach(b=>{if(b.dataset.vdpFp==='cad'||b.dataset.vdpFp==='ctr')b.classList.toggle('on',b.dataset.vdpFp===k)});
+ const rolar=()=>{const a=alvo();if(!a)return false;marca();try{a.scrollIntoView({block:'start'})}catch(e){}a.classList.add('vdp-pisca');setTimeout(()=>a.classList.remove('vdp-pisca'),1500);try{a.setAttribute('tabindex','-1');a.focus({preventScroll:true})}catch(e){}return true};
+ const aba=(document.querySelector('.fx-abas .on')||{}).dataset;
+ if(aba&&aba.fxab==='cadastro'&&rolar())return;
+ fx('cadastro');
+ let n=0;const t=setInterval(()=>{if(rolar()||++n>25)clearInterval(t)},100);
+}
 function fpAcao(f,k){
  const fx=a=>{const b=document.querySelector('.fx-abas [data-fxab="'+a+'"]');if(b)b.click();else JBNAV.ir('#/ficha/'+f.id+'/'+a)};
- const M={resumo:()=>fx('resumo'),cad:()=>fx('cadastro'),ctr:()=>fx('cadastro'),lanc:()=>fx('lancamentos'),doc:()=>fx('documentos'),his:()=>fx('historico'),dir:()=>fx('direitos'),dis:()=>fx('disciplinar'),
+ const M={resumo:()=>{FPSEC={id:'',k:''};fx('resumo')},cad:()=>fpSecao(f,fx,'cad'),ctr:()=>fpSecao(f,fx,'ctr'),lanc:()=>fx('lancamentos'),doc:()=>fx('documentos'),his:()=>fx('historico'),dir:()=>fx('direitos'),dis:()=>fx('disciplinar'),
   ponto:()=>{if(typeof UIP!=='undefined'){UIP.func=f.id;UIP.mes=seguro(()=>mesAtual(),UIP.mes)}JBNAV.ir('#/ponto')},
   hol:()=>{if(typeof UIH!=='undefined')UIH.func=f.id;JBNAV.ir('#/holerite')},
   fer:()=>JBNAV.ir('#/feriasvenc/'+f.id),
@@ -63988,7 +64025,7 @@ function vestirAlertas(c,r){
  const base=UAL.lidas?todos:nao;
  const areas=[...new Set(base.map(areaAl))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
  const q=N(UAL.q);
- const L=base.filter(a=>(!UAL.area||areaAl(a)===UAL.area)&&(!q||N([a.titulo,a.det,areaAl(a)].join(' ')).includes(q)));
+ const L=base.filter(a=>(!UAL.area||areaAl(a)===UAL.area)&&(!q||N([a.titulo,a.det,areaAl(a),(PRIO[a.prio]||PRIO.baixa)[0],funcAl(a)||'',venceAl(a)?fData(venceAl(a)):'',diasAl(a)].join(' ')).includes(q)));   /* V246: acha também o prazo (Urgente), o funcionário, a data e os dias que a tabela mostra */
  const peso={alta:0,media:1,baixa:2};L.sort((a,b)=>(peso[a.prio]??3)-(peso[b.prio]??3));
  const nA=nao.filter(a=>a.prio==='alta').length,nM=nao.filter(a=>a.prio==='media').length,nL=todos.filter(a=>lidas[a.key]).length;
  sec=document.createElement('section');sec.className='vdp-alt2';sec.dataset.sig=sig;
@@ -64003,7 +64040,7 @@ function vestirAlertas(c,r){
    return `<tr class="${lida?'lida':''}" data-vdp-al="${esc(a.key)}"><td data-l="Prazo">${selo(p[0],p[1])}</td><td data-l="Pendência"><b>${esc(String(a.titulo||'').split(': ')[0])}</b><small>${esc(a.det||'')}</small></td><td data-l="Funcionário">${esc(funcAl(a)||'—')}</td><td data-l="Vence">${esc(venceAl(a)?fData(venceAl(a)).slice(0,5):'—')}</td><td data-l="Área">${esc(areaAl(a))}</td><td data-l="Dias" class="num">${d==null?'—':d}</td>
    <td data-l="Ações" class="vdp-ac"><button type="button" class="vdp-ib" data-vdp-abrir="${esc(a.key)}" title="Abrir o lugar certo para resolver" aria-label="Abrir">${ic('olho')}</button><button type="button" class="vdp-ib" data-vdp-lido="${esc(a.key)}" data-v="${lida?0:1}" title="${lida?'Marcar como não lido':'Marcar como lido'}" aria-label="${lida?'Marcar como não lido':'Marcar como lido'}">${ic('check')}</button></td></tr>`}).join('')}</tbody></table></div>
   <div class="vdp-trod"><span>Mostrando ${L.length} de ${base.length} · toque numa pendência para abrir o lugar certo</span><span>${nao.length} pendência${nao.length===1?'':'s'} em aberto</span></div>`
-  :`<div class="vdp-vz"><b>Nenhuma pendência${UAL.area||UAL.q?' com estes filtros':''}</b><span>${UAL.area||UAL.q?'Mude ou limpe os filtros para ver as outras.':'Tudo em dia por aqui.'}</span></div>`}</div>`;
+  :UAL.q?`<div class="vdp-vz"><b>Nenhum resultado para “${esc(String(UAL.q).trim())}”</b><span>Nenhuma pendência bate com a pesquisa. Mude o texto ou limpe a busca para ver as outras.</span><button type="button" class="vdp-bt" data-vdp-limpar-al>Limpar busca</button></div>`:`<div class="vdp-vz"><b>Nenhuma pendência${UAL.area?' com estes filtros':''}</b><span>${UAL.area?'Mude ou limpe os filtros para ver as outras.':'Tudo em dia por aqui.'}</span></div>`}</div>`;
  let det=c.querySelector(':scope>.vdp-antigo');
  if(!det){det=document.createElement('details');det.className='vdp-antigo';det.open=true;det.innerHTML='<summary>Lista de sempre · filtros e marcar como lido</summary>';painel.insertAdjacentElement('beforebegin',det);det.appendChild(painel)}
  det.insertAdjacentElement('beforebegin',sec);
@@ -64014,6 +64051,7 @@ function vestirAlertas(c,r){
   wa.href='https://wa.me/?text='+encodeURIComponent('Pendências do Setor Pessoal em '+fData(hojeISO())+' ('+nao.length+'):\n'+linhasWa.join('\n')+(nao.length>25?'\n… e mais '+(nao.length-25):''))}
  const byKey=k=>todos.find(a=>a.key===k);
  sec.addEventListener('click',e=>{
+  if(e.target.closest('[data-vdp-limpar-al]')){UAL.q='';UAL.foco=1;vestirAlertas(c,r);return}
   const ar=e.target.closest('[data-vdp-area]');if(ar){UAL.area=ar.dataset.vdpArea;vestirAlertas(c,r);return}
   const ab=e.target.closest('[data-vdp-abrir]');if(ab){const a=byKey(ab.dataset.vdpAbrir);if(a&&a.rota)JBNAV.ir(a.rota);return}
   const li=e.target.closest('[data-vdp-lido]');if(li){if(li.dataset.v==='1'){const H=hojeISO();PREFS={...PREFS,resolvidas:{...(PREFS.resolvidas||{}),[li.dataset.vdpLido]:H}}}marcarLidas([li.dataset.vdpLido],li.dataset.v==='1');return}
@@ -64193,6 +64231,8 @@ html.vis-vc body.vc-dp .sec-cab .sec-id{flex:1 1 100%}
 html.vis-vc body.vc-dp .sec-cab .acoes:has(.vdp-red) .btn.pri:not(.vdp-red) svg{stroke:currentColor;color:#16161a}
 /* Ficha › Contrato e salário */
 html.vis-vc body.vc-dp .vdp-fctr{margin:0 0 12px}
+html.vis-vc body.vc-dp .vdp-fctr,html.vis-vc body.vc-dp #fxCorpo>.painel{scroll-margin-top:100px}
+html.vis-vc body.vc-dp .vdp-pisca{outline:2px solid #c0392b;outline-offset:3px;border-radius:12px}
 html.vis-vc body.vc-dp .vdp-dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 18px;margin:0}
 html.vis-vc body.vc-dp .vdp-dl div{min-width:0}
 html.vis-vc body.vc-dp .vdp-dl dt{font-size:11px;color:#7a7a84}
@@ -64251,11 +64291,13 @@ const inds=l=>`<div class="vdp-inds">${l.map(ind).join('')}</div>`;
 const card=(tit,nota,corpo,cls)=>`<section class="vdp-card ${cls||''}"><div class="vdp-ch"><h2>${esc(tit)}</h2>${nota?`<span class="vdp-n">${nota}</span>`:''}</div>${corpo}</section>`;
 const duo=(a,b,cls)=>`<div class="vdp-duo ${cls||''}">${a}${b}</div>`;
 const vazio=(t,s)=>`<div class="vdp-vz"><b>${esc(t)}</b><span>${esc(s||'')}</span></div>`;
+/* V246: pesquisa sem resultado diz isso (e oferece "Limpar busca"); não confunde com lista vazia do período */
+const semResultado=(k,q)=>`<div class="vdp-vz"><b>Nenhum resultado para “${esc(String(q).trim())}”</b><span>Nada nesta tabela bate com a pesquisa. Mude o texto ou limpe a busca para ver tudo de novo.</span><button type="button" class="vdp-bt" data-vdp-limpar="${esc(k)}">Limpar busca</button></div>`;
 /* tabela do desenho: pesquisa + abas em pílula + tabela + rodapé. o.linhas = [{go,id,cls,cels:[html]}] */
 function tabela(k,o){
- const st=est(k);const vis=o.linhas.slice(0,st.lim);const n=o.linhas.length;
+ const st=est(k);const vis=o.linhas.slice(0,st.lim).map(o.linha||(x=>x));const n=o.linhas.length;   /* V246: recebe TODAS as linhas e fatia aqui; o.linha (opcional) monta o HTML só das que aparecem */
  const filt=(o.busca===false&&!o.pills&&!o.extra)?'':`<div class="vdp-filtros">${o.busca===false?'':`<input type="search" class="vdp-bq" data-vdp-q="${esc(k)}" placeholder="${esc(o.ph||'Pesquisar')}" aria-label="Pesquisar" value="${esc(st.q)}" autocomplete="off">`}${o.pills?`<div class="vdp-pills" role="group" aria-label="Filtro">${o.pills.map(p=>`<button type="button" class="vdp-sub ${st.pill===p.k?'on':''}" data-vdp-pill="${esc(k)}|${esc(p.k)}" aria-pressed="${st.pill===p.k}">${esc(p.l)}${p.n!=null?`<em>${p.n}</em>`:''}</button>`).join('')}</div>`:''}${o.extra||''}</div>`;
- const corpo=n?`<div class="vdp-twrap"><table class="vdp-tab${o.cls?' '+o.cls:''}"><thead><tr>${o.cols.map(c=>`<th class="${c.num?'num':''}">${esc(c.l)}</th>`).join('')}</tr></thead><tbody>${vis.map(r=>`<tr class="${r.go||r.id||r.linha?'clic':''} ${r.cls||''}" ${r.id?`data-id="${esc(r.id)}" `:''}${r.go?`tabindex="0" data-vdp-go="${esc(r.go)}"`:r.linha?'tabindex="0" data-vdp-linha="1"':''}>${r.cels.map((x,i)=>`<td data-l="${esc((o.cols[i]||{}).l||'')}" class="${(o.cols[i]||{}).num?'num':''}">${x}</td>`).join('')}</tr>`).join('')}${o.total?`<tr class="vdp-tot">${o.total.map((x,i)=>`<td data-l="${esc((o.cols[i]||{}).l||'')}" class="${(o.cols[i]||{}).num?'num':''}">${x}</td>`).join('')}</tr>`:''}</tbody></table></div>`:vazio(o.vazio?o.vazio[0]:'Nada por aqui',o.vazio?o.vazio[1]:'Mude a aba ou limpe a pesquisa para ver os outros.');
+ const corpo=n?`<div class="vdp-twrap"><table class="vdp-tab${o.cls?' '+o.cls:''}"><thead><tr>${o.cols.map(c=>`<th class="${c.num?'num':''}">${esc(c.l)}</th>`).join('')}</tr></thead><tbody>${vis.map(r=>`<tr class="${r.go||r.id||r.linha?'clic':''} ${r.cls||''}" ${r.id?`data-id="${esc(r.id)}" `:''}${r.go?`tabindex="0" data-vdp-go="${esc(r.go)}"`:r.linha?'tabindex="0" data-vdp-linha="1"':''}>${r.cels.map((x,i)=>`<td data-l="${esc((o.cols[i]||{}).l||'')}" class="${(o.cols[i]||{}).num?'num':''}">${x}</td>`).join('')}</tr>`).join('')}${o.total?`<tr class="vdp-tot">${o.total.map((x,i)=>`<td data-l="${esc((o.cols[i]||{}).l||'')}" class="${(o.cols[i]||{}).num?'num':''}">${x}</td>`).join('')}</tr>`:''}</tbody></table></div>`:(N(st.q)&&o.busca!==false?semResultado(k,st.q):vazio(o.vazio?o.vazio[0]:'Nada por aqui',o.vazio?o.vazio[1]:'Mude a aba ou limpe a pesquisa para ver os outros.'));
  const mais=n>vis.length?`<button type="button" class="vdp-bt" data-vdp-mais="${esc(k)}">Mostrar mais ${Math.min(30,n-vis.length)}</button>`:'';
  return `<section class="vdp-card vdp-tabcard"><div class="vdp-tch"><h2>${esc(o.tit)}</h2><span class="vdp-n">${o.nota||''}</span></div>${filt}${corpo}<div class="vdp-trod"><span>${esc(o.rodE||('Mostrando '+vis.length+' de '+n))}</span>${mais||`<span>${esc(o.rodD||'')}</span>`}</div></section>`;
 }
@@ -64265,6 +64307,9 @@ const EXP={};
 const menuExp=(b,x)=>{const fx=f=>exportar(f,String(x.nome).replace(/[^\w\-]+/g,'_'),x.cols,x.rows,x.titulo);abrirMenuMais(b,[{l:'Visualizar',sub:x.rows.length+' linha(s)',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha para conferir e editar',fn:()=>fx('xlsx')}])};
 const btnExp=(k,rot)=>`<button type="button" class="vdp-bt vdp-bexp" data-vdp-exp="${esc(k)}">${ic('baixar')}${esc(rot||'Exportar')}</button>`;
 const pesq=(l,q,f)=>{const s=N(q);return s?l.filter(x=>N(f(x)).includes(s)):l};
+/* V246: pesquisa pelo que a linha mostra em TODAS as colunas (o texto das células, como se vê) e também pelo texto extra f(x); mk(x) monta a linha (com .cels) */
+const cTxt=cels=>N((cels||[]).map(c=>String(c==null?'':c).replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&nbsp;/g,' ').replace(/&#\d+;/g,' ')).join(' '));
+const pesqC=(l,q,f,mk)=>{const s=N(q);return s?l.filter(x=>N(f(x)).includes(s)||cTxt((mk(x)||{}).cels).includes(s)):l};
 
 /* ---------- onde ficam as peças: antes da tela de sempre, que vai inteira para dentro de details.vdp-antigo ---------- */
 const FICA='.vdp-faixa,.vdp-home,.vdp-topo,.vdp-func,.barra-salvar,.vdp-antigo,nav.pg-trilha,nav.ms-area,.ms-secoes,.sec-cab,nav.pg-abas,.vdp-fsub';
@@ -64303,6 +64348,7 @@ document.addEventListener('click',e=>{
  if(!ligado()||!document.body.classList.contains('vc-dp'))return;
  const t=e.target;let b;
  if((b=t.closest('[data-vdp-pill]'))){const [k,p]=b.dataset.vdpPill.split('|');const s=est(k);s.pill=p;s.lim=30;refazer();return}
+ if((b=t.closest('[data-vdp-limpar]'))){const s=est(b.dataset.vdpLimpar);s.q='';s.lim=30;FOCO=b.dataset.vdpLimpar;refazer();return}
  if((b=t.closest('[data-vdp-mais]'))){est(b.dataset.vdpMais).lim+=30;refazer();return}
  if((b=t.closest('[data-vdp-exp]'))){const f=EXP[b.dataset.vdpExp];if(!f)return;menuExp(b,f());return}
  if((b=t.closest('[data-vdp-ac]'))){const f=ACAO[b.dataset.vdpAc];if(f){e.preventDefault();f(b,e)}return}
@@ -64341,7 +64387,7 @@ ACAO.vcr=b=>{const m=b.dataset.m,id=b.dataset.id,k=b.dataset.k;const tr=document
 const MEMO={};
 const memo=(k,chave,fn)=>{const m=MEMO[k];if(m&&m.c===chave)return m.v;const v=fn();MEMO[k]={c:chave,v};return v};
 
-window.JB_VIDRO_DP3=Object.freeze({baseMod,mesSel,vcrBtns,memo,G,seguro,N,ligado,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,bol,corAv,avatar,selo,pessoas,ativosDP,emp,EST,est,fk,fks,ind,inds,card,duo,vazio,tabela,EXP,btnExp,pesq,antigo,peca,cab,refazer,ACAO,irAba,abrirLancar,pontoDe,addD,quem,setFoco:k=>{FOCO=k},MESES});
+window.JB_VIDRO_DP3=Object.freeze({baseMod,mesSel,vcrBtns,memo,G,seguro,N,ligado,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,bol,corAv,avatar,selo,pessoas,ativosDP,emp,EST,est,fk,fks,ind,inds,card,duo,vazio,tabela,semResultado,EXP,btnExp,pesq,pesqC,cTxt,antigo,peca,cab,refazer,ACAO,irAba,abrirLancar,pontoDe,addD,quem,setFoco:k=>{FOCO=k},MESES});
 
 /* ================= PONTO ================= */
 
@@ -64411,10 +64457,11 @@ function vestirPontoHoje(c,r){
   const pill=st.pill;
   const tipoOk=m=>!pill||(pill==='e'&&m.k==='entrada')||(pill==='s'&&m.k==='saida')||(pill==='i'&&(m.k==='saidaIntervalo'||m.k==='retornoIntervalo'));
   const baseMs=ms;
-  ms=pesq(ms.filter(tipoOk).filter(m=>!st.setor||(seguro(()=>F(m.funcionarioId).setor,'')===st.setor)),q,m=>nomeDe(m)+' '+(seguro(()=>F(m.funcionarioId).setor,'')));
+  const mkL=m=>{const k=KR[m.k]||[m.k,'cinza'];const o=ORIG(m);const f=seguro(()=>F(m.funcionarioId),{});
+   return{id:m.id,linha:1,cels:[`<span class="vdp-tp" data-c="${k[1]}">${esc(k[0])}</span>`,`<b>${esc(nomeDe(m))}</b>`,esc(f.setor||'—'),`<span class="vdp-qx"><i>${esc(o[0].charAt(0))}</i>${esc(o[0])}</span>`,dm(m.data),`<b>${esc(m.hora||'')}</b>`,`<b>${esc(o[1])}</b>`,`<button type="button" class="vdp-ib" data-vdp-ac="pg-ver" data-id="${esc(m.funcionarioId)}" title="Ver os pontos desta pessoa" aria-label="Ver os pontos de ${esc(nomeDe(m))}">${ic('olho')}</button>`]}};
+  ms=pesqC(ms.filter(tipoOk).filter(m=>!st.setor||(seguro(()=>F(m.funcionarioId).setor,'')===st.setor)),q,m=>nomeDe(m)+' '+(seguro(()=>F(m.funcionarioId).setor,'')),mkL);
   const setores=[...new Set(D.fs.map(f=>f.setor).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-  const linhas=ms.map(m=>{const k=KR[m.k]||[m.k,'cinza'];const o=ORIG(m);const f=seguro(()=>F(m.funcionarioId),{});
-   return{id:m.id,linha:1,cels:[`<span class="vdp-tp" data-c="${k[1]}">${esc(k[0])}</span>`,`<b>${esc(nomeDe(m))}</b>`,esc(f.setor||'—'),`<span class="vdp-qx"><i>${esc(o[0].charAt(0))}</i>${esc(o[0])}</span>`,dm(m.data),`<b>${esc(m.hora||'')}</b>`,`<b>${esc(o[1])}</b>`,`<button type="button" class="vdp-ib" data-vdp-ac="pg-ver" data-id="${esc(m.funcionarioId)}" title="Ver os pontos desta pessoa" aria-label="Ver os pontos de ${esc(nomeDe(m))}">${ic('olho')}</button>`]}});
+  const linhas=ms.map(mkL);
   const nPill=f=>baseMs.filter(f).length;
   EXP.pg=()=>({nome:'Marcacoes_'+dia,titulo:'Marcações do ponto · '+dmy(dia),cols:[{k:'tipo',l:'Tipo'},{k:'func',l:'Funcionário'},{k:'setor',l:'Setor'},{k:'quem',l:'Quem lançou'},{k:'data',l:'Data',t:'data'},{k:'hora',l:'Hora'},{k:'como',l:'Como'}],rows:ms.map(m=>({tipo:(KR[m.k]||[m.k])[0],func:nomeDe(m),setor:seguro(()=>F(m.funcionarioId).setor,''),quem:ORIG(m)[0],data:m.data,hora:m.hora,como:ORIG(m)[1]}))});
   const tab=tabela('pg',{tit:'Marcações de '+(ehHoje?'hoje':dmy(dia)),nota:'mais recentes primeiro',ph:'Pesquisar',
@@ -64450,7 +64497,7 @@ G.reg('pontoGestao',vestirPontoHoje);
 
 /* ================= FÉRIAS: programação em linha do tempo, períodos aquisitivos, quem está de férias e controle ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,card,addD,emp}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,pesqC,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,card,addD,emp}=window.JB_VIDRO_DP3;
 const nomeDe=id=>seguro(()=>F(id).nome,'—');
 const plural=(n,s,p)=>n+' '+(n===1?s:p);
 const dot=(t,c)=>`<span class="vdp-tp" data-c="${c}">${esc(t)}</span>`;
@@ -64491,8 +64538,9 @@ function vestirFerias(c){
    o.h.forEach(p=>{const a=Math.max(0,idx(p.concessivo));h+=`<i class="vdp-bar vdp-venc" style="left:${(Math.max(0,a-1)/12*100).toFixed(2)}%;width:${(Math.min(12,a+1)-Math.max(0,a-1))/12*100}%" title="vence ${esc(dmy(p.concessivo))} sem programar"></i>`});return h};
   const gantt=nomesT.length?`<div class="vdp-gantt"><div class="vdp-gh"><span></span><div>${meses.map(m=>`<em>${MES_C[+m.slice(5,7)-1]}</em>`).join('')}</div></div>${nomesT.map(id=>`<a class="vdp-gl" href="#/ficha/${esc(id)}" data-vdp-ir><b>${esc(nomeDe(id))}</b><div class="vdp-gt">${barras(id)}</div></a>`).join('')}</div>`:vazio('Nenhuma férias programada nem a vencer nos próximos 12 meses','Use “Programar férias” para marcar a primeira.');
   /* períodos aquisitivos: o mais urgente de cada pessoa */
-  const ls=pesq(per,st.q,x=>x.f.nome);
-  const linhas=ls.map(r=>{const {f,p}=r;const s=sitPer(r);return{go:'#/ficha/'+f.id,cels:['<b>'+esc(f.nome)+'</b>',esc(p.label||'—'),'<b>'+nf(p.saldo,0)+'</b>',esc(r.limite?dmy(r.limite):'—'),selo(s[0],s[1]==='vermelho'?'vermelho':s[1]==='ambar'?'ambar':'verde')]}});
+  const mkL=r=>{const {f,p}=r;const s=sitPer(r);return{go:'#/ficha/'+f.id,cels:['<b>'+esc(f.nome)+'</b>',esc(p.label||'—'),'<b>'+nf(p.saldo,0)+'</b>',esc(r.limite?dmy(r.limite):'—'),selo(s[0],s[1]==='vermelho'?'vermelho':s[1]==='ambar'?'ambar':'verde')]}};
+  const ls=pesqC(per,st.q,x=>x.f.nome,mkL);
+  const linhas=ls.map(mkL);
   EXP.fer=()=>({nome:'Periodos_aquisitivos',titulo:'Períodos aquisitivos de férias',cols:[{k:'f',l:'Funcionário'},{k:'p',l:'Período'},{k:'d',l:'Dias',t:'num'},{k:'l',l:'Limite para gozar',t:'data'}],rows:ls.map(r=>({f:r.f.nome,p:r.p.label,d:r.p.saldo,l:r.limite}))});
   return fks([{pri:1,rot:'Em férias agora',val:nAgora,sub:nAgora?agora.slice(0,2).map(r=>nomeDe(r.funcionarioId).split(' ')[0]).join(', '):'ninguém'},
    {rot:'Vencem em 60 dias',cor:'#e02933',val:vencem.length,sub:'programar já'+(venc.length?' · '+venc.length+' vencida'+(venc.length===1?'':'s'):'')},
@@ -64523,8 +64571,9 @@ function vestirControleFerias(c){
    goz:goz.map(r=>({s:['Gozada','verde'],f:r.funcionarioId,per:r.aquisitivoInicio?String(r.aquisitivoInicio).slice(0,4)+'/'+String(r.aquisitivoFim||'').slice(0,4):'—',i:dm(r.inicio),v:dm(addD(r.fim,1)),d:r.dias||0,go:'#/ferias/'+r.id}))};
   const pills=[['em','Em férias'],['venc','Vencidas'],['avenc','A vencer'],['goz','Gozadas em '+Y]];
   const cur=pills.some(p=>p[0]===st.pill)?st.pill:'em';
-  const ls=pesq(L[cur],st.q,x=>nomeDe(x.f));
-  const linhas=ls.map(x=>({go:x.go,cels:[dot(x.s[0],x.s[1]),'<b>'+esc(nomeDe(x.f))+'</b>',esc(x.per),esc(x.i),esc(x.v),'<b>'+x.d+'</b>']}));
+  const mkL=x=>({go:x.go,cels:[dot(x.s[0],x.s[1]),'<b>'+esc(nomeDe(x.f))+'</b>',esc(x.per),esc(x.i),esc(x.v),'<b>'+x.d+'</b>']});
+  const ls=pesqC(L[cur],st.q,x=>nomeDe(x.f),mkL);
+  const linhas=ls.map(mkL);
   EXP.ferc=()=>({nome:'Controle_ferias',titulo:'Férias · '+pills.find(p=>p[0]===cur)[1],cols:[{k:'f',l:'Funcionário'},{k:'p',l:'Período'},{k:'i',l:'Início ou limite'},{k:'v',l:'Volta'},{k:'d',l:'Dias',t:'num'}],rows:ls.map(x=>({f:nomeDe(x.f),p:x.per,i:x.i,v:x.v,d:x.d}))});
   return fks([{pri:1,rot:'Em férias',val:new Set(agora.map(r=>r.funcionarioId)).size,sub:'agora'},{rot:'Voltam esta semana',cor:'#2563eb',val:voltam.length,sub:'até '+dm(addD(H,7))},{rot:'Vencidas',cor:'#16a34a',val:venc.length,sub:'prazo legal passado'},{rot:'A vencer em 60 dias',cor:'#e02933',val:avenc.length,sub:'programar já'}],4)
    +tabela('ferc',{tit:'Férias',nota:'',ph:'Pesquisar funcionário',pills:pills.map(p=>({k:p[0],l:p[1],n:L[p[0]].length})),cols:[{l:'Situação'},{l:'Funcionário'},{l:'Período'},{l:'Início ou limite'},{l:'Volta'},{l:'Dias',num:1}],linhas,extra:`<span class="vdp-fsp"></span>${btnExp('ferc','Exportar')}`,vazio:['Nada nesta lista','Mude a aba para ver os outros.'],rodD:plural(ls.length,'registro','registros')});
@@ -64538,7 +64587,7 @@ G.reg('feriasctrl',vestirControleFerias);
 
 /* ================= FOLHA: Folha do mês, Conferência antes de fechar, Folha quinzenal, Custo com pessoal, Controle do funcionário, Relatórios da folha ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,inds,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,mesSel,ativosDP,card,duo,avatar,emp,memo,addD}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,inds,vazio,tabela,EXP,btnExp,pesq,pesqC,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,mesSel,ativosDP,card,duo,avatar,emp,memo,addD}=window.JB_VIDRO_DP3;
 const nomeDe=id=>seguro(()=>F(id).nome,'—');
 const plural=(n,s,p)=>n+' '+(n===1?s:p);
 const mesAnt=(m,n)=>seguro(()=>mesMenos(m,n),m);
@@ -64613,8 +64662,9 @@ function vestirFolha(c){
   const dia=it.filter(x=>String(x.forma||'').toLowerCase()==='diária').reduce((a,x)=>a+(+x.diarias||0),0);
   const diaristas=it.filter(x=>!seguro(()=>temCarteira(x.contratacao),true));
   const proventos=tt.bruto,descontos=(tt.descontos||0)+(tt.inss||0)+(tt.irrf||0);
-  const ls=pesq(it.map(x=>({x,s:sitPessoa(x,mes)})),st.q,y=>y.x.nome+' '+(y.x.setor||'')).sort((a,b)=>b.x.total-a.x.total);
-  const linhas=ls.map(({x,s})=>({go:'',id:x.funcionarioId,cels:['<span class="vdp-pes">'+avatar(x.nome)+'<span><b>'+esc(x.nome)+'</b></span></span>',sens()?R(x.fixo+x.diarias):'—',sens()?(x.extras?R(x.extras):'—'):'—',sens()?(x.producao?R(x.producao):'—'):'—',sens()?(x.descFaltas+x.descAtrasos?'– '+R(x.descFaltas+x.descAtrasos):'—'):'—',sens()?(x.descVales?'– '+R(x.descVales):'—'):'—',sens()?((x.inss||0)?'– '+R(x.inss):'—'):'—','<b>'+(sens()?R(x.total):'—')+'</b>',selo(s[0],s[1])]}));
+  const mkL=({x,s})=>({go:'',id:x.funcionarioId,cels:['<span class="vdp-pes">'+avatar(x.nome)+'<span><b>'+esc(x.nome)+'</b></span></span>',sens()?R(x.fixo+x.diarias):'—',sens()?(x.extras?R(x.extras):'—'):'—',sens()?(x.producao?R(x.producao):'—'):'—',sens()?(x.descFaltas+x.descAtrasos?'– '+R(x.descFaltas+x.descAtrasos):'—'):'—',sens()?(x.descVales?'– '+R(x.descVales):'—'):'—',sens()?((x.inss||0)?'– '+R(x.inss):'—'):'—','<b>'+(sens()?R(x.total):'—')+'</b>',selo(s[0],s[1])]});
+  const ls=pesqC(it.map(x=>({x,s:sitPessoa(x,mes)})),st.q,y=>y.x.nome+' '+(y.x.setor||''),mkL).sort((a,b)=>b.x.total-a.x.total);
+  const linhas=ls.map(mkL);
   const soma_=k=>soma(ls,y=>+y.x[k]||0);
   EXP.fol=()=>({nome:'Folha_'+mes,titulo:'Folha por funcionário · '+mesTxt(mes),cols:[{k:'n',l:'Funcionário'},{k:'s',l:'Salário',t:'moeda'},{k:'e',l:'Extras',t:'moeda'},{k:'p',l:'Produção',t:'moeda'},{k:'f',l:'Faltas',t:'moeda'},{k:'v',l:'Vales',t:'moeda'},{k:'l',l:'Líquido',t:'moeda'}],rows:ls.map(({x})=>({n:x.nome,s:x.fixo+x.diarias,e:x.extras,p:x.producao,f:-(x.descFaltas+x.descAtrasos),v:-x.descVales,l:x.total}))});
   const abas=[['Mensal (CLT)',null,1],['Quinzenal',()=>JBNAV.ir('#/quinzena')],['Quem recebe por quinzena',()=>G.abrirAba('Folha de pagamento','funcionarios','Quem recebe por quinzena')],['Estimada do mês',()=>G.abrirAba('Folha de pagamento','relatorios','Folha estimada')]];
@@ -64665,7 +64715,7 @@ function vestirConferencia(c){
 /* ----- Folha quinzenal (#/quinzena) ----- */
 function vestirQuinzena(c){
  const mes=UIQ.mes,q=UIQ.q;const j=seguro(()=>janelaQz(mes,q),{ini:'',fim:''});const qz=seguro(()=>quinzenaDe(mes,q),null);const fechada=qz&&qz.situacao!=='Aberta';
- cab(c,{titulo:'Folha quinzenal · '+q+'ª quinzena de '+mesNome(mes),desc:'Diaristas e quem recebe por quinzena: dias trabalhados pelo ponto × diária, menos vales. Recibo de pagamento para assinar.',depois:[['rec',ic('imprimir')+'Recibos','button','','']]});
+ cab(c,{titulo:'Folha quinzenal · '+q+'ª quinzena de '+mesNome(mes),desc:'Diaristas e quem recebe por quinzena: dias trabalhados pelo ponto × diária, menos vales. Recibo de pagamento para assinar.'+(j.ini?' · '+dmy(j.ini)+' a '+dmy(j.fim)+' · pagamento previsto em '+seguro(()=>dmy(pagamentoQz(mes,q)),'—'):''),depois:[['rec',ic('imprimir')+'Recibos','button','','']]});
  const br=c.querySelector('[data-vdp-x=rec]');if(br)br.onclick=()=>{const v=velho('#bQzVer');if(v)v.click()};
  const bn=c.querySelector(':scope>.sec-cab #bQzConf,:scope>.sec-cab #bQzAprov,:scope>.sec-cab #bQzPagar');
  if(bn){c.querySelectorAll(':scope>.sec-cab .vdp-red').forEach(x=>x.classList.remove('vdp-red'));bn.classList.add('vdp-red');bn.classList.add('pri')}
@@ -64675,11 +64725,12 @@ function vestirQuinzena(c){
  peca(c,'vdp-qz',sig,()=>{
   const st=est('qz',{});
   const tt=seguro(()=>totaisQz(it0),{liquido:0,dias:0,descontos:0});
-  const ls=pesq(it0,st.q,x=>x.nome).sort((a,b)=>b.liquido-a.liquido);
-  const linhas=ls.map(x=>({go:'#/ficha/'+x.funcionarioId,cels:['<b>'+esc(x.nome)+'</b>',String(x.diasQz||0),sens()?(x.valorDiaria?R(x.valorDiaria):R(x.valorUnidade||0)):'—',sens()?((x.extras||0)+(x.variavel||0)?R((x.extras||0)+(x.variavel||0)):'—'):'—',sens()?((x.descontos||0)?'– '+R(x.descontos):'—'):'—','<b>'+(sens()?R(x.liquido):'—')+'</b>']}));
+  const mkL=x=>({go:'#/ficha/'+x.funcionarioId,cels:['<b>'+esc(x.nome)+'</b>',String(x.diasQz||0),sens()?(x.valorDiaria?R(x.valorDiaria):R(x.valorUnidade||0)):'—',sens()?((x.extras||0)+(x.variavel||0)?R((x.extras||0)+(x.variavel||0)):'—'):'—',sens()?((x.descontos||0)?'– '+R(x.descontos):'—'):'—','<b>'+(sens()?R(x.liquido):'—')+'</b>']});
+  const ls=pesqC(it0,st.q,x=>x.nome,mkL).sort((a,b)=>b.liquido-a.liquido);
+  const linhas=ls.map(mkL);
   EXP.qz=()=>({nome:'Quinzena_'+mes+'_'+q,titulo:'Folha quinzenal · '+q+'ª de '+mesTxt(mes),cols:[{k:'n',l:'Funcionário'},{k:'d',l:'Dias',t:'num'},{k:'l',l:'A pagar',t:'moeda'}],rows:ls.map(x=>({n:x.nome,d:x.diasQz||0,l:sens()?x.liquido:''}))});
-  return fks([{pri:1,rot:'A pagar',val:sens()?R(tt.liquido):'—',sub:plural(it0.length,'pessoa','pessoas')},{rot:'Dias trabalhados',cor:'#16a34a',val:tt.dias!=null?tt.dias:soma(it0,x=>x.diasQz),sub:'pelo ponto'},{rot:'Vales a descontar',cor:'#ea7a0b',val:sens()?R(soma(it0,x=>x.descVales)):'—',sub:'saem da quinzena'}],3)
-   +tabela('qz',{tit:'Diaristas',nota:j.ini?dm(j.ini)+' a '+dmy(j.fim).slice(0,5)+'/'+j.fim.slice(5,7):'',ph:'Pesquisar funcionário',cols:[{l:'Funcionário'},{l:'Dias',num:1},{l:'Diária',num:1},{l:'Extras',num:1},{l:'Vales',num:1},{l:'A pagar',num:1}],linhas,extra:`<span class="vdp-fsp"></span>${btnExp('qz','Exportar')}`,
+  return fks([{pri:1,rot:'A pagar',val:sens()?R(tt.liquido):'—',sub:plural(it0.length,'pessoa','pessoas')+(j.ini?' · pagamento previsto em '+seguro(()=>dmy(pagamentoQz(mes,q)),'—'):'')},{rot:'Dias trabalhados',cor:'#16a34a',val:tt.dias!=null?tt.dias:soma(it0,x=>x.diasQz),sub:'pelo ponto'},{rot:'Vales a descontar',cor:'#ea7a0b',val:sens()?R(soma(it0,x=>x.descVales)):'—',sub:'saem da quinzena'}],3)
+   +tabela('qz',{tit:'Diaristas',nota:j.ini?dmy(j.ini)+' a '+dmy(j.fim):'',ph:'Pesquisar funcionário',cols:[{l:'Funcionário'},{l:'Dias',num:1},{l:'Diária',num:1},{l:'Extras',num:1},{l:'Vales',num:1},{l:'A pagar',num:1}],linhas,extra:`<span class="vdp-fsp"></span>${btnExp('qz','Exportar')}`,
     total:['Total',String(tt.dias!=null?tt.dias:soma(it0,x=>x.diasQz)),'',sens()?R(soma(ls,x=>(x.extras||0)+(x.variavel||0))):'—',sens()?'– '+R(soma(ls,x=>x.descontos)):'—','<b>'+(sens()?R(tt.liquido):'—')+'</b>'],vazio:['Ninguém recebe por quinzena neste período','Marque “Recebe por quinzena” na ficha para a pessoa entrar aqui.'],rodD:'toque numa pessoa para abrir a ficha'});
  });
 }
@@ -64792,7 +64843,7 @@ G.reg('relatorios',vestirRelatorio);
 
 /* ================= LANÇAMENTOS: Lançar para funcionário e Pagamento por produção ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,mesSel,ativosDP,card}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,pesqC,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,mesSel,ativosDP,card}=window.JB_VIDRO_DP3;
 const nomeDe=id=>seguro(()=>F(id).nome,'—');
 const plural=(n,s,p)=>n+' '+(n===1?s:p);
 const trocaTexto=(el,txt)=>{if(!el)return;const tn=[...el.childNodes].reverse().find(n=>n.nodeType===3&&n.textContent.trim());if(tn&&tn.textContent.trim()!==txt)tn.textContent=txt};
@@ -64860,8 +64911,9 @@ function vestirProducao(c){
   const aPagar=noMes.filter(r=>r.situacao!=='Pago'),pend=noMes.filter(r=>r.situacao==='Pendente');
   const pill=st.pill;const base=noMes.filter(r=>!pill||(pill==='pe'&&r.situacao==='Pendente')||(pill==='ap'&&r.situacao==='Aprovado')||(pill==='pg'&&r.situacao==='Pago'));
   const por={};base.forEach(r=>{const o=por[r.funcionarioId]||(por[r.funcionarioId]={dias:new Set(),q:0,v:0,un:new Set(),pend:0});o.dias.add(r.data);o.q+=+r.quantidade||0;o.v+=totalProducao(r);if(r.unidade)o.un.add(r.unidade);if(r.situacao==='Pendente')o.pend++});
-  const ls=pesq(Object.entries(por).map(([id,o])=>({id,o,nome:nomeDe(id)})),st.q,x=>x.nome).sort((a,b)=>b.o.v-a.o.v||a.nome.localeCompare(b.nome,'pt-BR'));
-  const linhas=ls.map(({id,o,nome})=>({go:'#/ficha/'+id,cels:['<b>'+esc(nome)+'</b>',esc([...o.un].join(', ')||'—'),String(o.dias.size),nf(o.q,Number.isInteger(o.q)?0:1),o.pend?selo(o.pend+' a confirmar','ambar'):selo('confirmada','verde'),sens()?'<b>'+R(o.v)+'</b>':'—']}));
+  const mkL=({id,o,nome})=>({go:'#/ficha/'+id,cels:['<b>'+esc(nome)+'</b>',esc([...o.un].join(', ')||'—'),String(o.dias.size),nf(o.q,Number.isInteger(o.q)?0:1),o.pend?selo(o.pend+' a confirmar','ambar'):selo('confirmada','verde'),sens()?'<b>'+R(o.v)+'</b>':'—']});
+  const ls=pesqC(Object.entries(por).map(([id,o])=>({id,o,nome:nomeDe(id)})),st.q,x=>x.nome,mkL).sort((a,b)=>b.o.v-a.o.v||a.nome.localeCompare(b.nome,'pt-BR'));
+  const linhas=ls.map(mkL);
   const tq=soma(ls,x=>x.o.q),tv=soma(ls,x=>x.o.v);
   EXP.prod=()=>({nome:'Producao_'+(M||'todas'),titulo:'Pagamento por produção'+(M?' · '+mesTxt(M):''),cols:[{k:'o',l:'Operador'},{k:'d',l:'Dias',t:'num'},{k:'q',l:'Quantidade',t:'num'},{k:'v',l:'Valor',t:'moeda'}],rows:ls.map(x=>({o:x.nome,d:x.o.dias.size,q:x.o.q,v:sens()?x.o.v:''}))});
   const un=[...new Set(noMes.map(r=>r.unidade).filter(Boolean))];
@@ -64997,7 +65049,7 @@ window.JB_VIDRO_DP3L=Object.freeze({listaMod,dot,diasEntre,trocaTexto,nomeDe,plu
 
 /* ================= PONTO E FOLHA: Direitos do empregado, Adicional noturno, Jornadas e feriados, Tabelas de INSS e IRRF, Cadastros faciais ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,mesSel,ativosDP,card,duo,avatar,emp,corAv,vcrBtns}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,vazio,tabela,EXP,btnExp,pesq,pesqC,peca,cab,antigo,est,refazer,ACAO,quem,baseMod,mesSel,ativosDP,card,duo,avatar,emp,corAv,vcrBtns}=window.JB_VIDRO_DP3;
 const nomeDe=id=>seguro(()=>F(id).nome,'—');
 const plural=(n,s,p)=>n+' '+(n===1?s:p);
 const itemAtual=()=>seguro(()=>(typeof MI_AT==='number'&&MI_AT>=0)?MITENS[MI_AT]:null,null);
@@ -65035,9 +65087,10 @@ function vestirNoturno(c){
  const sig=JSON.stringify([st,M,(DATA.diario||[]).length,(DATA.adicionais||[]).length,(DATA.pontoMarcacoes||[]).length]);
  peca(c,'vdp-not',sig,()=>{
   const linhasX=ativosDP().map(f=>{const e=seguro(()=>extratoMes(f.id,M,{}),null);if(!e)return null;const noites=new Set(e.di.filter(r=>seguro(()=>calcDia(r).noturno,0)>0).map(r=>r.data)).size;return{f,noites,min:e.noturnoMin,val:e.adNot,lanc:(DATA.adicionais||[]).some(r=>r.funcionarioId===f.id&&r.tipo==='Adicional noturno'&&mesDe(r.data)===M)}}).filter(x=>x&&(x.min>0||x.val>0));
-  const ls=pesq(linhasX,st.q,x=>x.f.nome+' '+(x.f.setor||'')).sort((a,b)=>b.val-a.val||b.min-a.min);
+  const mkL=x=>({go:'#/ficha/'+x.f.id,cels:[`<span class="vdp-tp" data-c="roxo">Noturno</span>`,'<b>'+esc(x.f.nome)+'</b>',esc(x.f.setor||'—'),esc(x.lanc?'lançamento do DP':'ponto facial'),String(x.noites),nf(x.min/60,1)+' h',sens()?'<b>'+R(x.val)+'</b>':'—']});
+  const ls=pesqC(linhasX,st.q,x=>x.f.nome+' '+(x.f.setor||''),mkL).sort((a,b)=>b.val-a.val||b.min-a.min);
   const horas=soma(linhasX,x=>x.min)/60,val=soma(linhasX,x=>x.val);
-  const linhas=ls.map(x=>({go:'#/ficha/'+x.f.id,cels:[`<span class="vdp-tp" data-c="roxo">Noturno</span>`,'<b>'+esc(x.f.nome)+'</b>',esc(x.f.setor||'—'),esc(x.lanc?'lançamento do DP':'ponto facial'),String(x.noites),nf(x.min/60,1)+' h',sens()?'<b>'+R(x.val)+'</b>':'—']}));
+  const linhas=ls.map(mkL);
   EXP.not=()=>({nome:'Adicional_noturno_'+M,titulo:'Adicional noturno · '+mesTxt(M),cols:[{k:'f',l:'Funcionário'},{k:'n',l:'Noites',t:'num'},{k:'h',l:'Horas',t:'num'},{k:'v',l:'Adicional',t:'moeda'}],rows:ls.map(x=>({f:x.f.nome,n:x.noites,h:Math.round(x.min/60*100)/100,v:sens()?x.val:''}))});
   return fks([{pri:1,rot:'Pessoas no noturno',val:linhasX.length,sub:'com hora noturna em '+mesNome(M)},{rot:'Horas noturnas',cor:'#7c3aed',val:nf(horas,1)+' h',sub:'no mês'},{rot:'Valor do adicional',cor:'#16a34a',val:sens()?R(val):'—',sub:'o mesmo valor que entra na folha'}],3)
    +tabela('not',{tit:'Noturno',nota:esc(mesNome(M)),pills:[{k:'',l:esc(mesNome(M).replace(/^./,x=>x.toUpperCase())),n:linhasX.length}],extra:`<span class="vdp-fsp"></span>${mesSel('not')}${btnExp('not','Exportar')}`,
@@ -65103,8 +65156,9 @@ function vestirRostos(c,r){
   const deslig=(DATA.funcionarios||[]).filter(f=>f.situacao==='Desligado'&&mapa.has(f.id)).length;
   const desat=ros.filter(x=>!x.ativo).length;
   const ult=id=>{const l=(DATA.pontoMarcacoes||[]).filter(m=>m.funcionarioId===id).sort((a,b)=>String(b.em).localeCompare(String(a.em)))[0];if(!l)return '—';const H=hojeISO();return (l.data===H?'hoje':l.data===(seguro(()=>addDias(H,-1),'')) ?'ontem':dm(l.data))+' '+(l.hora||'')};
-  const ls=pesq(fs.map(f=>({f,x:mapa.get(f.id)})),st.q,x=>x.f.nome).sort((a,b)=>(a.x&&a.x.ativo?1:0)-(b.x&&b.x.ativo?1:0)||a.f.nome.localeCompare(b.f.nome,'pt-BR'));
-  const linhas=ls.map(({f,x})=>({cels:['<b>'+esc(f.nome)+'</b>',x&&x.ativo?selo('ok','verde'):x?selo('desativado','cinza'):selo('falta','ambar'),String(x?x.capturas:0),esc(ult(f.id)),`<button type="button" class="vdp-bt" data-vdp-ac="rost-cad" data-id="${esc(f.id)}">${x&&x.ativo?'Refazer':'Cadastrar'}</button>`]}));
+  const mkL=({f,x})=>({cels:['<b>'+esc(f.nome)+'</b>',x&&x.ativo?selo('ok','verde'):x?selo('desativado','cinza'):selo('falta','ambar'),String(x?x.capturas:0),esc(ult(f.id)),`<button type="button" class="vdp-bt" data-vdp-ac="rost-cad" data-id="${esc(f.id)}">${x&&x.ativo?'Refazer':'Cadastrar'}</button>`]});
+  const ls=pesqC(fs.map(f=>({f,x:mapa.get(f.id)})),st.q,x=>x.f.nome,mkL).sort((a,b)=>(a.x&&a.x.ativo?1:0)-(b.x&&b.x.ativo?1:0)||a.f.nome.localeCompare(b.f.nome,'pt-BR'));
+  const linhas=ls.map(mkL);
   return fks([{pri:1,rot:'Com cadastro',val:com.length,sub:'de '+fs.length},{rot:'Sem cadastro',cor:'#ea7a0b',val:sem.length,sub:'a cadastrar'},{rot:'Desativados',cor:'#64748b',val:desat,sub:'cadastro desligado'+(deslig?' · '+deslig+' de desligados':'')}],3)
    +tabela('rost',{tit:'Situação',nota:plural(fs.length,'pessoa','pessoas'),ph:'Pesquisar funcionário',cols:[{l:'Funcionário'},{l:'Cadastro'},{l:'Fotos',num:1},{l:'Última marcação'},{l:''}],linhas,vazio:['Nenhum funcionário ativo','Cadastre pessoas no DP para fazer o cadastro facial.'],rodD:com.length+' com cadastro'});
  });
@@ -65164,7 +65218,7 @@ G.reg('funcionarios',vestirQuinzenaPessoas);
 
 /* ================= PONTO (continuação): Espelho, Diário, Faltas, Horas extras ================= */
 (()=>{
-const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,inds,card,duo,vazio,tabela,EXP,btnExp,pesq,peca,cab,antigo,est,refazer,ACAO,pontoDe,addD,quem,baseMod,mesSel,vcrBtns,memo,MESES,emp,ativosDP}=window.JB_VIDRO_DP3;
+const {G,seguro,N,soma,hojeISO,sens,pd,nf,R,hmin,dm,dmy,mesTxt,mesNome,mesDe,selo,fks,inds,card,duo,vazio,tabela,EXP,btnExp,pesq,pesqC,peca,cab,antigo,est,refazer,ACAO,pontoDe,addD,quem,baseMod,mesSel,vcrBtns,memo,MESES,emp,ativosDP}=window.JB_VIDRO_DP3;
 const cap=s=>String(s||'').charAt(0).toUpperCase()+String(s||'').slice(1);
 const hhmm=m=>{m=Math.round(m);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 const trocaTexto=(el,txt)=>{if(!el)return;const tn=[...el.childNodes].reverse().find(n=>n.nodeType===3&&n.textContent.trim());if(tn&&tn.textContent.trim()!==txt)tn.textContent=txt};
@@ -65257,16 +65311,18 @@ function vestirDiario(c){
    const sj=F_.filter(NJ),jj=F_.filter(r=>!NJ(r));
    const desc=sens()?soma(sj,r=>seguro(()=>temFixo(F(r.funcionarioId))?salarioF(r.funcionarioId)/30:0,0)):null;
    const pill=st.pill;const lista=F_.filter(r=>!pill||(pill==='sj'&&NJ(r))||(pill==='j'&&!NJ(r)));
-   const ls=pesq(lista,st.q,r=>seguro(()=>F(r.funcionarioId).nome,'')+' '+(r.justificativa||'')).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
-   const linhas=ls.map(r=>({go:'#/diario/'+r.id,cels:[`<span class="vdp-tp" data-c="${NJ(r)?'vermelho':'verde'}">${NJ(r)?'Sem justificativa':'Justificada'}</span>`,'<b>'+esc(seguro(()=>F(r.funcionarioId).nome,'—'))+'</b>',esc(r.justificativa||'—'),esc(quem(r.lancadoPor)),dm(r.data),NJ(r)?(sens()?'<b>'+desconta(r)+'</b>':'—'):'R$ 0,00',vcrBtns('diario',r.id)]}));
+   const mkL=r=>({go:'#/diario/'+r.id,cels:[`<span class="vdp-tp" data-c="${NJ(r)?'vermelho':'verde'}">${NJ(r)?'Sem justificativa':'Justificada'}</span>`,'<b>'+esc(seguro(()=>F(r.funcionarioId).nome,'—'))+'</b>',esc(r.justificativa||'—'),esc(quem(r.lancadoPor)),dm(r.data),NJ(r)?(sens()?'<b>'+desconta(r)+'</b>':'—'):'R$ 0,00',vcrBtns('diario',r.id)]});
+   const ls=pesqC(lista,st.q,r=>seguro(()=>F(r.funcionarioId).nome,'')+' '+(r.justificativa||''),mkL).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+   const linhas=ls.map(mkL);
    EXP.dia=()=>({nome:'Faltas_'+(st.mes||'todas'),titulo:'Faltas'+(st.mes?' · '+mesTxt(st.mes):''),cols:[{k:'t',l:'Tipo'},{k:'f',l:'Funcionário'},{k:'j',l:'Justificativa'},{k:'d',l:'Data',t:'data'}],rows:ls.map(r=>({t:NJ(r)?'Sem justificativa':'Justificada',f:seguro(()=>F(r.funcionarioId).nome,''),j:r.justificativa||'',d:r.data}))});
    return fks([{pri:1,rot:'Faltas '+(st.mes?'no mês':'(todas)'),val:F_.length,sub:funcs.length+' pessoa'+(funcs.length===1?'':'s')+' no período'},{rot:'Sem justificativa',cor:'#e02933',val:sj.length,sub:'descontam o dia'},{rot:'Justificadas',cor:'#16a34a',val:jj.length,sub:'atestado ou acordo'},{rot:'Desconto total',cor:'#ea7a0b',val:desc==null?'—':R(desc),sub:sens()?'salário ÷ 30 por falta não justificada':'salários ocultos para o seu acesso'}],4)
     +tabela('fal',{tit:'Faltas',nota:'',pills:[{k:'',l:'Todas',n:F_.length},{k:'sj',l:'Sem justificativa',n:sj.length},{k:'j',l:'Justificadas',n:jj.length}],
      extra:`<span class="vdp-fsp"></span>${mesSel('fal')}${btnExp('dia','Exportar')}`,cols:[{l:'Tipo'},{l:'Funcionário'},{l:'Justificativa'},{l:'Quem lançou'},{l:'Data'},{l:'Desconto',num:1},{l:''}],linhas,vazio:['Nenhuma falta no período','Boa notícia, ou mude o mês.'],rodD:F_.length+' falta'+(F_.length===1?'':'s')});
   }
   const defs=CAT_D;const pill=st.pill||'';
-  const ls=pesq(noMes.filter(r=>defs[pill]?defs[pill][1](r):true),st.q,r=>seguro(()=>F(r.funcionarioId).nome,'')+' '+r.tipo+' '+aconteceu(r)).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
-  const linhas=ls.map(r=>{const t=classeDiario(r);return{go:'#/diario/'+r.id,cels:[`<span class="vdp-tp" data-c="${t[1]}">${esc(t[0])}</span>`,'<b>'+esc(seguro(()=>F(r.funcionarioId).nome,'—'))+'</b>',esc(aconteceu(r)),esc(quem(r.lancadoPor)),dm(r.data),r.anexo||r.foto?'sim':'—','<b>'+esc(desconta(r))+'</b>',vcrBtns('diario',r.id)]}});
+  const mkL=r=>{const t=classeDiario(r);return{go:'#/diario/'+r.id,cels:[`<span class="vdp-tp" data-c="${t[1]}">${esc(t[0])}</span>`,'<b>'+esc(seguro(()=>F(r.funcionarioId).nome,'—'))+'</b>',esc(aconteceu(r)),esc(quem(r.lancadoPor)),dm(r.data),r.anexo||r.foto?'sim':'—','<b>'+esc(desconta(r))+'</b>',vcrBtns('diario',r.id)]}};
+  const ls=pesqC(noMes.filter(r=>defs[pill]?defs[pill][1](r):true),st.q,r=>seguro(()=>F(r.funcionarioId).nome,'')+' '+r.tipo+' '+aconteceu(r),mkL).sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+  const linhas=ls.map(mkL);
   EXP.dia=()=>({nome:'Diario_'+(st.mes||'todos'),titulo:'Diário de ocorrências'+(st.mes?' · '+mesTxt(st.mes):''),cols:[{k:'t',l:'Tipo'},{k:'f',l:'Funcionário'},{k:'o',l:'O que aconteceu'},{k:'d',l:'Data',t:'data'}],rows:ls.map(r=>({t:classeDiario(r)[0],f:seguro(()=>F(r.funcionarioId).nome,''),o:aconteceu(r),d:r.data}))});
   return tabela('dia',{tit:'Ocorrências',nota:st.mes?esc(mesNome(st.mes)):'todos os meses',pills:Object.entries(defs).map(([kk,v])=>({k:kk,l:v[0],n:noMes.filter(v[1]).length})),
    extra:`<span class="vdp-fsp"></span>${mesSel('dia')}${btnExp('dia','Exportar')}`,cols:[{l:'Tipo'},{l:'Funcionário'},{l:'O que aconteceu'},{l:'Quem lançou'},{l:'Data'},{l:'Anexo'},{l:'Desconta',num:1},{l:''}],linhas,vazio:['Nenhuma ocorrência neste período','Mude o mês ou a aba.'],
@@ -65300,8 +65356,9 @@ function vestirHE(c){
   const bTot=soma(Object.values(bancos),v=>v||0);
   const noturno=memo('noturno',[M,DATA.diario.length],()=>ativosDP().filter(f=>seguro(()=>{const e=extratoMes(f.id,M,{});return e.noturnoMin>0||e.adNot>0},false)).length);
   const por={};dM(M).forEach(r=>{const o=por[r.funcionarioId]||(por[r.funcionarioId]={e50:0,e100:0,val:0,pend:0,n:0});const h=+r.horas||0;if((+r.percentual||50)>=100)o.e100+=h;else o.e50+=h;o.val+=seguro(()=>estimadoHE(r),0);if(r.situacao==='Pendente'||r.situacao==='Prevista')o.pend++;o.n++});
-  const ls=pesq(Object.entries(por).map(([id,o])=>({id,o,nome:seguro(()=>F(id).nome,'—')})),st.q,x=>x.nome).sort((a,b)=>b.o.val-a.o.val||a.nome.localeCompare(b.nome,'pt-BR'));
-  const linhas=ls.map(({id,o,nome})=>{const bk=bancos[id];return{go:'#/ficha/'+id,cels:['<b>'+esc(nome)+'</b>',o.e50?nf(o.e50,1)+' h':'—',o.e100?nf(o.e100,1)+' h':'—',bk==null?'—':(bk>0?'+ ':bk<0?'– ':'')+nf(Math.abs(bk)/60,1)+' h',sens()?'<b>'+R(o.val)+'</b>':'—',o.pend?selo(o.pend+' a aprovar','ambar'):selo('ok','verde')]}});
+  const mkL=({id,o,nome})=>{const bk=bancos[id];return{go:'#/ficha/'+id,cels:['<b>'+esc(nome)+'</b>',o.e50?nf(o.e50,1)+' h':'—',o.e100?nf(o.e100,1)+' h':'—',bk==null?'—':(bk>0?'+ ':bk<0?'– ':'')+nf(Math.abs(bk)/60,1)+' h',sens()?'<b>'+R(o.val)+'</b>':'—',o.pend?selo(o.pend+' a aprovar','ambar'):selo('ok','verde')]}};
+  const ls=pesqC(Object.entries(por).map(([id,o])=>({id,o,nome:seguro(()=>F(id).nome,'—')})),st.q,x=>x.nome,mkL).sort((a,b)=>b.o.val-a.o.val||a.nome.localeCompare(b.nome,'pt-BR'));
+  const linhas=ls.map(mkL);
   const tot=ls.reduce((a,x)=>({e50:a.e50+x.o.e50,e100:a.e100+x.o.e100,val:a.val+x.o.val}),{e50:0,e100:0,val:0});
   EXP.he=()=>({nome:'Horas_extras_'+M,titulo:'Horas extras por funcionário · '+mesTxt(M),cols:[{k:'f',l:'Funcionário'},{k:'a',l:'Extra 50%',t:'num'},{k:'b',l:'Extra 100%',t:'num'},{k:'v',l:'Valor',t:'moeda'}],rows:ls.map(x=>({f:x.nome,a:x.o.e50,b:x.o.e100,v:sens()?x.o.val:''}))});
   const serieB=ms.map(m=>soma(dM(m),r=>r.horas));
@@ -66495,7 +66552,7 @@ html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jresumo dl{grid-template-c
 html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jstep-b button span{font-size:11.5px}
 }
 /* ---- JB Inteligência · DP: painel lateral de 558 px (V245) ---- */
-html.vis-vc body.vc-dp .vdp-iad{position:fixed;top:0;right:0;bottom:0;z-index:9000;width:min(558px,100vw);display:flex;flex-direction:column;background:rgba(255,255,255,.97);box-shadow:-24px 0 70px -28px rgba(40,20,20,.55);border-left:1px solid rgba(20,20,30,.08);backdrop-filter:blur(18px)}
+html.vis-vc body.vc-dp .vdp-iad{position:fixed;top:0;right:0;bottom:0;left:auto;z-index:9000;width:min(558px,100vw);display:flex;flex-direction:column;justify-content:flex-start;background:rgba(255,255,255,.97);box-shadow:-24px 0 70px -28px rgba(40,20,20,.55);border-left:1px solid rgba(20,20,30,.08);backdrop-filter:blur(18px)}
 html.vis-vc body.vc-dp .vdp-iad-cab{display:flex;align-items:center;gap:12px;padding:18px 22px 6px}
 html.vis-vc body.vc-dp .vdp-iad-ic{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#fb73b2,#e73182);box-shadow:0 12px 20px -10px rgba(231,49,130,.7)}
 html.vis-vc body.vc-dp .vdp-iad-ic svg{width:21px;height:21px;stroke:#fff}
@@ -66526,6 +66583,24 @@ html.vis-vc body.vc-dp .vdp-iad-corpo .ia-barra textarea{flex:1;border:0!importa
 html.vis-vc body.vc-dp .vdp-iad-corpo .ia-barra .btn{height:36px;border-radius:99px;padding:0 16px;font-size:12.5px}
 html.vis-vc body.vc-dp .vdp-iad-corpo .ia-rodape{margin:0;font-size:10.8px;line-height:1.4;color:#8a8a94}
 html.vis-vc body.vc-dp .vdp-iach .vdp-bt svg{width:14px;height:14px;margin-right:6px;vertical-align:-2px}
+/* ---- V246: janelas de lançamento no celular. O contêiner .veu.jan é fixo e começa abaixo da barra de abas (--abas-h); a janela ocupa 100% dele (não 100vh, que passava essa altura e cortava o botão de salvar). O corpo rola e o rodapé fica fixo, com todos os botões à vista. A regra da janela compacta vem depois da regra do celular e ganhava dela: a janela ficava 24 px mais estreita e encostada à direita. ---- */
+@media (max-width:760px){
+html.vis-vc body.vc-dp #camada .veu.jan>.gaveta[data-vdp],html.vis-vc body.vc-dp #camada .veu.jan>.gaveta[data-vdp][data-vdp-compact],html.vis-vc body.vc-dp #camada .veu.jan>.gaveta[data-vdp][data-vdp-rail]{width:100%!important;height:100%!important;max-height:100%!important;border-radius:0!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe{padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px))!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe .btn,html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe .btn.pri{flex:1 1 calc(50% - 4px)!important;min-width:0!important;height:44px;padding:0 10px}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe .vdp-jdica{padding:0;font-size:11.5px;line-height:1.35}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp]>.vdp-jrose{margin:0 16px 6px;padding:6px 12px}
+}
+/* ---- V246: no computador (1280 x 800) a área de campos da janela ficava com ~330 px: resumo ao vivo, rodapé e cabeçalho mais justos, a janela usa toda a altura livre; nenhum campo sai ---- */
+@media (min-width:761px){
+html.vis-vc body.vc-dp #camada .veu.jan>.gaveta[data-vdp]{max-height:calc(100vh - var(--abas-h,0px) - 16px)!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-cab{padding:14px 22px 10px!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-corpo{padding:12px 22px 4px!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp]>.vdp-jrose{margin:2px 22px 8px;padding:8px 16px;gap:8px 12px}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp]>.vdp-jrose b{font-size:17px;margin-top:0}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .gav-pe{padding:9px 22px 11px!important}
+html.vis-vc body.vc-dp #camada .gaveta[data-vdp] .vdp-jstep{margin:0 0 10px}
+}
 </style>
 <script id="vidro-dp-4">
 /* ================= V243 · "Vidro claro" · Setor Pessoal (DP), parte 3: rescisões, pessoas, documentos, relatórios, empresa, janelas e navegação (10/12/2026) =================
@@ -66575,10 +66650,11 @@ function tabelaUniao(c,k,o){
  return peca(c,'vdp-u-'+k,sig,()=>{
   const todas=o.linhas();
   const pf=(o.pills||[]).find(p=>p[0]===st.pill);
-  const lista=pesq(todas.filter(r=>(!pf||pf[2](r))&&(!st.func||r.fid===st.func)),st.q,o.busca).sort(o.ordem);
+  const mkL=r=>({go:r.go,cels:o.linha(r).concat(r.vcr?[r.vcr]:[''])});
+  const lista=D3.pesqC(todas.filter(r=>(!pf||pf[2](r))&&(!st.func||r.fid===st.func)),st.q,o.busca,mkL).sort(o.ordem);
   EXP[k]=()=>({nome:o.exp.nome,titulo:o.exp.titulo,cols:o.exp.cols,rows:lista.map(o.exp.row)});
   const pessoasSel=[...new Map(todas.filter(r=>r.fid).map(r=>[r.fid,nomeDe(r.fid)])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
-  const linhas=lista.map(r=>({go:r.go,cels:o.linha(r).concat(r.vcr?[r.vcr]:[''])}));
+  const linhas=lista.map(mkL);
   return (o.ind?fks(o.ind(todas),o.nInd):'')+tabela(k,{tit:o.tabTit,nota:o.nota||'',pills:(o.pills||[]).map(p=>({k:p[0],l:p[1],n:todas.filter(p[2]).length})),
    extra:`<span class="vdp-fsp"></span>${o.func===false?'':`<label class="vdp-sel"><select data-vdp-sel="${E(k)}|func" aria-label="Funcionário"><option value="">Funcionário</option>${pessoasSel.map(([id,n])=>`<option value="${E(id)}" ${st.func===id?'selected':''}>${E(n)}</option>`).join('')}</select></label>`}${btnExp(k,'Exportar')}`,
    cols:o.cols.concat([{l:''}]),linhas,vazio:o.vazio||['Nada por aqui','Mude a aba ou limpe a pesquisa.'],rodD:o.rodD?o.rodD(todas,lista):todas.length+' no total'});
@@ -66637,6 +66713,8 @@ function linhasComp(m){
  return o;
 }
 const TIPO_COMP={hol:['Holerite','verde'],dia:['Diarista','ambar'],val:['Vale','cinza'],fer:['Férias','azul'],res:['Rescisão','vermelho']};
+const mkComp=x=>({go:x.go,cels:[dot(TIPO_COMP[x.t][0],TIPO_COMP[x.t][1]),'<b>'+E(nomeDe(x.fid))+'</b>',E(x.ref),x.data?dm(x.data):'—','<b>'+(sens()?R(x.val):'—')+'</b>','']});   /* V246: a pesquisa olha todas as colunas; a tela e o clique do holerite usam a mesma lista */
+const listaComp=(todas,st)=>D3.pesqC(todas.filter(x=>!st.pill||x.t===st.pill),st.q,x=>nomeDe(x.fid)+' '+x.ref,mkComp);
 function vestirComprovantes(c){
  const k='comp',st=est(k,{mes:H().slice(0,7)});
  cab(c,{titulo:'Comprovantes de pagamento',desc:'Holerites, recibos de diarista, vales, férias e rescisões, de todos os funcionários.',depois:[['zip',ic('baixar')+'Baixar do mês','button','','']]});
@@ -66644,10 +66722,10 @@ function vestirComprovantes(c){
  const sig=JSON.stringify([st,sens(),(DATA.vales||[]).length,(DATA.ferias||[]).length,(DATA.desligamentos||[]).length,(DATA.folhas||[]).length]);
  peca(c,'vdp-comp',sig,()=>{
   const todas=linhasComp(st.mes);
-  const pf=st.pill;const lista=pesq(todas.filter(x=>!pf||x.t===pf),st.q,x=>nomeDe(x.fid)+' '+x.ref);
+  const lista=listaComp(todas,st);
   EXP[k]=()=>({nome:'Comprovantes_'+st.mes,titulo:'Comprovantes de pagamento · '+mesTxt(st.mes),cols:[{k:'t',l:'Tipo'},{k:'f',l:'Funcionário'},{k:'r',l:'Referência'},{k:'d',l:'Data',t:'data'},{k:'v',l:'Valor',t:'moeda'}],rows:lista.map(x=>({t:TIPO_COMP[x.t][0],f:nomeDe(x.fid),r:x.ref,d:x.data,v:sens()?x.val:''}))});
   const n=t=>todas.filter(x=>x.t===t).length;
-  const linhas=lista.map(x=>({go:x.go,cels:[dot(TIPO_COMP[x.t][0],TIPO_COMP[x.t][1]),'<b>'+E(nomeDe(x.fid))+'</b>',E(x.ref),x.data?dm(x.data):'—','<b>'+(sens()?R(x.val):'—')+'</b>','']}));
+  const linhas=lista.map(mkComp);
   return fks([{pri:1,rot:'Comprovantes no mês',val:todas.length,sub:E(mesTxt(st.mes))},{rot:'Holerites e diaristas',cor:'#16a34a',val:n('hol')+n('dia'),sub:'da folha do mês'},{rot:'Vales, férias e rescisões',cor:'#ea7a0b',val:n('val')+n('fer')+n('res'),sub:'lançados no mês'}],3)
    +tabela(k,{tit:'Comprovantes',nota:'',ph:'Pesquisar',pills:[{k:'',l:'Todos',n:todas.length},{k:'hol',l:'Holerites',n:n('hol')},{k:'dia',l:'Diaristas',n:n('dia')},{k:'val',l:'Vales',n:n('val')},{k:'fer',l:'Férias',n:n('fer')},{k:'res',l:'Rescisões',n:n('res')}],
     extra:`<span class="vdp-fsp"></span>${mesSel(k)}${btnExp(k,'Exportar')}`,cols:[{l:'Tipo'},{l:'Funcionário'},{l:'Referência'},{l:'Data'},{l:'Valor',num:1},{l:''}],linhas,vazio:['Nenhum comprovante neste mês','Mude o mês ou a aba.'],rodD:todas.length+' no mês'});
@@ -66655,7 +66733,7 @@ function vestirComprovantes(c){
 }
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('tr[data-vdp-go="#/holerite"]');if(!t||!ligado())return;
  /* o holerite abre na pessoa certa: mesmo estado que a tela de sempre usa */
- const i=[...t.parentNode.children].indexOf(t);const k='comp';const st=est(k,{mes:H().slice(0,7)});const todas=linhasComp(st.mes);const pf=st.pill;const lista=pesq(todas.filter(x=>!pf||x.t===pf),st.q,x=>nomeDe(x.fid)+' '+x.ref);const x=lista[i];
+ const i=[...t.parentNode.children].indexOf(t);const k='comp';const st=est(k,{mes:H().slice(0,7)});const todas=linhasComp(st.mes);const lista=listaComp(todas,st);const x=lista[i];
  if(x&&x.hol){try{UIH.func=x.hol;UIH.mes=st.mes}catch(er){}}},true);
 
 /* ---------- Advertências (#/advertencias) ---------- */
@@ -66895,7 +66973,7 @@ function vestirIA(c){
  });
 }
 /* ---------- o painel lateral ---------- */
-let AB=null,OBC=null,ULT='',RED=false;
+let AB=null,OBC=null,ULT='',RED=false,TIT0=null,BTN0=null;
 const aberto=()=>!!AB&&AB.isConnected;
 const sigIA=()=>seguro(()=>JSON.stringify([UIIA.msgs.length,UIIA.pensando,UIIA.erro,!!APP.iaBloqueada]),'');
 function redesenhar(){
@@ -66905,16 +66983,21 @@ function redesenhar(){
   const rol=(c.querySelector('#iaLista')||{}).scrollTop;
   telaIA(c);vestirIA(c);
   const l=c.querySelector('#iaLista');if(l&&UIIA.msgs.length)l.scrollTop=l.scrollHeight;else if(l&&rol)l.scrollTop=rol;
-  const t=c.querySelector('#iaTxt');if(t)t.placeholder='Pergunte sobre funcionários, ponto ou folha…';
+  const t=c.querySelector('#iaTxt');if(t)t.placeholder=innerWidth<520?'Pergunte sobre o DP…':'Pergunte sobre funcionários, ponto ou folha…';   /* V246: no celular o texto não fica cortado */
   ULT=sigIA();
  }catch(e){console.warn('V245 painel da IA',e)}finally{RED=false}
 }
 function abrir(){
  if(!ligado()||typeof telaIA!=='function')return false;
  if(aberto()){const t=AB.querySelector('#iaTxt');if(t)t.focus();return true}
- const a=document.createElement('aside');a.className='vdp-iad';a.setAttribute('role','dialog');a.setAttribute('aria-label','JB Inteligência · DP');
- a.innerHTML=`<header class="vdp-iad-cab"><span class="vdp-iad-ic" aria-hidden="true">${ic('faisca')}</span><b>JB Inteligência · DP</b><button type="button" class="vdp-iad-x" data-vdp-iad-x aria-label="Fechar o painel da inteligência">${ic('fechar')}</button></header><p class="vdp-iad-aj">Responde com os dados do DP. Salário, CPF e dados sigilosos só aparecem para quem tem permissão.</p><div class="vdp-iad-corpo"></div>`;
+ const a=document.createElement('aside');a.className='veu vdp-iad';a.setAttribute('role','dialog');   /* V246: "veu" = camada do programa: o Voltar do app, do navegador e do celular fecha o painel antes de sair da tela */a.setAttribute('aria-label','JB Inteligência · DP');
+ a.innerHTML=`<header class="vdp-iad-cab"><span class="vdp-iad-ic" aria-hidden="true">${ic('faisca')}</span><b>JB Inteligência · DP</b><button type="button" class="vdp-iad-x" data-vdp-iad-x data-r="0" aria-label="Fechar o painel da inteligência">${ic('fechar')}</button></header><p class="vdp-iad-aj">Responde com os dados do DP. Salário, CPF e dados sigilosos só aparecem para quem tem permissão.</p><div class="vdp-iad-corpo"></div>`;
  document.body.appendChild(a);AB=a;
+ ancorar();
+ /* V246: o painel é de uma tela só: trocar de tela (menu, link, Voltar) fecha; Esc fecha de qualquer lugar; o título da aba diz onde se está */
+ window.addEventListener('hashchange',aoRota);window.addEventListener('resize',ancorar);document.addEventListener('keydown',aoEsc,true);
+ if(TIT0==null){TIT0=document.title;document.title='JB Inteligência · '+TIT0}
+ botaoFechar(true);
  a.addEventListener('click',e=>{
   if(e.target.closest('[data-vdp-iad-x]')){fechar();return}
   /* "Limpar conversa" e "Parar" mexem no estado do chat e pedem o desenho da tela de trás: o painel se refaz em seguida */
@@ -66928,9 +67011,29 @@ function abrir(){
  return true;
 }
 function fechar(){
+ const era=AB;
  if(AB){AB.remove();AB=null}
  if(OBC){OBC.disconnect();OBC=null}
+ window.removeEventListener('hashchange',aoRota);window.removeEventListener('resize',ancorar);document.removeEventListener('keydown',aoEsc,true);
+ if(TIT0!=null){document.title=TIT0;TIT0=null}
+ botaoFechar(false);
+ return era}
+/* o painel começa abaixo do cabeçalho do programa, para não cobrir o botão que o abriu, o sino nem o menu */
+function ancorar(){if(!aberto())return;const h=document.querySelector('header.top');const b=h?h.getBoundingClientRect().bottom:0;AB.style.top=(b>0&&b<innerHeight*.5?Math.round(b):0)+'px';const m=document.querySelector('.barra-mob');const mr=m?m.getBoundingClientRect():null;AB.style.bottom=(mr&&mr.width>0&&mr.top>innerHeight*.5&&mr.top<innerHeight?Math.round(innerHeight-mr.top):0)+'px'}
+/* o botão ✨ do alto: com o painel aberto ele vira "Fechar" (o menu dele ficaria por baixo do painel); ao fechar volta ao que era */
+function botaoFechar(on){
+ try{
+  if(on){const b=document.querySelector('.c2-w [data-tip2^="JB Intelig"]');if(!b)return;BTN0={b,a:b.getAttribute('aria-label'),t:b.getAttribute('data-tip2')};b.setAttribute('aria-label','Fechar o painel da inteligência');b.setAttribute('data-tip2','Fechar a JB Inteligência');b.setAttribute('aria-pressed','true')}
+  else if(BTN0){const{b,a,t}=BTN0;BTN0=null;if(a==null)b.removeAttribute('aria-label');else b.setAttribute('aria-label',a);if(t==null)b.removeAttribute('data-tip2');else b.setAttribute('data-tip2',t);b.removeAttribute('aria-pressed')}
+ }catch(e){}
 }
+document.addEventListener('click',e=>{
+ if(!aberto()||!BTN0)return;
+ const b=e.target.closest&&e.target.closest('.c2-w [data-tip2]');if(!b||b!==BTN0.b)return;
+ e.preventDefault();e.stopPropagation();fechar();
+},true);
+const aoRota=()=>{if(aberto())fechar()};
+const aoEsc=e=>{if(e.key!=='Escape'||!aberto()||e.defaultPrevented)return;if([...document.querySelectorAll('.veu')].pop()!==AB)return;e.stopPropagation();e.preventDefault();fechar()};
 /* a pergunta (e a resposta que chega) pedem o desenho do painel */
 (function(){
  if(typeof perguntarIA!=='function'||window.__vdpIaGancho)return;window.__vdpIaGancho=true;
@@ -66945,6 +67048,7 @@ document.addEventListener('click',e=>{
  if(typeof pode==='function'&&!pode('ia'))return;
  e.preventDefault();e.stopPropagation();
  try{document.querySelectorAll('.c2-w.ab').forEach(x=>x.classList.remove('ab'))}catch(x){}
+ if(aberto()){fechar();return}   /* V246: o mesmo botão abre e fecha */
  abrir();
 },true);
 /* chegar em #/ia (menu, endereço): a tela de trás é o Início do setor e o painel abre por cima */
@@ -66967,7 +67071,7 @@ const SUB={
  afastamentos:'Os primeiros 15 dias são pagos pela empresa; do 16º em diante, pelo INSS.',
  desligamentos:'Abre o checklist de desligamento e a simulação já preenchida.',
  funcionarios:'Ficha do funcionário: cadastro, contrato e jornada. Os valores abaixo saem das regras da folha.',
- ferias:'Período de férias com o valor estimado. O aviso e o recibo saem em Documentos.',
+ ferias:'Cálculo de férias: período, dias e valor estimado. O aviso e o recibo saem em Documentos.',
  alteracoes:'O cadastro só muda quando você manda aplicar. A data e o motivo ficam registrados.',
  exames:'Quando foi feito, quando vence e onde está o ASO.',
  admissoes:'Cada admissão anda por etapas: documentos, exame, contrato, cadastro facial e primeiro dia.',
@@ -67000,7 +67104,7 @@ const ROSA={
   return[['Férias '+(dd||'—')+' dias',ok?R(base):'—'],['1/3 constitucional',ok?R(terco):'—'],['Total bruto',ok?R(tot):'—'],['Líquido (após INSS e IRRF)',ok?R(tot-inss-ir):'—']]},
  exames:g=>{const dt=val(g,'data'),v=val(g,'validade');const m=dt&&v?Math.round(dias(dt,v)/30.4375):0;return[['Válido até',v?dmy(v):'automático (12 meses)'],['Periodicidade',m>0?m+(m===1?' mês':' meses'):'12 meses (automático)'],['Tipo',val(g,'tipo')||'—']]}
 };
-const TITULO={desligamentos:['Nova rescisão',null],ferias:['Cálculo de férias',null],alteracoes:['Alteração salarial',null],funcionarios:['Nova admissão',null]};
+const TITULO={desligamentos:['Nova rescisão',null],ferias:['Programar férias',null],alteracoes:['Alteração salarial',null],funcionarios:['Nova admissão',null]};
 const SEL_MAX=6;
 function segmentar(g){
  g.querySelectorAll('.cmp select[data-k]').forEach(sel=>{
@@ -67025,17 +67129,23 @@ function rosa(g,mod){
  const h=itens.map(([l,v])=>`<div><small>${E(l)}</small><b>${E(v)}</b></div>`).join('');
  if(r.dataset.h!==h){r.dataset.h=h;r.innerHTML=h}
 }
+const PEND={desligamentos:1,admissoes:1};
 function rodape(g,mod,novo){
  const pe=g.querySelector('.gav-pe');if(!pe)return;
  if(!pe.querySelector('.vdp-jdica')){const d=document.createElement('span');d.className='vdp-jdica';d.innerHTML=ic('escudo')+'<span class="vdp-jtx"></span>';pe.insertAdjacentElement('afterbegin',d)}
  const pend=pe.querySelector('.gav-pend');const dc=pe.querySelector('.vdp-jdica');if(pend&&dc&&pend.parentNode!==dc)dc.appendChild(pend);
  const t=DICA[mod]||'Os dados são gravados como sempre; nada muda sem salvar';const sp=pe.querySelector('.vdp-jdica>.vdp-jtx');if(sp&&sp.textContent!==t)sp.textContent=t;
  const sv=pe.querySelector('[data-acao="salvar"]');
- if(sv&&BOTAO[mod]&&!sv.disabled&&!sv.classList.contains('aguarde')){const tn=[...sv.childNodes].reverse().find(n=>n.nodeType===3);if(tn&&tn.textContent.trim()==='Salvar'){sv.dataset.vdpOrig=tn.textContent;tn.textContent=BOTAO[mod]}}
- /* "Salvar como pendente": o mesmo salvar de sempre, com a situação "Em andamento" (um valor que o campo já tem) */
+ if(sv&&novo&&BOTAO[mod]&&!sv.disabled&&!sv.classList.contains('aguarde')){const tn=[...sv.childNodes].reverse().find(n=>n.nodeType===3);if(tn&&tn.textContent.trim()==='Salvar'){sv.dataset.vdpOrig=tn.textContent;tn.textContent=BOTAO[mod]}}
+ /* "Salvar como pendente": o mesmo salvar de sempre, com a situação "Em andamento". V246: só onde "Em andamento" quer dizer "ainda não concluído"
+    (admissão e desligamento; em afastamento "Em andamento" é o afastamento em curso, então não se oferece) e só para registro novo ou que já está em andamento:
+    editar um registro encerrado nunca muda a situação dele */
  const sit=g.querySelector('[data-k="situacao"]');const temPend=sit&&[...sit.options].some(o=>o.value==='Em andamento');
+ const salvo=novo?null:seguro(()=>(DATA[mod]||[]).find(x=>x.id===GAV.id),null);
+ const podePend=!!(PEND[mod]&&temPend&&!sit.disabled&&(novo||(salvo&&salvo.situacao==='Em andamento')));
  let bp=pe.querySelector('[data-vdp-pend]');
- if(sv&&temPend&&!sit.disabled&&!bp){bp=document.createElement('button');bp.type='button';bp.className='btn';bp.dataset.vdpPend='';bp.innerHTML=ic('doc')+'Salvar como pendente';sv.insertAdjacentElement('beforebegin',bp);
+ if(bp&&!podePend){bp.remove();bp=null}
+ if(sv&&podePend&&!bp){bp=document.createElement('button');bp.type='button';bp.className='btn';bp.dataset.vdpPend='';bp.innerHTML=ic('doc')+'Salvar como pendente';sv.insertAdjacentElement('beforebegin',bp);
   bp.addEventListener('click',()=>{const s=g.querySelector('[data-k="situacao"]');if(!s)return;s.value='Em andamento';s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));sincSeg(g);const b=g.querySelector('[data-acao="salvar"]');if(b)b.click()})}
 }
 function cabecalho(g,mod,novo){
@@ -67085,6 +67195,16 @@ function janela(){
 /* a janela abre junto com a tela da rota: depois de cada vestir, confere se há uma janela de lançamento aberta */
 const rotas=G.rotas.filter(r=>seguro(()=>MODS[r]&&MODS[r].fields,false));
 rotas.forEach(r=>G.reg(r,()=>janela()));
+/* V246: janela de um registro JÁ SALVO (aberta por "Editar" do comprovante, por uma linha ou por "Ver lançamento") recebe o mesmo desenho, com os campos novos já preenchidos */
+(()=>{
+ const cam=document.getElementById('camada');if(!cam||window.__vdpJanObs)return;window.__vdpJanObs=true;
+ new MutationObserver(()=>{
+  if(!ligado()||!document.body.classList.contains('vc-dp'))return;
+  const g=cam.querySelector('.veu.jan>.gaveta');if(!g||g.dataset.vdp)return;
+  const mod=seguro(()=>GAV.mod,'');if(!rotas.includes(mod))return;
+  queueMicrotask(()=>{if(g.isConnected&&!g.dataset.vdp)janela()});
+ }).observe(cam,{childList:true,subtree:true});
+})();
 window.JB_VIDRO_DP4.jan={ROSA,SUB,segmentar,skin,sincSeg};
 })();
 /* ================= JANELAS COMPACTAS (V245 · páginas 234, 255, 266, 280, 282 e 284 do desenho) =================
@@ -67160,10 +67280,10 @@ function campoNovo(g,it){
   h=`<div class="cmp vdp-jnovo" data-campo="${k}" data-vdp-novo="1"><label for="c_${k}"><span class="rot">${E(it.l)}</span></label><input type="hidden" id="c_${k}" data-k="${k}" value="${E(v0)}"><div class="vdp-seg vdp-jseg" role="group" aria-label="${E(it.l)}">${it.ops.map(([v,t])=>`<button type="button" data-v="${E(v)}">${E(t)}</button>`).join('')}</div><span class="msg"></span></div>`;
  }else h=`<div class="cmp vdp-jnovo" data-campo="${k}" data-vdp-novo="1"><label for="c_${k}"><span class="rot">${E(it.l)}</span></label><input id="c_${k}" data-k="${k}" type="${it.t==='data'?'date':'text'}" value="${E(v0)}" ${ro?'readonly':''} autocomplete="off"><span class="msg"></span></div>`;
  const el=mk(h);
- if(it.t==='seg')el.querySelector('.vdp-seg').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');const i=el.querySelector('input');if(!b||!i)return;i.value=i.value===b.dataset.v?'':b.dataset.v;disparar(i);sincNovo(g)});
+ if(it.t==='seg')el.querySelector('.vdp-seg').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');const i=el.querySelector('input');if(!b||!i||!g.querySelector('[data-acao="salvar"]'))return;i.value=i.value===b.dataset.v?'':b.dataset.v;disparar(i);sincNovo(g)});
  return el;
 }
-function sincNovo(g){g.querySelectorAll('.vdp-jnovo').forEach(w=>{const i=w.querySelector('input[type=hidden]');const sg=w.querySelector('.vdp-seg');if(!i||!sg)return;sg.querySelectorAll('button').forEach(b=>{const on=b.dataset.v===i.value;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})})}
+function sincNovo(g){const ro=!g.querySelector('[data-acao="salvar"]');g.querySelectorAll('.vdp-jnovo').forEach(w=>{const i=w.querySelector('input[type=hidden]');const sg=w.querySelector('.vdp-seg');if(!i||!sg)return;sg.querySelectorAll('button').forEach(b=>{const on=b.dataset.v===i.value;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.disabled=ro})})}
 
 /* saída calculada só de leitura (não é campo: não grava nada) */
 function saidaCalc(it){return mk(`<div class="cmp vdp-jcalc" data-vdp-sai="${it.sai}"><label><span class="rot">${E(it.l)}</span></label><output aria-live="polite">—</output><span class="msg"></span></div>`)}
@@ -67224,10 +67344,17 @@ function marcarOrigem(el){
 }
 function marcarFieldsets(form){form.querySelectorAll(':scope>fieldset.sec,:scope .vdp-jmais fieldset.sec,:scope .vdp-jpasso fieldset.sec').forEach((fs,i)=>{if(fs.dataset.vdpFsi==null)fs.dataset.vdpFsi=String(i)})}
 
+/* funcionário JÁ cadastrado: o campo novo "Vale-transporte" aparece junto da remuneração, com o valor guardado, e é salvo com o resto do cadastro */
+function extraFunc(g,form){
+ const fs=[...form.querySelectorAll(':scope>fieldset.sec')].find(f=>/remunera/i.test(((f.querySelector('legend')||{}).textContent)||''));
+ const c=fs&&fs.querySelector('.campos');if(!c||c.querySelector('[data-campo="valeTransporte"]'))return;
+ const el=campoNovo(g,{k:'valeTransporte',novo:1,t:'seg',ops:SN,l:'Vale-transporte'});if(!el)return;
+ c.appendChild(el);sincNovo(g);
+}
 function compacta(g,mod,novo){
  const plano=PLANO[mod];
  const form=g.querySelector('#frm');if(!form)return;
- if(mod==='funcionarios'){if(!novo){delete g.dataset.vdpCompact;return}}
+ if(mod==='funcionarios'){if(!novo){delete g.dataset.vdpCompact;extraFunc(g,form);return}}
  else if(!plano){delete g.dataset.vdpCompact;return}
  /* a primeira vez: marca as origens (todos os fieldsets e campos de sempre) */
  if(!g.dataset.vdpCompact){
@@ -67272,7 +67399,8 @@ function passos(g,form){
   const pn=wrap.querySelector(':scope>.vdp-jpasso[data-p="'+i+'"]');if(!pn)return;
   if(p.grade){const gr=montarGrade(g,form,p.grade,pn);gr.classList.add('vdp-jgrade')}
   /* os fieldsets de sempre deste passo (os mesmos elementos) */
-  form.querySelectorAll('fieldset.sec').forEach(fs=>{const l=(fs.querySelector(':scope>legend')||{}).textContent||'';if(p.fs.includes(l.trim())&&fs.parentNode!==pn)pn.appendChild(fs)});
+  /* na ordem do passo (V246: antes ia na ordem do formulário e o passo 3 abria em "Férias", antes de jornada e pagamento) */
+  p.fs.forEach(nome=>{const fs=[...form.querySelectorAll('fieldset.sec')].find(x=>((x.querySelector(':scope>legend')||{}).textContent||'').trim()===nome);if(fs&&fs.parentNode!==pn)pn.appendChild(fs)});
   pn.querySelectorAll('fieldset.sec').forEach(fs=>{const q=[...fs.querySelectorAll('.cmp')].filter(c=>!c.hidden).length;fs.hidden=!q});
   if(p.resumo){let r=pn.querySelector(':scope>.vdp-jresumo');if(!r){r=document.createElement('div');r.className='vdp-jresumo';pn.insertBefore(r,pn.firstChild)}
    const sal=sens()?val(g,'salario'):'';
@@ -67573,10 +67701,10 @@ function vestirRelatorios(c,r){
   /* o menu "Ações do lançamento" (Visualizar, Imprimir, Enviar, Editar...) de cada linha da tabela de sempre também vem para a tabela do desenho */
   const temMenu=i=>!!tw.querySelector('tr[data-ri="'+i+'"] .jbl-m');
   const comAcoes=todas.some(({i})=>temMenu(i));
-  const linhas=vis.slice(0,st.lim||30).map(({x,i})=>{const ab=seguro(()=>linhaAbreRel(x),false);return{go:'',id:ab?'ri'+i:'',cels:cols.map((c,j)=>celula(c,x,j)).concat(comAcoes?[temMenu(i)?'<button type="button" class="vdp-ib" data-vdp-ac="relmenu" data-i="'+i+'" title="Ações" aria-label="Ações do lançamento" aria-haspopup="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg></button>':'']:[]),cls:ab?'vdp-abre':''}});
+  const linha=({x,i})=>{const ab=seguro(()=>linhaAbreRel(x),false);return{go:'',id:ab?'ri'+i:'',cels:cols.map((c,j)=>celula(c,x,j)).concat(comAcoes?[temMenu(i)?'<button type="button" class="vdp-ib" data-vdp-ac="relmenu" data-i="'+i+'" title="Ações" aria-label="Ações do lançamento" aria-haspopup="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg></button>':'']:[]),cls:ab?'vdp-abre':''}};   /* V246: a tabela recebe todas as linhas e só monta as que aparecem (Mostrar mais 30 → 60 → todas) */
   EXP.relt=()=>({nome:R0.n,titulo:R0.n,cols,rows:vis.map(({x})=>x)});
-  tab.innerHTML=tabela('relt',{tit:R0.n,nota:E(temPeriodo(R0)?periodoTxt():id==='r1'?'em '+dmy(hojeISO()):''),ph:'Pesquisar nos resultados',cols:cols.map(c=>({l:c.l,num:['moeda','num','hm'].includes(c.t)})).concat(comAcoes?[{l:''}]:[]),linhas,
-   total:tot?cols.map((c,i)=>i===0?'Total':c.k in tot?'<b>'+E(c.t==='moeda'&&!sens()?'—':fmt(c,tot[c.k]))+'</b>':'').concat(comAcoes?['']:[]):null,vazio:['Sem dados para estes filtros','Ajuste o período ou os filtros acima.'],rodE:'Mostrando '+Math.min(vis.length,st.lim||30)+' de '+vis.length,rodD:plural(g.rows.length,'linha','linhas')});
+  tab.innerHTML=tabela('relt',{tit:R0.n,nota:E(temPeriodo(R0)?periodoTxt():id==='r1'?'em '+dmy(hojeISO()):''),ph:'Pesquisar nos resultados',cols:cols.map(c=>({l:c.l,num:['moeda','num','hm'].includes(c.t)})).concat(comAcoes?[{l:''}]:[]),linhas:vis,linha,
+   total:tot?cols.map((c,i)=>i===0?'Total':c.k in tot?'<b>'+E(c.t==='moeda'&&!sens()?'—':fmt(c,tot[c.k]))+'</b>':'').concat(comAcoes?['']:[]):null,vazio:['Sem dados para estes filtros','Ajuste o período ou os filtros acima.'],rodE:'Mostrando '+Math.min(vis.length,st.lim)+' de '+vis.length,rodD:plural(g.rows.length,'linha','linhas')});
  }
  pane.insertBefore(box,pane.firstElementChild&&pane.firstElementChild.matches('.filtros')?pane.firstElementChild.nextSibling:pane.firstChild);
  box.insertAdjacentElement('afterend',tab);
@@ -67761,9 +67889,10 @@ function vestirDesligados(c,r){
   const pill=st.pill||'';
   const tipoDe=i=>i.d?TIPO_DESL(i.d.tipo):['Sem registro','cinza','out'];
   const pf=pill==='y'?(i=>String(i.u).slice(0,4)===Y):['ped','sjc','aco','exp'].includes(pill)?(i=>tipoDe(i)[2]===pill):()=>true;
-  const lista=pesq(info.filter(pf),st.q,i=>i.f.nome+' '+(i.f.cargo||'')).sort((a,b)=>String(b.u).localeCompare(String(a.u)));
-  const linhas=lista.map(i=>{const t=tipoDe(i);const res=i.d?(pagaRes(i.d)?'paga':'a pagar'):'—';
-   return{go:'#/ficha/'+i.f.id,cels:[dot(t[0],t[1]),'<b>'+E(i.f.nome)+'</b>',E(i.f.cargo||'—'),E(i.d?quem(i.d.criadoPor||i.d.lancadoPor):'—'),dm(i.u),res==='a pagar'?selo('a pagar','ambar'):res,'<b>'+E(tempoCasa(i.f,i.u||H))+'</b>']}});
+  const mkL=i=>{const t=tipoDe(i);const res=i.d?(pagaRes(i.d)?'paga':'a pagar'):'—';
+   return{go:'#/ficha/'+i.f.id,cels:[dot(t[0],t[1]),'<b>'+E(i.f.nome)+'</b>',E(i.f.cargo||'—'),E(i.d?quem(i.d.criadoPor||i.d.lancadoPor):'—'),dm(i.u),res==='a pagar'?selo('a pagar','ambar'):res,'<b>'+E(tempoCasa(i.f,i.u||H))+'</b>']}};
+  const lista=pesqC(info.filter(pf),st.q,i=>i.f.nome+' '+(i.f.cargo||''),mkL).sort((a,b)=>String(b.u).localeCompare(String(a.u)));
+  const linhas=lista.map(mkL);
   EXP.desl2=()=>({nome:'Funcionarios_desligados',titulo:'Funcionários desligados',cols:[{k:'m',l:'Motivo'},{k:'f',l:'Funcionário'},{k:'c',l:'Cargo'},{k:'u',l:'Último dia',t:'data'},{k:'r',l:'Rescisão'},{k:'t',l:'Tempo de casa'}],rows:lista.map(i=>({m:tipoDe(i)[0],f:i.f.nome,c:i.f.cargo||'',u:i.u,r:i.d?(pagaRes(i.d)?'paga':'a pagar'):'—',t:tempoCasa(i.f,i.u||H)}))});
   const nY=info.filter(i=>String(i.u).slice(0,4)===Y).length;
   return fks([{pri:1,rot:'Desligados',val:info.length,sub:anos.length?'desde '+anos[0]:'nenhum até agora'},
@@ -68001,6 +68130,11 @@ html.vis-vc .fvd.vdp-papel .fvd-rod-inst{font-size:9.6px;color:var(--vp-fr)}
  html.vis-vc #printDoc .fvd.vdp-papel .fvd-tb td{padding:5px 10px}
  html.vis-vc #printDoc .fvd.vdp-papel .fvd-meta{margin-top:4px;margin-bottom:10px;padding:6px 2px}
  html.vis-vc #printDoc .fvd.vdp-papel .fvd-nota,html.vis-vc #printDoc .fvd.vdp-papel .fvd-aviso{padding:6px 10px;margin-bottom:8px}
+ /* folha larga: o programa já a marca "paisagem", mas na base a regra de #printDoc.folha vence a de #printDoc.paisagem e ela saía em A4 retrato, cortada na direita; com a chave ela sai em A4 paisagem (a tabela inteira) e a tabela ocupa 100% da largura; só quebra uma palavra que sozinha não caiba na célula */
+ html.vis-vc body.vc-dpdoc.imprime-doc #printDoc.folha:has(.fvd.vdp-papel.paisagem){page:jbpaisagem}
+ html.vis-vc #printDoc .fvd.vdp-papel .fvd-tw{overflow:visible;max-width:100%}
+ html.vis-vc #printDoc .fvd.vdp-papel .fvd-tb{width:100%;max-width:100%}
+ html.vis-vc #printDoc .fvd.vdp-papel .fvd-tb th,html.vis-vc #printDoc .fvd.vdp-papel .fvd-tb td{overflow-wrap:break-word}
 }
 
 /* ---------- o cupom do DP (80 e 58 mm): letra de caixa de recibo moderna, pontilhado entre rótulo e valor, total em moldura ---------- */
@@ -68108,7 +68242,7 @@ const ligado=()=>document.documentElement.matches('.vis-vc');
 const seguro=(f,p)=>{try{const v=f();return v==null?p:v}catch(e){return p}};
 const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icone=n=>seguro(()=>ic(n),'');
-const N=s=>seguro(()=>semAcento(String(s||'')),String(s||'')).toLowerCase();
+const N=s=>seguro(()=>semAcento(String(s||'')),String(s||'')).replace(/[\u00a0\u202f\u2007]/g,' ').replace(/\(s\)/gi,'s').toLowerCase().replace(/r\$\s*/g,'r$').replace(/\s+/g,' ').trim();   /* V246: igual à do vidro-dp (espaço fixo, dia(s), R$) */
 
 /* ---------- período e atalhos dos relatórios ---------- */
 const CURTO={r1:'Relação de funcionários',r7:'Ponto e horas extras',r18:'Produção por funcionário',r19:'Vales',r20:'Folha do mês',r24:'Custo com pessoal',r10:'Férias',lanc:'Lançamentos do setor',r6:'Diário de ocorrências',r8:'Alimentação',r9:'Diárias',r11:'Afastamentos',r17:'Advertências',r16:'Resumo mensal',r4:'Admissões e desligamentos',r12:'Despesas com pessoal'};
@@ -68269,7 +68403,10 @@ function destaque(){
  quadro.innerHTML=itens.map(([l,v])=>`<div><span>${E(l)}</span><b>${E(v)}</b></div>`).join('');
  const tit=a.querySelector(':scope>.fvd-band-tit')||a.querySelector(':scope>.fvd-band');
  if(tit)tit.insertAdjacentElement('afterend',quadro);else a.insertBefore(quadro,a.firstChild);
- /* selo da situação: a "Folha" do próprio documento (recibo) ou a situação da folha do mês (holerite) */
+ /* selo da situação: a "Folha" do próprio documento (recibo) ou a situação da folha do mês (holerite).
+    V246: o selo (e o quadro de destaque) é SÓ VISUAL da tela do visualizador: aria-hidden, não é lido por leitor de tela, não faz parte do documento
+    (o texto oficial é o da folha de papel logo abaixo), é escondido na impressão/PDF e não guarda nem altera nada. "Aberta" só diz que a folha do mês
+    ainda não foi fechada; o holerite impresso é o mesmo de sempre. */
  let sit=((D.meta||[]).find(m=>m[0]==='Folha')||[])[1];
  if(!sit){const m=/_(\d{4}-\d{2})$/.exec(String(D.arquivo||''));if(m)sit=seguro(()=>folhaDo(m[1]).situacao,'')||seguro(()=>folhaFechada(m[1])?'Fechada':'Aberta','')}
  if(sit){const s=document.createElement('div');s.className='vdp-dest-sit';s.setAttribute('aria-hidden','true');s.dataset.sit=/abert/i.test(sit)?'aberta':'ok';s.innerHTML='<i></i>'+E(sit);quadro.insertAdjacentElement('beforebegin',s)}}
