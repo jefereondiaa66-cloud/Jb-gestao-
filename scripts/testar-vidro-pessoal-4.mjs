@@ -4,7 +4,7 @@
 // Documento oficial: o que muda é só o visual. Por isso o teste confere, com a chave ligada e desligada:
 //   1. dados fictícios (nenhum nome real) e chave desligada = documento e tela IDÊNTICOS aos de antes (HTML e estilos iguais aos de uma
 //      cópia do programa sem o bloco novo)
-//   2. com a chave: o HTML da folha é o mesmo, com uma só classe a mais (vdp-papel); o TEXTO COMPLETO, a ordem e os totais são iguais
+//   2. com a chave: o HTML da folha é o mesmo, com só duas marcas de classe a mais (vdp-papel na folha; V246: vdp-nq nas células curtas, para número e CPF não quebrarem no papel); o TEXTO COMPLETO, a ordem e os totais são iguais
 //      aos da chave desligada, para cada documento do DP (holerite, recibo, comprovantes de lançamento, férias, advertência, rescisão,
 //      contrato, relatórios de ponto/produção/vales); o objeto do documento (D) não muda
 //   3. o papel (impressão pelo navegador, @media print): mesma folha A4, texto igual e nunca mais páginas que antes
@@ -56,6 +56,8 @@ const nb = (s) => String(s).replace(/\s+/g, ' ').trim();
 const browser = await chromium.launch();
 let falhas = 0;
 const ok = (c, m) => { console.log(`  ${c ? '✔' : '✘'} ${m}`); if (!c) falhas++; };
+/* a folha com a chave tem a classe vdp-papel e, nas células curtas da tabela, a marca vdp-nq (só aparência: número, data e CPF não quebram no papel); fora isso o HTML é o mesmo */
+const semMarca = (h) => h.replace(' vdp-papel', '').replace(/ data-vdp-nq="1"/g, '').replace(/ class="vdp-nq"/g, '').replace(/ vdp-nq/g, '');
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const T0 = '2026-12-10T15:30:05-03:00';
 
@@ -134,7 +136,7 @@ try {
     const on = await ev(A, (c0) => { const D = window.__D[c0]; definirVidro(true); return new Promise((res) => setTimeout(() => { verDoc(D, c0 === 'adv' || c0 === 'contrato' || c0 === 'quinzena' ? {} : { formato: 'a4' }); setTimeout(() => { const el = document.getElementById('fvdDoc'); const cl = el.cloneNode(true); cl.querySelectorAll('.vdp-dest,.vdp-dest-sit').forEach((x) => x.remove()); const ex = [...el.querySelectorAll('.vdp-dest,.vdp-dest-sit')]; ex.forEach((x) => { x.style.display = 'none'; }); const inner = el.innerText.replace(/\s+/g, ' ').trim().toLowerCase(); ex.forEach((x) => { x.style.display = ''; }); const o = { html: cl.outerHTML, texto: cl.textContent.replace(/\s+/g, ' ').trim(), inner, json: JSON.stringify(D), papel: el.classList.contains('vdp-papel'), destaque: ex.map((x) => x.innerText.replace(/\s+/g, ' ').trim()), corpo: document.body.classList.contains('vc-dpdoc'), barra: !!document.querySelector('.fv-topo .vdp-pi'), topo: getComputedStyle(el, '::before').content }; res(o); }, 900); }, 600)); }, c);
     guarda[c] = { off, on };
     ok(on.papel && on.corpo && on.barra, `${nomeCaso[c]}: folha pintada (vdp-papel), barra do visualizador e classe do corpo`);
-    ok(on.html.replace(' vdp-papel', '') === off.html, `${nomeCaso[c]}: o HTML da folha é o mesmo (só a classe vdp-papel a mais)`);
+    ok(semMarca(on.html) === off.html, `${nomeCaso[c]}: o HTML da folha é o mesmo (só as classes vdp-papel e vdp-nq a mais)`);
     ok(on.texto === off.texto && on.texto.length > 80, `${nomeCaso[c]}: TEXTO COMPLETO igual com e sem a chave (${on.texto.length} caracteres)`);
     ok(on.inner === off.inner, `${nomeCaso[c]}: o texto como aparece na tela é o mesmo (sem diferença de maiúsculas)`);
     ok(on.json === off.json, `${nomeCaso[c]}: o objeto do documento (D) não muda`);
@@ -170,7 +172,7 @@ try {
     await ev(A, () => definirVidro(true)); await dormir(1500);
     const on = await ev(A, () => { const D = DOC_VER && DOC_VER.D; verDoc(D); return new Promise((res) => setTimeout(() => { const el = document.getElementById('fvdDoc'); res({ html: el.outerHTML, texto: el.textContent.replace(/\s+/g, ' ').trim(), json: JSON.stringify(D), papel: el.classList.contains('vdp-papel'), lado: !!document.querySelector('.vdp-lado') }); }, 900)); });
     REL[id] = { off, on };
-    ok(on.papel && on.html.replace(' vdp-papel', '') === off.html && on.texto === off.texto && on.json === off.json, `${id}: mesma folha e mesmo texto (${on.texto.length} caracteres), só o desenho muda`);
+    ok(on.papel && semMarca(on.html) === off.html && on.texto === off.texto && on.json === off.json, `${id}: mesma folha e mesmo texto (${on.texto.length} caracteres), só o desenho muda`);
   }
 
   console.log('\n5. o papel (impressão pelo navegador): mesma folha A4, mesmo texto, nunca mais páginas');

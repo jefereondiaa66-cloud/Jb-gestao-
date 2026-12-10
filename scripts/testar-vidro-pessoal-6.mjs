@@ -483,8 +483,8 @@ try {
     console.log('\n12. segurança: HTML digitado num cadastro não executa nada nos quadros do setor');
     const T = await abrir({ chave: true });
     const carga = '<img src=x onerror="window.__xss=(window.__xss||0)+1">';
-    await T.ev((c) => { window.__xss = 0; ['diario', 'horasExtras', 'vales', 'diarias', 'alimentacao', 'adicionais', 'producao', 'advertencias', 'exames', 'ferias', 'afastamentos', 'admissoes', 'desligamentos'].forEach((m) => { const r = (DATA[m] || [])[0]; if (!r) return; Object.keys(r).forEach((k) => { if (typeof r[k] === 'string' && !/(^id$|Id$|^data|^inicio|^fim|vigencia|situacao|^tipo$)/i.test(k) && !/^\d{4}-\d{2}-\d{2}/.test(r[k])) r[k] = c; }); }); }, carga);
-    await T.ir('painel', 2000); await T.abrirRel('lanc'); await dormir(1000);
+    await T.ev((c) => { window.__xss = 0; ['diario', 'horasExtras', 'vales', 'diarias', 'alimentacao', 'adicionais', 'producao', 'advertencias', 'exames', 'ferias', 'afastamentos', 'admissoes', 'desligamentos'].forEach((m) => { const r = (DATA[m] || [])[0]; if (!r) return; Object.keys(r).forEach((k) => { if (typeof r[k] === 'string' && !/(^id$|Id$|situacao)/.test(k)) r[k] = c; }); }); }, carga);   /* inclusive os campos de data (o caso real: diarias.dataSaida), só o id e a situação ficam */
+    await T.ir('painel', 2000); await T.abrirRel('lanc'); await dormir(1000); await T.ir('ia', 1500); await T.ir('painel', 1000);
     ok((await T.ev(() => window.__xss)) === 0, 'o texto com <img onerror> digitado nos lançamentos aparece como texto e NÃO executa nada (Início e relatório "Lançamentos do setor")');
     await T.fechar();
   }
