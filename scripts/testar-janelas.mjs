@@ -95,7 +95,7 @@ try {
   for (const m of ['vales', 'advertencias', 'diario', 'horasExtras', 'exames']) {
     await nav('#/' + m + '/novo');
     const el = await page.$('#camada textarea[data-k]');
-    if (el) await el.fill('texto ' + m);
+    if (el) { await el.evaluate((e) => { const d = e.closest('details'); if (d) d.open = true; }); /* no Vidro claro o campo extra fica em "Mais campos" */ await el.fill('texto ' + m); }
   }
   await nav('#/painel');
   const n5 = await ev(() => JAN.min.filter((g) => g.sujo).length);
