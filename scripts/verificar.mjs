@@ -1680,6 +1680,17 @@ teste('almox-foto-ja-existe', 'V246: a entrada do almoxarifado não pede de novo
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-foto-ja-existe-v246.mjs'), 'o teste no navegador da V246 roda na conferência automática');
 });
 
+teste('almox-fita-valor', 'V247: produto cujo valor é só o de referência (sem compra com preço) ganha "Corrigir valor" na ficha; a janela já traz o valor de hoje; o preço novo vale e a fonte antiga sai; sem valor e com compra seguem como antes', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes('const valorSoRefI=i=>') && app.includes('return !(e.eqc>0)&&+e.ref>0'), 'a regra do valor só de referência existe (sem compra com preço)');
+  assert.ok(app.includes("const semValorI=i=>{if(!i)return false;const xc=cmbInfo(i);if(xc&&xc.cm>0)return false;const e=estI(i.id);return !(e.eqc>0)&&!(+e.ref>0)};"), 'a regra de "sem valor" não mudou');
+  assert.ok(app.includes('Corrigir valor</button>') && app.includes("(soRef?' (referência)':'')"), 'a ficha tem o botão e o aviso de referência');
+  assert.ok(app.includes("it&&valorSoRefI(it)?+it.custoRef:''") && app.includes("'Corrigir o valor · '"), 'a janela do valor já vem com o valor de hoje');
+  assert.ok(app.includes("if(i.custoRefFonte)st.custoRefFonte='Valor informado no estoque em '+fData(hoje());"), 'o preço novo troca a fonte antiga');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
+  if (ci) assert.ok(ci.includes('node scripts/testar-almox-fita-valor-v247.mjs'), 'o teste no navegador da V247 roda na conferência automática');
+});
+
 teste('almox-funcionarios', 'V229: cadastro próprio de Funcionários do almoxarifado (nada vem do Setor Pessoal); a saída de EPI digita o nome, o nome ou o sobrenome e vai direto para a ficha da pessoa; material comum pode ou não ter pessoa; entrega antiga com funcionário do Pessoal continua aparecendo', () => {
   const app = ler('app/jb-gestao.html');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';

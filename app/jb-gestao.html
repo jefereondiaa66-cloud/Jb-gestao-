@@ -22265,6 +22265,10 @@ const estI=id=>calcAlm()[id]||VZ;
 /* V176 (25/11/2026): produto ligado ao Setor de Combustível: o saldo e o valor dele ficam no estoque do Combustível */
 const cmbInfo=i=>{try{return i&&i.produtoSetorId&&window.JB_ESTOQUE&&JB_ESTOQUE.infoCmb?JB_ESTOQUE.infoCmb(i):null}catch(e){return null}};
 const semValorI=i=>{if(!i)return false;const xc=cmbInfo(i);if(xc&&xc.cm>0)return false;const e=estI(i.id);return !(e.eqc>0)&&!(+e.ref>0)};
+/* V247 (11/12/2026): produto cujo valor é SÓ o de referência (estimativa ou pesquisa, sem compra lançada com preço e sem custo do
+   Combustível). Ele não é "sem valor", então não tinha o botão "Pôr valor" e a pessoa não achava como pôr o preço certo (caso da Fita PET:
+   R$ 150 de pesquisa na internet × 100 rolos = R$ 15.000 no estoque). Agora a ficha oferece "Corrigir valor". */
+const valorSoRefI=i=>{if(!i)return false;const xc=cmbInfo(i);if(xc&&xc.cm>0)return false;const e=estI(i.id);return !(e.eqc>0)&&+e.ref>0};
 const temMin=i=>i&&i.minimo!==''&&i.minimo!=null&&!isNaN(+i.minimo);
 function sitItem(i){if(!ativo(i))return 'Inativo';const e=estI(i.id);if(temMin(i)&&e.saldo<+i.minimo)return 'Abaixo do mínimo';return e.saldo>0?'Com saldo':'Sem saldo'}
 const COR_IT={'Inativo':'','Abaixo do mínimo':'pe','Com saldo':'ok','Sem saldo':''};
@@ -24634,15 +24638,15 @@ function abaLancPr(cp,sc){
 /* ---------- ficha do produto: saldo, dados, últimos lançamentos e as ações ----------
    V146: produto sem valor mostra "Pôr valor"; produto sem foto mostra "Tirar foto" (no almoxarifado todo material tem foto). */
 function fichaPr(id){
- const i=ITEM(id);if(!i)return;const e=estI(id);const p=ativo(i)?repI(i):null;const sv=ativo(i)&&semValorI(i);const edI=pode('almItens','e');
+ const i=ITEM(id);if(!i)return;const e=estI(id);const p=ativo(i)?repI(i):null;const sv=ativo(i)&&semValorI(i);const soRef=ativo(i)&&valorSoRefI(i);const edI=pode('almItens','e');
  const movs=movsAlm().filter(m=>m.itemId===id).slice(-8).reverse();
  /* V172: a entrada ou saída sem compra se edita por completo daqui também */
  const ajEd=m=>{if(!pode('almAjustes','e')||!/^a/.test(String(m.k||'')))return null;const a=DATA.almAjustes.find(x=>x.id===String(m.k).slice(1));return a&&!a.inventarioId?a:null};
  const kv=(l,v)=>v===''||v==null?'':`<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`;
  modalPr(i.nome,`<div class="apr-fi">${temFotoI(i)?`<div class="apr-fi-ft">${fotoPr(i)}</div>`:''}<div class="apr-fi-sd"><small>Tem agora</small><b>${esc(qtdUn(e.saldo,i))}</b>${e.emp?`<small>${esc(qtdUn(e.emp,i))} emprestado(s)</small>`:''}${sv?'<em class="apr-sv">Sem valor</em>':''}</div></div>
   <div class="apr-kv">${kv('Código',i.codigo)}${kv('Estoque',NOME_ESC[escI(i)])}${kv('Grupo',nomeGrupo(i.grupoId)||'—')}${kv('Categoria',i.categoria)}${ehCoz(i)?kv('Tipo',i.tipoCoz||'—'):''}${kv('Marca',i.marca)}${kv('Local',i.local)}${kv('Especificação',i.especificacao)}${i.categoria==='EPI'?kv('Nº do CA',i.ca||'—'):''}
-   ${kv('Custo médio',sv?'sem valor':fMoeda(e.cm))}${kv('Valor em estoque',sv?'sem valor':fMoeda(e.valor))}${temMin(i)?kv('Mínimo',qtdUn(+i.minimo,i)):''}${p&&p.comprar>0?kv('Comprar',qtdUn(p.comprar,i)):''}</div>
-  <div class="apr-fi-ac">${sv&&edI?`<button type="button" class="btn pri apr-pv" data-f="valor">${ic('moeda')}Pôr valor</button>`:''}${edI&&APP.assets?`<label class="btn" style="cursor:pointer">${ic('camera')}${temFotoI(i)?'Trocar foto':'Tirar foto'}<input type="file" accept="image/*" capture="environment" hidden data-ffoto></label>`:''}${pode('almSaida','e')&&ativo(i)&&(e.disp>0||(cmbInfo(i)&&cmbInfo(i).saldo>0))?`<button type="button" class="btn${sv?'':' pri'}" data-f="${e.disp>0?'sai':'saicmb'}">${ic('saida')}Saída</button>`:''}${pode('almAjustes','e')&&ativo(i)?`<button type="button" class="btn" data-f="ent">${ic('entrada')}Entrada</button>`:''}<button type="button" class="btn" data-f="ed">${ic('editar')}Editar cadastro</button>${ativo(i)&&pode('almAjustes','e')&&pode('almItens','e')&&!cmbInfo(i)?`<button type="button" class="btn" data-f="dup">${ic('saida')}Cadastro duplicado</button>`:''}<button type="button" class="btn" data-f="mov">${ic('lupa')}Todas as movimentações</button></div>
+   ${kv('Custo médio',sv?'sem valor':fMoeda(e.cm)+(soRef?' (referência)':''))}${kv('Valor em estoque',sv?'sem valor':fMoeda(e.valor)+(soRef?' (referência)':''))}${temMin(i)?kv('Mínimo',qtdUn(+i.minimo,i)):''}${p&&p.comprar>0?kv('Comprar',qtdUn(p.comprar,i)):''}</div>
+  <div class="apr-fi-ac">${sv&&edI?`<button type="button" class="btn pri apr-pv" data-f="valor">${ic('moeda')}Pôr valor</button>`:soRef&&edI?`<button type="button" class="btn pri apr-pv" data-f="valor">${ic('moeda')}Corrigir valor</button>`:''}${edI&&APP.assets?`<label class="btn" style="cursor:pointer">${ic('camera')}${temFotoI(i)?'Trocar foto':'Tirar foto'}<input type="file" accept="image/*" capture="environment" hidden data-ffoto></label>`:''}${pode('almSaida','e')&&ativo(i)&&(e.disp>0||(cmbInfo(i)&&cmbInfo(i).saldo>0))?`<button type="button" class="btn${sv?'':' pri'}" data-f="${e.disp>0?'sai':'saicmb'}">${ic('saida')}Saída</button>`:''}${pode('almAjustes','e')&&ativo(i)?`<button type="button" class="btn" data-f="ent">${ic('entrada')}Entrada</button>`:''}<button type="button" class="btn" data-f="ed">${ic('editar')}Editar cadastro</button>${ativo(i)&&pode('almAjustes','e')&&pode('almItens','e')&&!cmbInfo(i)?`<button type="button" class="btn" data-f="dup">${ic('saida')}Cadastro duplicado</button>`:''}<button type="button" class="btn" data-f="mov">${ic('lupa')}Todas as movimentações</button></div>
   <h4 class="apr-h4">Últimos lançamentos</h4>${movs.length?`<div class="apr-mv">${movs.map(m=>`<div><span>${esc(fData(m.data))}</span><b class="${m.q<0?'sai':'ent'}">${m.q<0?'−':'+'}${esc(qtdUn(Math.abs(m.q),i))}</b><small>${esc(m.rot||m.tipo)}${m.doc?' · '+esc(m.doc):''}</small>${ajEd(m)?`<button type="button" class="btn min" data-edaj="${esc(ajEd(m).id)}">${ic('editar')}Editar</button>`:m.href?`<button type="button" class="btn min" data-go="${esc(m.href)}">Ver</button>`:''}</div>`).join('')}</div>`:'<p class="ajuda">Nenhum lançamento ainda.</p>'}`,'',null,
   {depois:v=>{$$('[data-f]',v).forEach(b=>b.onclick=()=>{v.remove();const f=b.dataset.f;
     if(f==='sai')modalLancPr('saida',id);else if(f==='saicmb')saidaCmbPr(id);else if(f==='dup')modalDuplicadoPr(id);else if(f==='ent')modalLancPr('entrada',id);else if(f==='valor')modalValorPr([id]);else if(f==='ed')JBNAV.ir('#/almItens/'+id);else{UM2.item=id;UM2.cat='';UM2.tipo='';UM2.de='';UM2.ate='';UM2.esc='';JBNAV.ir('#/almMov')}});
@@ -25445,9 +25449,10 @@ function modalValorPr(ids,ajs){
  if(!pode('almItens','e')){toast('Seu perfil não altera o valor dos produtos.','erro');return}
  const its=[...new Set(ids||[])].map(ITEM).filter(Boolean);if(!its.length){toast('Este lançamento já tem valor.','ok');return}
  const compras=id=>DATA.almEntradas.filter(e=>(e.itens||[]).some(l=>l.itemId===id&&semPreco(l)));
- const sug=id=>{const a=(ajs||[]).concat(DATA.almAjustes).find(x=>x.itemId===id&&+x.precoUnit>0);return a?+a.precoUnit:''};
- modalPr(its.length>1?'Pôr o valor dos produtos':'Pôr o valor · '+its[0].nome,`<p class="ajuda" style="margin:0 0 10px">O preço de uma unidade (pela pesquisa ou pela nota). Ele passa a valer no estoque, nos lançamentos e nas saídas que ficaram sem valor.</p>
-  ${its.map(i=>{const e=estI(i.id);const cs=compras(i.id);const s=sug(i.id);return `<div class="apr-vl"><div><b>${esc(i.nome)}</b><small>${esc([i.codigo,fQtd(e.saldo)+' '+un(i.unidade)+' no estoque'].filter(Boolean).join(' · '))}</small>${cs.length?`<small class="apr-vl-c">Compra sem preço: ${cs.map(x=>`<a href="#/almEntrada/${esc(x.id)}/editar">${esc(fData(x.data)+' · '+nomeFornA(x.fornecedorId))}</a>`).join(', ')}. O preço da compra é posto nela.</small>`:''}</div>
+ const sug=id=>{const a=(ajs||[]).concat(DATA.almAjustes).find(x=>x.itemId===id&&+x.precoUnit>0);if(a)return +a.precoUnit;const it=ITEM(id);return it&&valorSoRefI(it)?+it.custoRef:''}; /* V247: sem preço de lançamento, já vem o valor de referência de hoje para corrigir */
+ const soRef1=its.length===1&&valorSoRefI(its[0]);
+ modalPr(its.length>1?'Pôr o valor dos produtos':(soRef1?'Corrigir o valor · ':'Pôr o valor · ')+its[0].nome,`<p class="ajuda" style="margin:0 0 10px">O preço de uma unidade (pela pesquisa ou pela nota). Ele passa a valer no estoque, nos lançamentos e nas saídas que ficaram sem valor.</p>
+  ${its.map(i=>{const e=estI(i.id);const cs=compras(i.id);const s=sug(i.id);return `<div class="apr-vl"><div><b>${esc(i.nome)}</b><small>${esc([i.codigo,fQtd(e.saldo)+' '+un(i.unidade)+' no estoque'].filter(Boolean).join(' · '))}</small>${valorSoRefI(i)?`<small class="apr-vl-c">Hoje vale ${esc(fMoeda(+i.custoRef))} por ${esc(un(i.unidade))} (valor de referência${i.custoRefFonte?': '+esc(i.custoRefFonte):''}), não é preço de compra. Ponha o preço certo.</small>`:''}${cs.length?`<small class="apr-vl-c">Compra sem preço: ${cs.map(x=>`<a href="#/almEntrada/${esc(x.id)}/editar">${esc(fData(x.data)+' · '+nomeFornA(x.fornecedorId))}</a>`).join(', ')}. O preço da compra é posto nela.</small>`:''}</div>
    <label class="apr-vl-in"><span>R$ por ${esc(un(i.unidade))}</span><input data-vl="${esc(i.id)}" data-masc="moeda" inputmode="decimal" placeholder="0,00" value="${esc(s===''?'':fMoedaCampo(s))}" aria-label="Valor de uma unidade de ${esc(i.nome)}"></label></div>`}).join('')}`,'Salvar valor',async v=>{
   const vals=[];for(const inp of $$('[data-vl]',v)){const s=String(inp.value||'').trim();if(!s)continue;const p=+lerMoeda(s);if(!(p>0)){toast('Valor inválido em '+nomeItem(ITEM(inp.dataset.vl))+'.','erro');return false}vals.push([inp.dataset.vl,Math.round(p*10000)/10000])}
   if(!vals.length){toast('Informe o valor de pelo menos um produto.','erro');return false}
@@ -25456,7 +25461,7 @@ function modalValorPr(ids,ajs){
 }
 async function porValorItem(id,p){
  const i=ITEM(id);if(!i)return 0;
- const st={...clone(i),custoRef:p};const er=Object.values(conferirRegistro('almItens',st).erros);if(er.length)throw new Error(nomeItem(i)+': '+er[0]);
+ const st={...clone(i),custoRef:p};if(i.custoRefFonte)st.custoRefFonte='Valor informado no estoque em '+fData(hoje());const er=Object.values(conferirRegistro('almItens',st).erros);if(er.length)throw new Error(nomeItem(i)+': '+er[0]);
  await gravarRegistro('almItens',st,clone(i),false);
  /* as saídas deste produto que saíram sem valor (custo zero) ganham o valor agora */
  const zero=l=>l&&l.itemId===id&&!(+l.custoUnit>0)&&!(+l.custoTotal>0);let n=0;
@@ -25743,7 +25748,7 @@ html .resumo>div.apr-res-b.tem{border-color:var(--at,#b26a00)!important}html .re
 .apr-epi-t{font-style:normal;font-size:10.5px;font-weight:700;color:#fff;background:var(--brasa,#A3461F);border-radius:5px;padding:1px 5px;vertical-align:2px}
 .apr-vl{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--linha,#E8E1DA)}
 .apr-vl b{display:block;overflow-wrap:anywhere}.apr-vl small{display:block;font-size:12px;color:var(--fraco,#7a7068)}.apr-vl-c{margin-top:3px}
-.apr-vl-in{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--fraco,#7a7068)}.apr-vl-in input{min-height:44px;font-size:16px;text-align:right}
+.apr-vl-in{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--fraco,#7a7068)}.apr-vl-in input{min-height:44px;font-size:16px;text-align:right;color:var(--tinta,#1b1b1b)}
 @media (max-width:520px){.apr-vl{grid-template-columns:1fr}}
 .apr-rs{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;background:var(--branco,#fff);border:1px solid var(--linha,#E8E1DA);border-radius:14px;color:inherit;text-decoration:none}
 .apr-rs:hover{border-color:var(--brasa,#A3461F)}.apr-rs.and{box-shadow:inset 3px 0 0 var(--brasa,#A3461F)}
