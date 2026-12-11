@@ -2763,6 +2763,53 @@ teste('contas-receber', 'V243: Contas a receber no Setor Financeiro — módulo 
   if (ci) assert.ok(ci.includes('node scripts/testar-contas-receber.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('almox-custo-medio', 'V248: custo médio do almoxarifado é ponderado móvel — a cada compra com preço, (saldo × custo atual + compra) ÷ (saldo + comprado); o que já saiu não pesa; referência entra na média; só muda o cálculo', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('let MA={b:null,v:null};'), f = app.indexOf('const estI=id=>calcAlm()[id]||VZ;');
+  assert.ok(i > 0 && f > i, 'bloco calcAlm encontrado');
+  const mk = (DATA) => new Function('DATA', 'CA', 'window', 'soma', 'r2', 'r3', app.slice(i, f) + ';return calcAlm;')(DATA, 'almEntradas', {}, (a, fn) => a.reduce((t, x) => t + fn(x), 0), (x) => Math.round(x * 100) / 100, (x) => Math.round(x * 1000) / 1000);
+  const base = () => ({ almEntradas: [], almSaidas: [], almDevolucoes: [], almAjustes: [], almEpis: [], almEmprestimos: [], almItens: [], clCtrl: null, estoqueMov: null });
+  const ent = (id, data, itens, frete = 0) => ({ id, data, criadoEm: data + 'T10:00:00Z', itens, frete });
+  const perto = (a, b, m) => assert.ok(Math.abs(a - b) < 0.005, `${m}: ${a} ≠ ${b}`);
+  let D, r;
+  /* estoque que veio da contagem (referência) entra na média com a primeira compra: (2×75 + 4×170) ÷ 6 */
+  D = base(); D.almItens = [{ id: 'x', custoRef: 75 }];
+  D.almAjustes = [{ itemId: 'x', tipo: 'entrada', qtd: 2, data: '2026-11-25', criadoEm: '2026-11-25T09:00:00Z' }];
+  D.almEntradas = [ent('e1', '2026-12-11', [{ itemId: 'x', qtd: 4, preco: 170 }])];
+  r = mk(D)().x; perto(r.cm, 138.3333, 'referência na média'); perto(r.valor, 830, 'valor'); assert.equal(r.saldo, 6); perto(r.cmAcum, 170, 'média antiga continua disponível'); assert.equal(r.eqc, 4);
+  /* o que já saiu não pesa: 10 a 10, saem 10, entram 10 a 20 → 20 */
+  D = base(); D.almEntradas = [ent('a', '2026-11-01', [{ itemId: 'x', qtd: 10, preco: 10 }]), ent('b', '2026-12-01', [{ itemId: 'x', qtd: 10, preco: 20 }])];
+  D.almSaidas = [{ id: 's', data: '2026-11-20', criadoEm: '2026-11-20T10:00:00Z', itens: [{ itemId: 'x', qtd: 10 }] }];
+  perto(mk(D)().x.cm, 20, 'o que saiu não pesa');
+  /* saiu parte: 10 a 10, saem 4, entram 6 a 20 → (6×10 + 6×20) ÷ 12 = 15 */
+  D = base(); D.almEntradas = [ent('a', '2026-11-01', [{ itemId: 'x', qtd: 10, preco: 10 }]), ent('b', '2026-12-01', [{ itemId: 'x', qtd: 6, preco: 20 }])];
+  D.almSaidas = [{ id: 's', data: '2026-11-20', criadoEm: '2026-11-20T10:00:00Z', itens: [{ itemId: 'x', qtd: 4 }] }];
+  r = mk(D)().x; perto(r.cm, 15, 'saiu parte'); assert.equal(r.saldo, 12);
+  /* frete rateado entra no custo da compra */
+  D = base(); D.almEntradas = [ent('a', '2026-11-01', [{ itemId: 'x', qtd: 10, preco: 10 }], 20)];
+  perto(mk(D)().x.cm, 12, 'frete');
+  /* estoque sem valor nenhum não dilui a compra */
+  D = base(); D.almItens = [{ id: 'x' }]; D.almAjustes = [{ itemId: 'x', tipo: 'entrada', qtd: 8, data: '2026-11-01', criadoEm: '2026-11-01T09:00:00Z' }];
+  D.almEntradas = [ent('a', '2026-12-01', [{ itemId: 'x', qtd: 4, preco: 10 }])];
+  r = mk(D)().x; perto(r.cm, 10, 'sem valor não dilui'); assert.equal(r.saldo, 12);
+  /* entrada sem preço, ajuste e EPI não mexem no custo */
+  D = base(); D.almEntradas = [ent('a', '2026-11-01', [{ itemId: 'x', qtd: 10, preco: 10 }]), ent('b', '2026-11-05', [{ itemId: 'x', qtd: 5, preco: '' }])];
+  D.almAjustes = [{ itemId: 'x', tipo: 'saida', qtd: 1, data: '2026-11-06', criadoEm: '2026-11-06T10:00:00Z' }];
+  D.almEpis = [{ itemId: 'x', qtd: 2, data: '2026-11-07', criadoEm: '2026-11-07T10:00:00Z' }];
+  r = mk(D)().x; perto(r.cm, 10, 'sem preço, ajuste e EPI'); assert.equal(r.saldo, 12);
+  /* estoque zerado: a compra nova vale o preço novo, o custo antigo não volta */
+  D = base(); D.almItens = [{ id: 'x', custoRef: 5 }];
+  D.almEntradas = [ent('a', '2026-11-01', [{ itemId: 'x', qtd: 3, preco: 8 }]), ent('b', '2026-12-01', [{ itemId: 'x', qtd: 3, preco: 12 }])];
+  D.almSaidas = [{ id: 's', data: '2026-11-20', criadoEm: '2026-11-20T10:00:00Z', itens: [{ itemId: 'x', qtd: 3 }] }];
+  perto(mk(D)().x.cm, 12, 'estoque zerado');
+  /* item só com referência segue valendo a referência; "sem compra com preço" não mudou */
+  D = base(); D.almItens = [{ id: 'y', custoRef: 7 }]; D.almAjustes = [{ itemId: 'y', tipo: 'entrada', qtd: 5, data: '2026-11-01', criadoEm: '2026-11-01T09:00:00Z' }];
+  r = mk(D)().y; perto(r.cm, 7, 'só referência'); perto(r.valor, 35, 'valor da referência'); assert.equal(r.eqc, 0);
+  /* só o cálculo mudou: nada grava, as requisições já gravadas guardam o custo da hora, e as regras de "sem valor" seguem iguais */
+  assert.ok(app.includes("const semValorI=i=>{if(!i)return false;const xc=cmbInfo(i);if(xc&&xc.cm>0)return false;const e=estI(i.id);return !(e.eqc>0)&&!(+e.ref>0)};"), 'regra de "sem valor" intacta');
+  assert.ok(app.includes('const cu=velho&&+velho.custoUnit>0?+velho.custoUnit:Math.round(estI(l.itemId).cm*10000)/10000;return{itemId:l.itemId,qtd:q,custoUnit:cu,custoTotal:r2(q*cu)}'), 'requisição grava o custo médio do momento');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
