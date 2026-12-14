@@ -2810,6 +2810,26 @@ teste('almox-custo-medio', 'V248: custo médio do almoxarifado é ponderado móv
   assert.ok(app.includes('const cu=velho&&+velho.custoUnit>0?+velho.custoUnit:Math.round(estI(l.itemId).cm*10000)/10000;return{itemId:l.itemId,qtd:q,custoUnit:cu,custoTotal:r2(q*cu)}'), 'requisição grava o custo médio do momento');
 });
 
+teste('almox-entradas-saidas', 'V250: relatório gerencial de entradas e saídas do almoxarifado (dia a dia) é só consulta — bloco próprio, não grava nem apaga nada, não muda de tela pelo hash, usa JBNAV, só acrescenta a rota, a aba e o atalho; transferência e acerto de contagem ficam de fora; unidade de medida nunca é somada com outra', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<script id="alm-es-v250">'), f = app.indexOf('</script>', i);
+  assert.ok(i > 0 && f > i, 'bloco alm-es-v250 encontrado');
+  assert.equal(app.split('<script id="alm-es-v250">').length - 1, 1, 'o bloco existe uma vez só');
+  const b = app.slice(i, f), semCom = b.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/\b(gravar|salvar|salvarReg|apagar|excluir|remover|atualizarReg|criarReg)\w*\s*\(/.test(semCom), 'o relatório não chama nenhuma rotina que grava, apaga ou muda registro');
+  assert.ok(!/DATA\.\w+\s*(=[^=]|\.push\(|\.splice\(|\.unshift\(|\.pop\(|\.shift\(|\.sort\()/.test(semCom.replace(/\(DATA\.\w+\|\|\[\]\)/g, '')), 'o relatório não altera nenhuma coleção do sistema');
+  assert.ok(!/location\.(hash|replace|assign)\s*=|history\.(back|go|pushState|replaceState)\(/.test(semCom), 'a navegação passa só pelo JBNAV');
+  assert.ok(semCom.includes("const ROTA='almRelES';") && semCom.includes('TELAS_V[ROTA]=') && semCom.includes('Object.assign(PERM,{[ROTA]:'), 'rota e permissão ligadas pelo bloco, sem mexer nas existentes');
+  assert.ok(semCom.includes('S.almox.abas=function(){') && semCom.includes('TELAS_V.almRel=function(el){'), 'aba e atalho acrescentados por cima das telas existentes (nada reescrito)');
+  assert.ok(/if\(a\.inventarioId\)\{falt\.acertos\.push/.test(semCom), 'acerto de contagem do inventário não é movimento');
+  assert.ok(semCom.includes('movsAlmSaldo') && /falt\.transf\.push/.test(semCom) && !/lado:'(ent|sai)',sub:'transf/.test(semCom), 'transferência entre setores só é contada no aviso do rodapé, nunca vira entrada ou saída');
+  assert.ok(semCom.includes('if(!e||e.cancelado)return;'), 'compra cancelada não aparece');
+  assert.ok(semCom.includes("lado:'dev'") && !/lado:'sai',sub:'dev'/.test(semCom), 'devolução é um bloco à parte, não é descontada das saídas');
+  assert.ok(semCom.includes("const m=new Map();L.forEach(x=>m.set(x.un||'—',(m.get(x.un||'—')||0)+x.qtd));"), 'quantidade é somada por unidade de medida');
+  assert.ok(/vt:sp\?null:/.test(semCom) && /vu:c>0\?c:null/.test(semCom), 'sem preço fica "sem valor" (null), nunca zero inventado');
+  assert.ok(/pode\(ROTA\)/.test(semCom), 'só abre para quem já vê o Relatórios do Almoxarifado');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
