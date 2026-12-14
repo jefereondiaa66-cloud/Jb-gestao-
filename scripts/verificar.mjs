@@ -2772,6 +2772,47 @@ teste('motorista-excluir', 'V253: motorista e caçamba do cadastro do barro pode
   if (ci) assert.ok(ci.includes('node scripts/testar-motorista-excluir-v253.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('despesa-combustivel-v254', 'V254: "Despesa com combustível" mostra também, a partir de 01/12/2026, os abastecimentos da bomba para veículo de entrega, administrativo e do dono (só leitura, nada gravado nem duplicado; máquina da fábrica, diesel do barro e terceiros ficam de fora); pesquisa, filtros, últimos lançamentos e relatório; lançamento curto só nos novos', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  /* o critério da bomba, rodado de verdade */
+  const ini = app.indexOf("const DC_BOMBA_DESDE='2026-12-01';"), fim = app.indexOf('window.dcBombaV254=', ini);
+  assert.ok(ini > 0 && fim > ini, 'existe o critério da bomba');
+  const L = { a: { id: 'a', nome: 'Caminhão', setorTrabalho: 'Entrega' }, b: { id: 'b', nome: 'Carro' }, c: { id: 'c', nome: 'Pá' }, d: { id: 'd', nome: 'Saveiro', setorTrabalho: 'Administrativo' } };
+  const f = new Function('LOCAL', 'nomeLocal', 'PROD', 'nomeProduto', 'fQtd', app.slice(ini, fim) + '; return {ehAbastForaFabrica, linhaBombaDC};');
+  const { ehAbastForaFabrica: eh, linhaBombaDC: linha } = f((id) => L[id], (l) => l.nome, () => ({ nome: 'Diesel S500' }), (p) => p.nome, (q) => String(q));
+  const base = { setor: 'combustivel', data: '2026-12-08', custoTotal: 10, quantidade: 5, unidade: 'L' };
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo da empresa (entrega e administrativo)', localId: 'a' }), true, 'veículo da empresa');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo do dono', localId: 'b', usoDono: 'Trabalho' }), true, 'veículo do dono');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo do dono', localId: 'b', usoDono: 'Passeio' }), true, 'veículo do dono (passeio) também aparece, é despesa fora da fábrica');
+  assert.equal(eh({ ...base, abastecidoEm: 'Máquina da fábrica', localId: 'a' }), true, 'caminhão de entrega lançado como máquina da fábrica');
+  assert.equal(eh({ ...base, abastecidoEm: 'Máquina da fábrica', localId: 'd' }), true, 'carro administrativo');
+  assert.equal(eh({ ...base, abastecidoEm: 'Máquina da fábrica', localId: 'c' }), false, 'pá carregadeira é da fábrica');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo da extração do barro', localId: 'a' }), false, 'diesel do barro fica no Setor do Barro');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo da empresa (entrega e administrativo)', avulsoBarro: true }), false, 'avulso do barro');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo de terceiro' }), false, 'terceiro tem painel próprio');
+  assert.equal(eh({ ...base, abastecidoEm: 'Fornecedor de lenha', combLenha: { fornecedorNome: 'x' } }), false, 'fornecedor de lenha tem painel próprio');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo da empresa (entrega e administrativo)', localId: 'a', data: '2026-11-30' }), false, 'só de 01/12/2026 em diante');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo da empresa (entrega e administrativo)', localId: 'a', setor: 'lenha' }), false, 'só do Setor de Combustível');
+  const r = linha({ ...base, id: 'x1', abastecidoEm: 'Veículo da empresa (entrega e administrativo)', localId: 'a', operador: 'Fulano', custoTotal: 779 });
+  assert.equal(r.bomba, true); assert.equal(r.valor, 779); assert.equal(r.categoria, 'Bomba · entrega'); assert.equal(r.motorista, 'Fulano');
+  /* só leitura: o trecho da bomba não grava nada e a tela abre o abastecimento de origem */
+  const bloco = app.slice(ini, app.indexOf('function dcLinhas()', fim));
+  assert.ok(!/gravar\(|aplicar\(|\.insert\(|DATA\.consumos\s*=|DATA\.fTitulos\s*=/.test(bloco), 'só lê: não grava nada');
+  assert.ok(app.includes("const hrefDC=t=>t.bomba?'#/consumos/'+t.id:'#/fTitulos/'+t.id;"), 'tocar na linha da bomba abre o abastecimento');
+  /* o critério do diesel do barro, no painel, continua no lugar */
+  assert.ok(app.includes("const ent=cb?(DATA.fTitulos||[]).filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&"), 'painel: o diesel do barro continua de fora');
+  assert.ok(app.includes('const entAll=[...ent,...(cb&&window.dcBombaV254?window.dcBombaV254():[])];'), 'painel do Combustível soma a bomba');
+  /* tela: pesquisa, períodos, origem, últimos lançamentos e relatório */
+  for (const s of ['class="dc-busca"', "DC_PERS=[['tudo','Todo o período']", "'dc-orig'", '<h3>Últimos lançamentos', 'function relDespComb(L,rot)', "baseRel('RELATÓRIO DE DESPESA COM COMBUSTÍVEL'"]) assert.ok(app.includes(s), 'tela: ' + s);
+  /* lançamento curto: só para o novo aberto pela Despesa com combustível (marca rapidoComb), ficha completa em qualquer outro caso */
+  assert.ok(app.includes("condicaoT:'À vista (já pago)',rapidoComb:true}};JBNAV.ir('#/fTitulos/novo')"), 'o botão Lançar abre o lançamento curto');
+  assert.ok(app.includes('f.sh=r=>(r.criadoEm||!r.rapidoComb||(k===\'contaId\'&&!r.contaId))&&(!s0||s0(r))'), 'campos técnicos só escondidos no lançamento novo; a conta aparece se não houver Caixa');
+  assert.ok(app.includes("['cnpjCpf','prioridade'].forEach(k=>"), 'CNPJ e prioridade também ficam escondidos no lançamento curto');
+  assert.ok(ler('scripts/testar-despesa-combustivel-v254.mjs').includes('V254'), 'teste no navegador da V254');
+  if (ci) assert.ok(ci.includes('node scripts/testar-despesa-combustivel-v254.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {
   const app = ler('app/jb-gestao.html');
   assert.ok(app.includes("'ctlGuia'") && app.includes("{r:'#/ctlGuia',m:'ctlGuia',ic:'livro',l:'Guia do controller'}"), 'rota e aba ctlGuia registradas no setor');

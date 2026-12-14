@@ -14324,13 +14324,14 @@ function inicioConsumoV(c,s){
   const e=Object.entries(g).sort((a,b)=>a[0].localeCompare(b[0],'pt-BR'));return e.length?e.map(([n,v])=>esc(n.replace(/^Diesel\s+/i,''))+' '+fMoeda(v)).join(' · '):'nenhum abastecimento'};
  /* Combustível para entrega: abastecimento fora (posto da cidade), lançado no Financeiro com motorista e valor.
     É despesa de entrega, separada do diesel da bomba e do custo da produção. */
- const ent=cb?(DATA.fTitulos||[]).filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&(/combust/i.test(String(t.categoria||''))||!!(t.enc&&t.enc.setor==='combustivel'))):[];   /* V119: toda despesa com combustível do Financeiro, não só a de entrega */
+ const ent=cb?(DATA.fTitulos||[]).filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&(/combust/i.test(String(t.categoria||''))||!!(t.enc&&t.enc.setor==='combustivel'))):[];
+ const entAll=[...ent,...(cb&&window.dcBombaV254?window.dcBombaV254():[])];   /* V254: + abastecimentos da bomba (entrega e administrativo), só leitura; o critério do diesel do barro continua em ent */   /* V119: toda despesa com combustível do Financeiro, não só a de entrega */
  const tipoEnt=t=>t.categoria==='Combustível para entrega'?'Entrega':(t.categoria||'Despesa');
- const entMes=ent.filter(t=>String(t.data||'').startsWith(m)),entDia=ent.filter(t=>t.data===h);
+ const entMes=entAll.filter(t=>String(t.data||'').startsWith(m)),entDia=entAll.filter(t=>t.data===h);
  const podeEnt=cb&&typeof pode==='function'&&pode('fTitulos','e');
  const blocoEnt=cb?`<div class="bloco"><h3>Despesa com combustível<a href="#/combEntrega">Ver todos</a>${podeEnt?'<a href="javascript:void 0" class="jb-ent-novo">Lançar</a>':''}</h3>
-  <p class="ajuda" style="margin:0 0 8px;padding:0 18px">Tudo que é despesa com combustível: posto da cidade para as entregas e as outras. Separado do diesel da bomba.<br>Hoje <b>${fMoeda(soma(entDia,t=>t.valor))}</b> · em ${esc(fMes(m))} <b>${fMoeda(soma(entMes,t=>t.valor))}</b> (${entMes.length} lançamento(s))</p>
-  ${lstV(ent.slice().sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))||(+b.numero||0)-(+a.numero||0)).slice(0,6).map(t=>({href:'#/fTitulos/'+t.id,ic:'bomba',t:t.motorista||t.beneficiarioNome||t.beneficiario||'—',s:fData(t.data)+' · '+tipoEnt(t)+(t.descricao?' · '+t.descricao:''),v:fMoeda(+t.valor||0)})),'Nenhuma despesa com combustível lançada.')}</div>`:'';
+  <p class="ajuda" style="margin:0 0 8px;padding:0 18px">Tudo que é despesa com combustível e não é da fábrica: posto da cidade, entrega e administrativo (inclui a bomba desde dezembro). Separado do diesel das máquinas.<br>Hoje <b>${fMoeda(soma(entDia,t=>t.valor))}</b> · em ${esc(fMes(m))} <b>${fMoeda(soma(entMes,t=>t.valor))}</b> (${entMes.length} lançamento(s))</p>
+  ${lstV(entAll.slice().sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))||(+b.numero||0)-(+a.numero||0)).slice(0,6).map(t=>({href:t.bomba?'#/consumos/'+t.id:'#/fTitulos/'+t.id,ic:'bomba',t:t.motorista||t.beneficiarioNome||t.beneficiario||'—',s:fData(t.data)+' · '+tipoEnt(t)+(t.descricao?' · '+t.descricao:''),v:fMoeda(+t.valor||0)})),'Nenhuma despesa com combustível lançada.')}</div>`:'';
  /* Pedido do Jeferson (08/11/2026): o estoque real de cada bomba (S10, S500), um por linha, e não a soma dos dois */
  /* V238: a janela do dia (padrão dos setores) para os cartões "hoje" */
  const linCons=x=>({href:'#/consumos/'+x.id,g:cb?'comb':'lenha',t:(cb&&x.combLenha?'Lenha: '+(x.combLenha.fornecedorNome||''):cb&&x.abastecidoEm==='Veículo de terceiro'?x.terceiroNome:nomeLocal(LOCAL(x.localId))||(x.avulsoBarro?'Avulso do barro':''))||(cb?'Abastecimento':'Consumo'),
@@ -21358,48 +21359,114 @@ TELAS_V.responsaveis=el=>{if(typeof marcarSetor==='function')marcarSetor('combus
    lançamento continua a mesma (a de entrega segue como despesa de entrega nos índices) e vira o "Tipo" na lista.
    A lista mostra todos os lançamentos salvos, com a situação e quem lançou; tocar abre o lançamento. */
 const ehDespComb=t=>!!t&&!t.cancelado&&!ehTitDslBarro(t)&&(/combust/i.test(String(t.categoria||''))||!!(t.enc&&t.enc.setor==='combustivel'));   /* V130: e o que a Central de Pagamentos encaminhou ao setor */
-const tipoDespComb=t=>t.categoria==='Combustível para entrega'?'Entrega (posto fora)':(t.categoria||'Outra despesa');
+const tipoDespComb=t=>t.bomba?t.categoria:t.categoria==='Combustível para entrega'?'Entrega (posto fora)':(t.categoria||'Outra despesa');
+/* V254 (14/12/2026, pedido do Jeferson): a "Despesa com combustível" passa a mostrar também, a partir de 01/12/2026, os abastecimentos
+   feitos na bomba da fábrica para veículo de entrega, administrativo e do dono (tudo que não é máquina da fábrica).
+   É só leitura: nada é gravado, duplicado nem recalculado (o custo continua na controladoria como já estava) e tocar na linha
+   abre o abastecimento de origem. O diesel do barro, de terceiros e do fornecedor de lenha seguem nos painéis deles. */
+const DC_BOMBA_DESDE='2026-12-01';
+const ehAbastForaFabrica=c=>{if(!c||c.setor!=='combustivel'||c.cancelado||c.combLenha||c.pagLenha)return false;if(String(c.data||'')<DC_BOMBA_DESDE)return false;
+ if(c.abastecidoEm==='Veículo de terceiro'||c.abastecidoEm==='Veículo da extração do barro'||c.avulsoBarro)return false;
+ const l=c.localId&&typeof LOCAL==='function'?LOCAL(c.localId):null;
+ return c.abastecidoEm==='Veículo da empresa (entrega e administrativo)'||c.abastecidoEm==='Veículo do dono'||!!(l&&(l.setorTrabalho==='Entrega'||l.setorTrabalho==='Administrativo'))};
+const linhaBombaDC=c=>{const l=(c.localId&&typeof LOCAL==='function'?LOCAL(c.localId):null)||{};const st=l.setorTrabalho||'';
+ const tipo=c.abastecidoEm==='Veículo do dono'?'Bomba · veículo do dono'+(c.usoDono?' ('+String(c.usoDono).toLowerCase()+')':''):st==='Administrativo'?'Bomba · administrativo':st==='Entrega'?'Bomba · entrega':'Bomba · entrega e administrativo';
+ const nv=(l.id&&typeof nomeLocal==='function'?nomeLocal(l):l.nome)||'Veículo';const pr=typeof PROD==='function'?PROD(c.produtoId):null;
+ return{id:c.id,bomba:true,data:c.data,hora:c.hora||'',numero:'',valor:+c.custoTotal||0,categoria:tipo,motorista:c.operador||'',beneficiarioNome:nv,
+  descricao:nv+' · '+fQtd(c.quantidade)+' '+(c.unidade||'L')+(pr?' de '+nomeProduto(pr):''),criadoPor:c.criadoPor||''}};
+window.dcBombaV254=()=>(DATA.consumos||[]).filter(ehAbastForaFabrica).map(linhaBombaDC);
+const hrefDC=t=>t.bomba?'#/consumos/'+t.id:'#/fTitulos/'+t.id;
+const dcQuem=t=>t.motorista||t.beneficiarioNome||t.beneficiario||'—';
+const dcSitTxt=t=>{if(t.bomba)return 'Da bomba (já no custo)';try{const o=OB('t:'+t.id);return o&&o.s?String(o.s.st||''):''}catch(e){return ''}};
+function dcLinhas(){return[...(DATA.fTitulos||[]).filter(ehDespComb),...(window.dcBombaV254?window.dcBombaV254():[])]
+ .sort((x,y)=>String(y.data||'').localeCompare(String(x.data||''))||String(y.hora||'').localeCompare(String(x.hora||''))||(+y.numero||0)-(+x.numero||0))}
+let DC_BUSCA='',DC_PER='tudo',DC_ORIG='';
+const DC_PERS=[['tudo','Todo o período'],['hoje','Hoje'],['7d','Últimos 7 dias'],['mes','Este mês']];
+/* relatório da lista filtrada (imprimir, PDF, Word e compartilhar, como os outros relatórios do sistema) */
+function relDespComb(L,rot){
+ if(typeof baseRel!=='function'||typeof verDoc!=='function'){toast('O relatório não está disponível agora.','erro');return}
+ const tot=soma(L,t=>t.valor);
+ const D=baseRel('RELATÓRIO DE DESPESA COM COMBUSTÍVEL','Setor de Combustível · '+rot,[['Filtro',rot],['Lançamentos',String(L.length)],['Total',fMoeda(tot)]]);
+ D.arquivo='Despesa_com_combustivel_'+hoje();D.paisagem=true;D.rodape='Despesa com combustível · '+fData(hoje());
+ const sec=(n,t,o)=>D.blocos.push({tipo:'secao',n,titulo:t,...o});
+ const agr=fn=>{const o={};L.forEach(t=>{const k=fn(t);const x=o[k]||(o[k]={n:0,v:0});x.n++;x.v+=(+t.valor||0)});return Object.entries(o).sort((a,b)=>b[1].v-a[1].v)};
+ sec('1','Resumo por tipo',L.length?{tabela:{head:['Tipo','Lançamentos','Valor'],dir:[1,2],body:agr(tipoDespComb).map(([k,x])=>[k,String(x.n),fMoeda(x.v)]),foot:['Total',String(L.length),fMoeda(tot)]}}:{vazio:'Nenhum lançamento neste filtro.'});
+ sec('2','Por motorista ou quem recebeu',L.length?{tabela:{head:['Motorista / quem recebeu','Lançamentos','Valor'],dir:[1,2],body:agr(t=>String(dcQuem(t)).toUpperCase()).map(([k,x])=>[k,String(x.n),fMoeda(x.v)])}}:{vazio:'Nenhum lançamento neste filtro.'});
+ sec('3','Lançamentos',L.length?{tabela:{head:['Data','Tipo','Motorista / quem recebeu','Descrição','Valor','Situação'],dir:[4],body:L.map(t=>[fData(t.data),tipoDespComb(t),dcQuem(t),t.descricao||'',fMoeda(+t.valor||0),dcSitTxt(t)||'—']),foot:['Total','','','',fMoeda(tot),'']}}:{vazio:'Nenhum lançamento neste filtro.'});
+ D.notaFinal='Fontes: despesas com combustível lançadas no Financeiro e, a partir de 01/12/2026, os abastecimentos da bomba da fábrica para entrega, administrativo e veículo do dono. Os da bomba aparecem só para consulta: o custo deles já entra pela controladoria e não é contado duas vezes.';
+ D._excel={nome:'Despesa_com_combustivel',cols:['Data','Tipo','Motorista / quem recebeu','Descrição','Valor','Situação'],rows:L.map(t=>[fData(t.data),tipoDespComb(t),dcQuem(t),t.descricao||'',+t.valor||0,dcSitTxt(t)||''])};
+ verDoc(D)}
 let DC_TIPO='',DC_MES='';
 PERM.combEntrega={get v(){return [...new Set([...((PERM['setor-combustivel']||{}).v||[]),...((PERM.fTitulos||{}).v||[])])]},get e(){return ((PERM.fTitulos||{}).e||[]).slice()}};
-window.novoCombEntrega=()=>{PREFILL={mod:'fTitulos',dados:{categoria:'Combustível para entrega',setorOrigem:'Setor de Combustível',descricao:'Combustível para entrega (posto fora)',beneficiarioTipo:'Outro',beneficiario:'Posto (abastecimento da entrega)',vencimento:hoje(),formaPrevista:'Dinheiro',condicaoT:'À vista (já pago)'}};JBNAV.ir('#/fTitulos/novo')};
+/* V254 (14/12/2026, pedido do Jeferson): lançamento mais fácil na Despesa com combustível. O botão "Lançar" abre o mesmo compromisso do Financeiro,
+   mas num formato curto: só data, descrição, tipo, motorista, quem recebeu, valor, forma de pagamento, foto da nota e observação. O resto (competência,
+   vencimento, setor de origem, conta, documento, multa e juros) já vem preenchido (à vista, pago em dinheiro, Caixa). Só vale para lançamento novo
+   aberto por aqui (marca rapidoComb); abrir um lançamento já salvo, ou pelo Financeiro, mostra a ficha completa como sempre. */
+window.novoCombEntrega=()=>{PREFILL={mod:'fTitulos',dados:{categoria:'Combustível para entrega',setorOrigem:'Setor de Combustível',descricao:'Combustível para entrega (posto fora)',beneficiarioTipo:'Outro',beneficiario:'Posto (abastecimento da entrega)',vencimento:hoje(),formaPrevista:'Dinheiro',condicaoT:'À vista (já pago)',rapidoComb:true}};JBNAV.ir('#/fTitulos/novo')};
+{const MT=MODS.fTitulos;
+ if(MT&&Array.isArray(MT.fields)&&!MT._rapidoComb253){MT._rapidoComb253=1;
+  ['_num','competencia','centroCusto','setorOrigem','beneficiarioTipo','vencimento','contaId','multaPct','jurosMesPct','condicaoT','docOrigemTipo','docOrigemNum','linhaDigitavel','responsavelNome','_sit','repetir','nVezes'].forEach(k=>{
+   const f=MT.fields.find(x=>x.k===k);if(!f)return;const s0=f.sh;
+   /* a conta só fica escondida se já veio preenchida (Caixa); sem Caixa cadastrado, continua aparecendo para escolher */
+   f.sh=r=>(r.criadoEm||!r.rapidoComb||(k==='contaId'&&!r.contaId))&&(!s0||s0(r))})}}
 if(!ROTAS_SETOR.includes('combEntrega'))ROTAS_SETOR.push('combEntrega');   /* tela do setor: sem o menu do Departamento Pessoal ao lado */
 const ab1=ABAS_V;ABAS_V=function(s){const a=ab1(s);if(s==='combustivel'&&pode('combEntrega')){const t={r:'#/combEntrega',m:'combEntrega',ic:'bomba',l:'Despesa com combustível',at:['combEntrega']};const i=a.findIndex(x=>x&&x.r==='#/consumos');a.splice(i<0?a.length:i+1,0,t)}return a};
 function telaDespComb(c){if(!APP.carregado){carregandoV(c);return}
- const h=hoje(),m=h.slice(0,7),a=h.slice(0,4);const T=(DATA.fTitulos||[]).filter(ehDespComb)
-  .sort((x,y)=>String(y.data||'').localeCompare(String(x.data||''))||(+y.numero||0)-(+x.numero||0));
+ /* V254 (14/12/2026, pedido do Jeferson): barra de pesquisa e filtros, últimos lançamentos, relatório e os abastecimentos da bomba
+    (entrega e administrativo) junto com as despesas do Financeiro. Os blocos e as cores são os mesmos dos outros setores. */
+ const h=hoje(),m=h.slice(0,7),a=h.slice(0,4);const T=dcLinhas();
  const dia=T.filter(t=>t.data===h),mes=T.filter(t=>String(t.data||'').startsWith(m)),ano=T.filter(t=>String(t.data||'').startsWith(a));
  const tipos=[...new Set(T.map(tipoDespComb))].sort((x,y)=>x.localeCompare(y,'pt-BR'));if(DC_TIPO&&!tipos.includes(DC_TIPO))DC_TIPO='';
  const meses=[...new Set(T.map(t=>String(t.data||'').slice(0,7)).filter(Boolean))].sort().reverse();if(DC_MES&&!meses.includes(DC_MES))DC_MES='';
- const L=T.filter(t=>(!DC_TIPO||tipoDespComb(t)===DC_TIPO)&&(!DC_MES||String(t.data||'').startsWith(DC_MES)));
- const porTipo={};mes.forEach(t=>{const k=tipoDespComb(t);const o=porTipo[k]||(porTipo[k]={v:0,n:0});o.v+=(+t.valor||0);o.n++});
- const porMot={};mes.forEach(t=>{const k=(t.motorista||t.beneficiarioNome||t.beneficiario||'Sem nome').toUpperCase();porMot[k]=(porMot[k]||0)+(+t.valor||0)});
- const sit=t=>{try{const o=OB('t:'+t.id);return o?tagSit(o.s.st):''}catch(e){return ''}};
+ const temBomba=T.some(t=>t.bomba);if(!temBomba)DC_ORIG='';
+ const sa=s=>(typeof semAcento==='function'?semAcento(String(s==null?'':s)):String(s==null?'':s)).toLowerCase();
+ const nb=sa(DC_BUSCA).trim();
  const por=t=>(t.criadoPor&&nomeUsuario(t.criadoPor))||'—';
+ const perOk=t=>DC_PER==='hoje'?t.data===h:DC_PER==='7d'?String(t.data||'')>=addDias(h,-6):DC_PER==='mes'?String(t.data||'').startsWith(m):true;
+ const L=T.filter(t=>(!DC_TIPO||tipoDespComb(t)===DC_TIPO)&&(!DC_MES||String(t.data||'').startsWith(DC_MES))&&perOk(t)&&(!DC_ORIG||(DC_ORIG==='bomba')===!!t.bomba)
+  &&(!nb||sa([dcQuem(t),t.descricao,tipoDespComb(t),t.categoria,t.numero,fData(t.data),fMoeda(+t.valor||0),por(t)].join(' ')).includes(nb)));
+ const filtrado=!!(DC_TIPO||DC_MES||nb||DC_ORIG||DC_PER!=='tudo');
+ const rotFiltro=filtrado?[DC_PER!=='tudo'?(DC_PERS.find(x=>x[0]===DC_PER)||[])[1]:'',DC_MES?fMes(DC_MES):'',DC_TIPO,DC_ORIG==='bomba'?'Bomba da fábrica':DC_ORIG==='fin'?'Financeiro':'',nb?'busca “'+DC_BUSCA.trim()+'”':''].filter(Boolean).join(' · '):'Todos os lançamentos';
+ const porTipo={};mes.forEach(t=>{const k=tipoDespComb(t);const o=porTipo[k]||(porTipo[k]={v:0,n:0});o.v+=(+t.valor||0);o.n++});
+ const porMot={};mes.forEach(t=>{const k=String(dcQuem(t)==='—'?'Sem nome':dcQuem(t)).toUpperCase();porMot[k]=(porMot[k]||0)+(+t.valor||0)});
+ const sit=t=>t.bomba?'<span class="ajuda">Da bomba (já no custo)</span>':(()=>{try{const o=OB('t:'+t.id);return o?tagSit(o.s.st):''}catch(e){return ''}})();
  const bt=(cls,v,rot,at)=>`<a href="javascript:void 0" class="btn ${at?'pri':''} ${cls}" data-v="${esc(v)}" style="min-height:34px;padding:6px 12px;font-size:12.5px">${esc(rot)}</a>`;
- c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('bomba')}</span><div><h1>Despesa com combustível</h1><p>Tudo que é despesa com combustível lançada no Financeiro: o posto da cidade para as entregas e as outras despesas com combustível. Separado do diesel da bomba.</p></div></div>
-  <div class="acoes">${pode('fTitulos','e')?`<a class="btn pri jb-ent-novo" href="javascript:void 0">${ic('mais')}Lançar despesa com combustível</a>`:''}</div></div>
+ const podeL=pode('fTitulos','e');
+ c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('bomba')}</span><div><h1>Despesa com combustível</h1><p>Tudo que é despesa com combustível e não é da fábrica: o posto da cidade para as entregas, as outras despesas lançadas no Financeiro e, desde dezembro, os abastecimentos da bomba para entrega e administrativo. Separado do diesel das máquinas da fábrica.</p></div></div>
+  <div class="acoes"><a class="btn dc-rel" href="javascript:void 0">${ic('livro')}Relatório</a>${podeL?`<a class="btn pri jb-ent-novo" href="javascript:void 0">${ic('mais')}Lançar despesa com combustível</a>`:''}</div></div>
   <div class="hero">
    ${JB_HOJE.tile('dcomb',kpiV('c1','bomba','Hoje',fMoeda(soma(dia,t=>t.valor)),dia.length+' lançamento(s)','#/combEntrega'),()=>({ico:'bomba',titulo:'Despesa com combustível de hoje',sub:fData(h),
     tot:{v:fMoeda(soma(dia,t=>t.valor)),t:dia.length?dia.length+(dia.length===1?' lançamento':' lançamentos'):'nenhum lançamento'},
-    itens:dia.map(t=>({href:'#/fTitulos/'+t.id,g:'comb',t:t.motorista||t.beneficiarioNome||t.beneficiario||'—',s:fData(t.data)+' · '+tipoDespComb(t)+(t.descricao?' · '+t.descricao:''),v:fMoeda(+t.valor||0)})),
-    vazio:'Nenhuma despesa com combustível lançada hoje.',ver:{href:'#/combEntrega',rot:'Todas as despesas',ico:'olho'},acao:pode('fTitulos','e')?{rot:'Lançar despesa',ico:'mais',fn:()=>{const b=document.querySelector('.jb-ent-novo');if(b)b.click()}}:null}))}
+    itens:dia.map(t=>({href:hrefDC(t),g:'comb',t:dcQuem(t),s:fData(t.data)+' · '+tipoDespComb(t)+(t.descricao?' · '+t.descricao:''),v:fMoeda(+t.valor||0)})),
+    vazio:'Nenhuma despesa com combustível lançada hoje.',ver:{href:'#/combEntrega',rot:'Todas as despesas',ico:'olho'},acao:podeL?{rot:'Lançar despesa',ico:'mais',fn:()=>{const b=document.querySelector('.jb-ent-novo');if(b)b.click()}}:null}))}
    ${kpiV('c4','moeda','Em '+fMes(m),fMoeda(soma(mes,t=>t.valor)),mes.length+' lançamento(s)','#/combEntrega')}
    ${kpiV('c2','calendario','Em '+a,fMoeda(soma(ano,t=>t.valor)),ano.length+' lançamento(s)','#/combEntrega')}
   </div>
   <div class="ex2" style="margin-bottom:14px">
+   <div class="bloco"><h3>Últimos lançamentos<a href="#/combEntrega">Ver todos</a></h3>${lstV(T.slice(0,6).map(t=>({href:hrefDC(t),ic:'bomba',t:dcQuem(t),s:fData(t.data)+' · '+tipoDespComb(t)+(t.descricao?' · '+t.descricao:''),v:fMoeda(+t.valor||0)})),'Nenhuma despesa com combustível lançada ainda.')}</div>
    <div class="bloco"><h3>Por tipo em ${esc(fMes(m))}</h3>${lstV(Object.entries(porTipo).sort((x,y)=>y[1].v-x[1].v).map(([n,o])=>({href:'#/combEntrega',ic:'bomba',t:n,s:o.n+' lançamento(s)',v:fMoeda(o.v)})),'Nenhum lançamento neste mês.')}</div>
    <div class="bloco"><h3>Por motorista ou quem recebeu em ${esc(fMes(m))}</h3>${lstV(Object.entries(porMot).sort((x,y)=>y[1]-x[1]).map(([n,v])=>({href:'#/combEntrega',ic:'pessoas',t:n,s:'',v:fMoeda(v)})),'Nenhum lançamento neste mês.')}</div>
   </div>
-  <div class="bloco" style="margin-bottom:0"><h3>Todos os lançamentos<span class="n">${L.length}</span></h3>
-   <div style="display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 10px">${tipos.length>1?bt('dc-tipo','','Todos os tipos',!DC_TIPO)+tipos.map(t=>bt('dc-tipo',t,t,DC_TIPO===t)).join(''):''}
-    ${meses.length>1?`<select class="dc-mes" aria-label="Mês" style="min-height:34px;padding:4px 10px;border-radius:8px;border:1px solid var(--borda,#d9d9de);background:var(--cartao,#fff);color:inherit;font:inherit;font-size:12.5px"><option value="">Todos os meses</option>${meses.map(x=>`<option value="${esc(x)}"${DC_MES===x?' selected':''}>${esc(fMes(x))}</option>`).join('')}</select>`:''}</div></div>
+  <div class="bloco" style="margin-bottom:0"><h3>Ver lançamentos<span class="n">${L.length}</span></h3>
+   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 18px 10px">
+    <input type="search" class="dc-busca" value="${esc(DC_BUSCA)}" placeholder="Pesquisar: motorista, veículo, posto, descrição, valor…" aria-label="Pesquisar lançamentos" style="flex:1 1 260px;min-height:36px;padding:6px 12px;border-radius:8px;border:1px solid var(--borda,#d9d9de);background:var(--cartao,#fff);color:inherit;font:inherit;font-size:13px">
+    ${filtrado?`<a href="javascript:void 0" class="btn dc-limpa" style="min-height:34px;padding:6px 12px;font-size:12.5px">Limpar filtros</a>`:''}</div>
+   <div style="display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 10px">${DC_PERS.map(([v,r])=>bt('dc-per',v,r,DC_PER===v)).join('')}
+    ${meses.length>1?`<select class="dc-mes" aria-label="Mês" style="min-height:34px;padding:4px 10px;border-radius:8px;border:1px solid var(--borda,#d9d9de);background:var(--cartao,#fff);color:inherit;font:inherit;font-size:12.5px"><option value="">Todos os meses</option>${meses.map(x=>`<option value="${esc(x)}"${DC_MES===x?' selected':''}>${esc(fMes(x))}</option>`).join('')}</select>`:''}</div>
+   ${temBomba?`<div style="display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 10px">${bt('dc-orig','','Todas as origens',!DC_ORIG)}${bt('dc-orig','fin','Financeiro (posto e outras)',DC_ORIG==='fin')}${bt('dc-orig','bomba','Bomba da fábrica',DC_ORIG==='bomba')}</div>`:''}
+   ${tipos.length>1?`<div style="display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 10px">${bt('dc-tipo','','Todos os tipos',!DC_TIPO)}${tipos.map(t=>bt('dc-tipo',t,t,DC_TIPO===t)).join('')}</div>`:''}</div>
   <div class="painel"><div class="tabwrap"><table class="tbl cartao"><thead><tr><th>Data</th><th>Tipo</th><th>Motorista / quem recebeu</th><th>Descrição</th><th class="num">Valor</th><th>Situação</th><th>Lançado por</th></tr></thead><tbody>
-  ${L.length?L.map(t=>`<tr class="clic" data-id="${esc(t.id)}"><td data-l="Data">${esc(fData(t.data))}${t.numero?' · nº '+esc(t.numero):''}</td><td data-l="Tipo">${esc(tipoDespComb(t))}</td><td data-l="Motorista / quem recebeu"><b>${esc(t.motorista||t.beneficiarioNome||t.beneficiario||'—')}</b></td><td data-l="Descrição">${esc(t.descricao||'')}</td><td data-l="Valor" class="num">${esc(fMoeda(+t.valor||0))}</td><td data-l="Situação">${sit(t)||'—'}</td><td data-l="Lançado por">${por(t)==='—'?'—':'por '+esc(por(t))}</td></tr>`).join(''):'<tr><td colspan="7" class="vazio">Nenhuma despesa com combustível lançada ainda.</td></tr>'}
+  ${L.length?L.map(t=>`<tr class="clic" data-id="${esc(t.id)}" data-bomba="${t.bomba?'1':''}"><td data-l="Data">${esc(fData(t.data))}${t.numero?' · nº '+esc(t.numero):''}</td><td data-l="Tipo">${esc(tipoDespComb(t))}</td><td data-l="Motorista / quem recebeu"><b>${esc(dcQuem(t))}</b></td><td data-l="Descrição">${esc(t.descricao||'')}</td><td data-l="Valor" class="num">${esc(fMoeda(+t.valor||0))}</td><td data-l="Situação">${sit(t)||'—'}</td><td data-l="Lançado por">${por(t)==='—'?'—':'por '+esc(por(t))}</td></tr>`).join(''):`<tr><td colspan="7" class="vazio">${filtrado?'Nenhum lançamento com esses filtros.':'Nenhuma despesa com combustível lançada ainda.'}</td></tr>`}
   </tbody>${L.length?`<tfoot><tr><td colspan="4">Total (${L.length} lançamento(s))</td><td class="num">${esc(fMoeda(soma(L,t=>t.valor)))}</td><td colspan="2"></td></tr></tfoot>`:''}</table></div></div>`;
  c.querySelectorAll('.jb-ent-novo').forEach(b=>b.onclick=novoCombEntrega);
  c.querySelectorAll('.dc-tipo').forEach(b=>b.onclick=()=>{DC_TIPO=b.dataset.v||'';telaDespComb(c)});
- const sm=c.querySelector('.dc-mes');if(sm)sm.onchange=()=>{DC_MES=sm.value||'';telaDespComb(c)};
- c.querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>{JBNAV.ir('#/fTitulos/'+tr.dataset.id)});
+ c.querySelectorAll('.dc-per').forEach(b=>b.onclick=()=>{DC_PER=b.dataset.v||'tudo';DC_MES='';telaDespComb(c)});
+ c.querySelectorAll('.dc-orig').forEach(b=>b.onclick=()=>{DC_ORIG=b.dataset.v||'';telaDespComb(c)});
+ c.querySelectorAll('.dc-limpa').forEach(b=>b.onclick=()=>{DC_TIPO='';DC_MES='';DC_BUSCA='';DC_PER='tudo';DC_ORIG='';telaDespComb(c)});
+ c.querySelectorAll('.dc-rel').forEach(b=>b.onclick=()=>relDespComb(L,rotFiltro));
+ const sm=c.querySelector('.dc-mes');if(sm)sm.onchange=()=>{DC_MES=sm.value||'';if(DC_MES)DC_PER='tudo';telaDespComb(c)};
+ const sb=c.querySelector('.dc-busca');if(sb){let tm=0;sb.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{DC_BUSCA=sb.value;telaDespComb(c);const n=c.querySelector('.dc-busca');if(n){n.focus();try{n.setSelectionRange(n.value.length,n.value.length)}catch(e){}}},250)}}
+ c.querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>{JBNAV.ir((tr.dataset.bomba?'#/consumos/':'#/fTitulos/')+tr.dataset.id)});
  try{resolverNomes(T.map(t=>t.criadoPor).filter(Boolean))}catch(e){}}
 TELAS_V.combEntrega=el=>{if(typeof marcarSetor==='function')marcarSetor('combustivel');SV='combustivel';shellV(el,'combEntrega',telaDespComb,{setor:'combustivel'})};
 const sv0=shellV;shellV=function(el,ativa,corpo,opc){const r=sv0.apply(this,arguments);
@@ -58265,6 +58332,7 @@ if(M&&Array.isArray(M.fields)&&!M.fields.some(f=>f.k==='codigoBarras')){
  M.fields.splice(iB<0?M.fields.length:iB+1,0,{k:'cnpjCpf',l:'CNPJ ou CPF de quem recebe',t:'txt',sh:r=>r.beneficiarioTipo==='Outro',aj:'Opcional. Só se estiver no documento.',s:'Beneficiário'});
  const iJ=M.fields.findIndex(f=>f.k==='jurosMesPct');
  M.fields.splice(iJ<0?M.fields.length:iJ+1,0,{k:'prioridade',l:'Prioridade',t:'sel',op:[['Crítica','Crítica'],['Alta','Alta'],['Média','Média'],['Baixa','Baixa']],aj:'Em branco: o sistema calcula pelo vencimento e pela importância da despesa.',s:'Valores e datas'});
+ ['cnpjCpf','prioridade'].forEach(k=>{const f=M.fields.find(x=>x.k===k);if(!f)return;const s0=f.sh;f.sh=r=>(r.criadoEm||!r.rapidoComb)&&(!s0||s0(r))});   /* V254: no lançamento curto da Despesa com combustível (só novo, aberto por lá) estes dois campos ficam escondidos */
  const m0=M.aoMudar;M.aoMudar=function(st,k){if(m0)m0.apply(this,arguments);
   try{if(k==='linhaDigitavel'||k==='codigoBarras'){const b=dec(st[k]);
    if(!b.ok){if(k==='linhaDigitavel')st.codigoBarras='';return}
