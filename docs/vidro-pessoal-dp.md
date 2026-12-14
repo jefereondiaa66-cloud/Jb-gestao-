@@ -215,3 +215,40 @@ Com o aval do Jeferson para fazer o que faltava. Bloco `<script id="vidro-dp-7">
 - **Termo de quitação de verbas rescisórias (p. 302)**: no painel do desligamento, botão "Termo de quitação". Usa as verbas do TRCT lançadas no desligamento; sem elas, a estimativa do programa, com aviso em destaque para conferir com o TRCT. Bruto, Descontos (diferença entre o bruto e o valor pago, quando há valor pago) e Líquido; prazo de pagamento; quitação só das parcelas discriminadas (art. 477, § 2º, da CLT).
 - Só quem vê salários emite os dois documentos.
 - **V262 · Holerite "Enviar a todos (N)" (p. 297)**: aba nova na barra do visualizador quando o documento é o holerite. Abre a lista do mês (quem tem holerite com valores), com o telefone da ficha e o líquido. "Enviar" (ou "Enviar ao próximo"): no celular, o PDF vai pelo compartilhar do aparelho; no computador, o PDF é baixado e o WhatsApp abre na conversa da pessoa (wa.me) com a mensagem pronta. Quem não tem telefone aparece com "Pôr telefone" (abre a ficha). Não grava nada. O envio automático pela API oficial (`jb-whatsapp`) continua desligado: precisa da conta da Meta configurada (docs/operacao.md, seção 9).
+
+## Parte 10 (V263) · Área do funcionário no celular (p. 264, 14/12/2026)
+Pedido do Jeferson: cada funcionário abre no celular a área dele e vê **só o que é dele**. Ficou de fora da parte 7 porque precisava do login do funcionário; agora existe.
+
+### O que o funcionário vê (página `funcionario.html`, na nuvem)
+- **Endereço**: https://jb-gestao-ceramica.netlify.app/funcionario.html (pode pôr na tela inicial do celular como aplicativo). Quem entrar pela página principal com um login de funcionário é levado para lá sozinho.
+- **Meu ponto**: cartão vermelho "Hoje" com a última marcação e a próxima; faltas do mês, horas extras aprovadas (e as que esperam aprovação), produção, jornada; troca de mês; lista dos dias do mês; botão "Pedir correção do ponto".
+- **Holerites**: líquido do último mês em destaque, os meses anteriores, o holerite completo (o que ganhou, descontos, líquido, base do INSS, FGTS) e **Baixar PDF** (feito no próprio celular com os mesmos números; sem internet para o PDF, abre para imprimir ou salvar).
+- **Férias**: próximas férias (dias, volta, pagamento, aviso), **Assinar o aviso de férias** (fica registrado o dia e a hora), férias já tiradas.
+- **Pedidos**: pedir vale, enviar atestado (foto), pedir férias, corrigir o ponto, pedir documento e falar com o DP; a lista "Meus pedidos" com a situação e a resposta do DP. Enviar de novo depois de a internet cair não duplica.
+- **Meus dados** e **Trocar minha senha**. Esqueceu a senha: o DP faz uma nova.
+
+### O que o DP vê (programa, bloco `dp-portal`)
+- **Setor Pessoal › Usuários e acessos › Área do funcionário (celular)** (`#/funcArea`): quem tem login, último acesso, criar login, ligar um login que já existe, senha nova, tirar e devolver o acesso. Só o administrador, e só na nuvem (no Claude a tela mostra quem tem acesso e explica onde criar).
+- **Setor Pessoal › Início › Pedidos dos funcionários** (`#/funcPedidos`): lista com filtros (esperando, respondidos, todos, tipo, busca); abrir um pedido para responder (aprovar, recusar com motivo obrigatório, atendido). Vale aprovado pode ser lançado em **Vales e adiantamentos** na hora (uma vez só, ligado ao pedido). Pedidos esperando aparecem no botão PENDÊNCIAS.
+- Nada é apagado: tirar o acesso só marca "Inativo"; pedidos ficam guardados.
+
+### Passo a passo: ligar o login de um funcionário
+1. Entre na nuvem (https://jb-gestao-ceramica.netlify.app) com o seu login de administrador.
+2. Abra **Setor Pessoal › Usuários e acessos › Área do funcionário (celular)**.
+3. Ache o funcionário na lista (tem busca) e toque em **Criar login**. O usuário (ex.: `joao.silva`) e uma senha já vêm preenchidos; pode trocar.
+4. Toque em **Criar login**. Aparece a janela "Pronto": toque em **Enviar pelo WhatsApp** (vai o endereço, o usuário e a senha) ou anote. A senha não fica guardada no sistema.
+5. O funcionário abre o endereço no celular, entra com o usuário e a senha e já vê o ponto, os holerites, as férias e os pedidos dele.
+6. Esqueceu a senha: toque em **Senha nova**. Saiu da empresa: **Tirar acesso** (os pedidos continuam guardados). Se o funcionário já tinha um login (sem permissões no sistema), use **Ligar login existente**.
+
+### Segurança
+O banco confere tudo (migração `20261214120000_portal_funcionario.sql`, já aplicada): o funcionário só chama as funções `jb_func_*`, que leem só os dados dele; só grava os próprios pedidos; o DP só muda a situação e a resposta; só o administrador liga o login; um login liga a um funcionário só; acessos e pedidos não são apagados. A página do celular não lê a tabela do sistema.
+
+### O que ficou de fora (e por quê)
+- Banco de horas: o servidor ainda não manda o saldo para o celular (precisa de função nova no banco).
+- Atestado aprovado não entra sozinho no Diário/afastamentos: o DP lança como sempre (evita lançar dia errado sem conferir).
+- "Esqueci a senha" pelo celular: o funcionário não tem e-mail cadastrado; o DP faz a senha nova.
+
+### Testes (parte 10)
+`node scripts/testar-portal-funcionario.mjs` (dados fictícios, sem banco real): 25 conferências no DP (menu, busca, pendências, filtros, abrir pelo endereço, recusar exige motivo, resposta e histórico, vale lançado uma vez, aviso no Claude, criar login com senha que vale direto, WhatsApp, tirar e devolver o acesso sem apagar, senha nova) e 35 no celular (entrada, login sem funcionário, ponto, troca de mês, dias, holerites, PDF, férias e assinatura, vale sem duplicar com a conexão caindo, atestado com foto, correção de ponto, resposta do DP, meus dados e senha, só funções `jb_func_*`, sair, passagem da página principal, cabe na largura). Roda na conferência automática.
+O teste de navegação (`testar-navegacao.mjs`) passou a varrer em partes de 44 telas o setor com muitas telas: o Chromium guarda no máximo 50 posições de histórico e, com as duas telas novas, o Setor Pessoal passou desse limite (o Voltar não tinha defeito; o teste é que confundia o limite do navegador com falha).
+Como desfazer: apagar o bloco `dp-portal` (e o estilo `dp-portal-css`) do programa e `nuvem/funcionario.html`; o banco tem a reversão em `20261214120000_portal_funcionario.down.sql`.

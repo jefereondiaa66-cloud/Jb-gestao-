@@ -82,11 +82,13 @@ teste('programa', 'arquivos da nuvem compilam', () => {
   compilar(ler('nuvem/jb-nuvem.js'), 'nuvem/jb-nuvem.js');
   scriptsEmbutidos(ler('nuvem/admin.html'), 'nuvem/admin.html').forEach((s) => compilar(s.codigo, s.nome));
   scriptsEmbutidos(ler('nuvem/motorista.html'), 'nuvem/motorista.html').forEach((s) => compilar(s.codigo, s.nome));
+  scriptsEmbutidos(ler('nuvem/funcionario.html'), 'nuvem/funcionario.html').forEach((s) => compilar(s.codigo, s.nome));
   JSON.parse(ler('nuvem/manifest.webmanifest'));
   JSON.parse(ler('nuvem/motorista.webmanifest'));
+  JSON.parse(ler('nuvem/funcionario.webmanifest'));
 });
 teste('programa', 'nenhum segredo no que é publicado', () => {
-  const textos = { app: ler('app/jb-gestao.html'), cab: ler('nuvem/cabecalho.html'), adm: ler('nuvem/admin.html'), js: ler('nuvem/jb-nuvem.js'), mot: ler('nuvem/motorista.html') };
+  const textos = { app: ler('app/jb-gestao.html'), cab: ler('nuvem/cabecalho.html'), adm: ler('nuvem/admin.html'), js: ler('nuvem/jb-nuvem.js'), mot: ler('nuvem/motorista.html'), func: ler('nuvem/funcionario.html') };
   for (const [n, t] of Object.entries(textos)) {
     assert.ok(!/service_role|sb_secret_[A-Za-z0-9]|BEGIN (RSA |EC )?PRIVATE KEY|SUPABASE_SERVICE/.test(t), `${n}: parece conter chave secreta`);
     for (const jwt of t.match(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g) || []) {
@@ -127,10 +129,12 @@ teste('construcao', 'nuvem e Claude levam exatamente o mesmo programa', () => {
     assert.equal(adm.replace(metaSite(v.site), ''), ler('nuvem/admin.html'), 'o admin.html só ganha a versão do site');
     const mot = readFileSync(join(tmp, 'dist/motorista.html'), 'utf8');
     assert.equal(mot.replace(metaSite(v.site), ''), ler('nuvem/motorista.html'), 'a página do motorista (V177) só ganha a versão do site');
+    const fun = readFileSync(join(tmp, 'dist/funcionario.html'), 'utf8');
+    assert.equal(fun.replace(metaSite(v.site), ''), ler('nuvem/funcionario.html'), 'a página do funcionário (V263) só ganha a versão do site');
     assert.ok(claude.startsWith(ENVELOPE_CLAUDE) && claude.endsWith(FIM_CLAUDE));
     assert.equal(extrairDoClaude(claude), app, 'ida e volta Claude ⇄ repositório perde algo');
     assert.equal(montarClaude(extrairDoClaude(claude)), claude);
-    for (const f of ['jb-nuvem.js', 'admin.html', 'motorista.html', 'motorista.webmanifest', 'manifest.webmanifest', 'icone.svg', 'icone-180.png', 'icone-192.png', 'icone-512.png', 'icone-maskable-512.png', 'entrada-celular.jpg', 'entrada-computador.jpg', '_headers', 'versao.json'])
+    for (const f of ['jb-nuvem.js', 'admin.html', 'motorista.html', 'motorista.webmanifest', 'funcionario.html', 'funcionario.webmanifest', 'manifest.webmanifest', 'icone.svg', 'icone-180.png', 'icone-192.png', 'icone-512.png', 'icone-maskable-512.png', 'entrada-celular.jpg', 'entrada-computador.jpg', '_headers', 'versao.json'])
       readFileSync(join(tmp, 'dist', f));
     const vj = JSON.parse(readFileSync(join(tmp, 'dist/versao.json'), 'utf8'));
     assert.equal(vj.versao, v.versao); assert.equal(vj.site, v.site); assert.match(vj.programa_sha256, /^[0-9a-f]{64}$/);

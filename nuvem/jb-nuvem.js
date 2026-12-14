@@ -623,12 +623,16 @@
     // V177: login de motorista (Despesas de Entrega) abre só a página do motorista. A pergunta vai junto com as
     // outras (não atrasa a entrada de ninguém); para o motorista o servidor não entrega dado nenhum do sistema.
     var ehMotorista = sb.rpc('jb_mot_sou').then(function (x) { return !x.error && x.data === true; }, function () { return false; });
+    // V263: login só da área do funcionário (ligado ao cadastro, sem permissão no sistema) abre só a página dele, do
+    // mesmo jeito do motorista (pergunta junto com as outras). Login de escritório que também é funcionário segue normal.
+    var ehFuncionario = sb.rpc('jb_func_sou').then(function (x) { return !x.error && x.data === true; }, function () { return false; });
     // acesso e dados ao mesmo tempo (antes era um depois do outro). Os dados só ficam
     // disponíveis ao sistema depois que o acesso é confirmado (prontoRes, abaixo).
     var dados = carregarTudo().then(function () { return null; }, function (e) { return e; });
     var q = await sb.rpc('jb_eu');
     if (q.error || !q.data) { cache = new Map(); throw erro('sessao', 'Não foi possível confirmar seu acesso.'); }
     if (await ehMotorista) { cache = new Map(); paraMotorista(); return; }
+    if (await ehFuncionario) { cache = new Map(); paraFuncionario(); return; }
     eu = { uid: q.data.uid, nome: q.data.nome, usuario: q.data.usuario, admin: !!q.data.admin, permissoes: q.data.permissoes || {} };
     var falhaDados = await dados;
     if (falhaDados) throw falhaDados;
@@ -651,6 +655,14 @@
     } catch (e) {}
     var v = document.getElementById('jbl'); if (v) etapa(v, 'Abrindo a página do motorista…');
     window.location.href = 'motorista.html';
+  }
+  /* V263: a sessão do funcionário passa para a página dele do mesmo jeito (só nesta aba, lida e apagada na hora) */
+  function paraFuncionario() {
+    try {
+      sessionStorage.setItem('jb_func_passagem', JSON.stringify({ access_token: sessao.access_token, refresh_token: sessao.refresh_token, usuario: sessao.usuario || '', nome: sessao.nome || '' }));
+    } catch (e) {}
+    var v = document.getElementById('jbl'); if (v) etapa(v, 'Abrindo a sua página…');
+    window.location.href = 'funcionario.html';
   }
 
   /* anexos: links "/_blob/<id>" abrem por um endereço temporário e privado */
