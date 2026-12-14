@@ -2502,7 +2502,7 @@ teste('extracao-barro', 'V221: Extração do barro com controle por motorista e 
 teste('extracao-barro', 'V221: listas do barro só com as máquinas cadastradas para o Barro, nomes "de combustível do barro" nos botões e telas, fornecedor da compra do cadastro do Combustível com cadastro na hora', () => {
   const app = ler('app/jb-gestao.html');
   /* só as máquinas cadastradas com "Setor onde trabalha: Barro" (sem adivinhar pelo nome) */
-  assert.ok(app.includes("const ehMaqBarro=l=>!!l&&l.setorTrabalho==='Barro';"), 'máquina do barro = setor onde trabalha Barro');
+  assert.ok(app.includes("const ehMaqBarro=l=>!!l&&l.setorTrabalho==='Barro'&&l.espelhoBarro!==true;"), 'máquina do barro = setor onde trabalha Barro (V253: sem o veículo criado sozinho para a caçamba)');
   assert.ok(app.includes("const maqsBarro=m=>DATA.locais.filter(l=>l.setor==='combustivel'&&((ehMaqBarro(l)&&l.situacao!=='Inativo')||(m&&l.id===m)));"), 'lista do barro mantém só a que já estava escolhida num lançamento antigo');
   assert.ok(app.includes('const optsMaq=m=>maqsBarro(m)') && app.includes('const L=maqsBarro().filter(l=>!usadas.has(l.id));'), 'lançar extração e consumo usam a lista do barro');
   assert.ok(app.includes('const maqs=maqsBarro().slice().sort('), 'custo-hora nas configurações: só as do barro');
@@ -2838,6 +2838,127 @@ teste('abastecido-barro', 'V244: opção "Veículo da extração do barro" no Ab
   assert.ok(app.includes('vale para os dois diesels (S500 e S10)'), 'ajuda explica os dois diesels e o custo da extração');
 });
 
+teste('caca-combustivel', 'V251: caçamba do Barro vira veículo do combustível sozinha (mesmo código, setor Barro, motorista como responsável), cadastro rápido grava motorista e caçamba de uma vez, opção "+ nova caçamba com motorista…" no abastecimento da extração do barro; nada que existia é trocado', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  assert.ok(app.includes('async function reconciliarFrota(ignorarIdade)'), 'a conferência que cria o veículo da caçamba existe');
+  assert.ok(app.includes("if(!ant){") && app.includes('await gravar(\'locais\',montaEsp(c,m),null);'), 'só cria o veículo quando não existe um com o mesmo código da caçamba');
+  assert.ok(app.includes("if(!ant.setorTrabalho)d.setorTrabalho='Barro';"), 'veículo que já existe não tem o setor trocado à força');
+  assert.ok(app.includes("M.aposGravar=function(rec,ant){if(a0)a0.call(this,rec,ant);setTimeout(()=>reconciliarFrota(true),2500)}"), 'salvar caçamba ou motorista dispara a conferência');
+  assert.ok(app.includes('function cadastroRapidoCac(depois)') && app.includes("gravarRegistro('barroMot',stM,null,true)") && app.includes("gravarRegistro('barroCac',stC,null,true)"), 'o cadastro rápido grava motorista e caçamba');
+  assert.ok(app.includes("normT(x.nome)===normT(nomeM)"), 'motorista com o mesmo nome é reaproveitado');
+  assert.ok(app.includes("['__novoCac','+ nova caçamba com motorista…']"), 'o abastecimento da extração do barro oferece o cadastro rápido');
+  assert.ok(app.includes("if(st.abastecidoEm===VEIC_BARRO)return o.filter(x=>barroV(idx(x))||idx(x)===atual)"), 'a lista do Barro continua filtrando pelo setor (V244 intacta)');
+  assert.ok(ler('scripts/testar-caca-combustivel-v251.mjs').includes('V251'), 'teste no navegador da V251');
+  if (ci) assert.ok(ci.includes('node scripts/testar-caca-combustivel-v251.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+teste('avulso-barro', 'V252: abastecimento AVULSO do barro (sem caminhão) no lançamento de combustível, guardado sem veículo e com a marca avulsoBarro; quadro "Combustível do barro" na tela Extração do barro (só leitura); nada de dados mexido', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  assert.ok(app.includes("r=[['__avulso','Avulso (sem caminhão)'],...r];"), 'a lista do "Veículo da extração do barro" oferece o Avulso em primeiro lugar');
+  assert.ok(app.includes("if(k==='abastecidoEm'&&st.abastecidoEm!==VEIC_BARRO&&st.localId==='__avulso'){st.localId='';delete st.avulsoBarro}"), 'trocar o "Abastecido em" desmarca o avulso');
+  assert.ok(app.includes("if(rec.localId==='__avulso'){delete rec.localId;if(rec.abastecidoEm===VEIC_BARRO)rec.avulsoBarro=true}else if('avulsoBarro' in rec)delete rec.avulsoBarro"), 'o avulso é guardado sem veículo e com a marca avulsoBarro (o código interno nunca vai para o banco)');
+  assert.ok(app.includes("if(st.localId==='__avulso'&&st.abastecidoEm!==VEIC_BARRO)e.localId='Escolha o veículo ou a máquina.'"), 'avulso só vale em "Veículo da extração do barro"');
+  assert.ok(app.includes("(r.avulsoBarro?'Avulso do barro':'—')") && app.includes("(x.avulsoBarro?'Avulso do barro':'')"), 'listas mostram "Avulso do barro" no lugar do traço');
+  assert.ok(app.includes("(f.k==='localId'&&st.avulsoBarro?'Avulso (sem caminhão)':'')"), 'a ficha só de consulta mostra "Avulso (sem caminhão)"');
+  /* quadro na Extração do barro: só leitura, lê os consumos do combustível do barro */
+  assert.ok(app.includes('function blocoCombBarroExt()') && app.includes('${blocoCombBarroExt()}\n   ${blocoAbastExt()}'), 'o quadro "Combustível do barro" entra na tela Extração, acima dos abastecimentos do tanque');
+  assert.ok(app.includes("c.setor==='combustivel'&&c.abastecidoEm===V&&!c.cancelado"), 'o quadro lê só abastecimentos "Veículo da extração do barro" não cancelados');
+  assert.ok(app.includes("try{SV='combustivel';if(typeof marcarSetor==='function')marcarSetor('combustivel')}catch(err){}"), 'tocar num item do quadro abre o lançamento já no Setor de Combustível');
+  const ini = app.indexOf('function blocoCombBarroExt()'), fim = app.indexOf('function ligarCombBarroExt', ini);
+  const q = app.slice(ini, fim);
+  assert.ok(!/gravar\(|aplicar\(|\.insert\(|DATA\.consumos\s*=/.test(q), 'o quadro só lê: não grava nada');
+  assert.ok(ler('scripts/testar-avulso-barro-v252.mjs').includes('V252'), 'teste no navegador da V252');
+  if (ci) assert.ok(ci.includes('node scripts/testar-avulso-barro-v252.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+teste('motorista-excluir', 'V253: motorista e caçamba do cadastro do barro podem ser alterados e EXCLUÍDOS, mas só quando nada depende deles (carrada, fechamento, motorista padrão, abastecimento); a caçamba excluída leva junto o veículo que o sistema criou para ela', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const trecho = (de, ate) => { const i = app.indexOf(de), f = app.indexOf(ate, i); assert.ok(i > 0 && f > i, de + ' encontrado'); return app.slice(i, f); };
+  assert.ok(!trecho('MODS.barroMot={', 'MODS.barroOp={').includes('semExcluir:true'), 'motorista do barro deixa de ser "sem excluir" (o botão Excluir aparece para quem pode editar)');
+  assert.ok(!trecho('MODS.barroCac={', 'MODS.barroMov={').includes('semExcluir:true'), 'caçamba do barro deixa de ser "sem excluir"');
+  assert.ok(app.includes("if(mod==='barroMot'&&rec){") && app.includes("if(mod==='barroCac'&&rec){"), 'a conferência antes de excluir cobre motorista e caçamba');
+  assert.ok(app.includes("nl||nf)return{bloq:'Não dá para excluir: '") && app.includes("é o motorista padrão da caçamba "), 'motorista com carrada, fechamento ou caçamba ligada não é excluído');
+  assert.ok(app.includes("if(nl||na)return{bloq:'Não dá para excluir: a caçamba '"), 'caçamba com carrada ou abastecimento não é excluída');
+  assert.ok(app.includes("l.id===rec.id&&l.espelhoBarro===true") && app.includes("await apagar('locais',esp);await registrarLog('locais',esp.id,'excluiu')"), 'só o veículo criado sozinho (espelho) sai junto com a caçamba, e a exclusão fica no histórico');
+  assert.ok(app.includes("const ehMaqBarro=l=>!!l&&l.setorTrabalho==='Barro'&&l.espelhoBarro!==true;"), 'o veículo criado sozinho para a caçamba não vira máquina de hora-máquina (a V251 não mexe nessas telas)');
+  assert.ok(ler('scripts/testar-motorista-excluir-v253.mjs').includes('V253'), 'teste no navegador da V253');
+  if (ci) assert.ok(ci.includes('node scripts/testar-motorista-excluir-v253.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+teste('despesa-combustivel-v254', 'V254: "Despesa com combustível" mostra também, a partir de 01/12/2026, os abastecimentos da bomba para veículo de entrega, administrativo e do dono (só leitura, nada gravado nem duplicado; máquina da fábrica, diesel do barro e terceiros ficam de fora); pesquisa, filtros, últimos lançamentos e relatório; lançamento curto só nos novos', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  /* o critério da bomba, rodado de verdade */
+  const ini = app.indexOf("const DC_BOMBA_DESDE='2026-12-01';"), fim = app.indexOf('window.dcBombaV254=', ini);
+  assert.ok(ini > 0 && fim > ini, 'existe o critério da bomba');
+  const L = { a: { id: 'a', nome: 'Caminhão', setorTrabalho: 'Entrega' }, b: { id: 'b', nome: 'Carro' }, c: { id: 'c', nome: 'Pá' }, d: { id: 'd', nome: 'Saveiro', setorTrabalho: 'Administrativo' } };
+  const f = new Function('LOCAL', 'nomeLocal', 'PROD', 'nomeProduto', 'fQtd', app.slice(ini, fim) + '; return {ehAbastForaFabrica, linhaBombaDC};');
+  const { ehAbastForaFabrica: eh, linhaBombaDC: linha } = f((id) => L[id], (l) => l.nome, () => ({ nome: 'Diesel S500' }), (p) => p.nome, (q) => String(q));
+  const base = { setor: 'combustivel', data: '2026-12-08', custoTotal: 10, quantidade: 5, unidade: 'L' };
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo da empresa (entrega e administrativo)', localId: 'a' }), true, 'veículo da empresa');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo do dono', localId: 'b', usoDono: 'Trabalho' }), true, 'veículo do dono');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo do dono', localId: 'b', usoDono: 'Passeio' }), true, 'veículo do dono (passeio) também aparece, é despesa fora da fábrica');
+  assert.equal(eh({ ...base, abastecidoEm: 'Máquina da fábrica', localId: 'a' }), true, 'caminhão de entrega lançado como máquina da fábrica');
+  assert.equal(eh({ ...base, abastecidoEm: 'Máquina da fábrica', localId: 'd' }), true, 'carro administrativo');
+  assert.equal(eh({ ...base, abastecidoEm: 'Máquina da fábrica', localId: 'c' }), false, 'pá carregadeira é da fábrica');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo da extração do barro', localId: 'a' }), false, 'diesel do barro fica no Setor do Barro');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo da empresa (entrega e administrativo)', avulsoBarro: true }), false, 'avulso do barro');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo de terceiro' }), false, 'terceiro tem painel próprio');
+  assert.equal(eh({ ...base, abastecidoEm: 'Fornecedor de lenha', combLenha: { fornecedorNome: 'x' } }), false, 'fornecedor de lenha tem painel próprio');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo da empresa (entrega e administrativo)', localId: 'a', data: '2026-11-30' }), false, 'só de 01/12/2026 em diante');
+  assert.equal(eh({ ...base, abastecidoEm: 'Veículo da empresa (entrega e administrativo)', localId: 'a', setor: 'lenha' }), false, 'só do Setor de Combustível');
+  const r = linha({ ...base, id: 'x1', abastecidoEm: 'Veículo da empresa (entrega e administrativo)', localId: 'a', operador: 'Fulano', custoTotal: 779 });
+  assert.equal(r.bomba, true); assert.equal(r.valor, 779); assert.equal(r.categoria, 'Bomba · entrega'); assert.equal(r.motorista, 'Fulano');
+  /* só leitura: o trecho da bomba não grava nada e a tela abre o abastecimento de origem */
+  const bloco = app.slice(ini, app.indexOf('function dcLinhas()', fim));
+  assert.ok(!/gravar\(|aplicar\(|\.insert\(|DATA\.consumos\s*=|DATA\.fTitulos\s*=/.test(bloco), 'só lê: não grava nada');
+  assert.ok(app.includes("const hrefDC=t=>t.bomba?'#/consumos/'+t.id:'#/fTitulos/'+t.id;"), 'tocar na linha da bomba abre o abastecimento');
+  /* o critério do diesel do barro, no painel, continua no lugar */
+  assert.ok(app.includes("const ent=cb?(DATA.fTitulos||[]).filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&"), 'painel: o diesel do barro continua de fora');
+  assert.ok(app.includes('const entAll=[...ent,...(cb&&window.dcBombaV254?window.dcBombaV254():[])];'), 'painel do Combustível soma a bomba');
+  /* tela: pesquisa, períodos, origem, últimos lançamentos e relatório */
+  for (const s of ['class="dc-busca"', "DC_PERS=[['tudo','Todo o período']", "'dc-orig'", '<h3>Últimos lançamentos', 'function relDespComb(L,rot)', "baseRel('RELATÓRIO DE DESPESA COM COMBUSTÍVEL'"]) assert.ok(app.includes(s), 'tela: ' + s);
+  /* lançamento curto: só para o novo aberto pela Despesa com combustível (marca rapidoComb), ficha completa em qualquer outro caso */
+  assert.ok(app.includes("condicaoT:'À vista (já pago)',rapidoComb:true}};JBNAV.ir('#/fTitulos/novo')"), 'o botão Lançar abre o lançamento curto');
+  assert.ok(app.includes('f.sh=r=>(r.criadoEm||!r.rapidoComb||(k===\'contaId\'&&!r.contaId))&&(!s0||s0(r))'), 'campos técnicos só escondidos no lançamento novo; a conta aparece se não houver Caixa');
+  assert.ok(app.includes("['cnpjCpf','prioridade'].forEach(k=>"), 'CNPJ e prioridade também ficam escondidos no lançamento curto');
+  assert.ok(ler('scripts/testar-despesa-combustivel-v254.mjs').includes('V254'), 'teste no navegador da V254');
+  if (ci) assert.ok(ci.includes('node scripts/testar-despesa-combustivel-v254.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+teste('relatorio-condutor', 'V255: relatório "Carradas por condutor" no Setor do Barro (planilha: dono da caçamba, condutor, veículo, descrição, carradas, óleo diesel e acumulados de carradas e de valor), só leitura, com filtro de condutor; o valor padrão da carrada e as 19 t por carrada vêm da configuração do barro', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  assert.ok(app.includes("['condutor','Carradas por condutor (planilha)']"), 'o relatório entra na lista dos relatórios do barro');
+  assert.ok(app.includes("if(id==='condutor')return dadosCondutor(xs);") && app.includes('function dadosCondutor(xs){'), 'o relatório é calculado por dadosCondutor');
+  assert.ok(app.includes("{k:'dono',l:'Dono da caçamba'},{k:'cond',l:'Condutor'},{k:'veic',l:'Veículo'},{k:'desc',l:'Descrição'},{k:'car',l:'Carradas',t:'num'},{k:'dsl',l:'Óleo diesel (L)',t:'num'},{k:'acar',l:'Total/carradas',t:'num'},{k:'aval',l:'Valor/carradas',t:'moeda'}"), 'as colunas são as da planilha dos condutores');
+  assert.ok(app.includes("extra:ehCond(id)?{l:'Condutor',op:()=>optsCond().map(x=>x[1])}"), 'o filtro do relatório é o Condutor');
+  assert.ok(app.includes("abastDe(l,data).litros") && app.includes("c.abastecidoEm===V&&!c.localId&&!c.cancelado&&c.data===data&&mesmoNomeC(c.operador,nomeMot(mot))"), 'o diesel é o do veículo do condutor mais o avulso do barro no nome dele (cancelado não entra)');
+  assert.ok(!app.slice(app.indexOf('function dadosCondutor(xs){'), app.indexOf('function fmtR(c,v){')).match(/await |gravar\(|apagar\(/), 'o relatório só lê: não grava nem apaga nada');
+  assert.ok(ler('scripts/testar-relatorio-condutor-v255.mjs').includes('V255'), 'teste no navegador da V255');
+  if (ci) assert.ok(ci.includes('node scripts/testar-relatorio-condutor-v255.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+teste('producao-so-nome', 'V257: a produção do barro (Lançar carrada e Extração do dia) é lançada só pelo nome do motorista, sem escolher caçamba; a caçamba só aparece no abastecimento; carradas antigas continuam com a caçamba que já tinham', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const car = app.slice(app.indexOf('function errosCarrada(k){'), app.indexOf('/* ---------- Outras despesas da extração ---------- */'));
+  assert.ok(car.includes('Nome (motorista)') && car.includes('Só pelo nome. A caçamba só aparece na hora do abastecimento.'), 'o lançamento rápido tem um só campo: Nome (motorista)');
+  assert.ok(!car.includes('id="cbCac"') && !car.includes("data-cv=\"cacId\"") && !car.includes('Escolha a caçamba'), 'o lançamento rápido não tem campo nem exigência de caçamba');
+  assert.ok(car.includes("carradas:[{lid:novoId(),motoristaId:CARR.motId,cacambaId:'',qtd:1,"), 'a carrada rápida é gravada sem caçamba');
+  const lin = app.slice(app.indexOf('function linhasCar(d,trav){'), app.indexOf('/* V234: o operador da máquina é escolhido entre os cadastrados'));
+  assert.ok(!lin.includes('data-cc="cacambaId"') && !lin.includes("td('Caçamba'"), 'a Extração do dia não tem campo de caçamba nas linhas');
+  assert.ok(app.includes('<th>Motorista</th><th class="num">Carradas</th><th class="num">Valor da carrada</th>') && !app.includes('<th>Caçamba</th><th class="num">Carradas</th>'), 'a tabela de carradas não tem coluna de caçamba');
+  assert.ok(!app.includes('data-cadb="barroCac">${ic(\'cacamba\')}Cadastrar caçamba'), 'a Extração do dia não oferece mais "Cadastrar caçamba"');
+  assert.ok(app.includes("a.push('O motorista '+nomeMot(l.motoristaId)+' aparece duas vezes neste lançamento."), 'o aviso de linha repetida é pelo nome do motorista');
+  assert.ok(app.includes("cacambaId:l.cacambaId||''"), 'o que já estava gravado com caçamba é mantido ao salvar de novo (nada é apagado)');
+  assert.ok(ler('scripts/testar-producao-so-nome-v257.mjs').includes('V257'), 'teste no navegador da V257');
+  if (ci) assert.ok(ci.includes('node scripts/testar-producao-so-nome-v257.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {
   const app = ler('app/jb-gestao.html');
   assert.ok(app.includes("'ctlGuia'") && app.includes("{r:'#/ctlGuia',m:'ctlGuia',ic:'livro',l:'Guia do controller'}"), 'rota e aba ctlGuia registradas no setor');
@@ -2944,6 +3065,25 @@ teste('almox-entradas-saidas', 'V250: relatório gerencial de entradas e saídas
   assert.ok(semCom.includes("const m=new Map();L.forEach(x=>m.set(x.un||'—',(m.get(x.un||'—')||0)+x.qtd));"), 'quantidade é somada por unidade de medida');
   assert.ok(/vt:sp\?null:/.test(semCom) && /vu:c>0\?c:null/.test(semCom), 'sem preço fica "sem valor" (null), nunca zero inventado');
   assert.ok(/pode\(ROTA\)/.test(semCom), 'só abre para quem já vê o Relatórios do Almoxarifado');
+});
+
+teste('pneus', 'V256: módulo Pneus do Setor de Combustível — bloco próprio que só acrescenta; usa a coleção clCtrl que já existia (sem migração); nenhum pneu, nota ou lançamento é apagado; entrada exige nota fiscal; serviço nunca muda o valor de compra; navegação só pelo JBNAV', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<script id="pneus-v256">'), f = app.indexOf('</script>', i);
+  assert.ok(i > 0 && f > i, 'bloco pneus-v256 encontrado');
+  assert.equal(app.split('<script id="pneus-v256">').length - 1, 1, 'o bloco existe uma vez só');
+  assert.equal(app.split('<style id="pneus-v256-css">').length - 1, 1, 'o estilo existe uma vez só');
+  const b = app.slice(i, f), semCom = b.replace(/(^|[\s;{}])\/\*[\s\S]*?\*\//g, '$1'); /* só tira comentários de verdade: "image/*" dentro de texto não conta */
+  assert.ok(!/<!--/.test(b) && !/<\/script/i.test(b), 'sem <!-- nem </script dentro do bloco');
+  assert.ok(!/location\.(hash|replace|assign)\s*=|history\.(back|go|pushState|replaceState)\(/.test(semCom), 'a navegação passa só pelo JBNAV');
+  assert.ok(semCom.includes("const COL='clCtrl';"), 'os registros ficam na coleção clCtrl que já existia (nenhuma coleção nova, nenhuma migração)');
+  assert.ok(/apagar=async function\(col,rec\)\{if\(TIPO\[col\]\)/.test(semCom) || /registros de pneus não são apagados/.test(semCom), 'apagar registro de pneu é recusado');
+  assert.ok(/semExcluir:true,imutavel:true/.test(semCom), 'movimentação de pneu é imutável e não tem excluir');
+  assert.ok(/Só administrador ou gerente cancela lançamentos\./.test(semCom) && /Já cancelado\./.test(semCom), 'só administrador ou gerente cancela, e o lançamento continua no histórico');
+  assert.ok(/Anexe a foto ou o PDF da nota/.test(semCom), 'entrada de pneu exige a nota fiscal');
+  assert.ok(/saldo inicial/i.test(semCom), 'pneu que já existia entra como saldo inicial, sem nota retroativa');
+  assert.ok(/'Pneus'\]/.test(app) && app.includes("['#/pneus','pneu','Pneus'"), 'item Pneus acrescentado ao menu do Controle e aos fixos do Combustível');
+  assert.ok(!/DATA\.(locais|veiculos|frota)\s*(=[^=]|\.push\(|\.splice\()/.test(semCom), 'o cadastro de veículos é reaproveitado, nunca duplicado nem alterado');
 });
 
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);

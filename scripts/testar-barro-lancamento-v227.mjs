@@ -112,26 +112,24 @@ const veu = (page) => page.evaluate(() => (document.querySelector('.cpv-veu') ||
 
   console.log('— Lançar carrada (uma por vez, com ticket)');
   await page.evaluate(() => T.ir('#/barroCarrada'));
-  const opcCac = await page.evaluate(() => [...document.querySelectorAll('#cbCac option')].map((o) => o.textContent));
-  ok(opcCac.some((t) => /TST1A23/.test(t)) && opcCac.some((t) => /TST2B34/.test(t)), 'a caçamba só lista as cadastradas no setor');
-  ok(!opcCac.some((t) => /Caminhao Entrega Teste/.test(t)), 'veículo de outro setor não aparece');
+  /* V257 (14/12/2026, pedido do Jeferson): a produção é lançada só pelo nome; a caçamba só aparece na hora do abastecimento */
+  ok((await page.locator('#cbCac').count()) === 0, 'o lançamento de produção não tem campo de caçamba (só pelo nome)');
   const mot0 = await page.evaluate(() => [...document.querySelectorAll('#cbMot option')].map((o) => o.textContent));
   ok(mot0.some((t) => /Motorista Terceiro Teste/.test(t)), 'os motoristas vêm do cadastro do setor');
   await page.locator('#cbJaz').selectOption('jz1');
-  await page.locator('#cbCac').selectOption('cc1');
-  ok((await page.locator('#cbMot').inputValue()) === 'mt1', 'escolher a caçamba traz o motorista dela');
-  ok((await page.locator('#cbVal').inputValue()) === '150', 'o valor da carrada vem do cadastro');
-  ok(/12/.test(await page.locator('#cbResumo').textContent()), 'o resumo mostra as 12 toneladas da caçamba');
+  await page.locator('#cbMot').selectOption('mt1');
+  ok((await page.locator('#cbVal').inputValue()) === '150', 'escolher o nome traz o valor da carrada do cadastro dele');
+  ok(/12/.test(await page.locator('#cbResumo').textContent()), 'o resumo mostra as 12 toneladas por carrada (padrão do setor)');
   const n0 = await extQtd(page);
   await page.locator('#cbOk').click(); await page.waitForTimeout(900);
   ok((await extQtd(page)) === n0 + 1, 'lançar uma carrada grava um lançamento');
   const r1 = await page.evaluate(() => { const e = DATA.barroExt.filter((x) => x.origem === 'carrada').slice(-1)[0]; return e && { n: e.carradas.length, q: e.carradas[0].qtd, v: e.carradas[0].valor, t: e.carradas[0].ton, m: e.carradas[0].motoristaId, c: e.carradas[0].cacambaId, tot: e.totCarradas, ton: e.totTon, j: e.jazidaId }; });
-  ok(r1 && r1.n === 1 && r1.q === 1 && r1.v === 150 && r1.t === 12 && r1.m === 'mt1' && r1.c === 'cc1' && r1.tot === 1 && r1.ton === 12 && r1.j === 'jz1', 'o lançamento tem 1 carrada, 12 t, R$ 150, motorista e caçamba certos');
+  ok(r1 && r1.n === 1 && r1.q === 1 && r1.v === 150 && r1.t === 12 && r1.m === 'mt1' && !r1.c && r1.tot === 1 && r1.ton === 12 && r1.j === 'jz1', 'o lançamento tem 1 carrada, 12 t, R$ 150 e o motorista certo, sem caçamba');
   const tk = await veu(page);
-  ok(/extração de barro/i.test(tk) && /TST1A23/.test(tk) && /Motorista Terceiro Teste/.test(tk), 'o ticket da carrada abre na hora, com motorista e placa');
+  ok(/extração de barro/i.test(tk) && /Motorista Terceiro Teste/.test(tk), 'o ticket da carrada abre na hora, com o motorista');
   await fechaComp(page);
   ok((await hash(page)) === '#/barroCarrada', 'fechar o ticket volta para a tela de lançar carrada');
-  ok((await page.locator('#cbCac').inputValue()) === 'cc1', 'a caçamba continua escolhida para a próxima carrada');
+  ok((await page.locator('#cbMot').inputValue()) === 'mt1', 'o nome continua escolhido para a próxima carrada');
 
   console.log('— Várias de uma vez (cada uma com seu lançamento)');
   const n1 = await extQtd(page);
@@ -150,7 +148,7 @@ const veu = (page) => page.evaluate(() => (document.querySelector('.cpv-veu') ||
 
   console.log('— Motorista por diária: não lança carrada solta (evita pagar a diária em dobro)');
   await page.evaluate(() => T.ir('#/barroCarrada'));
-  await page.locator('#cbJaz').selectOption('jz1'); await page.locator('#cbCac').selectOption('cc2');
+  await page.locator('#cbJaz').selectOption('jz1'); await page.locator('#cbMot').selectOption('mt3');
   ok(/diária/i.test(await page.locator('#cbResumo').textContent()), 'o resumo avisa que o motorista recebe por diária');
   const n2 = await extQtd(page);
   await page.locator('#cbOk').click(); await page.waitForTimeout(500);
@@ -210,8 +208,8 @@ const veu = (page) => page.evaluate(() => (document.querySelector('.cpv-veu') ||
 }
 { const { page, erros } = await abrir(1280);
   console.log('— Caçamba: cadastro completo e só veículos do Barro');
-  await page.evaluate(() => T.ir('#/barroCac'));
-  await page.getByText('Nova caçamba').first().click(); await page.waitForTimeout(600);
+  /* V251: o botão Novo da lista abre o cadastro rápido (caçamba com motorista); o cadastro completo abre pela rota de novo registro */
+  await page.evaluate(() => T.ir('#/barroCac/novo')); await page.waitForTimeout(900);
   const rot = await page.evaluate(() => [...document.querySelectorAll('label')].map((l) => l.textContent.trim()).join(' | '));
   ok(/Tipo do veículo/.test(rot) && /Marca/.test(rot) && /Modelo/.test(rot) && /Ano/.test(rot) && /Capacidade da caçamba/.test(rot) && /De quem é/.test(rot) && /Motorista padrão/.test(rot), 'o cadastro tem tipo, marca, modelo, ano, capacidade, dono e motorista');
   const idDe = await page.evaluate(() => { const l = [...document.querySelectorAll('label')].find((x) => /^De quem é/.test(x.textContent.trim())); return l && l.getAttribute('for'); });
