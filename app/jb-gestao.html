@@ -30096,7 +30096,8 @@ const optsMot=m=>ord(DATA.barroMot.filter(j=>ativo(j)||j.id===m),'nome').map(j=>
 const optsCac=m=>ord(DATA.barroCac.filter(j=>ativo(j)||j.id===m),'placa').map(j=>[j.id,nomeCac(j.id)+(ativo(j)?'':' · inativa')]);
 /* máquinas: ficam em Máquinas e veículos do Setor de Combustível, mas as listas do barro (lançar extração, consumo de combustível, custo-hora) mostram SÓ as cadastradas com "Setor onde trabalha: Barro" (V221) */
 const maqsComb=m=>DATA.locais.filter(l=>l.setor==='combustivel'&&(l.situacao!=='Inativo'||l.id===m));
-const ehMaqBarro=l=>!!l&&l.setorTrabalho==='Barro';
+/* V253: o veículo que a V251 cria sozinho para cada caçamba (espelhoBarro) não é máquina de hora: fica fora de Máquinas e hora-máquina, das Configurações de aluguel por hora e das escolhas de máquina da extração. O abastecimento continua vendo a caçamba. */
+const ehMaqBarro=l=>!!l&&l.setorTrabalho==='Barro'&&l.espelhoBarro!==true;
 const maqsBarro=m=>DATA.locais.filter(l=>l.setor==='combustivel'&&((ehMaqBarro(l)&&l.situacao!=='Inativo')||(m&&l.id===m)));
 const optsMaq=m=>maqsBarro(m).slice().sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR')).map(l=>[l.id,nomeLocal(l)+(l.propriedade?' · '+l.propriedade.toLowerCase():'')]);
 const avisoSemMaq=()=>maqsBarro().length?'':`<p class="ajuda" style="margin:6px 0 0">Nenhuma máquina cadastrada no Barro ainda. Só aparecem aqui as máquinas e os veículos cadastrados para o setor: <a href="#/barroMaq">cadastre em Máquinas e hora-máquina</a> (botão Nova máquina).</p>`;
@@ -30295,7 +30296,7 @@ MODS.barroMot={titulo:'Motoristas de caçamba',sing:'motorista',ic:'pessoas',
   {k:'_c',l:'Carradas',t:'num',v:r=>esc(fC(soma(linhasDoMot(r.id),x=>x.l.qtd))),o:r=>soma(linhasDoMot(r.id),x=>x.l.qtd)},
   {k:'_a',l:'Situação',v:r=>tagAtivo(r),o:r=>ativo(r)?'Ativo':'Inativo'}],
  filtros:[{k:'tipo',l:'Tipo',op:TIPOS_MOT},{k:'formaPag',l:'Pagamento',op:FORMAS_MOT},{k:'_a',l:'Situação',op:['Ativo','Inativo'],fn:(r,v)=>(ativo(r)?'Ativo':'Inativo')===v}],
- ordem:['nome','asc'],semExcluir:true,
+ ordem:['nome','asc'],
  padrao:()=>({tipo:'Terceirizado',formaPag:'Por carrada',ativo:true,cpf:'',tel:'',pix:'',valorDiaria:'',valorCarrada:'',obs:''}),
  aoMudar(st,k){fixAtivo(st,k);if(k==='tipo'&&st.tipo==='Próprio'&&st.formaPag==='Por carrada')st.formaPag='Salário fixo'},
  validar(st){const e={};const d=digitos(st.cpf);if(d&&(d.length!==11||!cpfValido(d)))e.cpf='CPF inválido.';
@@ -30362,7 +30363,7 @@ MODS.barroCac={titulo:'Caçambas',sing:'caçamba',ic:'cacamba',
   {k:'_v',l:'Valor da carrada',t:'moeda',v:r=>temV(r.valorCarrada)?esc(fMoeda(r.valorCarrada)):'<span class="ajuda">—</span>',o:r=>+r.valorCarrada||0},
   {k:'_a',l:'Situação',v:r=>tagAtivo(r,1),o:r=>ativo(r)?'Ativa':'Inativa'}],
  filtros:[{k:'propriedade',l:'De quem é',op:['Própria','De terceiro']},{k:'_a',l:'Situação',op:['Ativa','Inativa'],fn:(r,v)=>(ativo(r)?'Ativa':'Inativa')===v}],
- ordem:['placa','asc'],semExcluir:true,
+ ordem:['placa','asc'],
  padrao:()=>({propriedade:'De terceiro',ativo:true,motoristaId:'',localId:'',tonCarrada:'',valorCarrada:'',tipoVeiculo:'Caçamba basculante',marca:'',modelo:'',ano:'',capacidadeM3:'',proprietario:'',obs:''}),
  aoMudar(st,k){fixAtivo(st,k);if(k==='localId'){const l=LOCAL(st.localId);if(l&&l.identificacao&&!st.placa)st.placa=l.identificacao}if(k==='propriedade'&&st.propriedade!=='Própria')st.localId=''},
  validar(st){const e={};const p=normT(st.placa).replace(/ /g,'');if(p){const d=DATA.barroCac.find(x=>x.id!==st.id&&normT(x.placa).replace(/ /g,'')===p);if(d)e.placa='Já existe caçamba com esta placa.'}
@@ -33013,6 +33014,19 @@ window.preExcluirV51=function(mod,rec){
   if(f&&!f.cancelado)return{bloq:'Este compromisso é o pagamento do motorista '+nomeMot(f.motoristaId)+' (fechamento de '+fData(f.data)+'). Para excluir, use “Desfazer” em Setor do Barro › Motoristas a pagar.'}}
  if(mod==='barroMov'&&rec){const s=estoqueB();const t=sinalMov(rec.tipo)*n0(rec.ton);
   return{texto:'O movimento de '+fData(rec.data)+' ('+(NOME_MOV[rec.tipo]||rec.tipo)+', '+fTt(rec.ton)+') será excluído. O estoque passa de '+fTt(s.ton)+' para '+fTt(r2(s.ton-t))+'. A exclusão fica anotada no histórico de alterações.'}}
+ /* V253 (14/12/2026, pedido do Jeferson): dá para EXCLUIR motorista e caçamba do cadastro do barro, mas só quando nada depende deles.
+    Com carrada, fechamento de pagamento ou abastecimento ligado, o certo é deixar Inativo (a ficha e o histórico continuam). */
+ if(mod==='barroMot'&&rec){
+  const nl=linhasDoMot(rec.id).length,nf=(DATA.barroFech||[]).filter(f=>f.motoristaId===rec.id&&!f.cancelado).length,cs=(DATA.barroCac||[]).filter(c=>c.motoristaId===rec.id);
+  if(nl||nf)return{bloq:'Não dá para excluir: '+nomeMot(rec.id)+' tem '+[nl?nl+' carrada(s) lançada(s)':'',nf?nf+' fechamento(s) de pagamento':''].filter(Boolean).join(' e ')+'. Deixe como Inativo: a ficha e o histórico continuam.'};
+  if(cs.length)return{bloq:'Não dá para excluir: '+nomeMot(rec.id)+' é o motorista padrão da caçamba '+cs.slice(0,3).map(c=>c.placa).join(', ')+'. Troque o motorista na caçamba antes, ou deixe como Inativo.'};
+  return{texto:'O motorista '+nomeMot(rec.id)+' será excluído do cadastro. A exclusão fica anotada no histórico de alterações.'}}
+ if(mod==='barroCac'&&rec){
+  const nl=linhasDaCac(rec.id).length,na=(DATA.consumos||[]).filter(c=>c.localId===rec.id).length;
+  if(nl||na)return{bloq:'Não dá para excluir: a caçamba '+rec.placa+' tem '+[nl?nl+' carrada(s) lançada(s)':'',na?na+' abastecimento(s) de combustível':''].filter(Boolean).join(' e ')+'. Deixe como Inativa: a ficha e o histórico continuam.'};
+  const esp=(DATA.locais||[]).find(l=>l.id===rec.id&&l.espelhoBarro===true);
+  return{texto:'A caçamba '+rec.placa+' será excluída do cadastro.'+(esp?' O veículo dela no Combustível, que foi criado sozinho, também sai da lista.':'')+' A exclusão fica anotada no histórico de alterações.',
+   depois:esp?async()=>{await apagar('locais',esp);await registrarLog('locais',esp.id,'excluiu')}:null}}
  return pe0?pe0(mod,rec):null};
 
 /* ================= para os testes e para as telas ================= */

@@ -2386,7 +2386,7 @@ teste('extracao-barro', 'V221: Extração do barro com controle por motorista e 
 teste('extracao-barro', 'V221: listas do barro só com as máquinas cadastradas para o Barro, nomes "de combustível do barro" nos botões e telas, fornecedor da compra do cadastro do Combustível com cadastro na hora', () => {
   const app = ler('app/jb-gestao.html');
   /* só as máquinas cadastradas com "Setor onde trabalha: Barro" (sem adivinhar pelo nome) */
-  assert.ok(app.includes("const ehMaqBarro=l=>!!l&&l.setorTrabalho==='Barro';"), 'máquina do barro = setor onde trabalha Barro');
+  assert.ok(app.includes("const ehMaqBarro=l=>!!l&&l.setorTrabalho==='Barro'&&l.espelhoBarro!==true;"), 'máquina do barro = setor onde trabalha Barro (V253: sem o veículo criado sozinho para a caçamba)');
   assert.ok(app.includes("const maqsBarro=m=>DATA.locais.filter(l=>l.setor==='combustivel'&&((ehMaqBarro(l)&&l.situacao!=='Inativo')||(m&&l.id===m)));"), 'lista do barro mantém só a que já estava escolhida num lançamento antigo');
   assert.ok(app.includes('const optsMaq=m=>maqsBarro(m)') && app.includes('const L=maqsBarro().filter(l=>!usadas.has(l.id));'), 'lançar extração e consumo usam a lista do barro');
   assert.ok(app.includes('const maqs=maqsBarro().slice().sort('), 'custo-hora nas configurações: só as do barro');
@@ -2755,6 +2755,21 @@ teste('avulso-barro', 'V252: abastecimento AVULSO do barro (sem caminhão) no la
   assert.ok(!/gravar\(|aplicar\(|\.insert\(|DATA\.consumos\s*=/.test(q), 'o quadro só lê: não grava nada');
   assert.ok(ler('scripts/testar-avulso-barro-v252.mjs').includes('V252'), 'teste no navegador da V252');
   if (ci) assert.ok(ci.includes('node scripts/testar-avulso-barro-v252.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+teste('motorista-excluir', 'V253: motorista e caçamba do cadastro do barro podem ser alterados e EXCLUÍDOS, mas só quando nada depende deles (carrada, fechamento, motorista padrão, abastecimento); a caçamba excluída leva junto o veículo que o sistema criou para ela', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const trecho = (de, ate) => { const i = app.indexOf(de), f = app.indexOf(ate, i); assert.ok(i > 0 && f > i, de + ' encontrado'); return app.slice(i, f); };
+  assert.ok(!trecho('MODS.barroMot={', 'MODS.barroOp={').includes('semExcluir:true'), 'motorista do barro deixa de ser "sem excluir" (o botão Excluir aparece para quem pode editar)');
+  assert.ok(!trecho('MODS.barroCac={', 'MODS.barroMov={').includes('semExcluir:true'), 'caçamba do barro deixa de ser "sem excluir"');
+  assert.ok(app.includes("if(mod==='barroMot'&&rec){") && app.includes("if(mod==='barroCac'&&rec){"), 'a conferência antes de excluir cobre motorista e caçamba');
+  assert.ok(app.includes("nl||nf)return{bloq:'Não dá para excluir: '") && app.includes("é o motorista padrão da caçamba "), 'motorista com carrada, fechamento ou caçamba ligada não é excluído');
+  assert.ok(app.includes("if(nl||na)return{bloq:'Não dá para excluir: a caçamba '"), 'caçamba com carrada ou abastecimento não é excluída');
+  assert.ok(app.includes("l.id===rec.id&&l.espelhoBarro===true") && app.includes("await apagar('locais',esp);await registrarLog('locais',esp.id,'excluiu')"), 'só o veículo criado sozinho (espelho) sai junto com a caçamba, e a exclusão fica no histórico');
+  assert.ok(app.includes("const ehMaqBarro=l=>!!l&&l.setorTrabalho==='Barro'&&l.espelhoBarro!==true;"), 'o veículo criado sozinho para a caçamba não vira máquina de hora-máquina (a V251 não mexe nessas telas)');
+  assert.ok(ler('scripts/testar-motorista-excluir-v253.mjs').includes('V253'), 'teste no navegador da V253');
+  if (ci) assert.ok(ci.includes('node scripts/testar-motorista-excluir-v253.mjs'), 'teste no navegador roda na conferência automática');
 });
 
 teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {

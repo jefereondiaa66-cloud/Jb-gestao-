@@ -210,8 +210,8 @@ const veu = (page) => page.evaluate(() => (document.querySelector('.cpv-veu') ||
 }
 { const { page, erros } = await abrir(1280);
   console.log('— Caçamba: cadastro completo e só veículos do Barro');
-  await page.evaluate(() => T.ir('#/barroCac'));
-  await page.getByText('Nova caçamba').first().click(); await page.waitForTimeout(600);
+  /* V251: o botão Novo da lista abre o cadastro rápido (caçamba com motorista); o cadastro completo abre pela rota de novo registro */
+  await page.evaluate(() => T.ir('#/barroCac/novo')); await page.waitForTimeout(900);
   const rot = await page.evaluate(() => [...document.querySelectorAll('label')].map((l) => l.textContent.trim()).join(' | '));
   ok(/Tipo do veículo/.test(rot) && /Marca/.test(rot) && /Modelo/.test(rot) && /Ano/.test(rot) && /Capacidade da caçamba/.test(rot) && /De quem é/.test(rot) && /Motorista padrão/.test(rot), 'o cadastro tem tipo, marca, modelo, ano, capacidade, dono e motorista');
   const idDe = await page.evaluate(() => { const l = [...document.querySelectorAll('label')].find((x) => /^De quem é/.test(x.textContent.trim())); return l && l.getAttribute('for'); });
