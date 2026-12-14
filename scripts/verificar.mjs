@@ -2813,6 +2813,19 @@ teste('despesa-combustivel-v254', 'V254: "Despesa com combustível" mostra tamb�
   if (ci) assert.ok(ci.includes('node scripts/testar-despesa-combustivel-v254.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('relatorio-condutor', 'V255: relatório "Carradas por condutor" no Setor do Barro (planilha: dono da caçamba, condutor, veículo, descrição, carradas, óleo diesel e acumulados de carradas e de valor), só leitura, com filtro de condutor; o valor padrão da carrada e as 19 t por carrada vêm da configuração do barro', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  assert.ok(app.includes("['condutor','Carradas por condutor (planilha)']"), 'o relatório entra na lista dos relatórios do barro');
+  assert.ok(app.includes("if(id==='condutor')return dadosCondutor(xs);") && app.includes('function dadosCondutor(xs){'), 'o relatório é calculado por dadosCondutor');
+  assert.ok(app.includes("{k:'dono',l:'Dono da caçamba'},{k:'cond',l:'Condutor'},{k:'veic',l:'Veículo'},{k:'desc',l:'Descrição'},{k:'car',l:'Carradas',t:'num'},{k:'dsl',l:'Óleo diesel (L)',t:'num'},{k:'acar',l:'Total/carradas',t:'num'},{k:'aval',l:'Valor/carradas',t:'moeda'}"), 'as colunas são as da planilha dos condutores');
+  assert.ok(app.includes("extra:ehCond(id)?{l:'Condutor',op:()=>optsCond().map(x=>x[1])}"), 'o filtro do relatório é o Condutor');
+  assert.ok(app.includes("abastDe(l,data).litros") && app.includes("c.abastecidoEm===V&&!c.localId&&!c.cancelado&&c.data===data&&mesmoNomeC(c.operador,nomeMot(mot))"), 'o diesel é o do veículo do condutor mais o avulso do barro no nome dele (cancelado não entra)');
+  assert.ok(!app.slice(app.indexOf('function dadosCondutor(xs){'), app.indexOf('function fmtR(c,v){')).match(/await |gravar\(|apagar\(/), 'o relatório só lê: não grava nem apaga nada');
+  assert.ok(ler('scripts/testar-relatorio-condutor-v255.mjs').includes('V255'), 'teste no navegador da V255');
+  if (ci) assert.ok(ci.includes('node scripts/testar-relatorio-condutor-v255.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {
   const app = ler('app/jb-gestao.html');
   assert.ok(app.includes("'ctlGuia'") && app.includes("{r:'#/ctlGuia',m:'ctlGuia',ic:'livro',l:'Guia do controller'}"), 'rota e aba ctlGuia registradas no setor');

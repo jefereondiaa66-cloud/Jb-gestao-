@@ -31286,8 +31286,8 @@ function docMotorista(r){
  D.notaFinal='Emitido em '+fDataHora(agoraIso())+' pelo '+SPOT_NOME+'.';return D}
 
 /* ================= relatórios (timbrados, PDF e Excel) ================= */
-const RELS=[['periodo','Extração por período (dia a dia)'],['extmes','Extração por mês (total de cada mês, com os custos)'],['jazida','Por jazida'],['motorista','Por motorista'],['maquina','Por máquina (horas, litros e custo)'],['mensal','Evolução mensal do custo por tonelada'],['resumo','Resumo mensal do barro (estoque)'],['consdia','Consumo do estoque de barro (dia a dia)'],['consmes','Consumo do estoque de barro (mês a mês)']];
-const UR={id:'periodo',de:'',ate:'',jaz:''};
+const RELS=[['periodo','Extração por período (dia a dia)'],['extmes','Extração por mês (total de cada mês, com os custos)'],['jazida','Por jazida'],['motorista','Por motorista'],['condutor','Carradas por condutor (planilha)'],['maquina','Por máquina (horas, litros e custo)'],['mensal','Evolução mensal do custo por tonelada'],['resumo','Resumo mensal do barro (estoque)'],['consdia','Consumo do estoque de barro (dia a dia)'],['consmes','Consumo do estoque de barro (mês a mês)']];
+const UR={id:'periodo',de:'',ate:'',jaz:'',cond:''};
 function mesesEntre(de,ate){const out=[];let m=String(de).slice(0,7);const fim=String(ate).slice(0,7);let n=0;while(m<=fim&&n++<120){out.push(m);m=JB_MES.somar(m,1)}return out}
 function dadosRel(){
  const xs=extsPeriodo(UR.de,UR.ate,UR.jaz);const id=UR.id;
@@ -31310,6 +31310,7 @@ function dadosRel(){
   const rows=Object.entries(g).map(([m,x])=>{const mi=its.filter(i=>i.motoristaId===m);let pago=0,ab=0;mi.forEach(i=>{const f=fe.get(i.k);if(!f){ab+=i.valor;return}const s=sitFech(f);const fr=f.bruto>0?i.valor/f.bruto:0;pago+=s.pago*fr;ab+=(s.saldo)*fr});
    const M=MOT(m)||{};return{mot:nomeMot(m),tipo:(M.tipo||'')+(M.formaPag?' · '+M.formaPag.toLowerCase():''),car:r2(x.car),ton:r2(x.ton),frete:r2(x.frete),pago:r2(pago),aberto:r2(ab)}}).sort((a,b)=>b.car-a.car);
   return{cols,rows,tot:{mot:'Total',tipo:'',car:r2(soma(rows,r=>r.car)),ton:r2(soma(rows,r=>r.ton)),frete:r2(soma(rows,r=>r.frete)),pago:r2(soma(rows,r=>r.pago)),aberto:r2(soma(rows,r=>r.aberto))}}}
+ if(id==='condutor')return dadosCondutor(xs);
  if(id==='maquina'){const cols=[{k:'maq',l:'Máquina'},{k:'prop',l:'Propriedade'},{k:'dias',l:'Dias',t:'num'},{k:'horas',l:'Horas',t:'num'},{k:'litros',l:'Diesel (L)',t:'num'},{k:'comb',l:'Combustível',t:'moeda'},{k:'ch',l:'Custo das horas',t:'moeda'},{k:'total',l:'Total',t:'moeda'},{k:'lh',l:'Litros por hora',t:'num'}];
   const g={};xs.forEach(e=>(e.maquinas||[]).forEach(m=>{const x=g[m.localId]||(g[m.localId]={dias:new Set(),horas:0,litros:0,comb:0,ch:0,prop:m.propriedade||propMaq(m.localId)});const h=horasLinha(m);
    const ab=m.litrosAuto!==false?abastDe(m.localId,e.data):null;const lt=ab?ab.litros:n0(m.litros);x.dias.add(e.data);x.horas+=h;x.litros+=lt;x.comb+=ab?ab.custo:lt*n0(precoLinhaX(m));
@@ -31331,6 +31332,52 @@ function dadosRel(){
  const parc=m=>(UR.de&&UR.de>m+'-01')||(UR.ate&&UR.ate<fimM(m));   /* V237: o resumo do estoque é por mês inteiro: diz isso quando o período corta o mês */
  const rows=ms.map(m=>{const r=resumoMes(m);return{mes:fMes(m)+(parc(m)?' (mês inteiro)':''),ini:r.ini,ext:r.ext,cons:r.cons,consV:r.consV,venda:r.venda,aj:r2(r.aj+r.inicial),fim:r.fim}});
  return{cols,rows,tot:rows.length?{mes:'Total do período',ini:rows[0].ini,ext:r2(soma(rows,r=>r.ext)),cons:r2(soma(rows,r=>r.cons)),consV:r2(soma(rows,r=>r.consV)),venda:r2(soma(rows,r=>r.venda)),aj:r2(soma(rows,r=>r.aj)),fim:rows[rows.length-1].fim}:null}}
+/* V255 (pedido do Jeferson, 14/12/2026): relatório "Carradas por condutor", no jeito da planilha que ele usava:
+   dono da caçamba, condutor, veículo, descrição (a jazida), carradas do dia, óleo diesel do dia e os dois acumulados
+   (carradas e valor), que recomeçam em cada condutor. O diesel é o do veículo do condutor (Combustível e tanque do barro)
+   mais os abastecimentos avulsos do barro lançados no nome dele. Só lê: não grava nada. */
+const nomeNormC=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const mesmoNomeC=(a,b)=>{a=nomeNormC(a);b=nomeNormC(b);return !!a&&!!b&&(a===b||b.startsWith(a+' ')||a.startsWith(b+' '))};
+const optsCond=()=>ord(DATA.barroMot,'nome').map(m=>[m.id,String(m.nome||'')+(ativo(m)?'':' · inativo')]);
+const donoCac=id=>{const c=CAC(id);if(!c)return '';return c.propriedade==='De terceiro'?String(c.proprietario||'Terceiro'):'Cerâmica'};
+const nomeVeicC=id=>{const c=CAC(id);if(!c)return '';const l=LOCAL(c.localId||c.id);return l?nomeLocal(l):nomeCac(id)};
+function dieselCond(mot,locs,data){
+ const V=window.VEIC_BARRO||'Veículo da extração do barro';let lit=0;
+ locs.forEach(l=>{lit+=abastDe(l,data).litros});
+ (DATA.consumos||[]).forEach(c=>{if(c&&c.setor==='combustivel'&&c.abastecidoEm===V&&!c.localId&&!c.cancelado&&c.data===data&&mesmoNomeC(c.operador,nomeMot(mot)))lit+=n0(c.quantidade)});
+ return r3(lit)}
+function dadosCondutor(xs){
+ const cols=[{k:'data',l:'Data'},{k:'dono',l:'Dono da caçamba'},{k:'cond',l:'Condutor'},{k:'veic',l:'Veículo'},{k:'desc',l:'Descrição'},{k:'car',l:'Carradas',t:'num'},{k:'dsl',l:'Óleo diesel (L)',t:'num'},{k:'acar',l:'Total/carradas',t:'num'},{k:'aval',l:'Valor/carradas',t:'moeda'}];
+ const V=window.VEIC_BARRO||'Veículo da extração do barro';
+ const dentro=d=>(!UR.de||d>=UR.de)&&(!UR.ate||d<=UR.ate);
+ const g={};   /* condutor -> data -> {car, val, cacs, jazs} */
+ xs.forEach(e=>(e.carradas||[]).forEach(l=>{if(!l.motoristaId||n0(l.qtd)<=0)return;if(UR.cond&&l.motoristaId!==UR.cond)return;
+  const d=((g[l.motoristaId]=g[l.motoristaId]||{})[e.data]=g[l.motoristaId][e.data]||{car:0,val:0,cacs:[],jazs:[]});
+  d.car+=n0(l.qtd);d.val+=n0(l.qtd)*n0(l.valor);if(l.cacambaId&&!d.cacs.includes(l.cacambaId))d.cacs.push(l.cacambaId);
+  const jn=nomeJaz(e.jazidaId);if(jn&&!d.jazs.includes(jn))d.jazs.push(jn)}));
+ if(UR.cond&&!g[UR.cond])g[UR.cond]={};
+ const rows=[];const tot={data:'Total',car:0,dsl:0,aval:0};let n=0;
+ const mots=Object.keys(g).sort((a,b)=>nomeMot(a).localeCompare(nomeMot(b),'pt-BR'));
+ mots.forEach(m=>{
+  const cacs=new Set(DATA.barroCac.filter(c=>c.motoristaId===m).map(c=>c.id));Object.values(g[m]).forEach(d=>d.cacs.forEach(c=>cacs.add(c)));
+  const locs=new Set();cacs.forEach(id=>{const c=CAC(id);if(!c)return;locs.add(id);if(c.localId)locs.add(c.localId)});
+  /* dias com diesel mas sem carrada lançada também aparecem (o óleo é do condutor, não do lançamento) */
+  const datas=new Set(Object.keys(g[m]));
+  (DATA.consumos||[]).forEach(c=>{if(!c||c.setor!=='combustivel'||c.cancelado||!c.data||!dentro(c.data))return;
+   if(c.localId?locs.has(c.localId):(c.abastecidoEm===V&&mesmoNomeC(c.operador,nomeMot(m))))datas.add(c.data)});
+  abastAtivos().forEach(x=>{if(x.data&&dentro(x.data)&&locs.has(x.localId))datas.add(x.data)});
+  let acar=0,aval=0,sc=0,sd=0;
+  [...datas].sort().forEach(data=>{const d=g[m][data]||{car:0,val:0,cacs:[],jazs:[]};
+   const doDia=new Set();d.cacs.forEach(id=>{const c=CAC(id);doDia.add(id);if(c&&c.localId)doDia.add(c.localId)});
+   const dsl=dieselCond(m,doDia.size?[...doDia]:[...locs],data);
+   if(d.car<=0&&dsl<=0)return;
+   const cs=d.cacs.length?d.cacs:[...cacs].filter(id=>(CAC(id)||{}).motoristaId===m);
+   acar=r2(acar+d.car);aval=r2(aval+d.val);sc+=d.car;sd+=dsl;
+   rows.push({data:fData(data),dono:[...new Set(cs.map(donoCac).filter(Boolean))].join(' + '),cond:nomeMot(m),veic:[...new Set(cs.map(nomeVeicC).filter(Boolean))].join(' + '),desc:d.jazs.join(' + '),car:d.car,dsl:dsl>0?dsl:'',acar,aval})});
+  n++;tot.car+=sc;tot.dsl+=sd;tot.aval=r2(tot.aval+aval);
+  if(mots.length>1&&sc+sd>0)rows.push({data:'Total',dono:'',cond:nomeMot(m),veic:'',desc:'',car:r2(sc),dsl:sd>0?r3(sd):'',acar:'',aval:aval})});
+ tot.car=r2(tot.car);tot.dsl=tot.dsl>0?r3(tot.dsl):'';
+ return{cols,rows,tot:rows.length?{...tot,dono:'',cond:'',veic:'',desc:'',acar:''}:null}}
 function fmtR(c,v){if(v===''||v==null)return '';if(c.t==='moeda')return fMoeda(v);if(c.t==='data')return fData(v);if(c.t==='num')return /^(ton|ini|ext|cons|venda|aj|fim|horas|litros|pc|pt|lh|var|fica|sai)$/.test(c.k)?fNum(v,2):fQtd(v);return String(v)}
 const RELS_V=()=>cfgB().mostrarExtracao?RELS:RELS.filter(r=>['consdia','consmes','resumo'].includes(r[0]));
 /* V120: a mesma tela de relatórios dos outros setores (lista, filtros, pesquisa, Visualizar, PDF, Imprimir, Compartilhar, Excel e CSV),
@@ -31341,14 +31388,16 @@ window.JB_RELS=window.JB_RELS||{};JB_RELS.barro={saldoForn:['Setor do Barro'],ro
 function telaRel(c){
  if(UR.id&&UR.id!==URB._sinc&&RELS_V().some(r=>r[0]===UR.id)){URB.id=UR.id;URB._sinc=UR.id}
  const comJaz=id=>!['resumo','consdia','consmes'].includes(id);
+ const ehCond=id=>id==='condutor';
  const qtdCol=x=>x.t==='num'?{...x,v:r=>esc(fmtR(x,r[x.k]))}:x;
  const NOTA={consdia:'Calculado dos lançamentos confirmados da maromba a partir de '+fData(parB().desde)+': tijolos × peso do tijolo cru ÷ 1.000; valor = toneladas × R$/t vigente no dia.',
   consmes:'Calculado dos lançamentos confirmados da maromba a partir de '+fData(parB().desde)+': tijolos × peso do tijolo cru ÷ 1.000; valor = toneladas × R$/t vigente no dia.',
   resumo:'Estoque inicial + extraído − consumido na produção − vendido ± ajustes = estoque final. O saldo inicial (contagem) entra na coluna de ajustes do mês em que foi lançado.',
+  condutor:'Uma linha por dia de cada condutor, como na planilha: carradas do dia, óleo diesel do dia (do veículo dele e os abastecimentos avulsos do barro no nome dele) e os acumulados de carradas e de valor, que recomeçam em cada condutor. Escolha o condutor no filtro ou deixe “todos”.',
   extmes:'Os mesmos custos do relatório “Extração por período (dia a dia)”, somados mês a mês. Outros = outros custos + arrendamento. Custo/t = custo total ÷ toneladas.'};   /* V183 */
  const rels=RELS_V().map(([id,n])=>({id,n,m:'barroRel',f:['rapido','periodo',...(comJaz(id)?['extra']:[])],...(['extmes','mensal','resumo','consmes'].includes(id)?{porMes:1}:{}),   /* V183 */
-  extra:comJaz(id)?{l:'Jazida',op:()=>optsJaz(UR.jaz).map(x=>x[1])}:undefined,
-  b(U){UR.id=id;URB._sinc=id;UR.de=U.ini||'';UR.ate=U.fim||'';UR.jaz=comJaz(id)&&U.extra?((optsJaz(UR.jaz).find(x=>x[1]===U.extra)||[''])[0]):'';
+  extra:ehCond(id)?{l:'Condutor',op:()=>optsCond().map(x=>x[1])}:comJaz(id)?{l:'Jazida',op:()=>optsJaz(UR.jaz).map(x=>x[1])}:undefined,
+  b(U){UR.id=id;URB._sinc=id;UR.de=U.ini||'';UR.ate=U.fim||'';UR.jaz=!ehCond(id)&&comJaz(id)&&U.extra?((optsJaz(UR.jaz).find(x=>x[1]===U.extra)||[''])[0]):'';UR.cond=ehCond(id)&&U.extra?((optsCond().find(x=>x[1]===U.extra)||[''])[0]):'';
    const R=dadosRel();return {cols:R.cols.map(qtdCol),rows:R.rows,total:R.tot||false,nota:NOTA[id]||''}}}));
  if(window.JB_DOCL)rels.push(JB_DOCL.relLanc('barro',URB,{m:'barroRel'}));
  telaRelatorios(c,{rels,ui:URB,saldoForn:['Setor do Barro'],h1:'Relatórios do barro',p:'Timbrados, com visualização, impressão, PDF e Excel. Escolha o relatório e o período.'});
