@@ -63877,6 +63877,10 @@ const painelDe=c=>c.querySelector(':scope>.painel')||c.querySelector(':scope>.vd
 function desenharFuncionarios(c,r){
  const painel=painelDe(c);if(!painel)return;
  const st=seguro(()=>ui('funcionarios'),null);if(!st)return;
+ if(st.f&&st.f._quinzena==='Recebe por quinzena'){   /* V247: aqui a tabela própria da quinzena (bloco 3) toma o lugar da tabela geral */
+  const s0=c.querySelector(':scope>.vdp-func');if(s0)s0.remove();
+  if(!c.querySelector(':scope>.vdp-antigo')){const d0=document.createElement('details');d0.className='vdp-antigo';d0.open=true;d0.innerHTML='<summary>Lista completa de sempre · todas as colunas, filtros e ações</summary>';painel.insertAdjacentElement('beforebegin',d0);d0.appendChild(painel)}
+  return}
  const sig=JSON.stringify([st.f,st.q,st.ord,(DATA.funcionarios||[]).length,(DATA.diario||[]).length,sens()]);
  let sec=c.querySelector(':scope>.vdp-func');
  if(sec&&sec.dataset.sig===sig)return;
@@ -64801,9 +64805,11 @@ function vestirQuinzena(c){
 
 /* ----- Custo com pessoal (#/despesas) ----- */
 function vestirCusto(c){
- const st=est('cus',{mes:hojeISO().slice(0,7)});const M=st.mes||hojeISO().slice(0,7);
  cab(c,{titulo:'Custo com pessoal',desc:'Quanto a cerâmica gasta com gente: folha, encargos, diaristas, alimentação, diárias e provisões lançados no mês. É o número que vai para a Controladoria.',vermelho:'#bNovo'});
  const todas=baseMod('despesas').filter(r=>r.situacao!=='Cancelado'&&seguro(()=>natCat(r.categoria),'')==='custo');
+ /* V247: ao abrir, o mês é o atual; se ele ainda não tem lançamento, abre no último mês que tem (o seletor do cartão troca à vontade) */
+ const mes0=(()=>{const H=hojeISO().slice(0,7);if(todas.some(r=>r.competencia===H))return H;const ms=todas.map(r=>r.competencia).filter(m=>m&&m<H).sort();return ms.length?ms[ms.length-1]:H})();
+ const st=est('cus',{mes:mes0});const M=st.mes||mes0;
  const sig=JSON.stringify([st,todas.length,todas.reduce((a,r)=>a+(+r.valorRealizado||+r.valorPrevisto||0),0)]);
  peca(c,'vdp-cus',sig,()=>{
   const val=r=>+(r.valorRealizado||r.valorPrevisto)||0;
@@ -65129,10 +65135,9 @@ const SIT={ok:'verde',at:'ambar',pd:'ambar',no:'cinza'};
 function vestirDireitos(c){
  const f=seguro(()=>F(DIR.fid),null);const rot=rotuloAtual();
  const noturno=/Adicional noturno/i.test(rot);
- if(noturno)vestirNoturno(c);
+ if(noturno){vestirNoturno(c);return}   /* o título e a tabela do mês são os do Adicional noturno (não os de Direitos) */
  cab(c,f?{titulo:'Direitos do empregado · '+f.nome,desc:'O que ele já tem direito hoje, calculado na hora. Serve para responder o funcionário e planejar o caixa. Não grava nada.',depois:[['impd',ic('imprimir')+'Imprimir','button','','']]}:{titulo:'Direitos do empregado',desc:'Escolha a pessoa e veja, assunto por assunto, a que ela tem direito, por quê, em que período, quanto e qual a situação.'});
  const bi=c.querySelector('[data-vdp-x=impd]');if(bi)bi.onclick=()=>{try{window.print()}catch(e){}};
- if(noturno)return;
  if(f&&seguro(()=>DIR.aba,'')==='rescisao'){const o=c.querySelector(':scope>.vdp-dir');if(o)o.remove();return}   /* V243: a Simulação de rescisão (parte 3) toma o lugar da tabela */
  const sig=JSON.stringify([DIR.fid,DIR.de,DIR.ate,DIR.aba,(DATA.diario||[]).length,(DATA.horasExtras||[]).length,(DATA.ferias||[]).length]);
  peca(c,'vdp-dir',sig,()=>{
@@ -65261,24 +65266,38 @@ function vestirContrato(c,r){
 G.reg('ficha',vestirContrato);
 })();
 
-/* ----- Quem recebe por quinzena (#/funcionarios com o filtro "Recebe por quinzena"): indicadores acima da lista que a parte 1 já filtra ----- */
+/* ----- Quem recebe por quinzena (#/funcionarios com o filtro "Recebe por quinzena", p-271): 3 indicadores + tabela própria (Contrato, Funcionário, Regra, Desde, Pagamento, Valor), Todos/CLT/Diaristas, pesquisa e exportação.
+   A lista de sempre (mesmo filtro, todas as colunas e ações) fica em "Lista completa de sempre"; a tabela geral de funcionários não aparece aqui. ----- */
 (()=>{
-const {G,seguro,sens,fks,hojeISO,ativosDP}=window.JB_VIDRO_DP3;
+const {G,seguro,sens,fks,hojeISO,ativosDP,tabela,est,pesqC,EXP,btnExp,avatar,R,dmy,peca}=window.JB_VIDRO_DP3;
+const plural=(n,s,p)=>n+' '+(n===1?s:p);
+const dot=(t,c)=>`<span class="vdp-tp" data-c="${c}">${esc(t)}</span>`;
+const regraDe=f=>{const fr=String(seguro(()=>formaRem(f),'')||'');if(/produ/i.test(fr))return 'produção lançada';return 'dias pelo ponto × diária'};
 function vestirQuinzenaPessoas(c,r){
  if(r.id)return;
- const st=seguro(()=>ui('funcionarios'),null);if(!st||!st.f||st.f._quinzena!=='Recebe por quinzena')return;
+ const st0=seguro(()=>ui('funcionarios'),null);
+ if(!st0||!st0.f||st0.f._quinzena!=='Recebe por quinzena'){const o=c.querySelector(':scope>.vdp-qzp');if(o)o.remove();return}
  const h=c.querySelector(':scope>.sec-cab h1'),p=c.querySelector(':scope>.sec-cab .sec-id p');
  if(h&&h.textContent!=='Quem recebe por quinzena')h.textContent='Quem recebe por quinzena';
  if(p)p.textContent='Funcionários que recebem em duas partes no mês (CLT com adiantamento ou diaristas).';
- const ps=ativosDP().filter(f=>seguro(()=>ehQuinzenal(f),false));
- const clt=ps.filter(f=>seguro(()=>temCarteira(f.tipoContratacao),false)).length;
  const Q=seguro(()=>CFG.quinzena,{})||{};
- const sig=JSON.stringify([ps.map(f=>f.id).join(','),clt,Q.corte,Q.pag1,Q.pag2]);
- let s=c.querySelector(':scope>.vdp-qzp');if(s&&s.dataset.sig===sig)return;if(s)s.remove();
- s=document.createElement('section');s.className='vdp-qzp vdp-topo';s.dataset.sig=sig;
- s.innerHTML=fks([{pri:1,rot:'Por quinzena',val:ps.length,sub:clt+' CLT + '+(ps.length-clt)+' sem carteira'},{rot:'1ª quinzena',cor:'#2563eb',val:'dia '+(Q.pag1||'—'),sub:'dias 1 a '+(Q.corte||15)+' (corte no dia '+(Q.corte||15)+')'},{rot:'2ª quinzena',cor:'#16a34a',val:'dia '+(Q.pag2||'—'),sub:'o restante do mês'}],3);
- const alvo=c.querySelector(':scope>.vdp-func')||c.querySelector(':scope>.vdp-antigo');
- if(alvo)alvo.insertAdjacentElement('beforebegin',s);else c.appendChild(s);
+ const st=est('qzp',{pill:''});
+ const sig=JSON.stringify([(DATA.funcionarios||[]).map(f=>f.id+f.situacao+(f.recebeQuinzena||'')+(f.salario||'')).join('|'),Q.corte,Q.pag1,Q.pag2,st.q,st.pill,st.lim,sens()]);
+ peca(c,'vdp-qzp',sig,()=>{
+  const ps=ativosDP().filter(f=>seguro(()=>ehQuinzenal(f),false));
+  const cl=f=>!!seguro(()=>temCarteira(f.tipoContratacao),false);
+  const nClt=ps.filter(cl).length;
+  const pills=[['','Todos',ps],['clt','CLT',ps.filter(cl)],['dia','Diaristas',ps.filter(f=>!cl(f))]];
+  const cur=pills.some(x=>x[0]===st.pill)?st.pill:'';
+  const base=pills.find(x=>x[0]===cur)[2];
+  const dia=f=>{const v=seguro(()=>valorDiariaF(f.id),0);return sens()?(v>0?R(v)+' por dia':(/produ/i.test(String(seguro(()=>formaRem(f),'')))?'por produção':'variável')):'—'};
+  const pag=(Q.pag1||'—')+' e '+(Q.pag2||'—');
+  const mkL=f=>({go:'#/ficha/'+f.id,cels:[cl(f)?dot('CLT','verde'):dot('Diarista','ambar'),`<span class="vdp-pes">${avatar(f.nome)}<span><b>${esc(f.nome)}</b><small>${f.matricula?'matrícula '+esc(f.matricula):'sem matrícula'}</small></span></span>`,esc(regraDe(f)),esc(f.admissao?dmy(f.admissao):'—'),'dias '+esc(pag),'<b>'+esc(dia(f))+'</b>']});
+  const ls=pesqC(base,st.q,f=>f.nome+' '+(f.cargo||'')+' '+(f.setor||'')+' '+(f.matricula||''),mkL);
+  EXP.qzp=()=>({nome:'Quem_recebe_por_quinzena',titulo:'Quem recebe por quinzena',cols:[{k:'c',l:'Contrato'},{k:'f',l:'Funcionário'},{k:'r',l:'Regra'},{k:'d',l:'Desde'},{k:'p',l:'Pagamento (dias)'},{k:'v',l:'Valor'}],rows:ls.map(f=>({c:cl(f)?'CLT':'Diarista',f:f.nome,r:regraDe(f),d:f.admissao?dmy(f.admissao):'',p:pag,v:dia(f)}))});
+  return fks([{pri:1,rot:'Por quinzena',val:ps.length,sub:nClt+' CLT + '+(ps.length-nClt)+' diaristas'},{rot:'1ª quinzena',cor:'#2563eb',val:'dia '+(Q.pag1||'—'),sub:'dias 1 a '+(Q.corte||15)+' (corte no dia '+(Q.corte||15)+')'},{rot:'2ª quinzena',cor:'#16a34a',val:'dia '+(Q.pag2||'—'),sub:'o restante do mês'}],3)
+   +tabela('qzp',{tit:'Funcionários',nota:'',ph:'Pesquisar funcionário',pills:pills.map(x=>({k:x[0],l:x[1],n:x[2].length})),cols:[{l:'Contrato'},{l:'Funcionário'},{l:'Regra'},{l:'Desde'},{l:'Pagamento'},{l:'Valor'}],linhas:ls.map(mkL),extra:`<span class="vdp-fsp"></span>${btnExp('qzp','Exportar')}`,vazio:['Ninguém recebe por quinzena nesta lista','Marque "Recebe por quinzena" no cadastro da pessoa.'],rodD:plural(ls.length,'funcionário','funcionários')});
+ });
 }
 G.reg('funcionarios',vestirQuinzenaPessoas);
 })();
@@ -67872,6 +67891,7 @@ function vestirMov(c){
 G.reg('relatorios',vestirMov);
 
 /* ---------- Rescisões no custo (relatório r25, página 285) ---------- */
+ACAO['rc-ano']=()=>{const y=String(UIR.fim||hojeISO()).slice(0,4);UIR.ini=y+'-01-01';if(UIR.rapido!==undefined)UIR.rapido='pers';renderTela()};
 function vestirRescCusto(c){
  const id=seguro(()=>UIR.id,'');const ex=c.querySelector(':scope>.vdp-rc');
  if(id!=='r25'){if(ex)ex.remove();return}
@@ -67884,7 +67904,8 @@ function vestirRescCusto(c){
  const lin=g.rows.map(x=>({cels:['<b>'+E(x.nome)+'</b>',sens()?R(x.folha+x.guardado+x.custo):'—',sens()?R(x.guardado):'—',sens()?'<b>'+R(x.custo)+'</b>':'—',dm(x.data)+'/'+String(x.data).slice(2,4)]}));
  const tot=[plural(g.rows.length,'rescisão','rescisões'),sens()?'<b>'+R(soma(g.rows,x=>x.folha+x.guardado+x.custo))+'</b>':'—',sens()?'<b>'+R(soma(g.rows,x=>x.guardado))+'</b>':'—',sens()?'<b>'+R(soma(g.rows,x=>x.custo))+'</b>':'—',''];
  EXP.rc=()=>({nome:'Rescisoes_no_custo',titulo:'Rescisões no custo',cols:[{k:'nome',l:'Funcionário'},{k:'tot',l:'Total pago',t:'moeda'},{k:'guardado',l:'Já provisionado',t:'moeda'},{k:'custo',l:'Custo novo',t:'moeda'},{k:'data',l:'Mês'}],rows:g.rows.map(x=>({nome:x.nome,tot:x.folha+x.guardado+x.custo,guardado:x.guardado,custo:x.custo,data:mesDe(x.data)}))});
- sec.innerHTML=tabela('rc',{tit:'Rescisões de '+(String(UIR.fim||hojeISO()).slice(0,4)),busca:false,cols:[{l:'Funcionário'},{l:'Total pago',num:1},{l:'Já provisionado',num:1},{l:'Custo novo',num:1},{l:'Mês'}],linhas:lin,total:tot,vazio:['Nenhuma rescisão no período','Mude o período na tela de sempre, logo abaixo.'],rodD:'só o "custo novo" entra no lançamento de rescisões',extra:`<span class="vdp-fsp"></span>${btnExp('rc','PDF')}`});
+ const anoR=String(UIR.fim||hojeISO()).slice(0,4),ano1=String(UIR.ini||'')===anoR+'-01-01';   /* V247: o título diz o período de verdade; quando é só uma parte do ano, um botão leva ao ano inteiro (mexe só no período da tela) */
+ sec.innerHTML=tabela('rc',{tit:ano1?'Rescisões de '+anoR:'Rescisões · '+dmy(UIR.ini)+' a '+dmy(UIR.fim||hojeISO()),busca:false,cols:[{l:'Funcionário'},{l:'Total pago',num:1},{l:'Já provisionado',num:1},{l:'Custo novo',num:1},{l:'Mês'}],linhas:lin,total:tot,vazio:['Nenhuma rescisão no período','Mude o período na tela de sempre, logo abaixo.'],rodD:'só o "custo novo" entra no lançamento de rescisões',extra:`<span class="vdp-fsp"></span>${ano1?'':`<button type="button" class="vdp-bt" data-vdp-ac="rc-ano">Ver o ano de ${anoR}</button>`}${btnExp('rc','PDF')}`});
  const grid=c.querySelector(':scope>.relgrid');if(grid)grid.insertAdjacentElement('beforebegin',sec);else c.appendChild(sec);
 }
 G.reg('relatorios',vestirRescCusto);

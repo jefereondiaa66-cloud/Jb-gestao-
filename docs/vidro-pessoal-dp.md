@@ -168,6 +168,36 @@ Resultado (10/12/2026): `verificar.mjs` 167/167; `testar-vidro-pessoal` 124 conf
 Testes antigos que mudaram: `-3` (o botão "Salvar como pendente" agora é testado na rescisão; no afastamento confere que ele NÃO existe), `-4` (a folha com a chave pode ter o atributo `data-vdp-nq` nas células curtas, só aparência) e `-5` (confere valor e coluna que não é a primeira; aceita `JB_HTML`).
 Páginas ao imprimir, sem a chave → com a chave (A4): r1 2 → 2, r7 2 → 2, r20 2 → 2, r26 1 → 1, r18 1 → 1, r19 1 → 1, r23 1 → 1, Lançamentos do setor 11 → 7 (sem a chave sai em pé e cortada; com a chave sai deitada e inteira).
 
+## Parte 7 · fidelidade com o PDF (V247, 10 a 14/12/2026)
+O dono quer as telas iguais às do PDF de desenho (306 páginas) e funcionando. A segunda revisão deu média 6,7 de 10 a 75 páginas do DP. Esta parte trata das páginas de nota 5 e 6, da mais baixa para a mais alta, e para quando o ganho por tela fica pequeno. Tudo continua só com a chave "Vidro claro" ligada e só no Setor Pessoal; sem a chave a tela é exatamente a de sempre. Nada foi publicado. Fontes dos blocos: `vidro-dp-6` (novo) e ajustes em `vidro-dp-2`, `-3` e `-4`.
+
+### Página → o que mudou → nota estimada antes → depois
+| Página | O que mudou | Nota |
+|---|---|---|
+| p-239 Importar planilha | Antes do envio: área para soltar o arquivo, com indicadores zerados ("nenhuma planilha ainda"); a conferência com indicadores e tabela aparece depois da leitura (como no desenho). | 5 → 7 |
+| p-247 Vale (recibo) | O olho da linha do vale abre o recibo em cartão pequeno (logo, dados do vale, valor) com as quatro saídas do comprovante de sempre (Visualizar, Imprimir, PDF, Compartilhar); Esc, clique fora e botão fecham. Nada do vale muda. | 5 → 8 |
+| p-260 Contratos com IA | Pedido em uma linha com o botão "Criar" dentro do campo, exemplos em pílula e indicadores enxutos; o formulário de sempre continua abaixo. | 5 → 7 |
+| p-279 Quem está de férias | A aba abre a lista de Férias ("Em férias agora e controle") já na pílula "Em férias"; "Vencidas" e "A vencer" chegam com a pílula certa. | 5 → 8 |
+| p-291 Checklists | Dois cartões lado a lado (Admissão e Desligamento) com "obrigatório" em cada passo, botão de imprimir o roteiro e **Novo checklist** (campo novo `checklistsExtra`: só acrescenta; Editar; Arquivar só marca e dá para ver os arquivados). Os dois checklists dos processos não mudam. | 5 → 8 |
+| p-292 Categorias de despesa | Tabela enxuta (categoria, natureza, vai para o Financeiro, Controladoria, orçamento do mês, valor no mês) e **Nova categoria** (só acrescenta; campo novo `categoriasInfo` guarda a classificação para consulta). | 5 → 8 |
+| p-251 Folha quinzenal | Indicadores em cartão, período completo e "pagamento previsto em". | 6 → 8 |
+| p-269 Adicional noturno | Corrigido o título: a tela mostrava "Direitos do empregado" (o cabeçalho de Direitos redesenhava por cima). Agora "Adicional noturno", com o texto da regra (22h às 5h, hora reduzida), os três indicadores e o quadro do mês pelo mesmo cálculo da folha. | 6 → 8 |
+| p-271 Quem recebe por quinzena | Tabela própria (Contrato, Funcionário, Regra, Desde, Pagamento, Valor), pílulas Todos, CLT e Diaristas com contagem, pesquisa e Exportar; a tabela geral de funcionários e as cinco pílulas de situação não aparecem aqui (a lista de sempre, com todos os filtros, continua em "Lista completa de sempre"). Regra e valor saem do cadastro (forma de remuneração e diária), sem inventar percentual. | 6 → 8 |
+| p-285 Rescisões no custo | O título diz o período de verdade ("Rescisões · 01/12/2026 a 14/12/2026" em vez de "Rescisões de 2026" com o mês); botão **Ver o ano de 2026** muda só o período da tela e traz as linhas do relatório de sempre. | 6 → 7 |
+| p-252 Custo com pessoal | Sem lançamento no mês atual, abre no último mês que tem lançamento (o seletor troca à vontade). Os quatro indicadores seguem os dados que o programa tem (custo, previsto, realizado, maior item). | 6 → 6,5 |
+| p-234 Nova admissão, p-238 Cargos, p-248 Jornadas e feriados, p-263 Parâmetros, p-274 Custo da folha, p-286 Admissões e desligamentos, p-289 Dados da empresa, p-290 Setores, p-293 Backup | Sem mudança nesta parte: as fotos de agora já têm a mesma estrutura do desenho (cartões, colunas, indicadores, abas em pílula). A diferença que sobra é de DADOS (os dados fictícios têm poucos meses fechados, sem CNAE, contador ou cópias automáticas) ou de estado (o desenho mostra o passo 2 da admissão; o programa abre no passo 1). | 6 → 6 a 7 |
+| p-298 Recibo de diarista, p-299 Comprovante de ponto, p-301 Advertência, p-304 Contrato de experiência | Sem mudança: documentos oficiais, campos, textos, totais e paginação ficam idênticos aos de sempre. O papel já segue o desenho (cabeçalho, título, indicadores, blocos, assinaturas). | 6 → 6 |
+
+### O que ficou de fora (e por quê)
+- p-264 (celular do funcionário: precisa do login do funcionário), p-240 e p-270 (ponto facial e cadastro de rosto: precisam de câmera real), p-300 e p-302 (texto jurídico do aviso e recibo de férias e do termo de quitação: precisa de aprovação) e "Enviar a todos (52)" do holerite (serviço de WhatsApp), p-230 (só abre para 2 usuários).
+- p-252: "Por milheiro produzido" e "% da receita" dependem de dados de Produção e Vendas (outros setores); o programa não os junta no DP. Fica como pendência.
+- p-289: CNAE, contador e rodapé próprio não existem no cadastro; criar campos que nada usa seria só visual. A logo e o rodapé institucional já estão no quadro "Documentos · logo, cabeçalho e rodapé".
+- p-293: "Última cópia" e "Cópias guardadas" vêm do serviço de cópia do banco, que o navegador não enxerga.
+- Adicional noturno e Custo com pessoal abrem no mês atual (o desenho mostra novembro, que tinha dados); no Adicional noturno o seletor de mês troca.
+
+### Testes (parte 7)
+`node scripts/testar-vidro-pessoal-7.mjs` (5 seções; `JB_SECOES=1,3`; `JB_HTML=<cópia>`): Quem recebe por quinzena (linhas = pessoas do cadastro, pílulas, pesquisa, exportar, clique abre a ficha, tabela geral some e volta, lista de sempre intacta, sem a chave nada muda); Adicional noturno (título certo); Rescisões no custo (título do período, botão do ano, linhas = relatório); Custo com pessoal (abre no último mês com lançamento); recibo de vale, Quem está de férias, Checklists (criar, repetida unida, arquivar sem apagar, listas de admissão e desligamento idênticas) e Categorias (só acrescenta). Falha injetada: o título do Adicional noturno voltando a ser o de Direitos faz a seção 2 falhar em 2 conferências. `.github/workflows/verificar.yml` roda o teste 7.
+
 ## Como desfazer
 Desligar a chave Vidro claro (cada pessoa, ou o dono para todos) volta tudo ao de sempre. Para tirar o código: apagar os blocos `vidro-dp-5` e `vidro-dp-4` e o campo `cargosInfo` de `config/empresa`
 (opcional: o campo é ignorado por todo o resto do programa).

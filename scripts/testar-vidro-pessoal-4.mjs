@@ -60,7 +60,7 @@ const ok = (c, m) => { console.log(`  ${c ? '✔' : '✘'} ${m}`); if (!c) falha
 const difere = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `difere em ${i}: «${a.slice(Math.max(0, i - 40), i + 60)}» x «${b.slice(Math.max(0, i - 40), i + 60)}»`; };
 const semMarca = (h) => h.replace(' vdp-papel', '').replace(/ data-vdp-nqt="1"/g, '').replace(/ data-vdp-nq=""/g, '');
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
-const T0 = '2026-12-10T15:30:05-03:00';
+const T0 = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10) + 'T15:30:05-03:00';   // hoje (fuso de Brasília) às 15:30: a semente é montada com datas relativas a hoje, então o relógio do teste acompanha
 
 // ---- abridores dos documentos (os mesmos nas duas páginas) ----
 const ABRIDORES = `window.__abrir = {
