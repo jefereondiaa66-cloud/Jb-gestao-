@@ -21256,6 +21256,8 @@ const ehPosto=r=>noComb()&&r.origem==='Posto externo';
   if(st.abastecidoEm==='Máquina da fábrica')return o.filter(x=>(prodV(idx(x))&&!donoV(idx(x))&&!barroV(idx(x)))||idx(x)===atual);
   if(st.abastecidoEm===VEIC_EMP)return o.filter(x=>(!prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual);
   return o};
+ /* V251: dentro de "Veículo da extração do barro", a última opção cadastra caçamba e motorista de uma vez */
+ {const op1=fl.op;fl.op=st=>{const r=op1(st);return st&&st.abastecidoEm===VEIC_BARRO&&typeof window.cadastroRapidoCacV==='function'&&pode('barroCac','e')&&pode('barroMot','e')?[...r,['__novoCac','+ nova caçamba com motorista…']]:r}}
  const fm=fld(MC,'medidor');const shm=fm.sh;fm.sh=r=>(!shm||shm(r))&&!ehTerc(r);fm.l=r=>{const L=LOCAL(r.localId);return L&&L.controleUso==='Horímetro (horas)'?'Horímetro (horas)':L&&L.controleUso==='Hodômetro (km)'?'Hodômetro (km)':'Km ou horímetro'};}
 ins(MC,'localId',[{k:'abastecidoEm',l:'Abastecido em',t:'sel',req:1,op:['Máquina da fábrica',VEIC_BARRO,VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha'],sh:()=>noComb(),s:'Consumo',
  aj:'Máquina da fábrica: só as máquinas da produção (entram no custo). Veículo da extração do barro: as máquinas cadastradas com "Setor onde trabalha: Barro" — vale para os dois diesels (S500 e S10) e o abastecimento entra sozinho no custo da extração do dia. Veículo da empresa: caminhões de entrega e carros. Veículo do dono: SW4, Hilux e outros do dono (o sistema pergunta se foi trabalho ou passeio). Veículo de terceiro: quem não é da cerâmica.'}]);
@@ -21282,6 +21284,11 @@ ins(MC,'criadoPor',[
  {k:'anexo',l:'Foto do medidor ou cupom',t:'arq',sh:()=>noComb(),s:'Detalhes'}]);
 {const p0=MC.padrao;MC.padrao=()=>{const p=p0();if(noComb())Object.assign(p,{abastecidoEm:'Máquina da fábrica',origem:'Estoque da fábrica',condPosto:'A prazo',responsavelNome:respPrincipal('Óleo e combustível')});return p};
  const a0=MC.aoMudar;MC.aoMudar=function(st,k){if(a0)a0.call(this,st,k);if(!noComb())return;
+  if(k==='localId'&&st.localId==='__novoCac'){st.localId='';setTimeout(()=>{const sel0=document.querySelector('#camada [data-k="localId"]');if(sel0)sel0.value='';
+   if(typeof window.cadastroRapidoCacV==='function')window.cadastroRapidoCacV((cac,mot,loc)=>{if(!loc)return;const sel=document.querySelector('#camada [data-k="localId"]');if(!sel)return;
+    if(![...sel.options].some(o=>o.value===loc.id))sel.insertAdjacentHTML('beforeend',`<option value="${esc(loc.id)}">${esc(loc.nome+' · '+(loc.tipo||''))}</option>`);
+    sel.value=loc.id;sel.dispatchEvent(new Event('input',{bubbles:true}));
+    const op=document.querySelector('#camada [data-k="operador"]');if(op&&!op.value&&mot){op.value=mot.nome;op.dispatchEvent(new Event('input',{bubbles:true}))}})},30);return} /* V251 */
   if(k==='localId'){const L=LOCAL(st.localId);if(L&&L.combPadraoId&&PROD(L.combPadraoId)&&!st.produtoId)st.produtoId=L.combPadraoId;if(L&&L.responsavel&&!st.operador)st.operador=L.responsavel}
   if(k==='produtoId'&&!ehOleo(PROD(st.produtoId)))st.tipoServico='';
   if(k==='abastecidoEm'&&st.abastecidoEm==='Veículo de terceiro'){st.localId='';st.medidor=''}
@@ -30354,6 +30361,107 @@ MODS.barroCac={titulo:'Caçambas',sing:'caçamba',ic:'cacamba',
  preparar(rec){rec.placa=String(rec.placa||'').trim().toUpperCase();rec.ativo=rec.ativo!==false&&rec.ativo!=='false';
   ['marca','modelo','proprietario'].forEach(k=>{rec[k]=String(rec[k]||'').trim()});rec.ano=vazio(rec.ano)?null:Math.round(+rec.ano);rec.capacidadeM3=vazio(rec.capacidadeM3)?null:r2(rec.capacidadeM3);if(rec.propriedade!=='De terceiro')rec.proprietario='';
   rec.tonCarrada=vazio(rec.tonCarrada)?null:r2(rec.tonCarrada);rec.valorCarrada=vazio(rec.valorCarrada)?null:r2(rec.valorCarrada);if(rec.propriedade!=='Própria')rec.localId=''}};
+
+/* ---------- V251 · caçamba + motorista num cadastro só, e a caçamba aparece sozinha no combustível ----------
+   Pedido do Jeferson (14/12/2026): a caçamba cadastrada no Barro por um funcionário não aparecia no abastecimento (S500 e S10),
+   porque o combustível lê a lista de veículos (locais) e o Barro lê a de caçambas. Agora:
+   1) toda caçamba do Barro ganha sozinha o seu veículo no combustível (mesmo código da caçamba, "Setor onde trabalha: Barro"),
+      com o motorista como responsável; o abastecimento já preenche o operador;
+   2) o botão Novo da lista de caçambas abre um cadastro rápido que grava motorista e caçamba de uma vez;
+   3) dentro do abastecimento, "Veículo da extração do barro" tem "+ nova caçamba com motorista…".
+   Nada que já existia é apagado ou trocado: o veículo só é criado quando não existe um com o mesmo código. */
+{
+const nomeMotC=m=>m?String(m.nome||'').trim():'';
+const modeloC=c=>[c.marca,c.modelo].map(x=>String(x||'').trim()).filter(Boolean).join(' ')||String(c.placa||'').trim();
+const nomeEsp=(c,m)=>'Caçamba '+modeloC(c)+(nomeMotC(m)?' – '+nomeMotC(m):'');
+const motDe=c=>c&&c.motoristaId?(DATA.barroMot.find(x=>x.id===c.motoristaId)||null):null;
+function montaEsp(c,m){return{id:c.id,nome:nomeEsp(c,m),tipo:'Caminhão',setor:'combustivel',setorTrabalho:'Barro',material:'Barro',situacao:ativo(c)?'Ativo':'Inativo',controleUso:'Hodômetro (km)',
+ marcaModelo:[c.marca,c.modelo].map(x=>String(x||'').trim()).filter(Boolean).join(' '),propriedade:c.propriedade==='Própria'?'Própria':'Arrendada',responsavel:nomeMotC(m),identificacao:String(c.placa||'').trim(),
+ ano:vazio(c.ano)?null:c.ano,espelhoBarro:true,obs:'Criado sozinho a partir do cadastro de caçambas do Barro: não precisa cadastrar de novo no Combustível.',criadoEm:agoraIso(),criadoPor:eu()}}
+/* o que acompanha a caçamba depois de criado: só situação e motorista, e só quando a caçamba (ou o motorista) mudou depois do veículo */
+function ajusteEsp(c,m,ant){const d={};
+ if(!ant.setorTrabalho)d.setorTrabalho='Barro';
+ const tc=[c.alteradoEm,c.criadoEm,m&&m.alteradoEm].map(x=>String(x||'')).sort().pop(),tl=String(ant.alteradoEm||ant.criadoEm||'');
+ if(tc>tl){const sit=ativo(c)?'Ativo':'Inativo';if((ant.situacao||'Ativo')!==sit)d.situacao=sit;const n=nomeMotC(m);if(n&&ant.responsavel!==n)d.responsavel=n}
+ return d}
+let RODA_ESP=false;
+async function reconciliarFrota(ignorarIdade){
+ if(RODA_ESP||typeof APP==='undefined'||!APP.carregado||APP.modo==='local'||!DATA.locais||!DATA.barroCac)return;
+ try{const jc=APP.central?APP.central.estado():null;if(jc&&jc.modo!=='central')return}catch(e){return}
+ if(!pode('locais','e'))return;
+ RODA_ESP=true;
+ try{
+  const agora=Date.now();
+  for(const c of DATA.barroCac.slice()){
+   if(!salvo(c))continue;
+   const m=motDe(c);const ant=DATA.locais.find(l=>l.id===c.id);
+   if(!ant){
+    if(c.localId&&LOCAL(c.localId))continue;            /* já ligada a um veículo cadastrado: é ele que aparece */
+    if(!ativo(c))continue;                              /* caçamba que nasceu inativa não precisa de veículo */
+    const t=Date.parse(c.alteradoEm||c.criadoEm||'');if(!ignorarIdade&&t&&agora-t<45000)continue;   /* dá tempo de quem cadastrou criar primeiro */
+    await gravar('locais',montaEsp(c,m),null);
+   }else{
+    const d=ajusteEsp(c,m,ant);
+    if(Object.keys(d).length)await gravar('locais',{...ant,...d,alteradoEm:agoraIso(),alteradoPor:eu()},ant);
+   }
+  }
+ }catch(e){console.warn('V251: caçambas no combustível',e)}finally{RODA_ESP=false}
+}
+['barroCac','barroMot'].forEach(k=>{const M=MODS[k];if(!M)return;const a0=M.aposGravar;M.aposGravar=function(rec,ant){if(a0)a0.call(this,rec,ant);setTimeout(()=>reconciliarFrota(true),2500)}});
+setInterval(()=>{if(!document.hidden)reconciliarFrota()},20000);
+setTimeout(()=>reconciliarFrota(),8000);
+window.reconciliarFrotaBarroV=reconciliarFrota;
+
+/* cadastro rápido: motorista e caçamba de uma vez; a caçamba já fica disponível no abastecimento */
+function cadastroRapidoCac(depois){
+ if(!pode('barroCac','e')||!pode('barroMot','e')){toast('Seu perfil não cadastra caçambas e motoristas.','erro');return}
+ const mots=DATA.barroMot.filter(ativo).slice().sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
+ modalV('Nova caçamba com motorista',`<p class="ajuda" style="margin:0 0 10px">Preencha uma vez só: o motorista e a caçamba são cadastrados juntos e a caçamba já aparece no abastecimento (S500 e S10) e nos lançamentos do Barro.</p>
+  <div class="campos" style="grid-template-columns:1fr 1fr">
+   <div class="cmp w2"><label for="crP">Placa ou nome da caçamba<i> *</i></label><input id="crP" autocomplete="off" placeholder="Ex.: Volvo VM 270 ou ABC1D23"></div>
+   <div class="cmp"><label for="crMa">Marca</label><input id="crMa" autocomplete="off" placeholder="Ex.: Volvo"></div>
+   <div class="cmp"><label for="crMo">Modelo</label><input id="crMo" autocomplete="off" placeholder="Ex.: VM 270"></div>
+   <div class="cmp"><label for="crD">De quem é<i> *</i></label><select id="crD"><option>De terceiro</option><option>Própria</option></select></div>
+   <div class="cmp"><label for="crM">Motorista<i> *</i></label><input id="crM" list="crML" autocomplete="off" placeholder="Escolha ou digite o nome"><datalist id="crML">${mots.map(m=>`<option value="${esc(m.nome)}"></option>`).join('')}</datalist></div>
+   <div class="cmp"><label for="crT">Se o motorista for novo, ele é</label><select id="crT"><option>Terceirizado</option><option>Próprio</option></select></div>
+   <div class="cmp"><label for="crF">Como ele recebe</label><select id="crF"><option>Por carrada</option><option>Salário fixo</option></select></div>
+   <div class="cmp w2"><span class="ajuda" id="crAv">Se o nome já estiver cadastrado, o sistema usa o motorista que já existe. Valor da carrada, toneladas e outros detalhes você completa depois, em Caçambas e Motoristas.</span></div>
+  </div>`,'Cadastrar',async m=>{
+  const placa=$('#crP',m).value.trim(),marca=$('#crMa',m).value.trim(),modelo=$('#crMo',m).value.trim(),prop=$('#crD',m).value;
+  const nomeM=$('#crM',m).value.trim().replace(/\s+/g,' ');
+  if(!placa){toast('Informe a placa ou o nome da caçamba.','erro');return false}
+  if(!nomeM){toast('Informe o motorista.','erro');return false}
+  const stC={...MODS.barroCac.padrao(),id:novoId(),placa,marca,modelo,propriedade:prop,proprietario:prop==='De terceiro'?nomeM:'',ativo:true};
+  const rc=conferirRegistro('barroCac',stC);const ec=Object.values(rc.erros);if(ec.length){toast(ec[0],'erro');return false}
+  let mot=DATA.barroMot.find(x=>normT(x.nome)===normT(nomeM))||null;
+  if(!mot){
+   const stM={...MODS.barroMot.padrao(),id:novoId(),nome:nomeM,tipo:$('#crT',m).value,formaPag:$('#crF',m).value};
+   const rm=conferirRegistro('barroMot',stM);const em=Object.values(rm.erros);if(em.length){toast(em[0],'erro');return false}
+   mot=await gravarRegistro('barroMot',stM,null,true);
+  }
+  stC.motoristaId=mot.id;
+  const cac=await gravarRegistro('barroCac',stC,null,true);
+  let loc=null;try{loc=montaEsp(cac,mot);await gravar('locais',loc,null)}catch(e){loc=null;console.warn('V251: veículo no combustível',e)}
+  toast('Caçamba e motorista cadastrados'+(loc?': a caçamba já aparece no abastecimento.':'.'),'ok');
+  if(depois){try{depois(cac,mot,loc)}catch(e){console.warn(e)}}
+ },{depois:v=>{
+  const sel=(id)=>$('#'+id,v);
+  const acerta=()=>{const x=DATA.barroMot.find(o=>normT(o.nome)===normT(sel('crM').value));
+   sel('crT').disabled=!!x;sel('crF').disabled=!!x;
+   sel('crAv').textContent=x?'Motorista já cadastrado: o sistema usa o que já existe ('+x.nome+').':'Motorista novo: ele será cadastrado junto. Valor da carrada, toneladas e outros detalhes você completa depois, em Caçambas e Motoristas.'};
+  sel('crD').addEventListener('change',()=>{const pr=sel('crD').value==='Própria';sel('crT').value=pr?'Próprio':'Terceirizado';sel('crF').value=pr?'Salário fixo':'Por carrada'});
+  sel('crM').addEventListener('input',acerta);sel('crM').addEventListener('change',acerta)}});
+}
+window.cadastroRapidoCacV=cadastroRapidoCac;
+/* o botão Novo da lista de caçambas abre o cadastro rápido (o formulário completo continua ao abrir uma caçamba para editar) */
+document.addEventListener('click',e=>{
+ const b=e.target instanceof Element?e.target.closest('#bNovo,#bFab'):null;
+ if(!b||!/^#\/barroCac\/?(\?.*)?$/.test(location.hash||''))return;
+ if(!pode('barroCac','e')||!pode('barroMot','e'))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ cadastroRapidoCac(()=>{try{renderTela()}catch(x){}});
+},true);
+}
 
 /* ---------- estoque de barro: saldo inicial, consumo na produção, venda a terceiros, ajustes ---------- */
 const TIPOS_MOV=[['inicial','Saldo inicial (contagem)'],['consumo','Consumo do estoque de barro'],['venda','Venda a terceiros'],['ajEnt','Ajuste de entrada'],['ajSai','Ajuste de saída']];

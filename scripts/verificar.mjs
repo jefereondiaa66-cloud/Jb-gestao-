@@ -2722,6 +2722,21 @@ teste('abastecido-barro', 'V244: opção "Veículo da extração do barro" no Ab
   assert.ok(app.includes('vale para os dois diesels (S500 e S10)'), 'ajuda explica os dois diesels e o custo da extração');
 });
 
+teste('caca-combustivel', 'V251: caçamba do Barro vira veículo do combustível sozinha (mesmo código, setor Barro, motorista como responsável), cadastro rápido grava motorista e caçamba de uma vez, opção "+ nova caçamba com motorista…" no abastecimento da extração do barro; nada que existia é trocado', () => {
+  const app = ler('app/jb-gestao.html');
+  const ci = ler('.github/workflows/verificar.yml');
+  assert.ok(app.includes('async function reconciliarFrota(ignorarIdade)'), 'a conferência que cria o veículo da caçamba existe');
+  assert.ok(app.includes("if(!ant){") && app.includes('await gravar(\'locais\',montaEsp(c,m),null);'), 'só cria o veículo quando não existe um com o mesmo código da caçamba');
+  assert.ok(app.includes("if(!ant.setorTrabalho)d.setorTrabalho='Barro';"), 'veículo que já existe não tem o setor trocado à força');
+  assert.ok(app.includes("M.aposGravar=function(rec,ant){if(a0)a0.call(this,rec,ant);setTimeout(()=>reconciliarFrota(true),2500)}"), 'salvar caçamba ou motorista dispara a conferência');
+  assert.ok(app.includes('function cadastroRapidoCac(depois)') && app.includes("gravarRegistro('barroMot',stM,null,true)") && app.includes("gravarRegistro('barroCac',stC,null,true)"), 'o cadastro rápido grava motorista e caçamba');
+  assert.ok(app.includes("normT(x.nome)===normT(nomeM)"), 'motorista com o mesmo nome é reaproveitado');
+  assert.ok(app.includes("['__novoCac','+ nova caçamba com motorista…']"), 'o abastecimento da extração do barro oferece o cadastro rápido');
+  assert.ok(app.includes("if(st.abastecidoEm===VEIC_BARRO)return o.filter(x=>barroV(idx(x))||idx(x)===atual)"), 'a lista do Barro continua filtrando pelo setor (V244 intacta)');
+  assert.ok(ler('scripts/testar-caca-combustivel-v251.mjs').includes('V251'), 'teste no navegador da V251');
+  assert.ok(ci.includes('node scripts/testar-caca-combustivel-v251.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {
   const app = ler('app/jb-gestao.html');
   assert.ok(app.includes("'ctlGuia'") && app.includes("{r:'#/ctlGuia',m:'ctlGuia',ic:'livro',l:'Guia do controller'}"), 'rota e aba ctlGuia registradas no setor');
