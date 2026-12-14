@@ -252,3 +252,108 @@ O banco confere tudo (migração `20261214120000_portal_funcionario.sql`, já ap
 `node scripts/testar-portal-funcionario.mjs` (dados fictícios, sem banco real): 25 conferências no DP (menu, busca, pendências, filtros, abrir pelo endereço, recusar exige motivo, resposta e histórico, vale lançado uma vez, aviso no Claude, criar login com senha que vale direto, WhatsApp, tirar e devolver o acesso sem apagar, senha nova) e 35 no celular (entrada, login sem funcionário, ponto, troca de mês, dias, holerites, PDF, férias e assinatura, vale sem duplicar com a conexão caindo, atestado com foto, correção de ponto, resposta do DP, meus dados e senha, só funções `jb_func_*`, sair, passagem da página principal, cabe na largura). Roda na conferência automática.
 O teste de navegação (`testar-navegacao.mjs`) passou a varrer em partes de 44 telas o setor com muitas telas: o Chromium guarda no máximo 50 posições de histórico e, com as duas telas novas, o Setor Pessoal passou desse limite (o Voltar não tinha defeito; o teste é que confundia o limite do navegador com falha).
 Como desfazer: apagar o bloco `dp-portal` (e o estilo `dp-portal-css`) do programa e `nuvem/funcionario.html`; o banco tem a reversão em `20261214120000_portal_funcionario.down.sql`.
+
+## Parte 11 (V264) · Conferência de fidelidade (14/12/2026)
+Pedido do Jeferson: "verifica mesmo se está 100% fiel" e "eu não quero só algo visual, eu quero algo funcional", com aval para
+corrigir tudo e para melhorar (só acrescentando). Cada página do PDF (227 a 306, menos 240, 264, 270, 297, 300 e 302, já feitas
+ou de outra pessoa) foi comparada lado a lado com a tela real (chave ligada, dados fictícios, 1440 × 900 a 1,33×). Nota de 0 a 10.
+
+**O que mudou (bloco novo `vidro-dp-8`, só com a chave e só no DP; não grava nada):**
+- **Sub-abas atrás de "Telas de …"**: a fila de pílulas do módulo (`nav.ms-area`), que o desenho não tem, fica atrás de um botão
+  na trilha ("Telas de Folha 15 ▾"). Um toque mostra todas; tocar numa, Esc ou trocar de tela fecha. Nenhuma tela some.
+- **Botões extras no "Mais"**: quando o cabeçalho tem mais de 4 botões, os que o desenho não mostra vão para um menu "Mais";
+  cada item aperta o botão de sempre (mesma função, mesma permissão). Os botões do desenho ficam à vista, e o vermelho
+  (principal) fica por último, como no desenho.
+- **Alertas e pendências (p. 229)**: título e texto do desenho.
+- **Variações mês a mês (p. 230)**: cabeçalho do desenho (ícone, trilha, título, texto e botão PDF, que aperta o PDF do quadro).
+- **Funcionários (p. 232)**: o quadro de resumo que repetia as contagens das pílulas (Ativos, Afastados, Em férias, Desligados) sai da vista.
+- Pílulas de filtro das tabelas mais compactas, e a escolhida em preto, como no desenho. Na lista de relatórios, o texto alinhado à esquerda.
+- **Custo da folha mês a mês (p. 274), erro corrigido**: o gráfico lia um campo que esse relatório não tem (ficava zerado) e cortava o
+  nome do mês ("jul/"). Agora soma produção + administrativo de cada mês, na ordem de janeiro a dezembro, e a tabela ganha a coluna
+  "Custo total". O cálculo do relatório e o arquivo exportado não mudam.
+
+| Página | Nota antes | Nota depois | O que mudou | O que ainda difere e por quê | Melhorias extras |
+|---|---|---|---|---|---|
+| 227 Painel | 8 | 9 | sub-abas atrás de "Telas" | "Tela de sempre" embaixo (fica, de propósito) | — |
+| 228 Módulos | 7 | 7.5 | — | janela tem mais funções que o desenho (são as que existem) | — |
+| 229 Alertas | 7 | 8.5 | título e texto do desenho; sub-abas recolhidas | filtros por área (o programa tem mais áreas) e "Marcar todos como lidos" a mais | — |
+| 230 Variações | 5 | 8.5 | cabeçalho do desenho com PDF | quadro antigo de variações continua embaixo (funções que o desenho não tem) | botão PDF no cabeçalho |
+| 231 JB Inteligência | 7 | 7 | — | o assistente precisa do Claude ou da nuvem para responder | — |
+| 232 Funcionários | 7 | 8.5 | resumo duplicado sai; "Telas"; "Mais" | pílula "Todos" e coluna Situação a mais (filtros que existem) | — |
+| 233 Ficha | 7 | 8 | "Mais" com os botões extras; "Telas" | abas da ficha em duas linhas (são 14) | — |
+| 234 Nova admissão | 6 | 6.5 | — | janela por cima da tela; mais campos que o desenho (os do cadastro) | — |
+| 235 Admissões | 7.5 | 8.5 | "Telas" | — | — |
+| 236 Exames | 7.5 | 8.5 | "Telas" | — | — |
+| 237 Histórico salarial | 7.5 | 8.5 | "Telas" | — | — |
+| 238 Cargos | 7.5 | 8.5 | "Telas" | — | — |
+| 239 Importar | 7.5 | 8 | "Telas" | o desenho mostra a planilha já lida; a tela começa vazia até enviar | — |
+| 241 Ponto (gestão) | 8 | 9 | "Telas"; "Mais" | — | — |
+| 242 Espelho de ponto | 7.5 | 9 | "Telas"; "Mais" (título não quebra mais) | — | — |
+| 243 Diário | 7.5 | 8.5 | "Telas" | — | — |
+| 244 Lançar | 8 | 9 | "Telas" | — | — |
+| 245 Horas extras | 8 | 9 | "Telas" | — | — |
+| 246 Produção | 8 | 9 | "Telas" | — | — |
+| 247 Recibo de vale | 8.5 | 8.5 | — | janela | — |
+| 248 Jornadas | 7.5 | 8 | "Telas" | atalhos "Ir para" e o formulário de configuração ficam à vista | — |
+| 249 Folha | 7.5 | 9 | "Telas"; "Mais"; botão vermelho por último | rótulo "Fechar folha de dezembro de 2026" (mais claro que "Fechar a folha") | — |
+| 250 Conferência | 8 | 9 | "Telas" | — | — |
+| 251 Quinzena | 7.5 | 8.5 | "Telas"; "Mais" | — | — |
+| 252 Custo com pessoal | 7 | 7.5 | "Telas" | "por milheiro" e "% da receita" dependem de Produção e Vendas | — |
+| 253 INSS e IRRF | 8 | 9 | "Telas" | — | — |
+| 254 Férias | 8 | 9 | "Telas" | — | — |
+| 255 Nova férias | 6.5 | 6.5 | — | janela por cima da tela | — |
+| 256 Afastamentos | 7.5 | 8.5 | "Telas" | — | — |
+| 257 Desligamento | 6.5 | 7.5 | "Telas" | o painel abre dentro da lista (não em página própria) | — |
+| 258 Simulação de rescisão | 5 | 6 | "Telas" | precisa escolher a pessoa antes (o desenho já mostra uma) | — |
+| 259 Documentos | 8 | 9 | "Telas" | — | — |
+| 260 Contratos com IA | 6.5 | 7.5 | "Telas" | sugestões, aviso de empresa e quadros a mais (funções que existem) | — |
+| 261 Advertências | 8 | 9 | "Telas" | — | — |
+| 262 Relatórios | 7 | 8.5 | "Telas"; lista alinhada à esquerda | mais relatórios na lista e filtros a mais | — |
+| 263 Configurações | 7.5 | 8.5 | "Telas" | — | — |
+| 265 Dependentes | 8 | 9 | "Telas" | — | — |
+| 266 Nova alteração | 6.5 | 6.5 | — | janela por cima da tela | — |
+| 267 Desligados | 7 | 8.5 | "Telas"; "Mais" | — | — |
+| 268 Faltas | 8 | 9 | "Telas" | — | — |
+| 269 Adicional noturno | 8 | 9 | "Telas" | abre no mês atual | — |
+| 271 Quem recebe por quinzena | 7.5 | 8.5 | "Telas"; "Mais" | — | — |
+| 272 Extrato | 7.5 | 8.5 | "Telas"; "Mais" | — | — |
+| 273 Direitos | 7 | 8 | "Telas" | lista de direitos mais completa que a do desenho (é a do programa) | — |
+| 274 Custo mês a mês | 6.5 | 8.5 | gráfico com os valores certos; coluna Custo total | colunas detalhadas (base, fator, rescisão) a mais | **erro corrigido** (gráfico zerado) e coluna Custo total |
+| 275 Provisão | 8 | 9 | "Telas" | — | — |
+| 276 Folha estimada | 7.5 | 8 | "Telas" | "Mandar previsão ao Financeiro" não existe (precisa de ligação nova com o Financeiro) | — |
+| 277 Alimentação | 8 | 9 | "Telas" | — | — |
+| 278 Diárias | 8 | 9 | "Telas" | — | — |
+| 279 Quem está de férias | 6 | 8 | "Telas" | — | — |
+| 280 Novo afastamento | 6.5 | 6.5 | — | janela por cima da tela | — |
+| 281 Retornos | 8 | 9 | "Telas" | — | — |
+| 282 Novo exame | 7 | 7 | — | janela por cima da tela | — |
+| 283 Rescisões em andamento | 6.5 | 7.5 | "Telas"; "Mais" | o último desligamento aberto continua aberto ao voltar (jeito de sempre da tela) | — |
+| 284 Novo desligamento | 7 | 7 | — | janela por cima da tela | — |
+| 285 Rescisões (relatório) | 6.5 | 7.5 | "Telas" | o desenho mostra o ano; o relatório segue o período escolhido | — |
+| 286 Ponto (relatório) | 7 | 8 | "Telas" | sem marcações no período dos dados de teste | — |
+| 287 Comprovantes | 7.5 | 8.5 | "Telas" | — | — |
+| 288 Contratos | 8 | 9 | "Telas" | — | — |
+| 289 Dados da empresa | 6.5 | 7 | "Telas" | CNAE e contador não existem no cadastro | — |
+| 290 Departamentos | 7.5 | 8.5 | "Telas" | — | — |
+| 291 Checklists | 7.5 | 8 | "Telas" | listas em vez de cartões | — |
+| 292 Categorias de despesa | 7.5 | 8.5 | "Telas" | — | — |
+| 293 Cópias | 7.5 | 8 | "Telas" | "Última cópia" vem do serviço do banco, que o navegador não vê | — |
+| 294 Usuários | 7 | 8.5 | "Telas" | lista de quem usa vem do banco (no teste há uma pessoa) | — |
+| 295 Diagnóstico | 8 | 9 | "Telas" | — | — |
+| 296 Instalar | 8.5 | 9 | "Telas" | — | — |
+| 298 Recibo do diarista | 7 | 7.5 | — | documento A4 do jeito de sempre | — |
+| 299 Comprovante de ponto | 7.5 | 7.5 | — | janela | — |
+| 301, 303 a 306 Documentos | 8 | 8 | — | já feitos na parte 4; papel igual, barra do visualizador com os formatos de sempre | — |
+
+Janelas (234, 255, 266, 280, 282, 284): o desenho mostra cada formulário como página própria; o programa abre por cima da tela
+de onde se veio, para não perder o lugar. Mudar isso mexeria na navegação de todas as telas, então ficou como está.
+
+### Testes (parte 11)
+- `verificar.mjs`: o teste `[vidro]` passou a ler também o `vidro-dp-8` (regras só com a chave e no DP; o que some da vista é só
+  as sub-abas atrás de "Telas", os botões dentro do "Mais" e o resumo duplicado; não grava; navegação só pelo JBNAV).
+- `testar-vidro-pessoal.mjs`: o que está atrás de "Telas" e do "Mais" conta como alcançável (um toque); o título "Alertas" entrou
+  na lista de nomes trocados de propósito.
+- `testar-vidro-pessoal-4.mjs`: a barra do holerite ganhou na V262 a aba "Enviar a todos (N)"; o teste confere as três de sempre e a nova.
+
+### Como desfazer (parte 11)
+Apagar o `<style id="vidro-dp-8">` e o `<script id="vidro-dp-8">` (e o item `vidro-dp-8` do teste `[vidro]`). A correção do gráfico do custo mês a mês fica (era um erro).

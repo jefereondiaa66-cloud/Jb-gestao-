@@ -217,10 +217,11 @@ try {
 
   console.log('\n7. a barra do visualizador: cada controle faz o que promete');
   await abrirDoc(A, 'holerite');
-  const barra = await ev(A, () => ({ icone: !!document.querySelector('.fv-topo .vdp-pi svg'), titulo: document.querySelector('.fv-topo .dc-tt b').textContent, migas: [...document.querySelectorAll('.vdp-mig a')].map((a) => a.textContent), abas: [...document.querySelectorAll('.vdp-abas button')].map((b) => b.textContent), passos: document.querySelectorAll('[data-passo]').length, fluxo: getComputedStyle(document.querySelector('.dc-fluxo')).display, ids: ['dxImp', 'dxPdf', 'dxWord', 'dxShare'].map((i) => !!document.getElementById(i)), pdf: document.getElementById('dxPdf').innerText.trim(), aria: document.getElementById('dxPdf').getAttribute('aria-label'), word: document.getElementById('dxWord').innerText.trim() }));
+  const barra = await ev(A, () => ({ icone: !!document.querySelector('.fv-topo .vdp-pi svg'), titulo: document.querySelector('.fv-topo .dc-tt b').textContent, migas: [...document.querySelectorAll('.vdp-mig a')].map((a) => a.textContent), abas: [...document.querySelectorAll('.vdp-abas button:not([data-vdp-ab="zap"])')].map((b) => b.textContent), zap: !!document.querySelector('.vdp-abas button[data-vdp-ab="zap"]'), passos: document.querySelectorAll('[data-passo]').length, fluxo: getComputedStyle(document.querySelector('.dc-fluxo')).display, ids: ['dxImp', 'dxPdf', 'dxWord', 'dxShare'].map((i) => !!document.getElementById(i)), pdf: document.getElementById('dxPdf').innerText.trim(), aria: document.getElementById('dxPdf').getAttribute('aria-label'), word: document.getElementById('dxWord').innerText.trim() }));
   ok(barra.icone && /Holerite|Recibo de pagamento/i.test(barra.titulo), `quadrado com ícone e título ("${barra.titulo}")`);
   ok(barra.migas[0] === 'Setor Pessoal' && barra.migas.length >= 2, `trilha: ${barra.migas.join(' › ')}`);
-  ok(barra.abas.join('|') === 'Folha A4|PDF|Word', 'abas: Folha A4, PDF, Word');
+  /* V262 (p. 297) acrescentou no holerite a aba "Enviar a todos (N)" pelo WhatsApp; as três de sempre continuam (V264 ajustou este teste, que ficou para trás) */
+  ok(barra.abas.join('|') === 'Folha A4|PDF|Word' && barra.zap, 'abas: Folha A4, PDF, Word (+ Enviar a todos, V262)');
   ok(barra.passos === 5 && barra.fluxo === 'none' && barra.ids.every(Boolean), 'o passo a passo de sempre continua no documento (5 passos, só escondido) e os 4 botões de sempre existem');
   ok(barra.pdf === 'PDF' && /Exportar PDF/.test(barra.aria) && barra.word === 'Word', 'botões com o nome curto do desenho; o nome de sempre fica no aria-label');
   // PDF e Word: as MESMAS funções dos botões de sempre
