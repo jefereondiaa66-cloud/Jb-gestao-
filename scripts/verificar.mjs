@@ -2737,6 +2737,26 @@ teste('caca-combustivel', 'V251: caçamba do Barro vira veículo do combustível
   if (ci) assert.ok(ci.includes('node scripts/testar-caca-combustivel-v251.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('avulso-barro', 'V252: abastecimento AVULSO do barro (sem caminhão) no lançamento de combustível, guardado sem veículo e com a marca avulsoBarro; quadro "Combustível do barro" na tela Extração do barro (só leitura); nada de dados mexido', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  assert.ok(app.includes("r=[['__avulso','Avulso (sem caminhão)'],...r];"), 'a lista do "Veículo da extração do barro" oferece o Avulso em primeiro lugar');
+  assert.ok(app.includes("if(k==='abastecidoEm'&&st.abastecidoEm!==VEIC_BARRO&&st.localId==='__avulso'){st.localId='';delete st.avulsoBarro}"), 'trocar o "Abastecido em" desmarca o avulso');
+  assert.ok(app.includes("if(rec.localId==='__avulso'){delete rec.localId;if(rec.abastecidoEm===VEIC_BARRO)rec.avulsoBarro=true}else if('avulsoBarro' in rec)delete rec.avulsoBarro"), 'o avulso é guardado sem veículo e com a marca avulsoBarro (o código interno nunca vai para o banco)');
+  assert.ok(app.includes("if(st.localId==='__avulso'&&st.abastecidoEm!==VEIC_BARRO)e.localId='Escolha o veículo ou a máquina.'"), 'avulso só vale em "Veículo da extração do barro"');
+  assert.ok(app.includes("(r.avulsoBarro?'Avulso do barro':'—')") && app.includes("(x.avulsoBarro?'Avulso do barro':'')"), 'listas mostram "Avulso do barro" no lugar do traço');
+  assert.ok(app.includes("(f.k==='localId'&&st.avulsoBarro?'Avulso (sem caminhão)':'')"), 'a ficha só de consulta mostra "Avulso (sem caminhão)"');
+  /* quadro na Extração do barro: só leitura, lê os consumos do combustível do barro */
+  assert.ok(app.includes('function blocoCombBarroExt()') && app.includes('${blocoCombBarroExt()}\n   ${blocoAbastExt()}'), 'o quadro "Combustível do barro" entra na tela Extração, acima dos abastecimentos do tanque');
+  assert.ok(app.includes("c.setor==='combustivel'&&c.abastecidoEm===V&&!c.cancelado"), 'o quadro lê só abastecimentos "Veículo da extração do barro" não cancelados');
+  assert.ok(app.includes("try{SV='combustivel';if(typeof marcarSetor==='function')marcarSetor('combustivel')}catch(err){}"), 'tocar num item do quadro abre o lançamento já no Setor de Combustível');
+  const ini = app.indexOf('function blocoCombBarroExt()'), fim = app.indexOf('function ligarCombBarroExt', ini);
+  const q = app.slice(ini, fim);
+  assert.ok(!/gravar\(|aplicar\(|\.insert\(|DATA\.consumos\s*=/.test(q), 'o quadro só lê: não grava nada');
+  assert.ok(ler('scripts/testar-avulso-barro-v252.mjs').includes('V252'), 'teste no navegador da V252');
+  if (ci) assert.ok(ci.includes('node scripts/testar-avulso-barro-v252.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {
   const app = ler('app/jb-gestao.html');
   assert.ok(app.includes("'ctlGuia'") && app.includes("{r:'#/ctlGuia',m:'ctlGuia',ic:'livro',l:'Guia do controller'}"), 'rota e aba ctlGuia registradas no setor');
