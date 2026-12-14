@@ -202,3 +202,9 @@ Dois testes antigos dependiam do dia da semana e da data em que rodavam (aparece
 ## Como desfazer
 Desligar a chave Vidro claro (cada pessoa, ou o dono para todos) volta tudo ao de sempre. Para tirar o código: apagar os blocos `vidro-dp-5` e `vidro-dp-4` e o campo `cargosInfo` de `config/empresa`
 (opcional: o campo é ignorado por todo o resto do programa).
+
+## Parte 8 (V260) · Ponto facial e Cadastros faciais no desenho novo (14/12/2026)
+Pedido do Jeferson: "a questão do ponto facial, na hora que coloca o ponto lá, o rosto não foi".
+- **Tela de marcar o ponto (p. 240)**: com a chave, fundo escuro, logo e "Ponto facial · Cerâmica Concretiza" no alto, botão "câmera da frente / câmera traseira" em pílula no centro do alto (só quando há duas câmeras), oval grande com contorno verde brilhante quando o rosto é achado. No computador e no tablet deitado: câmera à esquerda e, à direita, "● Funcionário identificado!", avatar com a inicial, nome e matrícula, os cartões Horário (com o dia da semana e a data) e Tipo de marcação (com "Não é isso? Trocar"), o botão verde CONFIRMAR MARCAÇÃO e a nota "Nada é gravado sem este toque · uma pessoa por vez · sem marcação repetida"; a faixa verde "Rosto identificado. Confirme sua marcação." fica embaixo do oval. No celular em pé, o mesmo cartão escuro embaixo do oval.
+  Só aparência (CSS `html.vis-vc .pz-q ...` no bloco V126 e peças `pz-vc-*` escondidas sem a chave). O reconhecimento, a câmera, a gravação, "Não sou eu", o registro sem reconhecimento e o menu continuam os de sempre. A tela de cadastro de rosto (`.pz` sem `pz-q`) não muda.
+- **Cadastros faciais (p. 270)**: quadro escuro com o oval pontilhado verde ao lado da tabela Situação. Mostra a próxima pessoa sem cadastro; o toque abre o cadastro de sempre dela (a câmera só abre com o toque). Sem pendente, mostra "Todos têm cadastro facial" e fica desligado.
