@@ -45,8 +45,13 @@ export function sementeDP(agora) {
   // ponto dos últimos dias úteis (entrada, saída; faltas e uma marcação incompleta)
   const ativos = ['f01', 'f02', 'f03', 'f04', 'f05', 'f07', 'f08', 'f09', 'f11'];
   const porDia = {}; let n = 0;
-  for (let k = -9; k <= 0; k++) {
-    const dt = new Date(hoje); dt.setDate(hoje.getDate() + k); if (dt.getDay() === 0 || dt.getDay() === 6) continue;
+  // k conta DIAS ÚTEIS para trás (0 = hoje, -1 = dia útil anterior...): antes contava dias de calendário e, de segunda a quarta, a falta e a marcação
+  // incompleta caíam num sábado ou domingo e sumiam da semente (os testes dependiam do dia da semana em que rodavam)
+  const hojeUtil = hoje.getDay() !== 0 && hoje.getDay() !== 6;
+  const uteisAte = (dt) => { let c = 0; const x = new Date(dt); while (iso(x) < iso(hoje)) { x.setDate(x.getDate() + 1); if (x.getDay() !== 0 && x.getDay() !== 6) c++; } return c; };
+  for (let k0 = -9; k0 <= 0; k0++) {
+    const dt = new Date(hoje); dt.setDate(hoje.getDate() + k0); if (dt.getDay() === 0 || dt.getDay() === 6) continue;
+    const k = -(uteisAte(dt) + (hojeUtil ? 0 : 1));   // fim de semana: sexta = -1
     const dia = iso(dt); porDia[dia] = {};
     ativos.forEach((fid, i) => {
       const id = 'dr' + (++n);
