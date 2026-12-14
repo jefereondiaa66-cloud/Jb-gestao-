@@ -2826,6 +2826,23 @@ teste('relatorio-condutor', 'V255: relatório "Carradas por condutor" no Setor d
   if (ci) assert.ok(ci.includes('node scripts/testar-relatorio-condutor-v255.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('producao-so-nome', 'V257: a produção do barro (Lançar carrada e Extração do dia) é lançada só pelo nome do motorista, sem escolher caçamba; a caçamba só aparece no abastecimento; carradas antigas continuam com a caçamba que já tinham', () => {
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const car = app.slice(app.indexOf('function errosCarrada(k){'), app.indexOf('/* ---------- Outras despesas da extração ---------- */'));
+  assert.ok(car.includes('Nome (motorista)') && car.includes('Só pelo nome. A caçamba só aparece na hora do abastecimento.'), 'o lançamento rápido tem um só campo: Nome (motorista)');
+  assert.ok(!car.includes('id="cbCac"') && !car.includes("data-cv=\"cacId\"") && !car.includes('Escolha a caçamba'), 'o lançamento rápido não tem campo nem exigência de caçamba');
+  assert.ok(car.includes("carradas:[{lid:novoId(),motoristaId:CARR.motId,cacambaId:'',qtd:1,"), 'a carrada rápida é gravada sem caçamba');
+  const lin = app.slice(app.indexOf('function linhasCar(d,trav){'), app.indexOf('/* V234: o operador da máquina é escolhido entre os cadastrados'));
+  assert.ok(!lin.includes('data-cc="cacambaId"') && !lin.includes("td('Caçamba'"), 'a Extração do dia não tem campo de caçamba nas linhas');
+  assert.ok(app.includes('<th>Motorista</th><th class="num">Carradas</th><th class="num">Valor da carrada</th>') && !app.includes('<th>Caçamba</th><th class="num">Carradas</th>'), 'a tabela de carradas não tem coluna de caçamba');
+  assert.ok(!app.includes('data-cadb="barroCac">${ic(\'cacamba\')}Cadastrar caçamba'), 'a Extração do dia não oferece mais "Cadastrar caçamba"');
+  assert.ok(app.includes("a.push('O motorista '+nomeMot(l.motoristaId)+' aparece duas vezes neste lançamento."), 'o aviso de linha repetida é pelo nome do motorista');
+  assert.ok(app.includes("cacambaId:l.cacambaId||''"), 'o que já estava gravado com caçamba é mantido ao salvar de novo (nada é apagado)');
+  assert.ok(ler('scripts/testar-producao-so-nome-v257.mjs').includes('V257'), 'teste no navegador da V257');
+  if (ci) assert.ok(ci.includes('node scripts/testar-producao-so-nome-v257.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {
   const app = ler('app/jb-gestao.html');
   assert.ok(app.includes("'ctlGuia'") && app.includes("{r:'#/ctlGuia',m:'ctlGuia',ic:'livro',l:'Guia do controller'}"), 'rota e aba ctlGuia registradas no setor');

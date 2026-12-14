@@ -165,7 +165,7 @@ try {
     await page.click('#mfLanc'); await esp(page, 900);
     ok(await page.evaluate(hash) === '#/barroExt/nova', 'o botão abre o lançamento do dia');
     ok(await page.inputValue('#xCar select[data-cc="motoristaId"]') === 'mt1', 'já vem com o motorista escolhido');
-    ok(await page.inputValue('#xCar select[data-cc="cacambaId"]') === 'cc1', 'já vem com a caçamba dele');
+    ok((await page.locator('#xCar select[data-cc="cacambaId"]').count()) === 0, 'a produção é lançada só pelo nome: não tem campo de caçamba (V257)');
     ok(await page.inputValue('#xJaz') === 'jz1', 'com uma jazida só, já vem escolhida');
     ok(/150,00/.test(await page.inputValue('#xCar input[data-cc="valor"]')), 'e o valor da carrada do cadastro');
     await page.evaluate(() => BARRO_V57.setRX(null));
