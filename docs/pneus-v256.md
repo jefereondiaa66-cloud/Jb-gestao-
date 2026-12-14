@@ -78,3 +78,22 @@ nota fiscal sem arquivo, comprovante de serviço pendente, pneu parado na reform
 
 Remover os dois blocos `pneus-v256` (script e estilo), o item `Pneus` do menu e os quatro atalhos, e a proteção no tratador do formulário genérico (opcional).
 Os registros gravados em `clCtrl` com tipo `pn*` ficam no banco (não são lidos por mais nada) e podem ser apagados depois, se o dono quiser, só com pedido explícito.
+
+## V258 · tudo na janela padrão e nada que prenda a tela no celular
+
+Pedido do dono (14/12/2026, pelo celular): "o lançamento tem que ser padrão, igual o lançamento bonitinho" e "não consigo rolar
+pra baixo / não consigo voltar".
+
+- **Entrada com nota fiscal** agora é o lançamento padrão do programa (`#/pnNota/novo`, janela Vidro claro com partes numeradas,
+  rodapé fixo com Cancelar e Salvar, X no topo, minimizar, desfazer). Os pneus da nota ficam na parte "Pneus da nota", um cartão
+  por modelo, com foto obrigatória, série/DOT e preços de referência. As mesmas conferências de antes valem (marca, modelo, medida,
+  quantidade, valor, séries sem repetir, foto). Ao salvar, a nota é gravada e cada pneu ganha código, foto, valor da nota e o
+  lançamento de Entrada.
+- **Preço de referência** (da ficha) também abre pelo lançamento padrão (`novoLanc('pnRef', …)`), voltando para a ficha.
+- **Janelinhas do módulo** (posição do veículo, desenho dos pneus, alertas, motivo de cancelamento, preço dentro da nota) passam por
+  `modalP`, que limita a altura à tela, rola por dentro e deixa a linha de botões colada no rodapé: antes a janela crescia além
+  da tela, não rolava e o botão Voltar ficava fora de alcance.
+- Os campos que dependem de outro (Pneu, Posição…) deixaram de aparecer dentro de uma caixa extra no Vidro claro.
+- Em `salvarRegistro` o texto de erro virou à prova de campo sem `.msg` (campos internos de um bloco próprio).
+- Testes: `scripts/testar-pneus.mjs` (81 conferências) abre a nota na janela padrão no tamanho do celular, rola até o fim com Salvar
+  e Cancelar à vista, e confere que cada janelinha cabe na tela, tem o Voltar à vista e fecha.

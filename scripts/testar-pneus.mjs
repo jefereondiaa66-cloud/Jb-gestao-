@@ -109,6 +109,9 @@ try {
       return { aviso, erros: [...document.querySelectorAll('#camada .cmp.erro')].map((w) => ((w.querySelector('.rot') || {}).textContent || '') + ': ' + ((w.querySelector('.msg') || {}).textContent || '')) };
     };
     T.fechar = async () => { if (document.querySelector('#camada [data-acao="salvar"]')) { fecharRota(true); await T.dorme(300); } };
+    /* abre a entrada com nota fiscal: a janela padrão de lançamento (a mesma de todo o programa) */
+    T.abrirNF = async () => { SV = 'combustivel'; location.hash = '#/pnEntrada'; await T.esperar(() => document.querySelector('#camada [data-acao="salvar"]') && document.querySelector('#camada .pn-it'), 10000); await T.dorme(300); };
+    T.lin = (i, c, v) => { const el = document.querySelector('#camada .pn-it[data-i="' + i + '"] [data-c="' + c + '"]'); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
     T.toasts = () => [...document.querySelectorAll('.toast, #toast, .tst')].map((x) => x.innerText).join(' | ');
     T.rec = (tipo) => T.banco('clCtrl').filter((x) => x.tipo === tipo);
   });
@@ -147,40 +150,40 @@ try {
 
   /* 3. entrada com nota fiscal: vários pneus, cada um identificado, e nota obrigatória */
   const s3 = await page.evaluate(async () => {
-    SV = 'combustivel'; location.hash = '#/pnNota'; await T.esperar(() => document.querySelector('.pn-abas')); await T.dorme(200);
-    const set = (sel, v, ev = 'input') => { const el = document.querySelector('.veu ' + sel); el.value = v; el.dispatchEvent(new Event(ev, { bubbles: true })); };
-    const lin = (i, c, v) => { const el = document.querySelector('.veu .pn-lin[data-i="' + i + '"] [data-c="' + c + '"]'); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
-    const tent = async () => { document.querySelector('.veu [data-ok]').click(); await T.dorme(800); const tx = T.toasts(); return { aberto: !!document.querySelector('.veu .pn-modal'), tx }; };
-    PNEUS_V.modalNota(); await T.esperar(() => document.querySelector('.veu .pn-lin'));
-    const out = { campos: !!document.querySelector('#nfNum') && !!document.querySelector('#nfChave') && !!document.querySelector('#nfArq') && !!document.querySelector('#nfPag') && !!document.querySelector('#nfCnpj') };
+    await T.abrirNF();
+    const set = (k, v) => T.escolher(k, v); const lin = T.lin;
+    const tent = async () => { await T.dorme(800); const r = await T.tentar(); return { aberto: !!document.querySelector('#camada [data-acao="salvar"]'), tx: r.erros.join(' | ') + ' ' + (r.aviso || '') }; };
+    const out = { campos: ['numero', 'chave', 'data', 'fornecedor', 'cnpj', 'pagamento'].every((k) => document.querySelector('#camada [data-k="' + k + '"]')) && !!document.querySelector('#camada [data-campo="arquivo"]'), janela: !!document.querySelector('.veu.jan'), partes: [...document.querySelectorAll('#camada fieldset.sec legend')].map((x) => x.textContent).join(' / ') };
     out.v1 = await tent();                                         /* nada preenchido */
-    set('#nfNum', '12345'); set('#nfData', addDias(hoje(), -45)); set('#nfForn', 'Pneus Norte Ltda'); set('#nfCnpj', '11222333000181'); set('#nfPag', '30/60 dias');
+    set('numero', '12345'); set('data', addDias(hoje(), -45)); set('fornecedor', 'Pneus Norte Ltda'); set('cnpj', '11222333000181'); set('pagamento', '30/60 dias');
     lin(0, 'marca', 'Pirelli'); lin(0, 'modelo', 'FG01'); lin(0, 'medida', '295/80R22.5'); lin(0, 'qtd', '3'); lin(0, 'valor', '2.000,00'); lin(0, 'vida', '90000'); lin(0, 'series', 'S1\nS2');
     out.v2 = await tent();                                         /* 3 pneus mas 2 séries */
     lin(0, 'series', 'S1\nS2\nS3');
-    set('#nfChave', '123');
+    set('chave', '123');
     out.v3 = await tent();                                         /* chave curta */
-    set('#nfChave', '');
-    document.querySelector('.veu [data-add]').click(); await T.dorme(150);
+    set('chave', '');
+    document.querySelector('#camada [data-nfadd]').click(); await T.dorme(250);
     lin(1, 'marca', 'Goodyear'); lin(1, 'modelo', 'Armor Max'); lin(1, 'medida', '275/80R22.5'); lin(1, 'qtd', '2'); lin(1, 'valor', '1.500,00');
-    out.total = document.querySelector('.veu #nfTot').innerText;
-    out.remove = !!document.querySelector('.veu [data-rm]');
-    const antes = DATA.pnPneu.length; await T.dorme(800); document.querySelector('.veu [data-ok]').click();
+    out.total = document.querySelector('#camada #nfTot').innerText;
+    out.remove = !!document.querySelector('#camada [data-nfrm]');
+    out.valores = [0, 1].map((i) => document.querySelector('#camada .pn-it[data-i="' + i + '"] [data-c="marca"]').value).join(',');
+    const antes = DATA.pnPneu.length; await T.dorme(800); await T.salvarGaveta();
     await T.esperar(() => DATA.pnNota.length === 1 && DATA.pnPneu.length === antes + 5 && DATA.pnMov.length === 3 + 5, 15000); await T.sincronizado(); await T.dorme(400);
     const nf = DATA.pnNota[0]; const novos = DATA.pnPneu.filter((p) => p.notaId === nf.id).sort((a, b) => a.codigo.localeCompare(b.codigo));
-    out.nf = { numero: nf.numero, qtd: nf.qtd, total: nf.total, forn: nf.fornecedor, cnpj: nf.cnpj, pag: nf.pagamento, itens: (nf.itens || []).length };
+    out.nf = { numero: nf.numero, qtd: nf.qtd, total: nf.total, forn: nf.fornecedor, cnpj: nf.cnpj, pag: nf.pagamento, itens: (nf.itens || []).length, semRascunho: !('linhas' in nf) && !('_novo' in nf) };
     out.novos = novos.map((p) => [p.codigo, p.marca, p.serie || '', p.valorUnit, PNEUS_V.est(p.id).st].join('|'));
     out.entradas = DATA.pnMov.filter((m) => m.notaId === nf.id && m.tipoMov === 'Entrada').length;
-    out.dup = await (async () => { PNEUS_V.modalNota(); await T.esperar(() => document.querySelector('.veu .pn-lin')); set('#nfNum', '12345'); set('#nfForn', 'Pneus Norte Ltda'); lin(0, 'marca', 'X'); lin(0, 'modelo', 'Y'); lin(0, 'medida', '1'); lin(0, 'valor', '10,00'); const r = await tent(); document.querySelector('.veu [data-r="0"]').click(); return r; })();
+    out.dup = await (async () => { await T.abrirNF(); set('numero', '12345'); set('fornecedor', 'Pneus Norte Ltda'); lin(0, 'marca', 'X'); lin(0, 'modelo', 'Y'); lin(0, 'medida', '1'); lin(0, 'valor', '10,00'); const r = await tent(); fecharRota(true); await T.dorme(300); return r; })();
     out.tiposBanco = T.banco('clCtrl').map((x) => x.tipo).filter((v, i, a) => a.indexOf(v) === i).sort().join(',');
     return out;
   });
+  ok(s3.janela && /Nota fiscal/.test(s3.partes) && /Pneus da nota/.test(s3.partes), `a entrada abre na janela padrão de lançamento, em partes (${s3.partes})`);
   ok(s3.campos, 'a entrada pede número, chave de acesso, arquivo da nota, fornecedor, CNPJ e condição de pagamento');
-  ok(s3.v1.aberto && /número da nota/i.test(s3.v1.tx), 'sem número da nota a entrada é recusada');
+  ok(s3.v1.aberto && /número da nota/i.test(s3.v1.tx) && /fornecedor/i.test(s3.v1.tx), 'sem número da nota a entrada é recusada');
   ok(s3.v2.aberto && /série/i.test(s3.v2.tx), 'três pneus e duas séries: recusa e pede uma série por pneu');
   ok(s3.v3.aberto && /44/.test(s3.v3.tx), 'chave de acesso com menos de 44 dígitos é recusada');
-  ok(/5/.test(s3.total) && /9\.000,00/.test(s3.total), `total da nota calculado na tela: ${s3.total.replace(/\n/g, ' ')}`);
-  ok(s3.nf.numero === '12345' && s3.nf.qtd === 5 && s3.nf.total === 9000 && s3.nf.itens === 2 && s3.nf.cnpj === '11222333000181' && s3.nf.pag === '30/60 dias', `nota gravada: nº ${s3.nf.numero}, ${s3.nf.qtd} pneus, ${s3.nf.total} reais, ${s3.nf.itens} itens, CNPJ e pagamento`);
+  ok(s3.valores === 'Pirelli,Goodyear' && /5/.test(s3.total) && /9\.000,00/.test(s3.total), `total da nota calculado na tela: ${s3.total.replace(/\n/g, ' ')}`);
+  ok(s3.nf.numero === '12345' && s3.nf.qtd === 5 && s3.nf.total === 9000 && s3.nf.itens === 2 && s3.nf.cnpj === '11222333000181' && s3.nf.pag === '30/60 dias' && s3.nf.semRascunho, `nota gravada: nº ${s3.nf.numero}, ${s3.nf.qtd} pneus, ${s3.nf.total} reais, ${s3.nf.itens} itens, CNPJ e pagamento`);
   ok(s3.novos.length === 5 && s3.novos[0].startsWith('PN-0003|Pirelli|S1|2000|Em estoque') && s3.novos[2].startsWith('PN-0005|Pirelli|S3|2000') && s3.novos[3].startsWith('PN-0006|Goodyear||1500'), `cada pneu da nota tem código, série e valor próprios: ${s3.novos.join(' · ')}`);
   ok(s3.entradas === 5, 'cada pneu da nota ganhou o seu movimento de entrada no estoque');
   ok(s3.dup.aberto && /já foi lançada/i.test(s3.dup.tx), 'a mesma nota do mesmo fornecedor não entra duas vezes');
@@ -374,7 +377,7 @@ try {
     APP.papel = 'financeiro'; SV = 'combustivel'; location.hash = '#/pnPneu'; await T.dorme(400); renderTela(); await T.dorme(400);
     o.finTela = { cards: document.querySelectorAll('.pn-card').length, botaoNF: !!document.querySelector('.pn-nf'), botaoSaldo: !!document.querySelector('.pn-saldo') };
     let bloq = ''; try { PNEUS_V.modalNota(); await T.dorme(200); bloq = T.toasts(); } catch (e) { bloq = 'erro ' + e.message; }
-    o.nfBloqueada = /não pode/i.test(bloq) && !document.querySelector('.veu .pn-lin');
+    o.nfBloqueada = /não pode/i.test(bloq) && !document.querySelector('#camada .pn-it') && !document.querySelector('.veu .pn-lin');
     APP.papel = antes; renderTela(); await T.dorme(300);
     return o;
   });
@@ -386,28 +389,26 @@ try {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   const s10a = await page.evaluate(async () => {
     window.__up = 0; APP.assets = { upload: async (f) => { window.__up++; return { id: 'blob_' + window.__up, contentType: f.type, sizeBytes: f.size }; } };
-    SV = 'combustivel'; location.hash = '#/pnNota'; await T.dorme(500);
-    const set = (sel, v) => { const el = document.querySelector('.veu ' + sel); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
-    const lin = (c, v) => { const el = document.querySelector('.veu .pn-lin [data-c="' + c + '"]'); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
-    PNEUS_V.modalNota(); await T.esperar(() => document.querySelector('.veu .pn-lin'));
-    set('#nfNum', '777'); set('#nfData', addDias(hoje(), -1)); set('#nfForn', 'Pneus Norte Ltda'); lin('marca', 'Bridgestone'); lin('modelo', 'M729'); lin('medida', '295/80R22.5'); lin('qtd', '1'); lin('valor', '2.100,00');
-    document.querySelector('.veu [data-ok]').click(); await T.dorme(800);
-    return { semArquivo: T.toasts(), notas: DATA.pnNota.length };
+    await T.abrirNF();
+    T.escolher('numero', '777'); T.escolher('data', addDias(hoje(), -1)); T.escolher('fornecedor', 'Pneus Norte Ltda');
+    T.lin(0, 'marca', 'Bridgestone'); T.lin(0, 'modelo', 'M729'); T.lin(0, 'medida', '295/80R22.5'); T.lin(0, 'qtd', '1'); T.lin(0, 'valor', '2.100,00');
+    await T.dorme(800); const r = await T.tentar();
+    return { semArquivo: r.erros.join(' | '), notas: DATA.pnNota.length };
   });
-  await page.setInputFiles('.veu #nfArq', { name: 'nota777.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 teste') });
-  await page.waitForFunction(() => /anexada/.test(document.querySelector('#nfArqNome').textContent), null, { timeout: 8000 });
-  const s10b = await page.evaluate(async () => { await T.dorme(800); document.querySelector('.veu [data-ok]').click(); await T.dorme(800); return { semFoto: T.toasts(), notas: DATA.pnNota.length }; });
-  await page.setInputFiles('.veu [data-foto="0"]', { name: 'pneu.png', mimeType: 'image/png', buffer: png });
-  await page.waitForFunction(() => /Foto anexada/.test(document.querySelector('.veu [data-fnome]').textContent), null, { timeout: 8000 });
+  await page.setInputFiles('#camada [data-campo="arquivo"] input[type=file]', { name: 'nota777.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 teste') });
+  await page.waitForFunction(() => /nota777/.test(document.querySelector('#camada [data-campo="arquivo"]').innerText), null, { timeout: 8000 });
+  const s10b = await page.evaluate(async () => { await T.dorme(800); const r = await T.tentar(); return { semFoto: r.erros.join(' | '), notas: DATA.pnNota.length }; });
+  await page.setInputFiles('#camada [data-nffoto="0"]', { name: 'pneu.png', mimeType: 'image/png', buffer: png });
+  await page.waitForFunction(() => /Foto anexada/.test(document.querySelector('#camada [data-fnome]').textContent), null, { timeout: 8000 });
   const s10c = await page.evaluate(async () => {
-    await T.dorme(800); document.querySelector('.veu [data-ok]').click();
+    await T.dorme(800); await T.salvarGaveta();
     await T.esperar(() => DATA.pnNota.length === 2 && DATA.pnPneu.length === 8, 10000); await T.sincronizado(); await T.dorme(300);
     const nf = DATA.pnNota.find((n) => n.numero === '777'); const p = DATA.pnPneu.find((x) => x.notaId === nf.id); const m = DATA.pnMov.find((x) => x.pneuId === p.id);
     const r = { arq: nf.arquivo && nf.arquivo.id, foto: p.foto && p.foto.id, codigo: p.codigo, movFoto: m && m.foto && m.foto.id, alerta777: PNEUS_V.alertas().some((a) => a.tipo === 'NF pendente' && /777/.test(a.titulo)), alertaAntiga: PNEUS_V.alertas().some((a) => a.tipo === 'NF pendente' && /12345/.test(a.titulo)) };
     const falta = MODS.pnMov.validar({ tipoMov: 'Instalação', pneuId: p.id, localId: 'l_cam', posicao: '1D', km: 1, motorista: 'x', feitoPor: 'y', motivo: 'Outro', data: addDias(hoje(), -1), hora: '08:00' });
     r.fotoObrigatoria = !!falta.foto; APP.assets = undefined; return r;
   });
-  ok(/Anexe a foto ou o PDF da nota/.test(s10a.semArquivo) && s10a.notas === 1, 'sem o arquivo da nota fiscal a entrada é recusada');
+  ok(/nota fiscal anexada é obrigatória/.test(s10a.semArquivo) && s10a.notas === 1, 'sem o arquivo da nota fiscal a entrada é recusada');
   ok(/foto do pneu é obrigatória/.test(s10b.semFoto) && s10b.notas === 1, 'com a nota anexada mas sem a foto do pneu, ainda é recusada');
   ok(s10c.alertaAntiga, 'a nota antiga, lançada sem arquivo (antes de liberar o envio), aparece como NF pendente');
   ok(/^blob_/.test(s10c.arq) && /^blob_/.test(s10c.foto) && s10c.codigo === 'PN-0008' && !!s10c.movFoto && !s10c.alerta777, `com nota e foto a entrada vale: arquivo ${s10c.arq}, foto ${s10c.foto}, pneu ${s10c.codigo}, sem alerta de NF pendente para ela`);
@@ -443,14 +444,41 @@ try {
       const largos = [...document.querySelectorAll('.pn-corpo *, .pn-abas')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right > w + 2 && !e.closest('.pn-rolar, .pn-tabela, table, [data-rolar]'); }).length;
       o[k] = { sobra: sw - w, largos };
     }
-    location.hash = '#/pnPneu'; await T.dorme(500); PNEUS_V.modalNota(); await T.esperar(() => document.querySelector('.veu .pn-lin'));
-    const m = document.querySelector('.veu .pn-modal, .veu .vv-modal, .veu > div'); const b = m.getBoundingClientRect();
-    o.modalNF = { esq: Math.round(b.left), dir: Math.round(b.right), larg: document.documentElement.clientWidth }; document.querySelector('.veu [data-r="0"]').click(); await T.dorme(300); o.fechou = !document.querySelector('.veu');
+    location.hash = '#/pnPneu'; await T.dorme(500); PNEUS_V.modalNota(); await T.esperar(() => document.querySelector('#camada .pn-it'), 10000); await T.dorme(500);
+    const m = document.querySelector('#camada .veu.jan .gav, #camada .veu.jan > *'); const b = m.getBoundingClientRect(); const corpo = document.querySelector('#camada .gav-corpo');
+    o.modalNF = { esq: Math.round(b.left), dir: Math.round(b.right), larg: document.documentElement.clientWidth };
+    /* rola até o fim da janela: o botão Salvar fica à vista o tempo todo e o Cancelar fecha */
+    const sv = document.querySelector('#camada [data-acao="salvar"]'), cn = document.querySelector('#camada .gav-pe [data-fechar]');
+    const vis = (e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1 && r.width > 0; };
+    o.rolaNF = { sobra: corpo.scrollHeight - corpo.clientHeight, salvarVisivel: vis(sv), cancelarVisivel: vis(cn) };
+    corpo.scrollTop = corpo.scrollHeight; await T.dorme(250); o.rolaNF.fimVisivel = vis(sv) && vis(cn) && corpo.scrollTop > 0;
+    cn.click(); await T.dorme(700); o.fechou = !document.querySelector('#camada .veu') && !document.querySelector('.veu .modal');
     return o;
   });
-  const sobras = Object.entries(s12).filter(([k, v]) => k !== 'modalNF' && (v.sobra > 2 || v.largos > 0));
+  const sobras = Object.entries(s12).filter(([k, v]) => !['modalNF', 'rolaNF', 'fechou'].includes(k) && (v.sobra > 2 || v.largos > 0));
   ok(sobras.length === 0, `celular: nenhuma das 11 telas passa da largura da tela ${sobras.map(([k, v]) => k + ' (+' + v.sobra + 'px, ' + v.largos + ' itens)').join(', ')}`);
-  ok(s12.fechou && s12.modalNF.esq >= 0 && s12.modalNF.dir <= s12.modalNF.larg, `celular: a janela da nota fiscal cabe na tela (${s12.modalNF.esq} a ${s12.modalNF.dir} de ${s12.modalNF.larg})`);
+  ok(s12.fechou && s12.modalNF.esq >= 0 && s12.modalNF.dir <= s12.modalNF.larg, `celular: a janela da nota fiscal cabe na tela (${s12.modalNF.esq} a ${s12.modalNF.dir} de ${s12.modalNF.larg}) e o Cancelar fecha`);
+  ok(s12.rolaNF.sobra > 100 && s12.rolaNF.salvarVisivel && s12.rolaNF.cancelarVisivel && s12.rolaNF.fimVisivel, `celular: o corpo da janela da nota rola por dentro (${s12.rolaNF.sobra}px a mais) e Salvar e Cancelar ficam sempre à vista`);
+  /* 12b. celular: as janelinhas do módulo (posição do veículo, desenho dos pneus, alertas, motivo) nunca passam da tela, rolam por dentro
+     e o botão de voltar fica à vista: antes a janela crescia além da tela e a pessoa ficava presa nela */
+  const s12b = await page.evaluate(async () => {
+    const o = {}; SV = 'combustivel';
+    const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.top >= -1 && r.bottom <= innerHeight + 1; };
+    const medir = async (nome, abrir) => {
+      await abrir(); await T.dorme(500);
+      const m = document.querySelector('.veu .modal'); if (!m) { o[nome] = { semJanela: true }; return; }
+      const b = m.getBoundingClientRect(); const vb = m.querySelector('[data-r="0"], [data-fechar]');
+      const r = { cabe: b.top >= 0 && b.bottom <= innerHeight + 1 && b.left >= 0 && b.right <= innerWidth + 1, rola: m.scrollHeight - m.clientHeight, voltarVisivel: !!vb && vis(vb) };
+      if (vb) { vb.click(); await T.dorme(700); r.fechou = !document.querySelector('.veu .modal'); } o[nome] = r;
+    };
+    await medir('cfg', async () => { location.hash = '#/pneus'; await T.dorme(500); PNEUS_V.modalCfg(); });
+    await medir('desenho', async () => { location.hash = '#/pnVeic/l_cam'; await T.dorme(900); document.querySelector('.pn-lay').click(); });
+    await medir('posicao', async () => { location.hash = '#/pnVeic/l_cam'; await T.dorme(900); document.querySelector('[data-pos]').dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    const mov = DATA.pnMov.find((x) => !x.cancelado && x.tipoMov === 'Retorno');
+    if (mov) await medir('motivo', async () => { location.hash = '#/pnFicha/' + mov.pneuId; await T.dorme(900); const b = document.querySelector('[data-cmov]'); if (b) b.click(); });
+    return o;
+  });
+  for (const [nome, r] of Object.entries(s12b)) ok(!r.semJanela && r.cabe && r.voltarVisivel && r.fechou, `celular: a janelinha "${nome}" cabe na tela, o Voltar fica à vista (rola ${r.rola}px por dentro) e fecha ao tocar`);
   await page.setViewportSize({ width: 1280, height: 900 });
 
   if (process.env.FOTOS) {
