@@ -2964,7 +2964,8 @@ teste('pneus', 'V256: módulo Pneus do Setor de Combustível — bloco próprio 
   assert.ok(/apagar=async function\(col,rec\)\{if\(TIPO\[col\]\)/.test(semCom) || /registros de pneus não são apagados/.test(semCom), 'apagar registro de pneu é recusado');
   assert.ok(/semExcluir:true,imutavel:true/.test(semCom), 'movimentação de pneu é imutável e não tem excluir');
   assert.ok(/Só administrador ou gerente cancela lançamentos\./.test(semCom) && /Já cancelado\./.test(semCom), 'só administrador ou gerente cancela, e o lançamento continua no histórico');
-  assert.ok(/Anexe a foto ou o PDF da nota/.test(semCom), 'entrada de pneu exige a nota fiscal');
+  assert.ok(/A nota fiscal anexada é obrigatória\./.test(semCom) && /a foto do pneu é obrigatória/.test(semCom), 'entrada de pneu exige a nota fiscal e a foto do pneu');
+  assert.ok(/novoLanc\('pnRef'/.test(semCom) && /#\/pnNota\/novo/.test(semCom) && /modalP\(/.test(semCom) && (semCom.match(/modalV\(/g) || []).length === 1, 'o lançamento da nota e o da referência de preço usam a janela padrão; as janelinhas do módulo passam todas por modalP, que rola por dentro');
   assert.ok(/saldo inicial/i.test(semCom), 'pneu que já existia entra como saldo inicial, sem nota retroativa');
   assert.ok(/'Pneus'\]/.test(app) && app.includes("['#/pneus','pneu','Pneus'"), 'item Pneus acrescentado ao menu do Controle e aos fixos do Combustível');
   assert.ok(!/DATA\.(locais|veiculos|frota)\s*(=[^=]|\.push\(|\.splice\()/.test(semCom), 'o cadastro de veículos é reaproveitado, nunca duplicado nem alterado');
