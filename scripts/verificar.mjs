@@ -2934,6 +2934,25 @@ teste('almox-entradas-saidas', 'V250: relatório gerencial de entradas e saídas
   assert.ok(/pode\(ROTA\)/.test(semCom), 'só abre para quem já vê o Relatórios do Almoxarifado');
 });
 
+teste('pneus', 'V256: módulo Pneus do Setor de Combustível — bloco próprio que só acrescenta; usa a coleção clCtrl que já existia (sem migração); nenhum pneu, nota ou lançamento é apagado; entrada exige nota fiscal; serviço nunca muda o valor de compra; navegação só pelo JBNAV', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<script id="pneus-v256">'), f = app.indexOf('</script>', i);
+  assert.ok(i > 0 && f > i, 'bloco pneus-v256 encontrado');
+  assert.equal(app.split('<script id="pneus-v256">').length - 1, 1, 'o bloco existe uma vez só');
+  assert.equal(app.split('<style id="pneus-v256-css">').length - 1, 1, 'o estilo existe uma vez só');
+  const b = app.slice(i, f), semCom = b.replace(/(^|[\s;{}])\/\*[\s\S]*?\*\//g, '$1'); /* só tira comentários de verdade: "image/*" dentro de texto não conta */
+  assert.ok(!/<!--/.test(b) && !/<\/script/i.test(b), 'sem <!-- nem </script dentro do bloco');
+  assert.ok(!/location\.(hash|replace|assign)\s*=|history\.(back|go|pushState|replaceState)\(/.test(semCom), 'a navegação passa só pelo JBNAV');
+  assert.ok(semCom.includes("const COL='clCtrl';"), 'os registros ficam na coleção clCtrl que já existia (nenhuma coleção nova, nenhuma migração)');
+  assert.ok(/apagar=async function\(col,rec\)\{if\(TIPO\[col\]\)/.test(semCom) || /registros de pneus não são apagados/.test(semCom), 'apagar registro de pneu é recusado');
+  assert.ok(/semExcluir:true,imutavel:true/.test(semCom), 'movimentação de pneu é imutável e não tem excluir');
+  assert.ok(/Só administrador ou gerente cancela lançamentos\./.test(semCom) && /Já cancelado\./.test(semCom), 'só administrador ou gerente cancela, e o lançamento continua no histórico');
+  assert.ok(/Anexe a foto ou o PDF da nota/.test(semCom), 'entrada de pneu exige a nota fiscal');
+  assert.ok(/saldo inicial/i.test(semCom), 'pneu que já existia entra como saldo inicial, sem nota retroativa');
+  assert.ok(/'Pneus'\]/.test(app) && app.includes("['#/pneus','pneu','Pneus'"), 'item Pneus acrescentado ao menu do Controle e aos fixos do Combustível');
+  assert.ok(!/DATA\.(locais|veiculos|frota)\s*(=[^=]|\.push\(|\.splice\()/.test(semCom), 'o cadastro de veículos é reaproveitado, nunca duplicado nem alterado');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
