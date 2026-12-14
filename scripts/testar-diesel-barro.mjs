@@ -133,7 +133,7 @@ try {
     await page.evaluate(() => T.ir('#/rebBarro'));
     const cp = await page.evaluate(() => ['rbData', 'rbHora', 'rbLitros', 'rbComb', 'rbResp', 'rbObs'].map((i) => !!document.getElementById(i)));
     ok(cp.every(Boolean), 'campos: data, horário, litros, combustível, responsável e observações');
-    ok(await page.inputValue('#rbComb') === 'Diesel S10' && await page.getAttribute('#rbComb', 'readonly') !== null, 'tipo de combustível fixo em Diesel S10');
+    ok(await page.inputValue('#rbComb') === 'Diesel S10' && await page.locator('#rbComb option').count() === 2, 'tipo de combustível: S10 por padrão, com S500 disponível (V245)');
     ok(/Estoque anterior.*0 L.*Quantidade adicionada.*0 L.*Novo estoque disponível.*0 L/.test(await page.evaluate(() => T.txt())), 'mostra estoque anterior, quantidade adicionada e novo estoque');
     semErros(erros); }
 
@@ -440,7 +440,7 @@ try {
     await page.click('button[data-cba="chegada"]'); await esp(page, 1000);
     const g = await page.evaluate(() => ({ h: location.hash, lit: document.getElementById('rbLitros').value, sel: (document.getElementById('rbCompra') || {}).value, obs: document.getElementById('rbObs').value }));
     ok(/rebBarro/.test(g.h) && g.lit === '4000' && g.sel === cs[0].id && /Compra nº 1/.test(g.obs), 'Registrar chegada abre o Reabastecimento com a compra escolhida e a quantidade que falta (4.000 L)');
-    await page.fill('#rbData', hoje); await page.fill('#rbHora', '08:30'); await page.fill('#rbResp', 'Carlos Teste');
+    await page.fill('#rbData', hoje); await page.fill('#rbHora', '00:01'); await page.fill('#rbResp', 'Carlos Teste');
     await page.click('#rbOk'); await esp(page, 900); await sim(page); await esp(page, 600);
     const mv = await movs();
     ok(mv.length === 1 && mv[0].tipo === 'entrada' && mv[0].litros === 4000 && mv[0].compraId === cs[0].id, 'o recebimento fica ligado à compra');
@@ -462,7 +462,7 @@ try {
     ok(/4\.000 L/.test(await page.evaluate(() => T.kpi('Comprado, a receber').v)), 'e a compra volta a "a receber" (4.000 L)');
     /* i) recebimento parcial */
     await page.click('button[data-cba="chegada"]'); await esp(page, 900);
-    await page.fill('#rbLitros', '1500'); await page.fill('#rbHora', '09:00'); await page.fill('#rbResp', 'Carlos Teste');
+    await page.fill('#rbLitros', '1500'); await page.fill('#rbHora', '00:02'); await page.fill('#rbResp', 'Carlos Teste');
     await page.click('#rbOk'); await esp(page, 900); await sim(page); await esp(page, 600);
     ok((await estoque()) === 1500, 'chegada parcial de 1.500 L entra no estoque');
     await page.evaluate(() => T.ir('#/compraBarro'));

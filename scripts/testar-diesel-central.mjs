@@ -137,11 +137,11 @@ try {
     const a = await page.evaluate(async () => { SV = 'combustivel'; await T.ir('#/setor-combustivel'); const abas = T.abas(); await T.ir('#/dieselCentral');
       return { abas, tit: (document.querySelector('#svCorpo h1') || {}).textContent, k: Object.keys(T.kpis()), v: (T.kpi('Estoque atual compartilhado') || {}).v }; });
     ok(a.abas.includes('Estoque central de diesel'), `Combustível: opção "Estoque central de diesel" no alto (${a.abas.join(' · ')})`);
-    ok(/Estoque central de diesel S10/.test(a.tit || ''), 'a tela abre com o nome certo');
+    ok(/Estoque central · Diesel S10/.test(a.tit || ''), 'a tela abre com o nome certo (V245: título por combustível)');
     ok(['Estoque atual compartilhado', 'Última entrada de diesel', 'Total de entradas', 'Consumido pelo Barro', 'Consumido pela Fábrica', 'Saldo do mês'].every((r, i) => (a.k[i] || '').startsWith(r)), `indicadores pedidos: ${a.k.map((x) => x.split(' ·')[0]).join(' | ')}`);
     ok(/^0 L$/.test(a.v || ''), 'começa zerado (nada inventado)');
     const b = await page.evaluate(async () => { await T.ir('#/barroExtracao'); const abas = T.abas(); await T.ir('#/barroDiesel'); return { abas, tit: (document.querySelector('#svCorpo h1') || {}).textContent, sv: /Setor do Barro/.test((document.querySelector('.sv-topo') || {}).textContent || '') ? 'barro' : '?' }; });
-    ok(b.abas.includes('Estoque central de diesel') && /Estoque central de diesel S10/.test(b.tit || '') && b.sv === 'barro', `Barro: a mesma tela, aberta dentro do Setor do Barro (${b.abas.join(' · ')} | ${b.tit} | ${b.sv})`);
+    ok(b.abas.includes('Estoque central de diesel') && /Estoque central · Diesel S10/.test(b.tit || '') && b.sv === 'barro', `Barro: a mesma tela, aberta dentro do Setor do Barro (${b.abas.join(' · ')} | ${b.tit} | ${b.sv})`);
     semErros(erros); }
 
   console.log('1. TESTE 1: entrada de 5.000 L → os dois módulos mostram 5.000 L');
@@ -156,7 +156,7 @@ try {
 
   console.log('2. TESTE 2: saída de 700 L no Barro → 4.300 L nos dois');
   { const { page, erros } = A;
-    await abastecerBarro(page, { data: hoje, hora: '07:10', litros: 700 });
+    await abastecerBarro(page, { data: hoje, hora: '00:02', litros: 700 });
     const g = await page.evaluate(() => T.dsl().filter((x) => x.tipo === 'saida'));
     ok(g.length === 1 && g[0].litros === 700 && g[0].localId === 'l_esc' && g[0].origem === 'abastecimento', 'saída de 700 L gravada no Barro, com a máquina');
     const t = await page.evaluate(() => T.telas());
@@ -190,8 +190,8 @@ try {
   { const { page, erros } = B;
     const r = await page.evaluate(async () => {
       const agora = new Date().toISOString(); const h = hoje();
-      const b = (id, q) => ({ id, tipo: 'saida', origem: 'abastecimento', data: h, hora: '10:0' + id.slice(-1), combustivel: 'Diesel S10', litros: q, localId: 'l_esc', operador: 'Op', responsavel: 'Resp', precoL: 6.39, custo: Math.round(q * 639) / 100, criadoEm: agora, criadoPor: 'u_DONO' });
-      const f = (id, q) => ({ id, setor: 'combustivel', produtoId: 'p_s10', quantidade: q, unidade: 'L', origem: 'Estoque da fábrica', abastecidoEm: 'Máquina da fábrica', localId: 'l_pa', data: h, hora: '10:1' + id.slice(-1), custoUnit: 0, custoTotal: 0, criadoEm: agora, criadoPor: 'u_DONO' });
+      const b = (id, q) => ({ id, tipo: 'saida', origem: 'abastecimento', data: h, hora: '00:1' + id.slice(-1), combustivel: 'Diesel S10', litros: q, localId: 'l_esc', operador: 'Op', responsavel: 'Resp', precoL: 6.39, custo: Math.round(q * 639) / 100, criadoEm: agora, criadoPor: 'u_DONO' });
+      const f = (id, q) => ({ id, setor: 'combustivel', produtoId: 'p_s10', quantidade: q, unidade: 'L', origem: 'Estoque da fábrica', abastecidoEm: 'Máquina da fábrica', localId: 'l_pa', data: h, hora: '00:2' + id.slice(-1), custoUnit: 0, custoTotal: 0, criadoEm: agora, criadoPor: 'u_DONO' });
       /* outro aparelho grava direto no banco, no MESMO documento do mês, enquanto esta tela grava (o banco junta item por item) */
       const outro = (col, rec) => { const k = chaveBucket(col, rec); const d = window.__srv.estado.docs.get(col + '/' + k); const items = { ...((d && d.dados.items) || {}) }; items[rec.id] = rec; window.__srv.estado.gravarDireto(col, k, { chave: k, items }); };
       const p = [gravar('barroDsl', b('cc_b1', 11), null), gravar('consumos', f('cc_f1', 13), null), gravar('barroDsl', b('cc_b2', 17), null), gravar('consumos', f('cc_f2', 19), null)];
@@ -245,6 +245,28 @@ try {
     ok(/Barro/.test(rel) && /Abastecimento de máquina \(Barro\)|Recebimento de diesel \(Barro\)/.test(rel), 'as Movimentações do Combustível mostram também os lançamentos do Barro, com o setor');
     semErros(erros); }
 
+  console.log('6b. S500 (V245): um único estoque central, separado do S10');
+  { const { page, erros } = B;
+    const s10 = await page.evaluate(() => saldoP('p_s10'));
+    await page.evaluate(() => T.ir('#/barroReb'));
+    await page.click('[data-dslcomb="Diesel S500"]'); await esp(page, 700);
+    await receber(page, { data: ONTEM, hora: '09:00', litros: 2000 });
+    const e5 = await page.evaluate(() => T.dsl().filter((x) => x.combustivel === 'Diesel S500'));
+    ok(e5.length === 1 && e5[0].tipo === 'entrada' && e5[0].litros === 2000, 'recebimento de S500 gravado no Barro, com o combustível marcado');
+    ok(await page.evaluate(() => saldoP('p_s500')) === 2000, 'o item Diesel S500 da Fábrica já mostra os 2.000 L recebidos no Barro');
+    const rc = await page.evaluate(async () => { await T.abrirNovo('consumos', 'combustivel', { produtoId: 'p_s500', localId: 'l_pa', quantidade: 500 }); await T.salvarGaveta(); await T.esperar(() => T.banco('consumos').some((x) => x.produtoId === 'p_s500')); await T.sincronizado(); const c = T.banco('consumos').filter((x) => x.produtoId === 'p_s500'); return { n: c.length, ant: c[0] && c[0].anterior, atu: c[0] && c[0].atual }; });
+    ok(rc.n === 1 && rc.ant === 2000 && rc.atu === 1500, `abastecimento de S500 na Fábrica desconta do mesmo saldo (${rc.ant} → ${rc.atu})`);
+    await abastecerBarro(page, { data: hoje, hora: '00:03', litros: 300 });
+    const g5 = await page.evaluate(() => T.dsl().filter((x) => x.combustivel === 'Diesel S500' && x.tipo === 'saida'));
+    ok(g5.length === 1 && g5[0].litros === 300 && g5[0].origem === 'abastecimento', 'abastecimento de máquina do Barro com S500, gravado com o combustível');
+    ok(await page.evaluate(() => saldoP('p_s500')) === 1200, 'saldo único do S500: 2.000 − 500 − 300 = 1.200 L');
+    const k = await page.evaluate(async () => { const o = {}; await T.ir('#/barroReb'); o.reb = T.num((T.kpi('Estoque atual compartilhado') || {}).v); SV = 'combustivel'; await T.ir('#/dieselCentral'); o.central = T.num((T.kpi('Estoque atual compartilhado') || {}).v); o.tit = (document.querySelector('#svCorpo h1') || {}).textContent; return o; });
+    ok(k.reb === 1200 && k.central === 1200 && /Diesel S500/.test(k.tit || ''), `os dois setores mostram o MESMO saldo de S500 (Barro ${k.reb} · central ${k.central})`);
+    await page.click('[data-dslcomb="Diesel S10"]'); await esp(page, 700);
+    const t = await page.evaluate(() => T.telas());
+    ok(todosIguais(t, s10), `o S10 não muda com os lançamentos de S500 (${fmt(t)})`);
+    semErros(erros); }
+
   console.log('7. Entrada repetida entre os setores: pergunta antes, nada se duplica');
   { const { page, erros } = B;
     const c0 = await page.evaluate(() => T.banco('compras').length);
@@ -261,15 +283,15 @@ try {
   console.log('8. Saldo negativo: só com autorização (administrador ou gerente)');
   { const { page, erros } = B;
     /* Fábrica: estoquista não passa do saldo central */
-    const f = await page.evaluate(async () => { APP.papel = 'estoquista'; await T.abrirNovo('consumos', 'combustivel', { produtoId: 'p_s10', localId: 'l_pa', quantidade: 99999 }); let msg = ''; try { await T.salvarGaveta(); } catch (e) { msg = String(e.message); } fecharGaveta(); APP.papel = 'admin'; await T.dorme(200); return { msg, n: T.banco('consumos').length }; });
+    const f = await page.evaluate(async () => { APP.papel = 'estoquista'; await T.abrirNovo('consumos', 'combustivel', { produtoId: 'p_s10', localId: 'l_pa', quantidade: 99999 }); let msg = ''; try { await T.salvarGaveta(); } catch (e) { msg = String(e.message); } fecharGaveta(); APP.papel = 'admin'; await T.dorme(200); return { msg, n: T.banco('consumos').filter((x) => x.produtoId === 'p_s10').length }; });
     ok(/Estoque insuficiente/.test(f.msg) && f.n === 4, `Fábrica: estoquista não lança acima do saldo central (${f.msg.slice(0, 90)} · ${f.n})`);
     /* Barro: estoquista também não */
     await page.evaluate(() => { APP.papel = 'estoquista'; });
     const n0 = await page.evaluate(() => T.dsl().length);
-    await abastecerBarro(page, { data: hoje, hora: '11:00', litros: 99999 });
+    await abastecerBarro(page, { data: hoje, hora: '00:04', litros: 99999 });
     ok(await page.evaluate(() => T.dsl().length) === n0, 'Barro: estoquista não lança acima do saldo central');
     await page.evaluate(() => { APP.papel = 'admin'; });
-    await abastecerBarro(page, { data: hoje, hora: '11:05', litros: 4000, aut: 'diesel chega amanhã' });
+    await abastecerBarro(page, { data: hoje, hora: '00:05', litros: 4000, aut: 'diesel chega amanhã' });
     const g = await page.evaluate(() => T.dsl().find((x) => x.litros === 4000 && x.tipo === 'saida'));
     ok(!!g && g.aut && g.aut.motivo === 'diesel chega amanhã' && g.aut.falta === 120, `administrador autoriza com motivo; a autorização fica gravada (falta ${g && g.aut && g.aut.falta} L)`);
     ok(await page.evaluate(() => saldoP('p_s10')) === -120, 'o saldo central fica −120 L, igual nos dois setores');

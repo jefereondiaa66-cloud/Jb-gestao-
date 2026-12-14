@@ -1739,7 +1739,8 @@ teste('almox-foto-grupo', 'V226: todo lançamento do almoxarifado exige a foto d
   const app = ler('app/jb-gestao.html');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
   /* a regra: só o almoxarifado exige; Cozinha e Limpeza seguem opcionais (V216) */
-  assert.ok(app.includes("const itemSemFoto=i=>!!i&&escCat(i.categoria)==='alm'&&!(i.foto&&i.foto.id);"), 'a regra da foto vale só para o almoxarifado e o cadastro que já tem foto vale');
+  /* V246: a regra continua só do almoxarifado e o cadastro que já tem foto vale; agora vale também a foto que o produto já tem no estoque do Combustível (teste 'almox-foto-ja-existe') */
+  assert.ok(app.includes("const itemSemFoto=i=>!!i&&escCat(i.categoria)==='alm'&&!fotoJaExiste(i);") && app.includes('if(i.foto&&i.foto.id)return i.foto;'), 'a regra da foto vale só para o almoxarifado e o cadastro que já tem foto vale');
   /* Entrada de compra digitada: bloqueia sem foto, mostra o botão na linha e envia a foto antes de gravar qualquer registro */
   assert.ok(app.includes('tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.') && app.includes('data-eprodfoto'), 'a Entrada de compra não confirma sem a foto do produto e mostra o botão da câmera na linha');
   assert.ok(app.includes('Não foi possível guardar a foto do produto. Nada foi gravado. Tente de novo.'), 'se a foto falhar, nada fica lançado pela metade');
@@ -1753,6 +1754,57 @@ teste('almox-foto-grupo', 'V226: todo lançamento do almoxarifado exige a foto d
   /* o que já existia continua: a exigência da V216 e o formulário clássico de ajustes */
   assert.ok(app.includes("if(comFoto&&escCat(st.categoria)==='alm'&&!blobN){toast('Tire a foto do produto"), 'a regra da V216 do item novo foi mantida');
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-foto-grupo-v226.mjs'), 'o teste da V226 roda na conferência automática');
+});
+
+teste('almox-foto-ja-existe', 'V246: a entrada do almoxarifado não pede de novo a foto que o produto já tem (no cadastro do item ou no estoque do Combustível); sem foto em lugar nenhum continua pedindo; só leitura, nada é gravado', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('function fotoJaExiste(i){'), f = app.indexOf('const itemSemFoto=', i);
+  assert.ok(i > 0 && f > i, 'a função existe antes da regra');
+  const trecho = app.slice(i, f);
+  assert.ok(!/\bgravar|gravarRegistro|registrarLog|DATA\.[A-Za-z]+\s*=[^=]|\.push\(|\.splice\(/.test(trecho), 'a busca só lê: não grava, não muda nem acrescenta nada');
+  const mk = (DATA) => new Function('DATA', trecho + ';return fotoJaExiste;')(DATA);
+  const F = (id) => ({ id, nome: 'produto.jpg' });
+  const item = { id: 'i1', nome: 'Desengripante', categoria: 'Combustíveis e lubrificantes', produtoSetorId: 'p1' };
+  /* 1. foto do próprio cadastro: vale e tem preferência */
+  assert.equal(mk({})({ ...item, foto: F('cad') }).id, 'cad');
+  /* 2. sem foto no cadastro, mas a entrada do Combustível tem: usa a mais recente */
+  const D = { produtos: [{ id: 'p1', almItemId: 'i1' }],
+    estoqueMov: [ { tipo: 'Entrada', produtoId: 'p1', foto: F('velha'), data: '2026-11-25', hora: '08:00' },
+                  { tipo: 'Entrada', produtoId: 'p1', foto: F('nova'), data: '2026-12-08', hora: '09:30' },
+                  { tipo: 'Entrada', produtoId: 'p1', foto: null, data: '2026-12-09', hora: '10:00' },
+                  { tipo: 'Saída', produtoId: 'p1', foto: F('saida'), data: '2026-12-09', hora: '11:00' },
+                  { tipo: 'Entrada', produtoId: 'outro', foto: F('de-outro'), data: '2026-12-09', hora: '12:00' } ],
+    alm: [] };
+  assert.equal(mk(D)(item).id, 'nova', 'usa a foto mais recente da entrada do mesmo produto, ignora saída, entrada sem foto e produto de outro item');
+  /* 3. ligação só pelo produto (item sem produtoSetorId, produto aponta para o item) */
+  assert.equal(mk(D)({ id: 'i1', nome: 'Desengripante', categoria: 'Peças e manutenção' }).id, 'nova');
+  /* 4. entrada do Combustível guardou o item de origem */
+  assert.equal(mk({ estoqueMov: [{ tipo: 'Entrada', produtoId: 'x', origemAlmItem: 'i9', foto: F('origem'), data: '2026-12-01' }] })({ id: 'i9' }).id, 'origem');
+  /* 5. ajuste feito pelo Almoxarifado para o Combustível */
+  assert.equal(mk({ alm: [{ jbt: 'ajuste', itemId: 'i2', foto: F('aj'), data: '2026-12-02', hora: '07:00' }, { jbt: 'ajuste', itemId: 'i3', foto: F('outro-item') }] })({ id: 'i2' }).id, 'aj');
+  /* 6. sem foto em lugar nenhum: continua sem (a entrada segue pedindo a foto) */
+  assert.equal(mk({ produtos: [], estoqueMov: [{ tipo: 'Entrada', produtoId: 'p9', data: '2026-12-01' }], alm: [{ jbt: 'ajuste', itemId: 'i5' }] })({ id: 'i5', produtoSetorId: 'p9' }), null);
+  assert.equal(mk({})(null), null);
+  /* dados incompletos não derrubam a tela */
+  assert.equal(mk({ estoqueMov: [null, {}, { tipo: 'Entrada' }], alm: [null, {}], produtos: [null] })({ id: 'i7' }), null);
+  /* as telas usam a mesma busca: regra do almoxarifado, miniatura e a entrada pela foto da nota */
+  assert.ok(app.includes("const fotoItemUrl=i=>{const fm=fotoJaExiste(i);"), 'a miniatura mostra a foto que existe');
+  assert.ok(app.includes('window.ALMOX_V52={fotoJaExiste,') && app.includes('AXF.fotoJaExiste?AXF.fotoJaExiste(it)'), 'a entrada pela foto da nota usa a mesma busca');
+  /* Cozinha e Limpeza seguem opcionais e a mensagem de quem realmente não tem foto não mudou */
+  assert.ok(app.includes("const exigeFotoL=l=>{const c=catDeLinha(l);return c!=='Cozinha'&&c!=='Limpeza'};") && app.includes('tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.'), 'Cozinha e Limpeza opcionais; mensagem igual para quem não tem foto');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
+  if (ci) assert.ok(ci.includes('node scripts/testar-almox-foto-ja-existe-v246.mjs'), 'o teste no navegador da V246 roda na conferência automática');
+});
+
+teste('almox-fita-valor', 'V247: produto cujo valor é só o de referência (sem compra com preço) ganha "Corrigir valor" na ficha; a janela já traz o valor de hoje; o preço novo vale e a fonte antiga sai; sem valor e com compra seguem como antes', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes('const valorSoRefI=i=>') && app.includes('return !(e.eqc>0)&&+e.ref>0'), 'a regra do valor só de referência existe (sem compra com preço)');
+  assert.ok(app.includes("const semValorI=i=>{if(!i)return false;const xc=cmbInfo(i);if(xc&&xc.cm>0)return false;const e=estI(i.id);return !(e.eqc>0)&&!(+e.ref>0)};"), 'a regra de "sem valor" não mudou');
+  assert.ok(app.includes('Corrigir valor</button>') && app.includes("(soRef?' (referência)':'')"), 'a ficha tem o botão e o aviso de referência');
+  assert.ok(app.includes("it&&valorSoRefI(it)?+it.custoRef:''") && app.includes("'Corrigir o valor · '"), 'a janela do valor já vem com o valor de hoje');
+  assert.ok(app.includes("if(i.custoRefFonte)st.custoRefFonte='Valor informado no estoque em '+fData(hoje());"), 'o preço novo troca a fonte antiga');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
+  if (ci) assert.ok(ci.includes('node scripts/testar-almox-fita-valor-v247.mjs'), 'o teste no navegador da V247 roda na conferência automática');
 });
 
 teste('almox-funcionarios', 'V229: cadastro próprio de Funcionários do almoxarifado (nada vem do Setor Pessoal); a saída de EPI digita o nome, o nome ou o sobrenome e vai direto para a ficha da pessoa; material comum pode ou não ter pessoa; entrega antiga com funcionário do Pessoal continua aparecendo', () => {
@@ -2255,7 +2307,7 @@ teste('diesel-barro', 'V210: Reabastecimento do diesel S10 do barro no Combustí
   assert.ok(/FIXOS\.combustivel\s*=\s*\[\s*'Início'\s*,\s*'Reabastecimento do barro'/.test(app) || app.includes("'Início','Reabastecimento do barro'"), 'opção no alto da barra do Combustível');
   /* seis indicadores do Reabastecimento e o indicador 2 da Extração */
   for (const nome of ['Estoque atual', 'Última quantidade recebida', 'Último recebimento', 'Total recebido', 'Consumo registrado', 'Saldo do mês']) assert.ok(bloco.includes(nome), 'indicador ' + nome);
-  assert.ok(app.includes("'Diesel S10 · tanque do barro'") && app.includes("'#/rebBarro':'javascript:void 0'"), 'cartão 2 da Extração ligado ao Reabastecimento');
+  assert.ok(app.includes("DSL_CTX+' · tanque do barro'") && app.includes("'#/rebBarro':'javascript:void 0'"), 'cartão 2 da Extração ligado ao Reabastecimento (V245: rótulo pelo combustível em foco)');
   /* a extração lança e remove a saída junto com o próprio lançamento */
   const sx = app.indexOf('async function salvarX('); assert.ok(sx > 0, 'salvarX');
   assert.ok(app.slice(sx, sx + 9000).includes('sincSaidaDsl(rec)'), 'salvar a extração espelha a saída');
@@ -2362,8 +2414,8 @@ teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra �
   const j = app.indexOf('/* ================= rotas =================', i); assert.ok(j > i, 'fim do bloco V215');
   const bloco = app.slice(i, j);
   /* compra não mexe no estoque: fica fora de dsl() e o saldo continua só do histórico de movimentos */
-  assert.ok(app.includes("const dsl=()=>dslTodos().filter(x=>x.tipo!=='compra')"), 'a compra não entra na conta do estoque');
-  assert.ok(app.includes("const comprasDsl=()=>dslTodos().filter(x=>x.tipo==='compra')"), 'compras lidas do mesmo histórico do diesel do barro (sem tabela paralela)');
+  assert.ok(app.includes("const dsl=()=>dslTodos().filter(x=>x.tipo!=='compra'&&combDe(x)===DSL_CTX)"), 'a compra não entra na conta do estoque (V245: e só o combustível em foco)');
+  assert.ok(app.includes("const comprasDsl=()=>dslTodos().filter(x=>x.tipo==='compra'&&combDe(x)===DSL_CTX)"), 'compras lidas do mesmo histórico do diesel do barro (sem tabela paralela; V245: por combustível)');
   /* situação derivada dos recebimentos: nunca gravada como Recebido/Parcial */
   assert.ok(bloco.includes('function statusCB(') && bloco.includes('const recebidoCB='), 'situação calculada pelos recebimentos ligados');
   assert.ok(!/status\s*:\s*'(Recebido|Parcial)'/.test(bloco), 'Recebido e Parcial nunca são gravados');
@@ -2382,7 +2434,7 @@ teste('diesel-barro', 'V215: Compra de diesel do barro (orçamento → compra �
   assert.ok(app.includes("'zerado · aguardando a compra do diesel'"), 'cartão da Extração mostra 0 L com explicação');
   /* tela inicial do Combustível: indicador do diesel do barro (0 L até a primeira chegada) e os botões, acrescentados sem mexer na tela de antes */
   assert.ok(bloco.includes('function inicioDslBarro(') && bloco.includes("if(s==='combustivel')inicioDslBarro(c)") && bloco.includes('const ini0=inicioConsumoV'), 'início do Combustível ganha o indicador e os botões do diesel do barro');
-  assert.ok(bloco.includes("'Diesel S10 · tanque do barro'") && bloco.includes("acoesDslBarro('ini')"), 'indicador e botões na tela inicial do Combustível');
+  assert.ok(bloco.includes("DSL_CTX+' · tanque do barro'") && bloco.includes("acoesDslBarro('ini')"), 'indicador e botões na tela inicial do Combustível (V245: rótulo pelo combustível em foco)');
   /* sem navegação direta no bloco novo */
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V215 não pode usar ' + proibido);
 });
@@ -2401,7 +2453,7 @@ teste('diesel-barro', 'V219: Consumo do barro dentro do Combustível (máquina, 
   assert.ok(app.includes("nome:'Abastecimento de máquina'") && app.includes('ehAbastDsl(x)?\'Abastecimento anulado\''), 'o histórico do tanque mostra o abastecimento e o anulado');
   assert.ok(app.includes('${blocoAbastExt()}'), 'a Extração mostra os últimos abastecimentos com o custo');
   /* preço do litro do tanque (média das compras) também vale para a linha digitada "do tanque do barro" */
-  assert.ok(app.includes('if(m.tanque===true)return precoTanqueL(m.localId).preco;return m.precoLitro!=null&&!rasc?0:precoDiesel(m.localId)'), 'a linha do tanque usa o preço do tanque, não o da bomba (V237: o preço gravado vale)');
+  assert.ok(app.includes("if(m.tanque===true)return comComb(combLinha(m),()=>precoTanqueL(m.localId).preco);return m.precoLitro!=null&&!rasc?0:precoDiesel(m.localId)"), 'a linha do tanque usa o preço do tanque do combustível da linha (V237/V245)');
   /* nada se apaga: anular com motivo; saldo negativo só com autorização */
   assert.ok(bloco.includes('anulada:true,motivoAnulada:mot') && bloco.includes('podeAut()') && bloco.includes("pedirMotivoV('Saldo negativo'"), 'anula em vez de apagar e saldo negativo só com autorização e motivo');
   /* tela, rota, permissão, menu, central e botões nos três lugares */
@@ -2522,11 +2574,11 @@ teste('veiculo-dono', 'V222: SW4 e Hilux saem de Veículo de terceiro e viram ca
   assert.ok(app.includes("{k:'veiculoDono',l:'Veículo do dono',t:'sel',op:['Não','Sim']"), 'campo Veículo do dono no cadastro de Veículos e máquinas');
   assert.ok(app.includes("{k:'veiculoDono',l:'Veículo do dono',op:['Sim','Não'],fn:"), 'filtro Veículo do dono na lista de Veículos e máquinas');
   /* abastecimento: opção nova, mais Trabalho ou Passeio obrigatório */
-  assert.ok(app.includes("const VEIC_DONO='Veículo do dono';") && app.includes("op:['Máquina da fábrica',VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha']"), 'opção Veículo do dono em Abastecido em');
+  assert.ok(app.includes("const VEIC_DONO='Veículo do dono';") && app.includes("op:['Máquina da fábrica',VEIC_BARRO,VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha']"), 'opção Veículo do dono em Abastecido em');
   assert.ok(app.includes("{k:'usoDono',l:'Foi para quê?',t:'sel',req:1,op:['Trabalho','Passeio'],sh:ehAbDono"), 'Trabalho ou Passeio é obrigatório só para veículo do dono');
   assert.ok(app.includes("e.usoDono='Marque se foi para trabalho ou para passeio.'"), 'sem marcar Trabalho ou Passeio não salva');
   assert.ok(app.includes("if(st.abastecidoEm===VEIC_DONO)return o.filter(x=>donoV(idx(x))||idx(x)===atual);"), 'Veículo do dono lista só os veículos marcados');
-  assert.ok(app.includes("(prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual") && app.includes("(!prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual"), 'Máquina da fábrica e Veículo da empresa não listam carro do dono');
+  assert.ok(app.includes("(prodV(idx(x))&&!donoV(idx(x))&&!barroV(idx(x)))||idx(x)===atual") && app.includes("(!prodV(idx(x))&&!donoV(idx(x)))||idx(x)===atual"), 'Máquina da fábrica e Veículo da empresa não listam carro do dono (V244: nem as máquinas do Barro na primeira)');
   /* DRE: Trabalho entra em Combustível; Passeio e sem marcar ficam fora; óleo do trabalho vai para manutenção */
   assert.ok(app.includes("if(c.abastecidoEm==='Veículo do dono'){if(c.usoDono==='Trabalho')add(oleo?'manut':'combustivel',val,o,t+' · trabalho (veículo do dono)',gc);"), 'Trabalho entra no custo de produção da DRE');
   assert.ok(app.includes("porque:c.usoDono==='Passeio'?'passeio do dono (fora do custo)':'veículo do dono sem marcar trabalho ou passeio'"), 'Passeio fica fora da DRE, com o motivo');
@@ -2775,6 +2827,17 @@ teste('embalagem-vendas', 'V240: o custo de filme, fita PET e selos acontece na 
   assert.ok(app.includes('Embalagem das vendas → Insumos'), 'a tabela "de onde vêm os números" explica a regra nova');
 });
 
+teste('abastecido-barro', 'V244: opção "Veículo da extração do barro" no Abastecido em do Setor de Combustível — lista só as máquinas com Setor onde trabalha: Barro, vale para os dois diesels (S500 e S10) e o custo da extração continua vindo dos abastecimentos por máquina e data', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes("const VEIC_BARRO='Veículo da extração do barro'"), 'constante da opção nova');
+  assert.ok(app.includes("op:['Máquina da fábrica',VEIC_BARRO,VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha']"), 'opção no campo Abastecido em, depois de Máquina da fábrica');
+  assert.ok(app.includes("if(st.abastecidoEm===VEIC_BARRO)return o.filter(x=>barroV(idx(x))||idx(x)===atual)"), 'a opção lista só as máquinas do Barro');
+  assert.ok(app.includes("&&!barroV(idx(x)))||idx(x)===atual") , 'Máquina da fábrica deixa de misturar as máquinas do Barro');
+  assert.ok(app.includes("st.abastecidoEm===VEIC_BARRO?L.setorTrabalho!=='Barro'"), 'trocar o Abastecido em limpa máquina incompatível');
+  assert.ok(app.includes("VEIC_BARRO,VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha'],fn:(r,v)=>"), 'filtro das listas ganhou a opção');
+  assert.ok(app.includes('vale para os dois diesels (S500 e S10)'), 'ajuda explica os dois diesels e o custo da extração');
+});
+
 teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {
   const app = ler('app/jb-gestao.html');
   assert.ok(app.includes("'ctlGuia'") && app.includes("{r:'#/ctlGuia',m:'ctlGuia',ic:'livro',l:'Guia do controller'}"), 'rota e aba ctlGuia registradas no setor');
@@ -2787,6 +2850,100 @@ teste('guia-controller', 'V242: Guia do controller na Controladoria — manual v
   ['Guia do controller','DRE linha a linha','Necessidade de capital de giro','efeito tesoura','Liquidez corrente','Retorno sobre o patrimônio líquido','Ciclo financeiro','Margem de contribuição','Guia de conversa com o empresário','Roteiro de investigação','Resumo executivo','Casos práticos completos','Lei 6.404/1976','Fleuriet','Eliseu Martins','Assaf Neto'].forEach(t => assert.ok(app.includes(t), 'conteúdo: ' + t));
   assert.ok(app.includes('gc-tag fato') && app.includes('gc-tag hip'), 'fato × hipótese etiquetados');
   assert.ok(app.includes('O sistema ainda não calcula este indicador') || app.includes('O sistema ainda não tem este número'), 'o que falta aparece como falta, nunca inventado');
+});
+
+teste('contas-receber', 'V243: Contas a receber no Setor Financeiro — módulo à parte (títulos, recebimentos e cobranças em tipos próprios do Financeiro), entrada única no Caixa e bancos, Contas a pagar intacto', () => {
+  const app = ler('app/jb-gestao.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  for (const id of ['<style id="contas-receber-v243-css">', '<script id="contas-receber-v243">']) assert.equal(app.split(id).length - 1, 1, id + ' uma vez só');
+  const ini = app.indexOf('<script id="contas-receber-v243">'), fim = app.indexOf('</script>', ini);
+  assert.ok(ini > 0 && fim > ini, 'bloco do módulo encontrado');
+  const m = app.slice(ini, fim);
+  /* dados: tipos próprios dentro do Financeiro, nada de coleção nova nem de migração */
+  assert.ok(m.includes("const TIPOS_R={crTit:'crtit',crRec:'crrec',crCob:'crcob'};") && m.includes('Object.assign(TIPO,TIPOS_R);'), 'três tipos próprios (título, recebimento, cobrança)');
+  assert.ok(m.includes("gravar('crTit'") && m.includes("gravar('crRec'") && m.includes("gravar('crCob'"), 'tudo grava pelo caminho normal do sistema (banco central, auditoria)');
+  assert.ok(/reservarSeqV\('numeracao\/contasReceber'/.test(m), 'numeração CR-0001 reservada pelo mesmo mecanismo das vendas');
+  /* regra absoluta do pedido: não mexe no Contas a pagar */
+  for (const proibido of ["gravar('fTitulos'", "gravar('fPagamentos'", 'FINANCEIRO_SETOR.obrigacoes=', 'DATA.fTitulos.', "apagar('fTitulos'", "remover('fTitulos'"])
+    assert.ok(!m.includes(proibido), 'o módulo não escreve no Contas a pagar: ' + proibido);
+  /* Caixa e bancos e Fluxo: por ganchos de leitura, uma entrada por recebimento, sem duplicar */
+  assert.ok(m.includes("window.MOV_EXTRA.push(movimentos)") && m.includes("k:'rc:'+r.id"), 'recebimentos entram no Caixa e bancos por MOV_EXTRA, com chave única rc:');
+  assert.ok(m.includes('window.CR_PREVISTO=') && app.includes("typeof window.CR_PREVISTO==='function'?window.CR_PREVISTO():[]"), 'saldo em aberto entra no Fluxo de caixa › Previsto');
+  /* permissões e rota */
+  assert.ok(m.includes("const FV=['admin','financeiro','gerente'],FE=['admin','financeiro'];") && m.includes('Object.assign(PERM,{fReceber:{v:FV,e:FE}});'), 'quem vê (admin, financeiro, gerente) e quem lança (admin, financeiro)');
+  assert.ok(m.includes('ROTAS_SETOR.push(ROTA)') && m.includes('Object.assign(TELAS_V,{fReceber:el=>shellF(el,') && m.includes("window.FIN_ABAS_EXTRA.push({depois:'fMeis'"), 'aba no Financeiro, rota do setor e tela registradas');
+  /* nada de exemplo nem de faixa de prévia no programa real */
+  for (const sobra of ['__CR_PREVIA', 'rc-prev', 'Roteiro de teste', 'bx1']) assert.ok(!m.includes(sobra), 'sem resto da prévia: ' + sobra);
+  /* só a linha do Previsto mudou no código antigo */
+  assert.ok(app.includes("function aReceber(){const ext=(()=>{try{return typeof window.CR_PREVISTO==='function'?window.CR_PREVISTO():[]}catch(e){return[]}})();if(!pode('receber'))return ext;const out=[...ext];"), 'única mudança no código antigo: o Previsto lê o gancho');
+  if (ci) assert.ok(ci.includes('node scripts/testar-contas-receber.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+teste('almox-custo-medio', 'V248: custo médio do almoxarifado é ponderado móvel — a cada compra com preço, (saldo × custo atual + compra) ÷ (saldo + comprado); o que já saiu não pesa; referência entra na média; só muda o cálculo', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('let MA={b:null,v:null};'), f = app.indexOf('const estI=id=>calcAlm()[id]||VZ;');
+  assert.ok(i > 0 && f > i, 'bloco calcAlm encontrado');
+  const mk = (DATA) => new Function('DATA', 'CA', 'window', 'soma', 'r2', 'r3', app.slice(i, f) + ';return calcAlm;')(DATA, 'almEntradas', {}, (a, fn) => a.reduce((t, x) => t + fn(x), 0), (x) => Math.round(x * 100) / 100, (x) => Math.round(x * 1000) / 1000);
+  const base = () => ({ almEntradas: [], almSaidas: [], almDevolucoes: [], almAjustes: [], almEpis: [], almEmprestimos: [], almItens: [], clCtrl: null, estoqueMov: null });
+  const ent = (id, data, itens, frete = 0) => ({ id, data, criadoEm: data + 'T10:00:00Z', itens, frete });
+  const perto = (a, b, m) => assert.ok(Math.abs(a - b) < 0.005, `${m}: ${a} ≠ ${b}`);
+  let D, r;
+  /* estoque que veio da contagem (referência) entra na média com a primeira compra: (2×75 + 4×170) ÷ 6 */
+  D = base(); D.almItens = [{ id: 'x', custoRef: 75 }];
+  D.almAjustes = [{ itemId: 'x', tipo: 'entrada', qtd: 2, data: '2026-11-25', criadoEm: '2026-11-25T09:00:00Z' }];
+  D.almEntradas = [ent('e1', '2026-12-11', [{ itemId: 'x', qtd: 4, preco: 170 }])];
+  r = mk(D)().x; perto(r.cm, 138.3333, 'referência na média'); perto(r.valor, 830, 'valor'); assert.equal(r.saldo, 6); perto(r.cmAcum, 170, 'média antiga continua disponível'); assert.equal(r.eqc, 4);
+  /* o que já saiu não pesa: 10 a 10, saem 10, entram 10 a 20 → 20 */
+  D = base(); D.almEntradas = [ent('a', '2026-11-01', [{ itemId: 'x', qtd: 10, preco: 10 }]), ent('b', '2026-12-01', [{ itemId: 'x', qtd: 10, preco: 20 }])];
+  D.almSaidas = [{ id: 's', data: '2026-11-20', criadoEm: '2026-11-20T10:00:00Z', itens: [{ itemId: 'x', qtd: 10 }] }];
+  perto(mk(D)().x.cm, 20, 'o que saiu não pesa');
+  /* saiu parte: 10 a 10, saem 4, entram 6 a 20 → (6×10 + 6×20) ÷ 12 = 15 */
+  D = base(); D.almEntradas = [ent('a', '2026-11-01', [{ itemId: 'x', qtd: 10, preco: 10 }]), ent('b', '2026-12-01', [{ itemId: 'x', qtd: 6, preco: 20 }])];
+  D.almSaidas = [{ id: 's', data: '2026-11-20', criadoEm: '2026-11-20T10:00:00Z', itens: [{ itemId: 'x', qtd: 4 }] }];
+  r = mk(D)().x; perto(r.cm, 15, 'saiu parte'); assert.equal(r.saldo, 12);
+  /* frete rateado entra no custo da compra */
+  D = base(); D.almEntradas = [ent('a', '2026-11-01', [{ itemId: 'x', qtd: 10, preco: 10 }], 20)];
+  perto(mk(D)().x.cm, 12, 'frete');
+  /* estoque sem valor nenhum não dilui a compra */
+  D = base(); D.almItens = [{ id: 'x' }]; D.almAjustes = [{ itemId: 'x', tipo: 'entrada', qtd: 8, data: '2026-11-01', criadoEm: '2026-11-01T09:00:00Z' }];
+  D.almEntradas = [ent('a', '2026-12-01', [{ itemId: 'x', qtd: 4, preco: 10 }])];
+  r = mk(D)().x; perto(r.cm, 10, 'sem valor não dilui'); assert.equal(r.saldo, 12);
+  /* entrada sem preço, ajuste e EPI não mexem no custo */
+  D = base(); D.almEntradas = [ent('a', '2026-11-01', [{ itemId: 'x', qtd: 10, preco: 10 }]), ent('b', '2026-11-05', [{ itemId: 'x', qtd: 5, preco: '' }])];
+  D.almAjustes = [{ itemId: 'x', tipo: 'saida', qtd: 1, data: '2026-11-06', criadoEm: '2026-11-06T10:00:00Z' }];
+  D.almEpis = [{ itemId: 'x', qtd: 2, data: '2026-11-07', criadoEm: '2026-11-07T10:00:00Z' }];
+  r = mk(D)().x; perto(r.cm, 10, 'sem preço, ajuste e EPI'); assert.equal(r.saldo, 12);
+  /* estoque zerado: a compra nova vale o preço novo, o custo antigo não volta */
+  D = base(); D.almItens = [{ id: 'x', custoRef: 5 }];
+  D.almEntradas = [ent('a', '2026-11-01', [{ itemId: 'x', qtd: 3, preco: 8 }]), ent('b', '2026-12-01', [{ itemId: 'x', qtd: 3, preco: 12 }])];
+  D.almSaidas = [{ id: 's', data: '2026-11-20', criadoEm: '2026-11-20T10:00:00Z', itens: [{ itemId: 'x', qtd: 3 }] }];
+  perto(mk(D)().x.cm, 12, 'estoque zerado');
+  /* item só com referência segue valendo a referência; "sem compra com preço" não mudou */
+  D = base(); D.almItens = [{ id: 'y', custoRef: 7 }]; D.almAjustes = [{ itemId: 'y', tipo: 'entrada', qtd: 5, data: '2026-11-01', criadoEm: '2026-11-01T09:00:00Z' }];
+  r = mk(D)().y; perto(r.cm, 7, 'só referência'); perto(r.valor, 35, 'valor da referência'); assert.equal(r.eqc, 0);
+  /* só o cálculo mudou: nada grava, as requisições já gravadas guardam o custo da hora, e as regras de "sem valor" seguem iguais */
+  assert.ok(app.includes("const semValorI=i=>{if(!i)return false;const xc=cmbInfo(i);if(xc&&xc.cm>0)return false;const e=estI(i.id);return !(e.eqc>0)&&!(+e.ref>0)};"), 'regra de "sem valor" intacta');
+  assert.ok(app.includes('const cu=velho&&+velho.custoUnit>0?+velho.custoUnit:Math.round(estI(l.itemId).cm*10000)/10000;return{itemId:l.itemId,qtd:q,custoUnit:cu,custoTotal:r2(q*cu)}'), 'requisição grava o custo médio do momento');
+});
+
+teste('almox-entradas-saidas', 'V250: relatório gerencial de entradas e saídas do almoxarifado (dia a dia) é só consulta — bloco próprio, não grava nem apaga nada, não muda de tela pelo hash, usa JBNAV, só acrescenta a rota, a aba e o atalho; transferência e acerto de contagem ficam de fora; unidade de medida nunca é somada com outra', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<script id="alm-es-v250">'), f = app.indexOf('</script>', i);
+  assert.ok(i > 0 && f > i, 'bloco alm-es-v250 encontrado');
+  assert.equal(app.split('<script id="alm-es-v250">').length - 1, 1, 'o bloco existe uma vez só');
+  const b = app.slice(i, f), semCom = b.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/\b(gravar|salvar|salvarReg|apagar|excluir|remover|atualizarReg|criarReg)\w*\s*\(/.test(semCom), 'o relatório não chama nenhuma rotina que grava, apaga ou muda registro');
+  assert.ok(!/DATA\.\w+\s*(=[^=]|\.push\(|\.splice\(|\.unshift\(|\.pop\(|\.shift\(|\.sort\()/.test(semCom.replace(/\(DATA\.\w+\|\|\[\]\)/g, '')), 'o relatório não altera nenhuma coleção do sistema');
+  assert.ok(!/location\.(hash|replace|assign)\s*=|history\.(back|go|pushState|replaceState)\(/.test(semCom), 'a navegação passa só pelo JBNAV');
+  assert.ok(semCom.includes("const ROTA='almRelES';") && semCom.includes('TELAS_V[ROTA]=') && semCom.includes('Object.assign(PERM,{[ROTA]:'), 'rota e permissão ligadas pelo bloco, sem mexer nas existentes');
+  assert.ok(semCom.includes('S.almox.abas=function(){') && semCom.includes('TELAS_V.almRel=function(el){'), 'aba e atalho acrescentados por cima das telas existentes (nada reescrito)');
+  assert.ok(/if\(a\.inventarioId\)\{falt\.acertos\.push/.test(semCom), 'acerto de contagem do inventário não é movimento');
+  assert.ok(semCom.includes('movsAlmSaldo') && /falt\.transf\.push/.test(semCom) && !/lado:'(ent|sai)',sub:'transf/.test(semCom), 'transferência entre setores só é contada no aviso do rodapé, nunca vira entrada ou saída');
+  assert.ok(semCom.includes('if(!e||e.cancelado)return;'), 'compra cancelada não aparece');
+  assert.ok(semCom.includes("lado:'dev'") && !/lado:'sai',sub:'dev'/.test(semCom), 'devolução é um bloco à parte, não é descontada das saídas');
+  assert.ok(semCom.includes("const m=new Map();L.forEach(x=>m.set(x.un||'—',(m.get(x.un||'—')||0)+x.qtd));"), 'quantidade é somada por unidade de medida');
+  assert.ok(/vt:sp\?null:/.test(semCom) && /vu:c>0\?c:null/.test(semCom), 'sem preço fica "sem valor" (null), nunca zero inventado');
+  assert.ok(/pode\(ROTA\)/.test(semCom), 'só abre para quem já vê o Relatórios do Almoxarifado');
 });
 
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
