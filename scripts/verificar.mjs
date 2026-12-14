@@ -2723,8 +2723,8 @@ teste('abastecido-barro', 'V244: opção "Veículo da extração do barro" no Ab
 });
 
 teste('caca-combustivel', 'V251: caçamba do Barro vira veículo do combustível sozinha (mesmo código, setor Barro, motorista como responsável), cadastro rápido grava motorista e caçamba de uma vez, opção "+ nova caçamba com motorista…" no abastecimento da extração do barro; nada que existia é trocado', () => {
-  const app = ler('app/jb-gestao.html');
-  const ci = ler('.github/workflows/verificar.yml');
+  /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   assert.ok(app.includes('async function reconciliarFrota(ignorarIdade)'), 'a conferência que cria o veículo da caçamba existe');
   assert.ok(app.includes("if(!ant){") && app.includes('await gravar(\'locais\',montaEsp(c,m),null);'), 'só cria o veículo quando não existe um com o mesmo código da caçamba');
   assert.ok(app.includes("if(!ant.setorTrabalho)d.setorTrabalho='Barro';"), 'veículo que já existe não tem o setor trocado à força');
@@ -2734,7 +2734,7 @@ teste('caca-combustivel', 'V251: caçamba do Barro vira veículo do combustível
   assert.ok(app.includes("['__novoCac','+ nova caçamba com motorista…']"), 'o abastecimento da extração do barro oferece o cadastro rápido');
   assert.ok(app.includes("if(st.abastecidoEm===VEIC_BARRO)return o.filter(x=>barroV(idx(x))||idx(x)===atual)"), 'a lista do Barro continua filtrando pelo setor (V244 intacta)');
   assert.ok(ler('scripts/testar-caca-combustivel-v251.mjs').includes('V251'), 'teste no navegador da V251');
-  assert.ok(ci.includes('node scripts/testar-caca-combustivel-v251.mjs'), 'teste no navegador roda na conferência automática');
+  if (ci) assert.ok(ci.includes('node scripts/testar-caca-combustivel-v251.mjs'), 'teste no navegador roda na conferência automática');
 });
 
 teste('guia-controller', 'V242: Guia do controller na Controladoria — manual vivo de interpretação (DRE linha a linha, indicadores, NCG, caixa, custos, diagnóstico, conversa, perguntas, comparativos, relatório gerencial, casos, referências), só leitura por cima de window.CONTROLADORIA', () => {
