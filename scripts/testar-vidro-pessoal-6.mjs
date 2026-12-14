@@ -59,6 +59,8 @@ const iniciar = ({ codigo, docs }) => {
   window.__abriu = []; window.open = (u) => { window.__abriu.push(String(u)); return null; };
 };
 
+/* pessoas fictícias a mais, para tabelas com mais de 30 linhas */
+const maisPessoas = (n) => Array.from({ length: n }, (_, i) => { const id = 'fx' + i; return [['funcionarios', id, { id, nome: 'Extra ' + i + ' (fictício)', matricula: 'X' + i, situacao: 'Ativo', departamento: 'Produção', setor: 'Produção', cargo: 'Auxiliar de produção', tipoContratacao: 'Empregado CLT', formaRemuneracao: 'Mensal fixo', admissao: '2025-01-10', entrada: '07:00', saida: '17:00', intervalo: 60, cargaSemanal: 44, periodicidade: 'Mensal', jornadaId: 'j1' }], ['sensivel', id, { id, salario: 1600 }]]; }).flat();
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await chromium.launch();
 let falhas = 0;
@@ -67,12 +69,12 @@ const tmp = mkdtempSync(join(tmpdir(), 'jbdp6-'));
 const erros = [];
 
 /* abre o programa numa página nova (tamanho, celular e chave à escolha) */
-async function abrir({ w = 1280, h = 800, mobile = false, chave = false } = {}) {
+async function abrir({ w = 1280, h = 800, mobile = false, chave = false, extras = 0 } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(mobile ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
   const page = await ctx.newPage();
   page.on('pageerror', (e) => erros.push(String(e && e.message)));
-  await page.addInitScript(iniciar, { codigo: servidorFalso, docs: [...sementeDP(), ...sementeDP3()] });
+  await page.addInitScript(iniciar, { codigo: servidorFalso, docs: [...sementeDP(), ...sementeDP3(), ...maisPessoas(extras)] });
   await page.goto(base + '/app.html#/painel');
   await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 60000 });
   await dormir(1500);
@@ -187,6 +189,14 @@ try {
     await T.ev(() => { const b = document.querySelector('#conteudo [data-x="ver"]'); if (b) b.click(); }); await dormir(1500);
     const linhasDoc = await T.n('#fvdDoc table.fvd-tb tbody tr');
     ok(linhasDoc >= total, `"Visualizar" abre o documento com todas as linhas (${linhasDoc} >= ${total})`);
+    /* r21 (Provisão de férias e 13º) com mais de 30 pessoas: o "Mostrar mais" amplia a tabela */
+    { const T2 = await abrir({ chave: true, extras: 45 }); await T2.abrirRel('r21');
+      const inf = () => T2.ev(() => { const c = [...document.querySelectorAll('.vdp-tabcard')].pop(); return c ? { rod: (c.querySelector('.vdp-trod') || {}).innerText || '', mais: c.querySelectorAll('[data-vdp-mais]').length } : null; });
+      const a0 = await inf(); const tot = +((/de (\d+)/.exec(a0 && a0.rod) || [])[1] || 0);
+      ok(a0 && /Mostrando 30 de/.test(a0.rod) && tot > 30 && a0.mais === 1, `r21 começa com 30 de ${tot} e oferece "Mostrar mais"`);
+      await T2.page.click('.vdp-tabcard:last-of-type [data-vdp-mais], [data-vdp-mais]'); await dormir(700);
+      const a1 = await inf(); ok(a1 && new RegExp('Mostrando ' + Math.min(60, tot) + ' de').test(a1.rod), `r21: "Mostrar mais" amplia a tabela (${a1 && a1.rod})`);
+      await T2.ctx.close(); }
     /* busca sem resultado */
     await T.abrirRel('lanc');
     await page.fill('#conteudo .vdp-tabcard .vdp-bq', 'zzzzzz'); await dormir(700);
