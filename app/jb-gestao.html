@@ -71391,5 +71391,364 @@ window.ALM_ES_V250={levantar,filtrar,montar,resumir,topProd,docRel,UE,exportarRe
 })();
 </script>
 
+<style id="dp-portal-css">
+/* V263 · Área do funcionário no celular: telas do DP para ligar o login e responder os pedidos (só acrescenta) */
+.fp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:11px;margin:0 0 14px}
+.fp-card{background:var(--branco);border:1px solid var(--linha);border-radius:14px;padding:12px 14px}
+.fp-card b{display:block;font-size:24px;line-height:1.15}
+.fp-card span{display:block;font-size:13px;color:var(--suave)}
+.fp-card.on{border-color:#e02933;box-shadow:0 0 0 2px rgba(224,41,51,.14)}
+button.fp-card{text-align:left;cursor:pointer;font:inherit;color:inherit}
+.fp-filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.fp-filtros input[type=search]{flex:1;min-width:180px}
+.fp-pes{display:flex;gap:10px;align-items:center}
+.fp-pes .avatar{flex:none}
+.fp-pes small{display:block;color:var(--suave)}
+.fp-ac{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.fp-ac .btn{white-space:nowrap}
+.fp-nota{border:1px solid var(--linha);background:var(--branco);border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}
+.fp-nota b{display:block;margin-bottom:2px}
+.fp-nota.at{background:var(--at-bg);border-color:transparent;color:var(--at)}
+.fp-dados{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:0 0 12px}
+.fp-dados div span{display:block;font-size:12px;color:var(--suave);text-transform:uppercase;letter-spacing:.03em}
+.fp-dados div b{display:block;font-weight:600;word-break:break-word}
+.fp-dados .w2{grid-column:1/-1}
+.fp-texto{white-space:pre-wrap;background:var(--branco);border:1px solid var(--linha);border-radius:10px;padding:10px 12px;margin:0 0 12px}
+.fp-passos{margin:0;padding-left:20px;font-size:14px;color:var(--suave)}
+.fp-passos li{margin:3px 0}
+.fp-chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:4px 0 0}
+.fp-chk input{margin-top:3px}
+@media (max-width:700px){.fp-dados{grid-template-columns:1fr}.fp-ac{justify-content:flex-start}}
+</style>
+<script id="dp-portal">
+/* ================= V263 · Área do funcionário no celular (p. 264 do desenho Vidro claro) · lado do DP (14/12/2026) =================
+   Pedido do Jeferson: o funcionário entra pelo celular (funcionario.html) e vê SÓ o que é dele: ponto, holerites, férias e pedidos.
+   Aqui, dentro do Setor Pessoal, duas telas novas:
+   · "Área do funcionário" (#/funcArea): o administrador liga o login de um funcionário (cria o login ou liga um que já existe),
+     troca a senha e tira o acesso. O login fica ligado pelo documento dpPortal/ac_<funcionário> (o banco confere tudo:
+     só o administrador grava, o funcionário tem de existir, um login para um funcionário só).
+   · "Pedidos dos funcionários" (#/funcPedidos): o DP vê, responde, aprova ou recusa os pedidos que chegam do celular
+     (vale, atestado com foto, mensagem, férias, correção de ponto, documento, ciência do aviso de férias). O pedido do
+     funcionário nunca é alterado nem apagado: a resposta só acrescenta situação, texto e histórico (o banco recusa o resto).
+     Aprovar um vale pode lançar o vale em "Vales e adiantamentos" (registro novo, com o código do vale guardado no pedido).
+   Só acrescenta: coleção nova (dpPortal), duas rotas, itens de menu, uma pendência e a busca. Nada que já existe muda.
+   Navegação só pelo JBNAV. */
+(()=>{
+'use strict';
+if(typeof DATA==='undefined'||typeof TELAS_V==='undefined'||typeof PERM==='undefined'||typeof gravar!=='function'||typeof JBNAV==='undefined'){console.warn('área do funcionário: programa incompleto');return}
+const COL='dpPortal',ROTA='funcArea',ROTA_P='funcPedidos';
+const LINK_PADRAO='https://jb-gestao-ceramica.netlify.app/funcionario.html';
+const seguro=(f,p)=>{try{const v=f();return v==null?p:v}catch(e){return p}};
+const API=()=>window.JB_NUVEM_API||null;
+const temNuvem=()=>{const a=API();return!!(a&&typeof a.auth==='function'&&typeof a.rpc==='function')};
+const ehAdm=()=>!!(APP.isOwner||APP.papel==='admin');
+const agoraISO=()=>new Date().toISOString();
+const eu=()=>APP.uid||'local';
+const clone=o=>JSON.parse(JSON.stringify(o));
+const N=s=>(typeof semAcento==='function'?semAcento(String(s||'')):String(s||'')).toLowerCase();
+const idPd=()=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',b=new Uint8Array(20);crypto.getRandomValues(b);return [...b].map(x=>a[x%62]).join('')};
+const linkFunc=()=>{try{const u=new URL('funcionario.html',location.href.split('#')[0]);return /^https?:/.test(u.protocol)&&!/claude|usercontent|127\.0\.0\.1|localhost/.test(u.host)?u.href:LINK_PADRAO}catch(e){return LINK_PADRAO}};
+const quando=iso=>{if(!iso)return '';const d=new Date(iso);if(isNaN(d))return '';return fData(isoDe(d))+' às '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+
+/* ícones que faltarem (os que já existem ficam como estão) */
+try{if(typeof IC==='object'){
+ if(!IC.celular)IC.celular='<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>';
+ if(!IC.link)IC.link='<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>';
+ if(!IC.atualizar)IC.atualizar='<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>';
+ if(!IC.olho)IC.olho='<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'}}catch(e){}
+
+/* ---------- 1. coleção nova (não agrupada: acessos e pedidos, um documento cada) ---------- */
+if(!DATA[COL])DATA[COL]=[];
+const ACESSOS=()=>(DATA[COL]||[]).filter(r=>r&&r.tipo==='acesso');
+const PEDIDOS=()=>(DATA[COL]||[]).filter(r=>r&&r.tipo==='pedido');
+const acessoDe=fid=>ACESSOS().find(r=>r.funcionarioId===fid)||null;
+const ativo=a=>!!a&&!!a.userId&&(a.situacao||'Ativo')==='Ativo';
+/* o que esta tela acabou de gravar vale até o banco devolver (o DATA chega um instante depois) */
+const ULT=new Map();
+const atual=r=>{if(!r)return r;const u=ULT.get(r.id);if(u&&String(u.alteradoEm||'')>String(r.alteradoEm||''))return u;ULT.delete(r.id);return r};
+const pedido=id=>atual(PEDIDOS().find(p=>p.id===id)||null);
+const acessoAt=fid=>{const a=acessoDe(fid);const u=ULT.get('ac_'+fid);if(u&&(!a||String(u.alteradoEm||'')>String(a.alteradoEm||'')))return u;return a};
+
+/* ---------- 2. permissões: ver (administrador, RH e DP); ligar login só o administrador; responder pedido quem edita o DP ---------- */
+const VER=((PERM.funcionarios&&PERM.funcionarios.e)||['admin','rh','dp']).slice();
+if(!PERM[ROTA])PERM[ROTA]={v:VER.slice(),e:['admin']};
+if(!PERM[ROTA_P])PERM[ROTA_P]={v:VER.slice(),e:VER.slice()};
+
+/* ---------- 3. textos dos pedidos ---------- */
+const SIT={aberto:['Esperando resposta','at'],aprovado:['Aprovado','ok'],recusado:['Recusado','pe'],atendido:['Atendido','ok'],registrado:['Registrado','in']};
+const tagSt=st=>{const s=SIT[st]||[st||'—',''];return `<span class="tag ${s[1]}">${esc(s[0])}</span>`};
+const rotPedido=p=>p.pedido==='vale'?'Vale de '+fMoeda(p.valor):p.pedido==='atestado'?'Atestado'+(p.de?' · '+fData(p.de)+(p.ate&&p.ate!==p.de?' a '+fData(p.ate):''):''):p.pedido==='ciencia_ferias'?'Ciência do aviso de férias':(p.assunto||'Mensagem ao DP');
+const tipoDe=p=>p.pedido==='vale'?'Vale':p.pedido==='atestado'?'Atestado':p.pedido==='ciencia_ferias'?'Aviso de férias':p.assunto==='Férias'?'Férias':p.assunto==='Correção de ponto'?'Correção de ponto':p.assunto==='Documento'?'Documento':'Mensagem';
+const TIPOS=['Vale','Atestado','Férias','Correção de ponto','Documento','Mensagem','Aviso de férias'];
+const nomeFunc=p=>{const f=F(p.funcionarioId);return f?f.nome:(p.funcionarioNome||'(funcionário)')};
+const abertos=()=>PEDIDOS().map(atual).filter(p=>p.st==='aberto');
+
+/* ---------- 4. janela simples ---------- */
+function janelaP(titulo,corpo,okTxt,aoOk,opc){
+ opc=opc||{};
+ const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
+ v.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(titulo)}" style="max-width:560px;width:calc(100% - 24px);max-height:92vh;overflow:auto"><h3>${esc(titulo)}</h3>${corpo}<p class="fp-erro" role="alert" hidden style="color:var(--pe);font-weight:600;margin:10px 0 0"></p><div class="acoes" style="margin-top:14px"><button type="button" class="btn" data-r="0">${okTxt?'Cancelar':'Fechar'}</button>${okTxt?`<button type="button" class="btn ${opc.perigo?'perigo':'pri'}" data-ok>${esc(okTxt)}</button>`:''}</div></div>`;
+ document.body.appendChild(v);
+ const tecla=e=>{if(e.key==='Escape'){e.stopPropagation();fechar()}};
+ const fechar=()=>{document.removeEventListener('keydown',tecla,true);v.remove()};
+ document.addEventListener('keydown',tecla,true);
+ const er=v.querySelector('.fp-erro');
+ v.addEventListener('click',async e=>{if(e.target===v||e.target.closest('[data-r]')){fechar();return}
+  const b=e.target.closest('[data-ok]');if(!b||b.disabled)return;b.disabled=true;er.hidden=true;
+  try{const r=await aoOk(v);if(typeof r==='string'){er.textContent=r;er.hidden=false;b.disabled=false}else if(r===false)b.disabled=false;else fechar()}
+  catch(err){console.warn('área do funcionário',err);er.textContent=(err&&(err.clMsg||err.message))||'Não foi possível salvar agora. Tente de novo.';er.hidden=false;b.disabled=false}});
+ if(opc.depois)opc.depois(v);
+ setTimeout(()=>{const i=v.querySelector('input:not([type=checkbox]),select,textarea');if(i&&!matchMedia('(pointer:coarse)').matches)i.focus();else{const b=v.querySelector('[data-ok],[data-r]');if(b)b.focus()}},40);
+ return v;
+}
+const val=(v,id)=>{const x=v.querySelector('#'+id);return x?x.value:''};
+const campo=(id,rot,inner,aj)=>`<div class="cmp"><label for="${id}">${rot}</label>${inner}${aj?`<span class="ajuda">${aj}</span>`:''}</div>`;
+
+/* ---------- 5. logins (só na nuvem e só o administrador) ---------- */
+const EST={logins:null,usus:null,carregando:false,erro:'',q:'',filtro:'todos',pq:'',pfiltro:'aberto',ptipo:''};
+async function carregarLogins(forcar){
+ const a=API();if(!temNuvem()||!ehAdm()||EST.carregando)return;
+ if(EST.logins&&!forcar)return;
+ EST.carregando=true;EST.erro='';
+ try{EST.logins=await a.rpc('jb_func_logins')}catch(e){EST.logins=null;EST.erro=(e&&e.message)||'erro'}
+ try{EST.usus=await a.rpc('jb_admin_usuarios')}catch(e){EST.usus=null}
+ EST.carregando=false;
+ if(lerRota().mod===ROTA)renderTela();
+}
+const loginDe=a=>a&&a.userId&&Array.isArray(EST.logins)?EST.logins.find(x=>x.userId===a.userId)||null:null;
+async function senhaDefinitiva(uid){const a=API();if(!a||!uid)return false;
+ for(let i=0;i<8;i++){try{await a.rpc('jb_func_senha_definitiva',{p_user:uid});return true}catch(e){if(!/não é de funcionário/i.test(e&&e.message||''))return false;await new Promise(r=>setTimeout(r,700))}}return false}
+const sugUsuario=nome=>{const p=N(nome).replace(/[^a-z\s]/g,'').trim().split(/\s+/).filter(Boolean);return (p.length>1?p[0]+'.'+p[p.length-1]:p[0]||'funcionario').slice(0,30)};
+const senhaProv=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789',b=new Uint8Array(10);crypto.getRandomValues(b);return [...b].map(x=>a[x%a.length]).join('')};
+async function gravarAcesso(fid,mud,acao){
+ const f=F(fid);if(!f)throw new Error('Funcionário não encontrado.');
+ const at=acessoAt(fid);
+ const n={...(at?clone(at):{id:'ac_'+fid,tipo:'acesso',funcionarioId:fid,criadoEm:agoraISO(),criadoPor:eu()}),...mud,id:'ac_'+fid,tipo:'acesso',funcionarioId:fid,alteradoEm:agoraISO(),alteradoPor:eu()};
+ await gravar(COL,n,at||null);ULT.set(n.id,n);
+ try{await registrarLog(COL,n.id,at?'alterou':'criou',at||{},n,{userId:'Login',usuario:'Usuário',situacao:'Situação'})}catch(e){}
+ return n;
+}
+function entregar(nome,usuario,senha,definitiva){
+ const link=linkFunc();
+ const txt='JB ERP · Área do funcionário\nAbra no celular: '+link+'\nUsuário: '+usuario+(senha?'\nSenha: '+senha:'');
+ setTimeout(()=>janelaP('Pronto: '+nome+' já pode entrar',`<div class="fp-dados"><div class="w2"><span>Endereço no celular</span><b>${esc(link)}</b></div><div><span>Usuário</span><b>${esc(usuario)}</b></div>${senha?`<div><span>Senha</span><b>${esc(senha)}</b></div>`:''}</div>
+  <p class="ajuda" style="margin:0 0 10px">${senha?(definitiva?'Ele entra direto com esta senha. ':'No primeiro acesso o celular pede para ele trocar a senha: em "senha que o DP passou" ele escreve esta. '):''}A senha não fica guardada no sistema: anote ou envie agora.</p>
+  <div class="acoes" style="justify-content:flex-start"><a class="btn pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">${ic('enviar')}Enviar pelo WhatsApp</a></div>`,'',null),60);
+}
+function criarLogin(fid){
+ const f=F(fid);if(!f)return;const a=API();
+ if(!temNuvem()){toast('O login do funcionário é criado na nuvem ('+LINK_PADRAO.replace('/funcionario.html','')+'), entrando como administrador.','erro');return}
+ if(!ehAdm()){toast('Só o administrador cria o login do funcionário.','erro');return}
+ if(ativo(acessoAt(fid))){toast('Este funcionário já tem login.','erro');return}
+ janelaP('Criar o login de '+f.nome,`<p class="ajuda" style="margin:0 0 10px">Com este usuário e esta senha ele abre no celular só a área dele: ponto, holerites, férias e pedidos. Não vê nada do sistema.</p>
+  <div class="duas">${campo('fpU','Usuário <i>*</i>',`<input id="fpU" maxlength="40" autocapitalize="none" autocomplete="off" spellcheck="false" value="${esc(sugUsuario(f.nome))}">`,'Letras minúsculas, números, ponto ou traço.')}
+  ${campo('fpS','Senha <i>*</i>',`<input id="fpS" maxlength="40" autocapitalize="none" autocomplete="new-password" spellcheck="false" value="${esc(senhaProv())}">`,'Pelo menos 8 letras ou números. Pode trocar.')}</div>`,'Criar login',async v=>{
+  const u=val(v,'fpU').trim().toLowerCase(),s=val(v,'fpS');
+  if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(u))return 'Usuário: 3 a 40 caracteres, só letras minúsculas, números, ponto, traço ou sublinhado.';
+  if(s.length<8)return 'A senha precisa ter pelo menos 8 letras ou números.';
+  if(s.toLowerCase().includes(u))return 'A senha não pode ter o nome de usuário dentro.';
+  let r;try{r=await a.auth('criar-usuario',{usuario:u,nome:f.nome,senhaInicial:s,admin:false})}
+  catch(e){return /existe/i.test(e&&e.message||'')?'Já existe alguém com o usuário "'+u+'". Troque o usuário (por exemplo, '+u+'2).':((e&&e.message)||'Não foi possível criar o login.')}
+  try{await gravarAcesso(fid,{userId:r.id,usuario:r.usuario||u,situacao:'Ativo',ligadoEm:agoraISO(),ligadoPor:eu()},'criou')}
+  catch(e){return 'O login "'+(r.usuario||u)+'" foi criado, mas não ficou ligado ao funcionário ('+((e&&(e.clMsg||e.message))||'erro')+'). Use "Ligar login existente".'}
+  const defin=await senhaDefinitiva(r.id);
+  carregarLogins(true);renderTela();
+  entregar(f.nome,r.usuario||u,s,defin);
+ });
+}
+function ligarExistente(fid){
+ const f=F(fid);if(!f)return;
+ if(!temNuvem()||!ehAdm()){toast('Só o administrador, na nuvem, liga o login.','erro');return}
+ if(!Array.isArray(EST.usus)){toast('A lista de logins ainda não chegou. Toque em Atualizar e tente de novo.','erro');return}
+ const usados=new Set(ACESSOS().filter(x=>x.userId&&x.funcionarioId!==fid).map(x=>x.userId));
+ const us=EST.usus.filter(u=>u&&!u.admin&&!usados.has(u.id));
+ janelaP('Ligar um login que já existe a '+f.nome,`<p class="ajuda" style="margin:0 0 10px">Use quando o login já foi criado (por exemplo, em Usuários e segurança). Login com permissões no sistema continua vendo o sistema; ele também pode abrir a área do funcionário pelo endereço.</p>
+  ${campo('fpL','Login <i>*</i>',`<select id="fpL"><option value="">Escolha…</option>${us.map(u=>`<option value="${esc(u.id)}">${esc((u.nome||'')+' ('+(u.usuario||'')+')'+(Object.keys(u.permissoes||{}).length?' · tem permissões no sistema':''))}</option>`).join('')}</select>`,us.length?'':'Nenhum login disponível: crie um novo.')}`,'Ligar',async v=>{
+  const uid=val(v,'fpL');if(!uid)return 'Escolha o login.';const u=us.find(x=>x.id===uid);
+  await gravarAcesso(fid,{userId:uid,usuario:u?u.usuario:'',situacao:'Ativo',ligadoEm:agoraISO(),ligadoPor:eu(),existente:true},'ligou');
+  await senhaDefinitiva(uid);carregarLogins(true);toast('Login ligado a '+f.nome+'.','ok');renderTela();
+ });
+}
+function novaSenha(fid){
+ const f=F(fid),ac=acessoAt(fid);const a=API();if(!f||!ativo(ac))return;
+ if(!temNuvem()||!ehAdm()){toast('Só o administrador, na nuvem, troca a senha.','erro');return}
+ const usu=ac.usuario||(loginDe(ac)||{}).usuario||'';
+ janelaP('Senha nova · '+f.nome,`${usu?`<p class="ajuda" style="margin:0 0 10px">Usuário: <b>${esc(usu)}</b></p>`:''}${campo('fpN','Senha nova <i>*</i>',`<input id="fpN" maxlength="40" autocapitalize="none" autocomplete="new-password" spellcheck="false" value="${esc(senhaProv())}">`,'Pelo menos 8 letras ou números. Ele entra direto com ela.')}`,'Salvar senha',async v=>{
+  const s=val(v,'fpN');if(s.length<8)return 'A senha precisa ter pelo menos 8 letras ou números.';
+  if(usu&&s.toLowerCase().includes(usu.toLowerCase()))return 'A senha não pode ter o nome de usuário dentro.';
+  try{await a.auth('redefinir-senha',{userId:ac.userId,senhaNova:s})}catch(e){return (e&&e.message)||'Não foi possível trocar a senha.'}
+  const defin=await senhaDefinitiva(ac.userId);carregarLogins(true);
+  entregar(f.nome,usu,s,defin);
+ });
+}
+async function tirarAcesso(fid){
+ const f=F(fid),ac=acessoAt(fid);if(!f||!ativo(ac))return;
+ if(!temNuvem()||!ehAdm()){toast('Só o administrador, na nuvem, tira o acesso.','erro');return}
+ if(!await confirmar('Tirar o acesso de '+f.nome+'?','O login deixa de abrir a área do funcionário. Os pedidos dele continuam guardados. Para bloquear a conta de vez, use Usuários e segurança.',{ok:'Tirar o acesso',perigo:true}))return;
+ try{await gravarAcesso(fid,{situacao:'Inativo',tiradoEm:agoraISO(),tiradoPor:eu()},'tirou');toast('Acesso tirado.','ok');carregarLogins(true);renderTela()}
+ catch(e){toast((e&&(e.clMsg||e.message))||'Não foi possível salvar agora.','erro')}
+}
+async function religar(fid){
+ const f=F(fid),ac=acessoAt(fid);if(!f||!ac||!ac.userId)return;
+ if(!temNuvem()||!ehAdm()){toast('Só o administrador, na nuvem, devolve o acesso.','erro');return}
+ try{await gravarAcesso(fid,{situacao:'Ativo',ligadoEm:agoraISO(),ligadoPor:eu()},'religou');toast('Acesso devolvido a '+f.nome+'.','ok');carregarLogins(true);renderTela()}
+ catch(e){toast((e&&(e.clMsg||e.message))||'Não foi possível salvar agora.','erro')}
+}
+
+/* ---------- 6. tela "Área do funcionário" ---------- */
+function telaArea(el){
+ if(!pode(ROTA)){el.innerHTML='<div class="vazio"><b>Sem acesso</b>Seu perfil não vê a área do funcionário.</div>';return}
+ if(typeof marcarSetor==='function')marcarSetor('dp');
+ if(temNuvem()&&ehAdm()&&!EST.logins&&!EST.carregando&&!EST.erro)carregarLogins(false);
+ const fs=(DATA.funcionarios||[]).filter(f=>f&&f.situacao!=='Desligado').slice().sort((a,b)=>String(a.nome).localeCompare(String(b.nome)));
+ const com=fs.filter(f=>ativo(acessoAt(f.id)));
+ const ult30=Array.isArray(EST.logins)?EST.logins.filter(l=>l.ultimoAcesso&&Date.now()-Date.parse(l.ultimoAcesso)<30*864e5&&(l.situacao||'Ativo')==='Ativo').length:null;
+ const q=N(EST.q);
+ let L=fs;
+ if(EST.filtro==='com')L=com;else if(EST.filtro==='sem')L=fs.filter(f=>!ativo(acessoAt(f.id)));
+ if(q)L=L.filter(f=>N(f.nome).includes(q)||N(f.matricula).includes(q)||N(f.setor).includes(q)||N((acessoAt(f.id)||{}).usuario).includes(q));
+ const adm=ehAdm(),nuvem=temNuvem(),nAb=abertos().length;
+ const card=(k,n,t)=>`<button type="button" class="fp-card${EST.filtro===k?' on':''}" data-fpf="${k}"><b>${n}</b><span>${esc(t)}</span></button>`;
+ const linha=f=>{const ac=acessoAt(f.id),lg=loginDe(ac),on=ativo(ac);
+  const sit=on?(lg&&!lg.ativo?tag('Login desativado','pe'):lg&&lg.bloqueado?tag('Login bloqueado','pe'):lg&&lg.permissoes>0?tag('Ligado · vê o sistema também','in'):tag('Ligado','ok')):ac&&ac.userId?tag('Acesso tirado','at'):tag('Sem login','');
+  const acoes=!adm||!nuvem?'':on?`<button type="button" class="btn" data-fpa="senha" data-id="${esc(f.id)}">${ic('chave')}Senha nova</button><button type="button" class="btn" data-fpa="tirar" data-id="${esc(f.id)}">Tirar acesso</button>`
+   :`${ac&&ac.userId?`<button type="button" class="btn" data-fpa="religar" data-id="${esc(f.id)}">Devolver o acesso</button>`:''}<button type="button" class="btn pri" data-fpa="criar" data-id="${esc(f.id)}">${ic('mais')}Criar login</button><button type="button" class="btn" data-fpa="ligar" data-id="${esc(f.id)}">Ligar login existente</button>`;
+  return `<tr><td data-l="Funcionário"><div class="fp-pes"><span class="avatar">${esc(typeof iniciais==='function'?iniciais(f.nome):'')}</span><div><b>${esc(f.nome)}</b><small>${esc([f.matricula?'Mat. '+f.matricula:'',f.cargo,f.setor].filter(Boolean).join(' · ')||'—')}</small></div></div></td>
+   <td data-l="Usuário">${ac&&ac.usuario?esc(ac.usuario):'—'}</td><td data-l="Situação">${sit}</td>
+   <td data-l="Último acesso">${lg&&lg.ultimoAcesso?esc(quando(lg.ultimoAcesso)):'—'}</td><td class="fp-ac-td"><div class="fp-ac">${acoes}</div></td></tr>`};
+ el.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('celular')}</span><div><h1>Área do funcionário</h1>
+   <p>Cada funcionário entra pelo celular e vê só o que é dele: ponto do mês, holerites, férias e pedidos ao DP. Aqui você liga o login de cada um.</p></div></div>
+   <div class="acoes"><a class="btn" href="#/${ROTA_P}">${ic('sino')}Pedidos${nAb?' ('+nAb+')':''}</a>${adm&&nuvem?`<button type="button" class="btn" data-fpa="atualizar">${ic('atualizar')}Atualizar</button>`:''}<button type="button" class="btn" data-fpa="copiar">${ic('link')}Copiar o endereço</button></div></div>
+  ${!nuvem?`<div class="fp-nota at"><b>Logins são criados na nuvem</b>Aqui no Claude você vê quem já tem acesso. Para criar, ligar ou trocar a senha, entre como administrador em ${esc(LINK_PADRAO.replace('/funcionario.html',''))} e abra esta mesma tela.</div>`
+   :!adm?`<div class="fp-nota at"><b>Só o administrador liga o login</b>Você vê quem já tem acesso. Peça ao administrador para criar ou tirar o login de alguém.</div>`
+   :EST.erro?`<div class="fp-nota at"><b>Não foi possível ler os logins agora</b>${esc(EST.erro)}. Toque em Atualizar.</div>`:''}
+  <div class="fp-cards">${card('todos',fs.length,'funcionários ativos')}${card('com',com.length,'com login ligado')}${card('sem',fs.length-com.length,'ainda sem login')}${ult30!=null?`<div class="fp-card"><b>${ult30}</b><span>entraram nos últimos 30 dias</span></div>`:''}</div>
+  <details class="fp-nota"><summary><b style="display:inline">Como ligar o login de um funcionário</b></summary><ol class="fp-passos">
+   <li>Na nuvem, entre como administrador e abra Setor Pessoal › Área do funcionário.</li>
+   <li>Ache o funcionário e toque em <b>Criar login</b>. O usuário e uma senha já vêm preenchidos (pode trocar).</li>
+   <li>Toque em <b>Criar login</b> e depois em <b>Enviar pelo WhatsApp</b>: vai o endereço, o usuário e a senha.</li>
+   <li>Ele abre o endereço no celular (${esc(linkFunc())}), entra e pode pôr na tela inicial como um aplicativo.</li>
+   <li>Esqueceu a senha? Toque em <b>Senha nova</b>. Saiu da empresa? Toque em <b>Tirar acesso</b>.</li></ol></details>
+  <div class="painel"><div class="filtros fp-filtros" style="padding:12px 14px 0"><input type="search" id="fpQ" placeholder="Buscar por nome, matrícula, setor ou usuário" value="${esc(EST.q)}" aria-label="Buscar"></div>
+  ${L.length?`<div class="tabwrap"><table class="tbl cartao"><thead><tr><th>Funcionário</th><th>Usuário</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead><tbody>${L.map(linha).join('')}</tbody></table></div>`
+   :`<div class="vazio"><b>${fs.length?'Ninguém neste filtro':'Nenhum funcionário ativo'}</b>${fs.length?'Ajuste a busca ou o filtro.':'Cadastre os funcionários em Funcionários.'}</div>`}</div>
+  <p class="ajuda" style="margin-top:10px">O banco confere tudo: só o administrador liga o login; o funcionário só lê os próprios dados e só grava os próprios pedidos. Tirar o acesso não apaga nada.</p>`;
+ el.querySelectorAll('[data-fpf]').forEach(b=>b.onclick=()=>{EST.filtro=b.dataset.fpf;renderTela()});
+ const qi=el.querySelector('#fpQ');let t;if(qi)qi.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{EST.q=qi.value;renderTela();const n=document.querySelector('#fpQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)};
+ el.querySelectorAll('[data-fpa]').forEach(b=>b.onclick=()=>{const k=b.dataset.fpa,id=b.dataset.id;
+  if(k==='criar')criarLogin(id);else if(k==='ligar')ligarExistente(id);else if(k==='senha')novaSenha(id);else if(k==='tirar')tirarAcesso(id);else if(k==='religar')religar(id);
+  else if(k==='atualizar'){EST.erro='';carregarLogins(true)}
+  else if(k==='copiar'){const l=linkFunc();try{navigator.clipboard.writeText(l).then(()=>toast('Endereço copiado: '+l,'ok'),()=>toast(l))}catch(e){toast(l)}}});
+}
+
+/* ---------- 7. responder pedido ---------- */
+const docF=p=>p.foto&&p.foto.id?`<a class="btn" href="/_blob/${esc(p.foto.id)}" target="_blank" rel="noopener">${ic('olho')}Abrir a foto do atestado</a>`:'';
+function detalhesHtml(p){
+ const f=F(p.funcionarioId)||{};
+ const lin=[['Funcionário',(f.nome||p.funcionarioNome||'—')+(f.matricula?' · Mat. '+f.matricula:'')],['Pedido',tipoDe(p)],['Enviado',quando(p.criadoEm)],['Situação',null]];
+ if(p.pedido==='vale')lin.push(['Valor pedido',fMoeda(p.valor)]);
+ if(p.pedido==='atestado')lin.push(['Dias',fData(p.de)+(p.ate&&p.ate!==p.de?' a '+fData(p.ate):'')+(p.dias?' ('+p.dias+' dia'+(p.dias>1?'s':'')+')':'')]);
+ if(p.pedido==='ciencia_ferias')lin.push(['Férias',fData(p.feriasInicio)+' a '+fData(p.feriasFim)],['Assinado em',p.cienciaHora||quando(p.cienciaEm)]);
+ if(p.valeId)lin.push(['Vale lançado',`<a href="#/vales/${esc(p.valeId)}">abrir o vale</a>`]);
+ const txt=p.motivo||p.texto||'';
+ return `<div class="fp-dados">${lin.map(([k,v])=>`<div${k==='Funcionário'?' class="w2"':''}><span>${esc(k)}</span><b>${k==='Situação'?tagSt(p.st):k==='Vale lançado'?v:esc(v||'—')}</b></div>`).join('')}</div>
+  ${txt?`<div class="fp-texto">${esc(txt)}</div>`:''}${docF(p)?`<div style="margin:0 0 12px">${docF(p)}</div>`:''}
+  ${p.resposta?`<div class="fp-texto" style="border-left:4px solid #e02933"><small style="display:block;color:var(--suave)">Resposta${p.respondidoEm?' · '+esc(quando(p.respondidoEm)):''}${p.respondidoPor&&typeof nomeUsuario==='function'?' · '+esc(nomeUsuario(p.respondidoPor)):''}</small>${esc(p.resposta)}</div>`:''}`;
+}
+async function lancarVale(p,quem){
+ if(typeof gravarRegistro!=='function'||!MODS||!MODS.vales)throw new Error('Vales e adiantamentos não estão disponíveis.');
+ const f=F(p.funcionarioId);if(!f)throw new Error('Funcionário não encontrado.');
+ const st={id:novoId(),data:hoje(),funcionarioId:f.id,setor:typeof setorF==='function'?setorF(f.id):(f.setor||''),tipo:'Dinheiro',valor:+p.valor||0,natureza:'Desconta do pagamento',
+  competenciaDesconto:mesAtual(),situacao:'A descontar',autorizadoPor:quem||'',formaPagamento:'Dinheiro',obs:'Pedido pelo celular (área do funcionário) em '+quando(p.criadoEm)+(p.motivo?': '+p.motivo:'')+'.',pedidoPortalId:p.id};
+ const r=await gravarRegistro('vales',st,null,true);
+ return r&&r.id||st.id;
+}
+function responder(id){
+ const p=pedido(id);if(!p)return;
+ const podeR=pode(ROTA_P,'e');
+ const cien=p.pedido==='ciencia_ferias';
+ const opcoes=p.pedido==='vale'||/^(Férias)$/.test(p.assunto||'')?[['aprovado','Aprovar'],['recusado','Recusar']]:p.pedido==='atestado'?[['atendido','Recebido e lançado'],['recusado','Recusar']]:[['atendido','Atendido'],['aprovado','Aprovado'],['recusado','Recusado']];
+ const ja=p.st!=='aberto';
+ const podeVale=p.pedido==='vale'&&!p.valeId&&pode('vales','e');
+ const corpo=detalhesHtml(p)+(cien?'<p class="ajuda">Ciência do aviso de férias: fica só registrada. Não precisa responder.</p>':!podeR?'<p class="ajuda">Seu perfil só vê os pedidos.</p>':
+  `${campo('fpSt','Situação <i>*</i>',`<select id="fpSt">${(ja?[['aberto','Voltar para esperando resposta']]:[]).concat(opcoes).map(([v,l])=>`<option value="${v}"${(ja?p.st:opcoes[0][0])===v?' selected':''}>${esc(l)}</option>`).join('')}</select>`)}
+   ${campo('fpR','Resposta para o funcionário',`<textarea id="fpR" rows="4" maxlength="1000" placeholder="Ele vê esta resposta no celular">${esc(p.resposta||'')}</textarea>`,'Ex.: "Aprovado. O vale sai na sexta."')}
+   ${podeVale?`<label class="fp-chk"><input type="checkbox" id="fpV" checked><span>Ao aprovar, lançar o vale de ${esc(fMoeda(p.valor))} em Vales e adiantamentos (desconta em ${esc(fMes(mesAtual()))})</span></label>`:''}`);
+ janelaP(rotPedido(p),corpo,!cien&&podeR?'Salvar resposta':'',async v=>{
+  const st=val(v,'fpSt')||p.st,resp=val(v,'fpR').trim().slice(0,1000);
+  if(st==='recusado'&&resp.length<3)return 'Ao recusar, escreva o motivo para o funcionário.';
+  const at=pedido(id);if(!at)return 'O pedido não foi encontrado. Recarregue a página.';
+  if(st===at.st&&resp===(at.resposta||''))return true;
+  const quem=seguro(()=>nomeUsuario(APP.uid),'')||APP.nome||'';
+  const n={...clone(at),st,resposta:resp,respondidoEm:agoraISO(),respondidoPor:eu(),alteradoEm:agoraISO(),alteradoPor:eu(),
+   hist:[...(Array.isArray(at.hist)?at.hist:[]),{em:agoraISO(),por:eu(),acao:(SIT[st]||[st])[0].toLowerCase()+(resp?': '+resp.slice(0,120):'')}]};
+  const vx=v.querySelector('#fpV');
+  if(vx&&vx.checked&&st==='aprovado'&&!at.valeId){
+   try{n.valeId=await lancarVale(at,quem)}catch(e){return 'Não foi possível lançar o vale: '+((e&&(e.clMsg||e.message))||'erro')+'. A resposta não foi salva.'}
+  }
+  await gravar(COL,n,at);ULT.set(n.id,n);
+  try{await registrarLog(COL,n.id,'alterou',at,n,{st:'Situação',resposta:'Resposta',valeId:'Vale lançado'})}catch(e){}
+  toast(n.valeId&&!at.valeId?'Resposta salva e vale lançado.':'Resposta salva. O funcionário vê no celular.','ok');renderTela();
+ });
+}
+
+/* ---------- 8. tela "Pedidos dos funcionários" ---------- */
+function telaPedidos(el){
+ if(!pode(ROTA_P)){el.innerHTML='<div class="vazio"><b>Sem acesso</b>Seu perfil não vê os pedidos dos funcionários.</div>';return}
+ if(typeof marcarSetor==='function')marcarSetor('dp');
+ const r=lerRota();
+ const todos=PEDIDOS().map(atual).sort((a,b)=>String(b.criadoEm||'').localeCompare(String(a.criadoEm||'')));
+ const ab=todos.filter(p=>p.st==='aberto'),resp=todos.filter(p=>p.st!=='aberto');
+ let L=EST.pfiltro==='aberto'?ab:EST.pfiltro==='resp'?resp:todos;
+ if(EST.ptipo)L=L.filter(p=>tipoDe(p)===EST.ptipo);
+ const q=N(EST.pq);if(q)L=L.filter(p=>N(nomeFunc(p)).includes(q)||N(rotPedido(p)).includes(q)||N(p.texto||p.motivo).includes(q));
+ const card=(k,n,t)=>`<button type="button" class="fp-card${EST.pfiltro===k?' on':''}" data-fpp="${k}"><b>${n}</b><span>${esc(t)}</span></button>`;
+ el.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('sino')}</span><div><h1>Pedidos dos funcionários</h1>
+   <p>O que chega do celular: vales, atestados com foto, férias, correção de ponto, documentos e mensagens. Toque no pedido para responder; o funcionário vê a resposta no celular.</p></div></div>
+   <div class="acoes"><a class="btn" href="#/${ROTA}">${ic('celular')}Área do funcionário</a></div></div>
+  <div class="fp-cards">${card('aberto',ab.length,'esperando resposta')}${card('resp',resp.length,'respondidos')}${card('todos',todos.length,'todos os pedidos')}</div>
+  <div class="painel"><div class="filtros fp-filtros" style="padding:12px 14px 0"><input type="search" id="fpPQ" placeholder="Buscar por funcionário ou texto" value="${esc(EST.pq)}" aria-label="Buscar">
+   <select id="fpPT" aria-label="Tipo"><option value="">Todos os tipos</option>${TIPOS.map(t=>`<option${EST.ptipo===t?' selected':''}>${esc(t)}</option>`).join('')}</select></div>
+  ${L.length?`<div class="tabwrap"><table class="tbl cartao"><thead><tr><th>Funcionário</th><th>Pedido</th><th>Enviado</th><th>Situação</th><th></th></tr></thead><tbody>${L.map(p=>`<tr class="clic" tabindex="0" data-fpr="${esc(p.id)}">
+    <td data-l="Funcionário"><b>${esc(nomeFunc(p))}</b></td><td data-l="Pedido">${esc(rotPedido(p))}${p.texto||p.motivo?`<small style="display:block;color:var(--suave)">${esc(String(p.texto||p.motivo).slice(0,90))}${String(p.texto||p.motivo).length>90?'…':''}</small>`:''}${p.foto&&p.foto.id?'<small style="display:block;color:var(--suave)">com foto</small>':''}</td>
+    <td data-l="Enviado">${esc(quando(p.criadoEm))}</td><td data-l="Situação">${tagSt(p.st)}</td><td class="num"><span class="btn">${p.st==='aberto'&&p.pedido!=='ciencia_ferias'?'Responder':'Ver'}</span></td></tr>`).join('')}</tbody></table></div>`
+   :`<div class="vazio"><b>${todos.length?'Nada neste filtro':'Nenhum pedido ainda'}</b>${todos.length?'Ajuste a busca ou o filtro.':'Quando um funcionário pedir algo pelo celular, aparece aqui.'}</div>`}</div>`;
+ el.querySelectorAll('[data-fpp]').forEach(b=>b.onclick=()=>{EST.pfiltro=b.dataset.fpp;renderTela()});
+ const pt=el.querySelector('#fpPT');if(pt)pt.onchange=()=>{EST.ptipo=pt.value;renderTela()};
+ const qi=el.querySelector('#fpPQ');let t;if(qi)qi.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{EST.pq=qi.value;renderTela();const n=document.querySelector('#fpPQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)};
+ el.querySelectorAll('tr[data-fpr]').forEach(tr=>{const ab2=()=>responder(tr.dataset.fpr);tr.onclick=ab2;tr.onkeydown=e=>{if(e.key==='Enter')ab2()}});
+ if(r.id&&pedido(r.id)&&!document.querySelector('.veu')){const id=r.id;JBNAV.subst('#/'+ROTA_P);setTimeout(()=>responder(id),0)}
+}
+TELAS_V[ROTA]=telaArea;
+TELAS_V[ROTA_P]=telaPedidos;
+
+/* ---------- 9. menu, menu simplificado, ícones, busca e pendências (só acrescenta) ---------- */
+function porNoMenu(grupo,rota,rotulo,depois,icone,sinon,desc,area){
+ try{const g=MENU.find(x=>x[0]===grupo);
+  if(g&&!g[2].some(i=>i.m===rota)){const it={m:rota,l:rotulo};const p=depois?g[2].findIndex(i=>i.l===depois):-1;g[2].splice(p<0?g[2].length:p+1,0,it);
+   MI_IX.set(it,MITENS.length);MITENS.push({...it,g:g[0],notaG:g[3]});if(typeof GRUPO_DE!=='undefined')GRUPO_DE[rota]=g[0];if(typeof ROTULO_DE!=='undefined')ROTULO_DE[rota]=it.l}}catch(e){console.warn('área do funcionário: menu',e)}
+ try{if(area&&typeof msAddAba==='function'){msAddAba(area,rota,rotulo);const a=AREAS_MS.find(x=>x.g===area),x=a&&a.A.find(y=>y.m===rota),j=MITENS.findIndex(m=>m.m===rota);if(x&&j>=0){x.i=j;x.it=MITENS[j]}}}catch(e){console.warn('área do funcionário: menu simplificado',e)}
+ try{if(typeof ICONE_TELA==='object')ICONE_TELA[rota]=icone}catch(e){}
+ try{if(typeof PQ_SINON==='object')PQ_SINON[rota]=sinon}catch(e){}
+ try{if(typeof descItem==='function'){const d0=descItem;descItem=function(it){if(it&&it.m===rota)return desc;return d0.apply(this,arguments)}}}catch(e){}
+}
+porNoMenu('Usuários e acessos',ROTA,'Área do funcionário (celular)','Perfis e permissões','celular','area do funcionario portal celular login acesso senha app aplicativo holerite ponto ferias pedidos','Login de cada funcionário para o celular: ponto, holerites, férias e pedidos. Só os dados dele.','Empresa e sistema');
+porNoMenu('Início',ROTA_P,'Pedidos dos funcionários','Alertas e pendências','sino','pedidos solicitacoes funcionario celular vale adiantamento atestado ferias correcao ponto documento mensagem resposta','Vales, atestados, férias, correções de ponto, documentos e mensagens que os funcionários mandam pelo celular.','Pessoas');
+if(typeof pqEntradas==='function'){const pq0=pqEntradas;pqEntradas=function(){const E=pq0.apply(this,arguments);
+ try{const k=typeof pqN==='function'?pqN:N;
+  if(pode(ROTA_P))E.push({g:'Telas',t:'Pedidos dos funcionários',s:'Setor Pessoal · pedidos do celular',ic:'sino',k:k('pedidos funcionarios celular vale atestado ferias correcao ponto documento mensagem'),ir:()=>{JBNAV.ir('#/'+ROTA_P)},h:'#/'+ROTA_P,ix:E.length});
+  if(pode(ROTA))E.push({g:'Telas',t:'Área do funcionário (celular)',s:'Setor Pessoal · login do funcionário',ic:'celular',k:k('area do funcionario celular login senha acesso portal'),ir:()=>{JBNAV.ir('#/'+ROTA)},h:'#/'+ROTA,ix:E.length})}catch(e){}
+ return E}}
+/* pendência: pedidos esperando resposta (botão PENDÊNCIAS e alertas dos setores) */
+if(typeof window.LEMBRETES_V61==='function'){const l0=window.LEMBRETES_V61;window.LEMBRETES_V61=function(){const L=l0.apply(this,arguments)||[];
+ try{if(pode(ROTA_P,'e')){const A=abertos();if(A.length)L.push({key:'func-ped-'+A.length+'-'+A.map(p=>p.id.slice(-4)).join('').slice(0,80),mod:ROTA_P,setor:'Pessoal',prio:A.some(p=>p.pedido==='atestado')?'alta':'media',
+  titulo:A.length===1?'1 pedido de funcionário esperando resposta':A.length+' pedidos de funcionários esperando resposta',det:A.slice(0,4).map(p=>nomeFunc(p)+': '+rotPedido(p)).join(' · ')+(A.length>4?' e mais '+(A.length-4):''),rota:'#/'+ROTA_P})}}catch(e){console.warn('área do funcionário: pendências',e)}
+ return L}}
+
+/* para os testes automáticos */
+window.DP_PORTAL_V263=Object.freeze({COL,ROTA,ROTA_P,acessos:()=>ACESSOS().map(clone),pedidos:()=>PEDIDOS().map(atual).map(clone),abertos:()=>abertos().length,responder,criarLogin,ligarExistente,novaSenha,tirarAcesso,religar,carregarLogins,linkFunc,rotPedido,tipoDe});
+})();
+</script>
+
 </body>
 </html>

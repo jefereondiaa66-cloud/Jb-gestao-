@@ -208,3 +208,40 @@ Pedido do Jeferson: "a questão do ponto facial, na hora que coloca o ponto lá,
 - **Tela de marcar o ponto (p. 240)**: com a chave, fundo escuro, logo e "Ponto facial · Cerâmica Concretiza" no alto, botão "câmera da frente / câmera traseira" em pílula no centro do alto (só quando há duas câmeras), oval grande com contorno verde brilhante quando o rosto é achado. No computador e no tablet deitado: câmera à esquerda e, à direita, "● Funcionário identificado!", avatar com a inicial, nome e matrícula, os cartões Horário (com o dia da semana e a data) e Tipo de marcação (com "Não é isso? Trocar"), o botão verde CONFIRMAR MARCAÇÃO e a nota "Nada é gravado sem este toque · uma pessoa por vez · sem marcação repetida"; a faixa verde "Rosto identificado. Confirme sua marcação." fica embaixo do oval. No celular em pé, o mesmo cartão escuro embaixo do oval.
   Só aparência (CSS `html.vis-vc .pz-q ...` no bloco V126 e peças `pz-vc-*` escondidas sem a chave). O reconhecimento, a câmera, a gravação, "Não sou eu", o registro sem reconhecimento e o menu continuam os de sempre. A tela de cadastro de rosto (`.pz` sem `pz-q`) não muda.
 - **Cadastros faciais (p. 270)**: quadro escuro com o oval pontilhado verde ao lado da tabela Situação. Mostra a próxima pessoa sem cadastro; o toque abre o cadastro de sempre dela (a câmera só abre com o toque). Sem pendente, mostra "Todos têm cadastro facial" e fica desligado.
+
+## Parte 10 (V263) · Área do funcionário no celular (p. 264, 14/12/2026)
+Pedido do Jeferson: cada funcionário abre no celular a área dele e vê **só o que é dele**. Ficou de fora da parte 7 porque precisava do login do funcionário; agora existe.
+
+### O que o funcionário vê (página `funcionario.html`, na nuvem)
+- **Endereço**: https://jb-gestao-ceramica.netlify.app/funcionario.html (pode pôr na tela inicial do celular como aplicativo). Quem entrar pela página principal com um login de funcionário é levado para lá sozinho.
+- **Meu ponto**: cartão vermelho "Hoje" com a última marcação e a próxima; faltas do mês, horas extras aprovadas (e as que esperam aprovação), produção, jornada; troca de mês; lista dos dias do mês; botão "Pedir correção do ponto".
+- **Holerites**: líquido do último mês em destaque, os meses anteriores, o holerite completo (o que ganhou, descontos, líquido, base do INSS, FGTS) e **Baixar PDF** (feito no próprio celular com os mesmos números; sem internet para o PDF, abre para imprimir ou salvar).
+- **Férias**: próximas férias (dias, volta, pagamento, aviso), **Assinar o aviso de férias** (fica registrado o dia e a hora), férias já tiradas.
+- **Pedidos**: pedir vale, enviar atestado (foto), pedir férias, corrigir o ponto, pedir documento e falar com o DP; a lista "Meus pedidos" com a situação e a resposta do DP. Enviar de novo depois de a internet cair não duplica.
+- **Meus dados** e **Trocar minha senha**. Esqueceu a senha: o DP faz uma nova.
+
+### O que o DP vê (programa, bloco `dp-portal`)
+- **Setor Pessoal › Usuários e acessos › Área do funcionário (celular)** (`#/funcArea`): quem tem login, último acesso, criar login, ligar um login que já existe, senha nova, tirar e devolver o acesso. Só o administrador, e só na nuvem (no Claude a tela mostra quem tem acesso e explica onde criar).
+- **Setor Pessoal › Início › Pedidos dos funcionários** (`#/funcPedidos`): lista com filtros (esperando, respondidos, todos, tipo, busca); abrir um pedido para responder (aprovar, recusar com motivo obrigatório, atendido). Vale aprovado pode ser lançado em **Vales e adiantamentos** na hora (uma vez só, ligado ao pedido). Pedidos esperando aparecem no botão PENDÊNCIAS.
+- Nada é apagado: tirar o acesso só marca "Inativo"; pedidos ficam guardados.
+
+### Passo a passo: ligar o login de um funcionário
+1. Entre na nuvem (https://jb-gestao-ceramica.netlify.app) com o seu login de administrador.
+2. Abra **Setor Pessoal › Usuários e acessos › Área do funcionário (celular)**.
+3. Ache o funcionário na lista (tem busca) e toque em **Criar login**. O usuário (ex.: `joao.silva`) e uma senha já vêm preenchidos; pode trocar.
+4. Toque em **Criar login**. Aparece a janela "Pronto": toque em **Enviar pelo WhatsApp** (vai o endereço, o usuário e a senha) ou anote. A senha não fica guardada no sistema.
+5. O funcionário abre o endereço no celular, entra com o usuário e a senha e já vê o ponto, os holerites, as férias e os pedidos dele.
+6. Esqueceu a senha: toque em **Senha nova**. Saiu da empresa: **Tirar acesso** (os pedidos continuam guardados). Se o funcionário já tinha um login (sem permissões no sistema), use **Ligar login existente**.
+
+### Segurança
+O banco confere tudo (migração `20261214120000_portal_funcionario.sql`, já aplicada): o funcionário só chama as funções `jb_func_*`, que leem só os dados dele; só grava os próprios pedidos; o DP só muda a situação e a resposta; só o administrador liga o login; um login liga a um funcionário só; acessos e pedidos não são apagados. A página do celular não lê a tabela do sistema.
+
+### O que ficou de fora (e por quê)
+- Banco de horas: o servidor ainda não manda o saldo para o celular (precisa de função nova no banco).
+- Atestado aprovado não entra sozinho no Diário/afastamentos: o DP lança como sempre (evita lançar dia errado sem conferir).
+- "Esqueci a senha" pelo celular: o funcionário não tem e-mail cadastrado; o DP faz a senha nova.
+
+### Testes (parte 10)
+`node scripts/testar-portal-funcionario.mjs` (dados fictícios, sem banco real): 25 conferências no DP (menu, busca, pendências, filtros, abrir pelo endereço, recusar exige motivo, resposta e histórico, vale lançado uma vez, aviso no Claude, criar login com senha que vale direto, WhatsApp, tirar e devolver o acesso sem apagar, senha nova) e 35 no celular (entrada, login sem funcionário, ponto, troca de mês, dias, holerites, PDF, férias e assinatura, vale sem duplicar com a conexão caindo, atestado com foto, correção de ponto, resposta do DP, meus dados e senha, só funções `jb_func_*`, sair, passagem da página principal, cabe na largura). Roda na conferência automática.
+O teste de navegação (`testar-navegacao.mjs`) passou a varrer em partes de 44 telas o setor com muitas telas: o Chromium guarda no máximo 50 posições de histórico e, com as duas telas novas, o Setor Pessoal passou desse limite (o Voltar não tinha defeito; o teste é que confundia o limite do navegador com falha).
+Como desfazer: apagar o bloco `dp-portal` (e o estilo `dp-portal-css`) do programa e `nuvem/funcionario.html`; o banco tem a reversão em `20261214120000_portal_funcionario.down.sql`.

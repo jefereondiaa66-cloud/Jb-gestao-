@@ -165,7 +165,14 @@ for (const s of setores) {
     if (location.hash === '#/painel' && typeof MITENS !== 'undefined') MITENS.forEach(x => { if (x.m && !x.f && !x.a && !x.r) l.push('#/' + x.m); });
     return [...new Set(l)].filter(h => h !== location.hash && h !== '#/setores' && !/\/(novo|nova)(\/|$)/.test(h));
   });
-  for (const h of alvos) {
+  // o navegador guarda no máximo 50 posições de histórico (limite do Chromium): setor com muitas telas é varrido em partes,
+  // cada parte começando de novo em Setores → setor, para o teste não confundir esse limite com defeito do Voltar
+  const LOTE = 44, partes = [];
+  for (let k = 0; k < alvos.length; k += LOTE) partes.push(alvos.slice(k, k + LOTE));
+  if (!partes.length) partes.push([]);
+  for (let pi = 0; pi < partes.length; pi++) {
+  if (pi) { await page.evaluate((s) => document.querySelector(`[data-setor="${s}"]`).click(), s); await w(350); }
+  for (const h of partes[pi]) {
     await page.evaluate((h) => { const a = [...document.querySelectorAll('#conteudo a[href^="#/"]')].find(x => x.getAttribute('href') === h && x.offsetParent !== null); if (a) a.click(); else JBNAV.ir(h); }, h);
     await w();
   }
@@ -179,10 +186,11 @@ for (const s of setores) {
   const mods = await page.evaluate(() => Object.keys(MODS));
   const esperado = []; pilha.slice(0, -1).reverse().forEach((x, i, l) => { esperado.push(x); const p = x.replace(/^#\//, '').split('/'); if (p[1] && mods.includes(p[0]) && l[i + 1] !== '#/' + p[0]) esperado.push('#/' + p[0]); });
   const linear = JSON.stringify(volta) === JSON.stringify(esperado);
-  ok(linear && !rep && (await est()).i === 0 && await hash() === '#/setores', `${s}: entrada ${entrada}, ${alvos.length} telas abertas, ${pilha.length} posições; Voltar ${volta.length}× até Setores, uma por clique`);
+  ok(linear && !rep && (await est()).i === 0 && await hash() === '#/setores', `${s}: entrada ${entrada}, ${partes[pi].length} telas abertas` + (partes.length > 1 ? ` (parte ${pi + 1} de ${partes.length}, ${alvos.length} no total)` : '') + `, ${pilha.length} posições; Voltar ${volta.length}× até Setores, uma por clique`);
   if (rep) console.log('     repetida:', pilha.filter((x, i) => i && x === pilha[i - 1]).join(' '));
   if (!linear) console.log('     esperado', esperado.join(' '), '\n     obtido  ', volta.join(' '));
   if (await hash() !== '#/setores') { await page.evaluate(() => JBNAV.subst('#/setores')); await w(400); }
+  }
 }
 ok(t.erros.length === 0, 'nenhum erro de JavaScript em ' + total + ' telas' + (t.erros.length ? ': ' + [...new Set(t.erros)].slice(0, 4).join(' | ') : ''));
 await t.fim();
