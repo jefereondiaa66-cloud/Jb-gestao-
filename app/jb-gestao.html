@@ -69934,11 +69934,14 @@ function barra(c,r){
  else{
   const x=D?EXP.get(D):null;
   const ab=document.createElement('div');ab.className='vdp-abas';ab.setAttribute('role','group');ab.setAttribute('aria-label','Formato do documento');
-  const itens=[['a4','Folha A4','Mostra a folha A4 do documento',1],['pdf','PDF','Gera o PDF do documento'],['word','Word','Baixa o documento em Word, para editar'],...(x?[['xlsx','Excel','Baixa os mesmos dados em Excel'],['csv','CSV','Baixa os mesmos dados em CSV']]:[])];
+  const itens=[['a4','Folha A4','Mostra a folha A4 do documento',1],['pdf','PDF','Gera o PDF do documento'],['word','Word','Baixa o documento em Word, para editar'],...(x?[['xlsx','Excel','Baixa os mesmos dados em Excel'],['csv','CSV','Baixa os mesmos dados em CSV']]:[]),
+   /* V262: holerite: Enviar a todos (N) pelo WhatsApp */
+   ...(D&&D.tipo==='RECIBO DE PAGAMENTO DE SALÁRIO'&&window.JB_DOC_DP?[['zap','Enviar a todos ('+window.JB_DOC_DP.contarEnvio()+')','Envia o holerite de cada funcionário pelo WhatsApp']]:[])];
   ab.innerHTML=itens.map(([k,l,t,on])=>`<button type="button" data-vdp-ab="${k}" title="${E(t)}"${on?' class="on" aria-pressed="true"':''}>${l}</button>`).join('');
   topo.insertBefore(ab,acoes||null);
   ab.addEventListener('click',e=>{const b=e.target.closest('button[data-vdp-ab]');if(!b)return;const k=b.dataset.vdpAb;
    if(k==='a4'){const f=document.getElementById('fvdDoc');if(f)f.scrollIntoView({block:'start',behavior:'smooth'});return}
+   if(k==='zap'){if(window.JB_DOC_DP)window.JB_DOC_DP.enviarTodos();return}
    /* PDF e Word: aperta o botão de sempre (e o marca como "trabalhando", como se a pessoa tivesse apertado nele) */
    if(k==='pdf'||k==='word'){const p=c.querySelector(k==='pdf'?'#dxPdf,#dvPdf':'#dxWord,#dvBaixar');if(p){if(typeof marcaBotao==='function')seguro(()=>marcaBotao(p),0);p.click()}return}
    const a=x||(D?EXP.get(D):null);if(a)exp0(k,a.nome,a.cols,a.rows,a.titulo,a.opc)})}
@@ -71466,7 +71469,47 @@ function escolherFerias(btn){
  it.push({l:'Cálculo e comprovante',sub:'a tela de cálculo de sempre',fn:()=>{const G=window.JB_VIDRO_DP;if(!(G&&G.abrirAba('Férias','direitos','Cálculo e recibo')))JBNAV.ir('#/direitos')}});
  if(L.length)abrirMenuMais(btn,it);else{toast('Nenhuma férias programada ainda. Programe as férias para emitir o aviso.');}
 }
-window.JB_DOC_DP=Object.freeze({aviso,quitacao,abrirAviso:id=>abrir(aviso,id),abrirQuitacao:id=>abrir(quitacao,id),escolherFerias});
+/* ---------- V262 · holerite: "Enviar a todos (N)" pelo WhatsApp (p. 297) ----------
+   A API oficial do WhatsApp (jb-whatsapp) não está configurada para funcionários. Aqui o envio é um por um, com um toque por pessoa:
+   no celular o holerite em PDF vai direto pelo compartilhar (a pessoa escolhe a conversa); no computador o PDF é baixado e o WhatsApp
+   abre na conversa do funcionário com a mensagem pronta. Nada é gravado: a lista de "enviados" vale só enquanto a janela está aberta. */
+const foneZap=t=>{let d=String(t||'').replace(/\D+/g,'');if(!d)return '';if(d.length===10||d.length===11)d='55'+d;return d.length>=12&&d.length<=13?d:''};
+const mesAtual=()=>seg(()=>UIH.mes,null)||hoje().slice(0,7);
+function listaHolerites(mes){
+ return (DATA.funcionarios||[]).filter(f=>f.situacao!=='Desligado'&&!seg(()=>ehPrestador(f.tipoContratacao),false))
+  .map(f=>{const H=seg(()=>holerite(f.id,mes),null);return H&&(H.proventos||[]).length?{f,H,fone:foneZap(f.telefone)}:null}).filter(Boolean)
+  .sort((a,b)=>a.f.nome.localeCompare(b.f.nome,'pt-BR'));
+}
+const contarEnvio=mes=>seg(()=>listaHolerites(mes||mesAtual()).filter(x=>x.fone).length,0);
+async function enviarUm(x,mes){
+ const D=docHolerite(x.H);const nome=String(x.f.nome).split(' ')[0];
+ const msg='Olá, '+nome+'! Segue o seu holerite de '+seg(()=>mesLongo(mes),mes)+' da '+(emp())+'. Valor líquido: '+M(x.H.liquido)+'. Qualquer dúvida, fale com o DP.';
+ try{const doc=pdfDoDoc(D);if(doc){const file=new File([doc.output('arraybuffer')],nomeArqPdf(D),{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text:msg,title:D.tipo});return true}}}catch(e){if(e&&e.name==='AbortError')return false}
+ try{await emitirPdfDoc(D,'Holerite de '+x.f.nome+' baixado. Anexe na conversa do WhatsApp.')}catch(e){}
+ window.open('https://wa.me/'+x.fone+'?text='+encodeURIComponent(msg),'_blank','noopener');return true;
+}
+function enviarTodos(mes){
+ if(!pode())return;mes=mes||mesAtual();
+ const L=listaHolerites(mes);const enviados=new Set();
+ const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
+ const linha=(x,i)=>`<tr><td><b>${esc(x.f.nome)}</b><br><small>${x.fone?esc('+'+x.fone):'sem telefone na ficha'}</small></td><td class="num">${esc(M(x.H.liquido))}</td><td class="num">${x.fone?`<button type="button" class="btn${enviados.has(i)?'':' pri'}" data-zap="${i}">${enviados.has(i)?'Enviado ✓':'Enviar'}</button>`:`<a class="btn" href="#/ficha/${esc(x.f.id)}" data-zap-ficha>Pôr telefone</a>`}</td></tr>`;
+ const pintar=()=>{const n=L.filter(x=>x.fone).length;
+  v.innerHTML=`<div class="modal vdp-zap" role="dialog" aria-modal="true" aria-label="Enviar holerites pelo WhatsApp" style="max-width:640px;width:calc(100% - 24px)"><h3>Enviar holerites de ${esc(seg(()=>mesLongo(mes),mes))} pelo WhatsApp</h3>
+   <p style="color:var(--suave)">${n} de ${L.length} pessoa(s) têm telefone na ficha · ${enviados.size} enviado(s) agora. No celular, o PDF vai junto ao tocar em Enviar. No computador, o PDF é baixado e o WhatsApp abre na conversa da pessoa com a mensagem pronta: arraste o PDF para a conversa.</p>
+   <div class="tabwrap" style="max-height:52vh;overflow:auto"><table class="tbl"><thead><tr><th>Funcionário</th><th class="num">Líquido</th><th class="num"></th></tr></thead><tbody>${L.map(linha).join('')||'<tr><td colspan="3" class="vazio">Nenhum holerite com valores neste mês.</td></tr>'}</tbody></table></div>
+   <div class="acoes" style="margin-top:12px"><button type="button" class="btn" data-zap-fim>Fechar</button>${L.some((x,i)=>x.fone&&!enviados.has(i))?'<button type="button" class="btn pri" data-zap-prox>Enviar ao próximo</button>':''}</div></div>`};
+ pintar();document.body.appendChild(v);
+ const fechar=()=>{v.remove();document.removeEventListener('keydown',esc_)};const esc_=e=>{if(e.key==='Escape')fechar()};document.addEventListener('keydown',esc_);
+ v.addEventListener('click',async e=>{
+  if(e.target===v||e.target.closest('[data-zap-fim]')){fechar();return}
+  if(e.target.closest('[data-zap-ficha]')){fechar();return}
+  const b=e.target.closest('[data-zap]');const pr=e.target.closest('[data-zap-prox]');
+  const i=b?+b.dataset.zap:pr?L.findIndex((x,j)=>x.fone&&!enviados.has(j)):-1;if(i<0)return;
+  if(await enviarUm(L[i],mes))enviados.add(i);pintar();
+ });
+}
+window.JB_DOC_DP=Object.freeze({aviso,quitacao,abrirAviso:id=>abrir(aviso,id),abrirQuitacao:id=>abrir(quitacao,id),escolherFerias,enviarTodos,contarEnvio,foneZap});
 })();
 </script>
 
