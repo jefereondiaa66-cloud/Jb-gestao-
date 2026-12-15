@@ -8585,7 +8585,7 @@ function linhasFiltradas(mod){
   else if(fl.k==='_origem')rows=rows.filter(r=>v==='Lançamento manual'?!r.origem:!!r.origem);
   else if(fl.k==='setor')rows=rows.filter(r=>(M.setorDe?M.setorDe(r):r.setor)===v);
   else rows=rows.filter(r=>r[fl.k]===v)});
- if(st.q){const q=semAcento(st.q);rows=rows.filter(r=>semAcento(M.cols.map(c=>c.o?c.o(r):c.t==='data'?fData(r[c.k]):r[c.k]).join(' ')+' '+nomeF(r.funcionarioId)).includes(q))}
+ if(st.q){const q=semAcento(st.q);rows=rows.filter(r=>semAcento(M.cols.map(c=>c.o?c.o(r):c.t==='data'?fData(r[c.k]):r[c.k]).join(' ')+' '+nomeF(r.funcionarioId)+(M.buscaExtra?' '+M.buscaExtra(r):'')).includes(q))}
  if(st.ord){const[k,dir]=st.ord;const c=M.cols.find(x=>x.k===k)||{k};const g=r=>c.o?c.o(r):r[k];rows.sort((a,b)=>{const x=g(a),y=g(b);const n=typeof x==='number'||typeof y==='number'?(+x||0)-(+y||0):String(x??'').localeCompare(String(y??''),'pt-BR',{numeric:true});return dir==='desc'?-n:n})}
  return rows;
 }
@@ -8786,7 +8786,7 @@ function abrirRegistro(mod,id){
 }
 let PREFILL=null;
 function atalhosFunc(f){const b=[];if(f.situacao!=='Desligado'&&pode('lancar'))b.push(['_lancar','Lançamentos do funcionário']);if(pode('direitos'))b.push(['_direitos','Ver direitos do empregado']);if(pode('extrato'))b.push(['_extrato','Ver extrato do mês']);if(f.situacao!=='Desligado'&&pode('diario','e'))b.push(['diario','Registrar no diário']);if(f.situacao!=='Desligado'&&pode('producao','e'))b.push(['producao','Lançar produção']);if(f.situacao!=='Desligado'&&pode('vales','e'))b.push(['vales','Lançar vale']);if(f.situacao!=='Desligado'&&pode('advertencias','e'))b.push(['advertencias','Registrar advertência']);if(f.situacao!=='Desligado'&&ehCLT(f.tipoContratacao)&&pode('ferias','e'))b.push(['ferias','Programar férias']);if(f.situacao!=='Desligado'&&pode('desligamentos','e'))b.push(['desligamentos','Iniciar desligamento']);return b.map(([m,l])=>`<button class="btn" data-acao="atalho" data-mod="${m}">${l}</button>`).join('')}
-const rotulosDe=M=>Object.fromEntries(M.fields.map(f=>[f.k,typeof f.l==='function'?f.l({}):f.l]));
+const rotulosDe=M=>({...(M.rotulos||{}),...Object.fromEntries(M.fields.map(f=>[f.k,typeof f.l==='function'?f.l({}):f.l]))});
 /* conferência de um registro sem tela: obrigatórios (os que aparecem para quem
    lança) e as regras do módulo. A gaveta e a tela de lançamentos usam a mesma. */
 /* ano fora do razoável quase sempre é erro de digitação (0202 no lugar de 2026): grava data errada e some dos relatórios */
@@ -22480,22 +22480,120 @@ function htmlEstoqueItem(r){
   ${temMin(r)?`<div class="${e.saldo<+r.minimo?'pe':''}"><span>Mínimo</span><b>${esc(fQtd(r.minimo)+' '+u)}</b></div>`:''}
   ${(()=>{const p=repI(r);return `<div><span>Consumo médio por mês</span><b>${esc(p.mes?fQtd(p.mes)+' '+u:'sem consumo em 90 dias')}</b></div>${p.dias!=null?`<div><span>O saldo dura</span><b>${esc(p.dias+' dia(s)')}</b></div>`:''}${p.ponto!=null?`<div class="${p.comprar>0?'pe':''}"><span>Ponto de reposição</span><b>${esc(fQtd(p.ponto)+' '+u)}</b></div>`:''}${p.comprar>0?`<div class="pe"><span>Comprar agora</span><b>${esc(fQtd(p.comprar)+' '+u)}</b></div>`:''}${p.abc?`<div><span>Curva ABC</span><b>${esc(p.abc)}</b></div>`:''}`})()}</div>
   <a class="btn min" href="javascript:void 0" onclick="ALMOX_V52.verMov('${esc(r.id)}')">${ic('lupa')}Ver as movimentações deste item</a>`}
+/* ===== alm02 (15/12/2026, melhorias do almoxarifado · cadastro de produtos) =====
+   Só facilita ver e corrigir o cadastro. Nada é preenchido, juntado, apagado ou criado sozinho:
+   · o que falta no cadastro de cada produto (grupo, foto, local e, no EPI, o número do CA);
+   · produtos que parecem repetidos (nome muito parecido, mesmas medidas, mesma marca ou uma das duas sem marca) e as
+     marcações feitas à mão: "repetido de" (campo duplicadoDe, que já existia) e "são produtos diferentes" (campo opcional naoRepetidoCom);
+   · grupos que JÁ EXISTEM e combinam com o produto (só sugere; nunca cria grupo);
+   · locais de guarda já usados, para escolher em vez de digitar de novo. */
+let A02C={b:null,par:null,cl:null,gi:null};
+let A02T=new WeakMap();
+const a02Faltas=i=>{const f=[];if(!(i.grupoId&&GRUPO(i.grupoId)))f.push('grupo');if(escI(i)==='alm'&&!temFotoI(i))f.push('foto');if(!String(i.local||'').trim())f.push('local');if(i.categoria==='EPI'&&!String(i.ca||'').trim())f.push('nº do CA');return f};
+function a02Tok(i){const k=String(i.nome||'')+'|'+String(i.marca||'')+'|'+String(i.refFab||'');let c=A02T.get(i);
+ if(!c||c.k!==k){const T=JB_BUSCA.pergunta(i.nome||'');c={k,n:T.filter(x=>/\d/.test(x)).sort().join(' '),w:T.filter(x=>!/\d/.test(x)),m:normT(i.marca||''),r:normT(i.refFab||'')};A02T.set(i,c)}return c}
+/* palavras iguais, ou com uma letra de diferença (erro de digitação) quando têm 5 letras ou mais */
+function a02Ed1(a,b){if(a===b)return true;const la=a.length,lb=b.length;if(Math.abs(la-lb)>1)return false;let i=0;while(i<la&&i<lb&&a[i]===b[i])i++;
+ if(la===lb)return a.slice(i+1)===b.slice(i+1)||(i+1<la&&a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2));
+ return la>lb?a.slice(i+1)===b.slice(i):b.slice(i+1)===a.slice(i)}
+const a02Ig=(x,y)=>x===y||(Math.min(x.length,y.length)>=5&&a02Ed1(x,y));
+/* dois produtos parecem o mesmo? Devolve o motivo ou ''. Marcas diferentes = produtos diferentes (regra do dono). Números e medidas têm que ser iguais. */
+function a02Sem(a,b){
+ if(!a||!b||a.id===b.id)return '';
+ if((a.naoRepetidoCom||[]).includes(b.id)||(b.naoRepetidoCom||[]).includes(a.id))return '';
+ const x=a02Tok(a),y=a02Tok(b);
+ if(x.r&&x.r===y.r)return 'mesmo código do fabricante';
+ if(x.m&&y.m&&x.m!==y.m)return '';
+ if(x.n!==y.n)return '';
+ const A=x.w,B=y.w;if(!A.length||!B.length)return '';
+ const P=A.length<=B.length?A:B,G=A.length<=B.length?B:A;const usados=new Set();let ac=0;
+ P.forEach(p=>{const k=G.findIndex((g,j)=>!usados.has(j)&&a02Ig(p,g));if(k>=0){usados.add(k);ac++}});
+ if(ac<P.length||G.length-P.length>1||(P.length===1&&G.length>1))return '';
+ return G.length===P.length?'mesmo nome':'nome muito parecido'}
+/* produtos já cadastrados que parecem com este (que pode ser um rascunho ainda não salvo) */
+function a02ParecidosDe(i){if(!i||!String(i.nome||'').trim())return [];const sc=i.categoria?escI(i):'';const out=[];
+ DATA.almItens.forEach(o=>{if(o.id===i.id||!ativo(o)||o.duplicadoDe)return;if(sc&&escI(o)!==sc)return;const m=a02Sem(i,o);if(m)out.push({i:o,motivo:m})});return out}
+function a02Calc(){if(A02C.b===DATA[CA]&&A02C.par)return A02C;
+ const xs=DATA.almItens.filter(i=>ativo(i)&&!i.duplicadoDe);const pares=[];const bk=new Map(),br=new Map();
+ xs.forEach(i=>{const t=a02Tok(i);const k=escI(i)+'|'+t.n;(bk.get(k)||bk.set(k,[]).get(k)).push(i);if(t.r){const kr=escI(i)+'|'+t.r;(br.get(kr)||br.set(kr,[]).get(kr)).push(i)}});
+ const vistos=new Set();const par=(a,b)=>{const k=a.id<b.id?a.id+'|'+b.id:b.id+'|'+a.id;if(vistos.has(k))return;const m=a02Sem(a,b);if(m){vistos.add(k);pares.push([a,b,m])}};
+ bk.forEach(L=>{for(let p=0;p<L.length;p++)for(let q=p+1;q<L.length;q++)par(L[p],L[q])});
+ br.forEach(L=>{for(let p=0;p<L.length;p++)for(let q=p+1;q<L.length;q++)par(L[p],L[q])});
+ const pai=new Map();const raiz=id=>{while(pai.get(id)!==id){pai.set(id,pai.get(pai.get(id)));id=pai.get(id)}return id};
+ pares.forEach(([a,b])=>{[a.id,b.id].forEach(id=>{if(!pai.has(id))pai.set(id,id)});pai.set(raiz(a.id),raiz(b.id))});
+ const gr=new Map();pares.forEach(([a,b])=>[a,b].forEach(i=>{const r=raiz(i.id);const L=gr.get(r)||gr.set(r,new Map()).get(r);L.set(i.id,i)}));
+ const cl=[...gr.values()].map(m=>[...m.values()].sort((p,q)=>String(p.codigo||'').localeCompare(String(q.codigo||''),'pt-BR',{numeric:true}))).sort((p,q)=>ordNomePr(p[0],q[0]));
+ const mot=new Map();pares.forEach(([a,b,m])=>{[[a,b],[b,a]].forEach(([u,w])=>{const L=mot.get(u.id)||mot.set(u.id,[]).get(u.id);L.push({i:w,motivo:m})})});
+ A02C={b:DATA[CA],par:mot,cl,gi:null};return A02C}
+const a02Clusters=()=>a02Calc().cl;
+const a02ParDe=id=>a02Calc().par.get(id)||[];
+/* grupos que já existem e combinam com o produto: o nome combina com o do grupo, ou produtos de nome parecido já estão nele */
+function a02IndiceG(){a02Calc();if(A02C.gi)return A02C.gi;const m=new Map();
+ DATA.almItens.forEach(o=>{if(!ativo(o)||!o.grupoId)return;const g=GRUPO(o.grupoId);if(!g||!ativo(g)||g.categoria!==o.categoria)return;const w=a02Tok(o).w[0];if(!w)return;
+  const k=o.categoria+'|'+w;const L=m.get(k)||m.set(k,new Map()).get(k);L.set(g.id,(L.get(g.id)||0)+1)});
+ A02C.gi=m;return m}
+function a02GrupoSug(i){const w1=(a02Tok(i).w||[])[0]||'';if(!w1)return [];const cat=i.categoria;const ix=a02IndiceG();
+ const pts=new Map(),porque=new Map();
+ DATA.almGrupos.forEach(g=>{if(!ativo(g)||(cat&&g.categoria!==cat))return;if(JB_BUSCA.pergunta(g.nome).some(x=>a02Ig(x,w1))){pts.set(g.id,3);porque.set(g.id,'o nome do produto combina com o do grupo')}});
+ [...ix.entries()].forEach(([k,L])=>{const [c,w]=[k.slice(0,k.indexOf('|')),k.slice(k.indexOf('|')+1)];if((cat&&c!==cat)||!a02Ig(w,w1))return;
+  L.forEach((n,gid)=>{const g=GRUPO(gid);if(!g||!ativo(g))return;pts.set(gid,(pts.get(gid)||0)+Math.min(n,5));porque.set(gid,n===1?'1 produto parecido já está nele':n+' produtos parecidos já estão nele')})});
+ return [...pts.entries()].map(([id,p])=>({g:GRUPO(id),p,porque:porque.get(id)||''})).filter(x=>x.g).sort((a,b)=>b.p-a.p||String(a.g.nome).localeCompare(String(b.g.nome),'pt-BR')).slice(0,3)}
+/* locais de guarda já usados (iguais sem olhar maiúscula, acento e espaço sobrando) */
+function a02Locais(sc){const m=new Map();
+ DATA.almItens.forEach(i=>{if(sc&&escI(i)!==sc)return;const l=String(i.local||'').trim().replace(/\s+/g,' ');if(!l)return;const k=normT(l);const o=m.get(k)||m.set(k,{n:0,v:new Map()}).get(k);o.n++;o.v.set(l,(o.v.get(l)||0)+1)});
+ return [...m.entries()].map(([k,o])=>({k,n:o.n,nome:[...o.v.entries()].sort((a,b)=>b[1]-a[1])[0][0]})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR',{numeric:true}))}
+const a02LocalCanon=t=>{t=String(t||'').trim().replace(/\s+/g,' ');if(!t)return '';const k=normT(t);const o=a02Locais('').find(x=>x.k===k);return o?o.nome:t};
+/* quantos produtos de cada estoque (alm, coz, lim) estão em cada situação do cadastro */
+function a02Cont(sc){const xs=DATA.almItens.filter(i=>ativo(i)&&doEsc(i,sc));const rep=new Set();a02Clusters().forEach(c=>c.forEach(i=>{if(escI(i)===sc)rep.add(i.id)}));
+ return{n:xs.length,semgrupo:xs.filter(i=>!(i.grupoId&&GRUPO(i.grupoId))).length,semfoto:xs.filter(i=>!temFotoI(i)).length,semlocal:xs.filter(i=>!String(i.local||'').trim()).length,
+  incompleto:xs.filter(i=>a02Faltas(i).length>0).length,semmin:xs.filter(i=>!temMin(i)).length,rep:rep.size,marcado:DATA.almItens.filter(i=>doEsc(i,sc)&&i.duplicadoDe).length}}
+const a02Num=x=>x!==''&&x!=null&&!isNaN(+x);
+/* partes do formulário do produto */
+function a02HtmlFoto(r){return r&&r.foto&&r.foto.id?`<div class="alm02-foto">${fotoPr(r)}<span>Foto do produto guardada. Para trocar, toque no botão abaixo.</span></div>`:'<span class="ajuda">Ainda sem foto. Tire uma foto do produto: ela ajuda a achar e a não confundir com outro.</span>'}
+function a02HtmlParec(r){const L=a02ParecidosDe(r).slice(0,5);if(!L.length)return '';
+ return `<div class="alm02-par"><small>Já existe cadastro parecido. Confira para não repetir o produto:</small>${L.map(x=>{const e=estI(x.i.id);return `<div class="alm02-par-i"><span><b>${esc(rotItemM(x.i))}</b><small>${esc([nomeGrupo(x.i.grupoId),x.i.local,'tem '+qtdUn(e.saldo,x.i),x.motivo].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn min" data-acao="a02Ficha" data-id="${esc(x.i.id)}">Ver</button></div>`}).join('')}</div>`}
+function a02HtmlSugG(r){const L=a02GrupoSug(r);if(!L.length)return '';
+ return `<div class="alm02-par"><small>Grupos que já existem e combinam (você escolhe; nenhum grupo novo é criado):</small>${L.map(x=>`<div class="alm02-par-i"><span><b>${esc(x.g.nome)}</b><small>${esc(x.porque)}</small></span><button type="button" class="btn min" data-acao="a02UsarGrupo" data-g="${esc(x.g.id)}">Usar este grupo</button></div>`).join('')}</div>`}
+function a02HtmlRepo(r){const u=un(r.unidade||'unidade');const L=[];const sd=r.id&&ITEM(r.id)?estI(r.id).saldo:null;
+ if(!a02Num(r.minimo)&&!a02Num(r.maximo)&&!a02Num(r.prazoRep))return '<span class="ajuda">Nada definido: o sistema não avisa quando este produto estiver acabando. Preencha o estoque mínimo para ser avisado.</span>';
+ L.push(a02Num(r.minimo)?`Avisa quando o saldo ficar <b>abaixo de ${esc(fQtd(+r.minimo))} ${esc(u)}</b>.`:'Sem estoque mínimo: não há aviso de produto acabando.');
+ if(a02Num(r.maximo))L.push(`Ao comprar, vale chegar até <b>${esc(fQtd(+r.maximo))} ${esc(u)}</b>.`);
+ if(a02Num(r.prazoRep))L.push(`O fornecedor leva <b>${esc(String(+r.prazoRep))} dia(s)</b> para entregar.`);
+ if(a02Num(r.minimo)&&a02Num(r.maximo)&&+r.maximo<+r.minimo)L.push('<b style="color:#B42318">O máximo está menor que o mínimo: corrija.</b>');
+ if(sd!=null)L.push(a02Num(r.minimo)?(sd<+r.minimo?`Hoje tem ${esc(fQtd(sd))} ${esc(u)}: <b>já está abaixo do mínimo</b>.`:`Hoje tem ${esc(fQtd(sd))} ${esc(u)}: acima do mínimo.`):`Hoje tem ${esc(fQtd(sd))} ${esc(u)}.`);
+ return '<div class="alm02-repo">'+L.join(' ')+'</div>'}
+window.ACOES_FORM=window.ACOES_FORM||{};
+window.ACOES_FORM.a02Ficha=({t})=>{if(t&&t.dataset.id)fichaPr(t.dataset.id)};
+window.ACOES_FORM.a02UsarGrupo=({st,M,t,refrescar})=>{const g=GRUPO(t&&t.dataset.g);if(!g)return;st.grupoId=g.id;if(M.aoMudar)M.aoMudar(st,'grupoId');refrescar();if(typeof GAV!=='undefined'&&GAV)GAV.sujo=true};
+window.ACOES_FORM.a02Foto=async({st,refrescar})=>{
+ if(!APP.assets){toast(APP.modo==='local'?'A foto só funciona na versão publicada, com armazenamento em nuvem.':'Seu acesso não permite enviar fotos.','erro');return}
+ const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.setAttribute('capture','environment');inp.hidden=true;document.body.appendChild(inp);
+ const lim=()=>{try{inp.remove()}catch(e){}};inp.addEventListener('cancel',lim);
+ inp.onchange=async()=>{const f=inp.files&&inp.files[0];lim();if(!f)return;toast('Guardando a foto…');
+  try{st.foto=await subirFotoProduto(f);refrescar();if(typeof GAV!=='undefined'&&GAV)GAV.sujo=true;toast('Foto anexada. Toque em Salvar para guardar no cadastro.','ok')}
+  catch(err){console.warn('foto do produto',err);toast('A foto não foi guardada agora. Tente de novo.','erro')}};
+ inp.click()};
 MODS.almItens={titulo:'Itens do almoxarifado',sing:'item',ic:'livro',
  desc:'Peças, EPIs, ferramentas, material de produção, cozinha, limpeza e escritório. O código é automático pela categoria (PEC-001, EPI-001…).',
  fields:[
   {k:'_cod',l:'Código',t:'calc',calc:r=>r.codigo||'gerado ao salvar, pela categoria',s:'Item'},
+  {k:'_foto',l:'Foto do produto',t:'html',vivo:1,w2:1,calc:a02HtmlFoto,botao:{txt:'Tirar ou trocar a foto',fn:'a02Foto'},s:'Item'},
   {k:'nome',l:'Nome do item',t:'txt',req:1,w2:1,aj:'Comece pelo nome e depois a medida ou o tipo. Ex.: Rolamento 6205 2RS; Luva de raspa cano longo.',s:'Item'},
+  {k:'_parec',l:'Produtos parecidos',t:'html',vivo:1,w2:1,sh:r=>a02ParecidosDe(r).length>0,calc:a02HtmlParec,s:'Item'},
   {k:'categoria',l:'Categoria',t:'sel',req:1,op:CAT_NOMES,s:'Item'},
-  {k:'grupoId',l:'Grupo de materiais',t:'sel',op:optsGrupos,aj:'Família do item dentro da categoria. Cadastre os grupos na aba Grupos de materiais.',s:'Item'},
+  {k:'grupoId',l:'Grupo de materiais',t:'sel',op:optsGrupos,aj:'Família do item dentro da categoria. Só aparecem os grupos que já existem; para criar um grupo novo, use a aba Grupos de materiais.',s:'Item'},
+  {k:'_sugG',l:'Grupo sugerido',t:'html',vivo:1,w2:1,sh:r=>!r.grupoId&&!!String(r.nome||'').trim()&&a02GrupoSug(r).length>0,calc:a02HtmlSugG,s:'Item'},
   {k:'unidade',l:'Unidade',t:'sel',req:1,op:UNIDS,aj:'O estoque é contado nesta unidade.',s:'Item'},
   {k:'tipoCoz',l:'Tipo (cozinha)',t:'sel',op:TIPOS_COZ,sh:r=>r.categoria==='Cozinha',s:'Item'},
   {k:'marca',l:'Marca',t:'lista',op:()=>[...new Set(DATA.almItens.map(i=>i.marca).filter(Boolean))].sort(),s:'Item'},
   {k:'refFab',l:'Código do fabricante ou de barras',t:'txt',aj:'O código que vem na embalagem ou na peça. Ajuda a não cadastrar o mesmo item duas vezes.',s:'Item'},
   {k:'especificacao',l:'Especificação',t:'txt',w2:1,aj:'Medidas, material, voltagem, aplicação. Ex.: 25 × 52 × 15 mm, blindado, para a maromba.',s:'Item'},
-  {k:'local',l:'Local de guarda',t:'lista',op:locaisAlm,aj:'Ex.: prateleira B3, armário 2.',s:'Item'},
-  {k:'minimo',l:'Estoque mínimo',t:'num',aj:'Abaixo disso, o sistema avisa. Em branco: sem aviso.',s:'Reposição'},
-  {k:'maximo',l:'Estoque máximo',t:'num',aj:'Até quanto comprar. Em branco: o sistema sugere um mês de consumo acima do ponto de reposição.',s:'Reposição'},
-  {k:'prazoRep',l:'Prazo de reposição (dias)',t:'num',aj:'Quantos dias o fornecedor leva para entregar. Com ele o sistema calcula quando pedir.',s:'Reposição'},
+  {k:'local',l:'Local de guarda',t:'lista',op:()=>a02Locais('').map(x=>x.nome),aj:'Onde o produto fica guardado. Escolha um local que já existe na lista ou escreva um novo. Ex.: prateleira B3, armário 2.',s:'Item'},
+  {k:'duplicadoDe',l:'Repetido de (o cadastro certo)',t:'sel',op:r=>optsItens(i=>escI(i)===escI(r)&&i.id!==r.id,r&&r.duplicadoDe),sh:r=>!!r.duplicadoDe,aj:'Este produto foi marcado como repetido. Para tirar a marca, deixe em branco. O saldo só passa para o cadastro certo pelo botão “Cadastro duplicado” da ficha.',s:'Item'},
+  {k:'minimo',l:'Estoque mínimo',t:'num',aj:'Abaixo disso, o sistema avisa. Em branco: sem aviso. Não pode ser negativo.',s:'Reposição'},
+  {k:'maximo',l:'Estoque máximo',t:'num',aj:'Até quanto comprar. Precisa ser maior que zero e não pode ser menor que o mínimo. Em branco: o sistema sugere um mês de consumo acima do ponto de reposição.',s:'Reposição'},
+  {k:'prazoRep',l:'Prazo de reposição (dias)',t:'num',aj:'Quantos dias o fornecedor leva para entregar (número inteiro, zero ou mais). Com ele o sistema calcula quando pedir.',s:'Reposição'},
+  {k:'_repo',l:'Como fica o aviso',t:'html',vivo:1,w2:1,calc:a02HtmlRepo,s:'Reposição'},
   {k:'fornecedorId',l:'Fornecedor habitual',t:'sel',op:()=>optsFornA(),s:'Reposição'},
   {k:'custoRef',l:'Custo de referência',t:'moeda',aj:'Preço aproximado de uma unidade. Só vale enquanto o item não tiver entrada com preço (saldo inicial que veio da contagem).',s:'Reposição'},
   {k:'ca',l:'Nº do CA (certificado de aprovação)',t:'txt',sh:r=>r.categoria==='EPI',s:'EPI'},
@@ -22508,7 +22606,9 @@ MODS.almItens={titulo:'Itens do almoxarifado',sing:'item',ic:'livro',
   {k:'unidade',l:'Unidade'},{k:'_s',l:'Saldo',t:'num',v:r=>esc(fQtd(estI(r.id).saldo)),o:r=>estI(r.id).saldo},
   {k:'_cm',l:'Custo médio',t:'moeda',v:r=>esc(fMoeda(estI(r.id).cm)),o:r=>estI(r.id).cm},{k:'_v',l:'Valor em estoque',t:'moeda',v:r=>esc(fMoeda(estI(r.id).valor)),o:r=>estI(r.id).valor},
   {k:'_sit',l:'Situação',v:tagIt,o:r=>sitItem(r)}],
- filtros:[{k:'categoria',l:'Categoria',op:CAT_NOMES},{k:'grupoId',l:'Grupo',op:optsGrupos},{k:'_sit',l:'Situação',op:['Com saldo','Sem saldo','Abaixo do mínimo','Inativo'],fn:(r,v)=>sitItem(r)===v}],
+ filtros:[{k:'categoria',l:'Categoria',op:CAT_NOMES},{k:'grupoId',l:'Grupo',op:optsGrupos},{k:'_sit',l:'Situação',op:['Com saldo','Sem saldo','Abaixo do mínimo','Inativo'],fn:(r,v)=>sitItem(r)===v},
+  {k:'_cad',l:'Cadastro',op:[['semgrupo','Sem grupo'],['semfoto','Sem foto'],['semlocal','Sem local de guarda'],['incompleto','Cadastro incompleto'],['semmin','Sem estoque mínimo'],['rep','Parecem repetidos'],['marcado','Marcados como repetidos']],
+   fn:(r,v)=>v==='semgrupo'?!(r.grupoId&&GRUPO(r.grupoId)):v==='semfoto'?!temFotoI(r):v==='semlocal'?!String(r.local||'').trim():v==='incompleto'?a02Faltas(r).length>0:v==='semmin'?!temMin(r):v==='rep'?a02ParDe(r.id).length>0:v==='marcado'?!!r.duplicadoDe:true}],
  ordem:['codigo','asc'],semExcluir:true,
  padrao:()=>({categoria:'',grupoId:'',unidade:'unidade',ativo:true,minimo:'',maximo:'',prazoRep:'',custoRef:'',marca:'',refFab:'',especificacao:'',ca:'',caValidade:'',tipoCoz:'',local:'',fornecedorId:''}),
  aoMudar(st,k){fixAtivo(st,k);if(k==='categoria'&&st.categoria==='Cozinha'&&!st.local)st.local='Cozinha';
@@ -22516,18 +22616,27 @@ MODS.almItens={titulo:'Itens do almoxarifado',sing:'item',ic:'livro',
   if(k==='categoria'&&st.grupoId){const g=GRUPO(st.grupoId);if(g&&g.categoria!==st.categoria)st.grupoId=''}},
  validar(st){const e={};const n=normT(st.nome);
   /* V172: o mesmo nome com outra marca é outro produto (cadastro separado); repetido é o mesmo nome com a mesma marca */
-  if(n){const mb=normT(st.marca||'');const d=DATA.almItens.find(x=>x.id!==st.id&&normT(x.nome)===n&&x.categoria===st.categoria&&normT(x.marca||'')===mb);
+  /* alm02: o produto que já foi marcado como repetido de outro pode ser corrigido (grupo, local, foto…) sem cair neste aviso */
+  if(n&&!st.duplicadoDe){const mb=normT(st.marca||'');const d=DATA.almItens.find(x=>x.id!==st.id&&normT(x.nome)===n&&x.categoria===st.categoria&&normT(x.marca||'')===mb);
    if(d)e.nome='Já existe este item nesta categoria'+(mb?', da mesma marca':'')+': '+rotItemM(d)+'.'+(mb?'':' Se for de outra marca, escreva a marca.')}
-  if(st.minimo!==''&&st.minimo!=null&&!(+st.minimo>=0))e.minimo='Não pode ser negativo.';
-  const nv=x=>x!==''&&x!=null&&!isNaN(+x);
-  if(nv(st.maximo)&&!(+st.maximo>0))e.maximo='Informe um número maior que zero ou deixe em branco.';else if(nv(st.maximo)&&nv(st.minimo)&&+st.maximo<+st.minimo)e.maximo='O máximo não pode ser menor que o mínimo.';
-  if(nv(st.prazoRep)&&!(+st.prazoRep>=0))e.prazoRep='Não pode ser negativo.';
+  /* alm02: mínimo, máximo e prazo de reposição: só números, nunca negativos, mínimo menor ou igual ao máximo, prazo em dias inteiros */
+  const pr=x=>x!==''&&x!=null;const nv=x=>pr(x)&&!isNaN(+x);
+  if(pr(st.minimo)){if(!nv(st.minimo))e.minimo='Use só números.';else if(+st.minimo<0)e.minimo='Não pode ser negativo.'}
+  if(pr(st.maximo)){if(!nv(st.maximo))e.maximo='Use só números.';else if(+st.maximo<0)e.maximo='Não pode ser negativo.';else if(!(+st.maximo>0))e.maximo='Informe um número maior que zero ou deixe em branco.';
+   else if(nv(st.minimo)&&+st.minimo>=0&&+st.maximo<+st.minimo)e.maximo='O máximo ('+fQtd(+st.maximo)+') não pode ser menor que o mínimo ('+fQtd(+st.minimo)+').'}
+  if(pr(st.prazoRep)){if(!nv(st.prazoRep))e.prazoRep='Use só números.';else if(+st.prazoRep<0)e.prazoRep='Não pode ser negativo.';else if(!Number.isInteger(+st.prazoRep))e.prazoRep='Use dias inteiros, por exemplo 7.'}
   if(nv(st.custoRef)&&+st.custoRef<0)e.custoRef='Não pode ser negativo.';
+  if(st.duplicadoDe&&st.duplicadoDe===st.id)e.duplicadoDe='O produto não pode ser repetido dele mesmo.';
   if(st.grupoId){const g=GRUPO(st.grupoId);if(g&&st.categoria&&g.categoria!==st.categoria)e.grupoId='Este grupo é da categoria '+g.categoria+'.'}
-  const rf=normT(st.refFab);if(rf){const d=DATA.almItens.find(x=>x.id!==st.id&&normT(x.refFab)===rf);if(d)e.refFab='Já existe item com este código: '+rotItem(d)+'.'}
+  const rf=normT(st.refFab);if(rf&&!st.duplicadoDe){const d=DATA.almItens.find(x=>x.id!==st.id&&normT(x.refFab)===rf);if(d)e.refFab='Já existe item com este código: '+rotItem(d)+'.'}
   if(st.categoria==='EPI'&&st.caValidade&&st.caValidade<hoje())e._aviso='A validade do CA já passou ('+fData(st.caValidade)+'). Salvar assim mesmo?';
+  /* alm02: produto NOVO com nome parecido com outro já cadastrado: só avisa (a marca diferente continua sendo produto diferente) */
+  if(!Object.keys(e).length&&!e._aviso&&!DATA.almItens.some(x=>x.id===st.id)){const pc=a02ParecidosDe(st);if(pc.length)e._aviso='Já existe cadastro parecido: '+pc.slice(0,3).map(x=>rotItemM(x.i)).join('; ')+'. Confira se não é o mesmo produto. Salvar assim mesmo?'}
   return e},
+ rotulos:{foto:'Foto do produto',duplicadoDe:'Repetido de',naoRepetidoCom:'Não é repetido de'},
+ buscaExtra:r=>[r.marca,r.refFab,r.especificacao,r.local,nomeGrupo(r.grupoId)].filter(Boolean).join(' '),
  preparar(rec,novo){rec.nome=String(rec.nome||'').trim();rec.minimo=rec.minimo===''||rec.minimo==null||isNaN(+rec.minimo)?null:+rec.minimo;rec.ativo=rec.ativo!==false&&rec.ativo!=='false';
+  rec.local=a02LocalCanon(rec.local);
   ['maximo','prazoRep','custoRef'].forEach(k=>{rec[k]=rec[k]===''||rec[k]==null||isNaN(+rec[k])?null:+rec[k]});['marca','refFab','especificacao'].forEach(k=>{rec[k]=String(rec[k]||'').trim()});if(!rec.grupoId)rec.grupoId='';
   if(rec.categoria!=='EPI'){rec.ca='';rec.caValidade=''}if(rec.categoria!=='Cozinha')rec.tipoCoz='';if(!rec.codigo)rec.codigo=proxCodigo(rec.categoria,rec.id)}};
 
@@ -22558,7 +22667,9 @@ MODS.almGrupos={titulo:'Grupos de materiais',sing:'grupo',ic:'caixa',
  padrao:()=>({categoria:'',local:'',ativo:true,obs:''}),
  aoMudar:fixAtivo,
  validar(st){const e={};const n=normT(st.nome);
-  if(n){const d=DATA.almGrupos.find(x=>x.id!==st.id&&normT(x.nome)===n&&x.categoria===st.categoria);if(d)e.nome='Já existe este grupo nesta categoria.'}
+  if(n){const d=DATA.almGrupos.find(x=>x.id!==st.id&&normT(x.nome)===n&&x.categoria===st.categoria);if(d)e.nome='Já existe este grupo nesta categoria.'
+   else{const pk=JB_BUSCA.pergunta(st.nome).join(' ');const q=pk&&DATA.almGrupos.find(x=>x.id!==st.id&&x.categoria===st.categoria&&JB_BUSCA.pergunta(x.nome).join(' ')===pk);
+    if(q&&!DATA.almGrupos.some(x=>x.id===st.id))e._aviso='Já existe o grupo “'+q.nome+'” nesta categoria (é quase o mesmo nome). Criar outro grupo mesmo assim?'}}
   const ant=GRUPO(st.id);if(ant&&ant.categoria!==st.categoria&&itensDoGrupo(st.id).length)e.categoria='O grupo já tem itens da categoria '+ant.categoria+'. Mude a categoria dos itens antes.';
   return e},
  preparar(rec){rec.nome=String(rec.nome||'').trim();rec.local=String(rec.local||'').trim();rec.ativo=rec.ativo!==false&&rec.ativo!=='false'}};
@@ -24387,11 +24498,11 @@ if(typeof IC==='object'){if(!IC.camera)IC.camera='<path d="M3.5 8.5h3.2l1.8-2.8h
  if(!IC.limpeza)IC.limpeza='<path d="M7.5 21h8.5a1 1 0 0 0 1-1v-5.6L15.2 10H8.8l-2.3 4.4V20a1 1 0 0 0 1 1z"/><path d="M9.5 10V6.5h5V10"/><path d="M9.5 6.5V4H16l1.6 2.2"/><path d="M9.5 8H7.2"/><path d="M20 3.8h.01M21.3 6h.01M20 8.2h.01"/>';
  if(!IC.filtro)IC.filtro='<path d="M4 5h16l-6.2 7.4V19l-3.6-1.8v-4.8z"/>';
  if(!IC.imprimir)IC.imprimir='<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>'}
-const UPR={aba:'prod',q:'',grp:'',sit:'',n:60,qm:'',tm:'',de:'',ate:'',nm:50,ultSetor:'',ultQuem:'',ultMot:''};
+const UPR={aba:'prod',q:'',grp:'',sit:'',cad:'',gv:'g',n:60,qm:'',tm:'',de:'',ate:'',nm:50,ultSetor:'',ultQuem:'',ultMot:''};
 /* V146: a Cozinha usa a mesma tela, com os próprios filtros e a própria memória */
-const UPZ={aba:'prod',q:'',grp:'',sit:'',n:60,qm:'',tm:'',de:'',ate:'',nm:50,ultSetor:'Cozinha',ultQuem:'',ultMot:''};
+const UPZ={aba:'prod',q:'',grp:'',sit:'',cad:'',gv:'g',n:60,qm:'',tm:'',de:'',ate:'',nm:50,ultSetor:'Cozinha',ultQuem:'',ultMot:''};
 /* V148: a Limpeza também (tela própria, filtros e memória próprios) */
-const UPL={aba:'prod',q:'',grp:'',sit:'',n:60,qm:'',tm:'',de:'',ate:'',nm:50,ultSetor:'',ultQuem:'',ultMot:''};
+const UPL={aba:'prod',q:'',grp:'',sit:'',cad:'',gv:'g',n:60,qm:'',tm:'',de:'',ate:'',nm:50,ultSetor:'',ultQuem:'',ultMot:''};
 let ESC='alm';const UXP=e=>({coz:UPZ,lim:UPL})[e||ESC]||UPR;
 const escDe=id=>{const i=ITEM(id);return i?escI(i):ESC};
 const NOME_ESC={alm:'Almoxarifado',coz:'Cozinha',lim:'Limpeza'};
@@ -24503,7 +24614,7 @@ function telaEstPr(c,sc){
   `<div class="apr-abas" role="tablist">${[['prod','Produtos'],['grp',coz?'Tipos e grupos':'Grupos'],['lanc','Lançamentos']].map(([k,l])=>`<button type="button" role="tab" data-aba="${k}" class="${U.aba===k?'on':''}" aria-selected="${U.aba===k}">${l}</button>`).join('')}</div><div id="prCp"></div>`;
  const cp=$('#prCp',c);
  $$('[data-aba]',c).forEach(b=>b.onclick=()=>{U.aba=b.dataset.aba;renderTela()});
- {const sv=$('[data-sv]',c);sv.onclick=()=>{U.aba='prod';U.sit='Sem valor';U.grp='';U.n=60;renderTela()};sv.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();sv.onclick()}}}
+ {const sv=$('[data-sv]',c);sv.onclick=()=>{U.aba='prod';U.sit='Sem valor';U.grp='';U.cad='';U.n=60;renderTela()};sv.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();sv.onclick()}}}
  if($('#prFoto',c))$('#prFoto',c).onclick=()=>modalFotoPr({sc});
  if($('#prSai',c))$('#prSai',c).onclick=()=>modalLancPr('saida');
  if($('#prEnt',c))$('#prEnt',c).onclick=()=>modalLancPr('entrada');
@@ -24519,7 +24630,8 @@ function bateGrpPr(i,g){if(!g)return true;if(g.startsWith('c:'))return i.categor
    grupo, local, os nomes com que ele veio nas notas e, se for do Combustível, o nome do produto de lá */
 let TOK_I=new WeakMap(),TOK_B=null;
 function textoBuscaItem(i){const ap=Array.isArray(i.apelidos)?i.apelidos.map(a=>a&&a.n).filter(Boolean):[];const xc=cmbInfo(i);
- return [i.codigo,i.nome,i.marca,i.refFab,i.especificacao,i.local,nomeGrupo(i.grupoId),i.categoria,i.tipoCoz,...ap,xc&&xc.p?xc.p.nome:''].filter(Boolean).join(' ')}
+ const cd=String(i.codigo||'');const cdj=cd.replace(/[^A-Za-z0-9]/g,''),cdz=cd.replace(/^([A-Za-z]+)-?0*(\d+)$/,'$1$2');   /* alm02: "pec034" e "pec34" também acham PEC-034 */
+ return [i.codigo,cdj!==cd?cdj:'',cdz!==cd&&cdz!==cdj?cdz:'',i.nome,i.marca,i.refFab,i.especificacao,i.local,nomeGrupo(i.grupoId),i.categoria,i.tipoCoz,...ap,xc&&xc.p?xc.p.nome:''].filter(Boolean).join(' ')}
 const tokItem=i=>{if(TOK_B!==DATA.alm){TOK_B=DATA.alm;TOK_I=new WeakMap()}let t=TOK_I.get(i);if(!t){t=JB_BUSCA.toks(textoBuscaItem(i));TOK_I.set(i,t)}return t};
 /* V176: a busca não achou aqui, mas o produto está em outro estoque (Cozinha, Limpeza ou Almoxarifado) */
 const ROTA_ESC={alm:'#/almProdutos',coz:'#/almCozinha',lim:'#/almLimpeza'};
@@ -24530,7 +24642,7 @@ function achadoNoutroPr(sc,q){const Q=JB_BUSCA.pergunta(q);if(!Q.length)return '
    Além da busca, do grupo e da situação: foto, valor, unidade, categoria, marca, faixa de saldo e de valor em
    estoque, data do cadastro, movimentação (entrou/saiu nos últimos dias, nunca saiu), ligação com o Combustível
    e a ordem da lista. Só filtra o que já existe: nada é gravado. */
-const FPR0=()=>({foto:'',val:'',un:'',cat:'',marca:'',smin:'',smax:'',vmin:'',vmax:'',cde:'',cate:'',mov:'',lig:'',ord:''});
+const FPR0=()=>({foto:'',val:'',un:'',cat:'',marca:'',loc:'',rep:'',smin:'',smax:'',vmin:'',vmax:'',cde:'',cate:'',mov:'',lig:'',ord:''});
 const fPr=U=>U.f||(U.f=FPR0());
 const nFPr=U=>{const f=fPr(U);return Object.keys(FPR0()).filter(k=>f[k]!=='').length};
 const saldoVis=i=>{const xc=cmbInfo(i);const e=estI(i.id);return xc?r3(xc.saldo+e.saldo):e.saldo};
@@ -24538,7 +24650,7 @@ const valorVis=i=>{const xc=cmbInfo(i);const e=estI(i.id);return xc?r2((xc.valor
 const dataCadI=i=>String(i.data||i.criadoEm||i.createdAt||'').slice(0,10);
 const diasAtras=n=>{const d=new Date(hoje()+'T12:00:00');d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)};
 const MOV_PR=[['s7','Saiu nos últimos 7 dias'],['s30','Saiu nos últimos 30 dias'],['e7','Entrou nos últimos 7 dias'],['e30','Entrou nos últimos 30 dias'],['ns','Nunca saiu'],['p30','Parado há mais de 30 dias']];
-const ORD_PR=[['','Nome (A a Z)'],['cod','Código'],['smaior','Maior saldo'],['smenor','Menor saldo'],['vmaior','Maior valor em estoque'],['novo','Cadastro mais recente'],['velho','Cadastro mais antigo'],['usai','Saída mais recente']];
+const ORD_PR=[['','Nome (A a Z)'],['cod','Código'],['local','Local de guarda'],['smaior','Maior saldo'],['smenor','Menor saldo'],['vmaior','Maior valor em estoque'],['novo','Cadastro mais recente'],['velho','Cadastro mais antigo'],['usai','Saída mais recente']];
 const numF=v=>v===''||v==null||isNaN(+v)?null:+v;
 function bateFPr(i,f){
  if(f.foto&&(f.foto==='com')!==temFotoI(i))return false;
@@ -24547,6 +24659,8 @@ function bateFPr(i,f){
  if(f.cat&&i.categoria!==f.cat)return false;
  if(f.marca&&(f.marca==='-'?!!String(i.marca||'').trim():String(i.marca||'').trim()!==f.marca))return false;
  if(f.lig&&(f.lig==='sim')!==!!cmbInfo(i))return false;
+ if(f.loc){const l=String(i.local||'').trim();if(f.loc==='-'?!!l:normT(l)!==normT(f.loc))return false}
+ if(f.rep&&(f.rep==='semmin'?temMin(i):f.rep==='commin'?!temMin(i):f.rep==='semmax'?+i.maximo>0:+i.prazoRep>0))return false;
  const sd=saldoVis(i),vl=valorVis(i);
  if(numF(f.smin)!=null&&!(sd>=+f.smin))return false;if(numF(f.smax)!=null&&!(sd<=+f.smax))return false;
  if(numF(f.vmin)!=null&&!(vl>=+f.vmin))return false;if(numF(f.vmax)!=null&&!(vl<=+f.vmax))return false;
@@ -24557,7 +24671,8 @@ function bateFPr(i,f){
   if(f.mov==='ns'&&us)return false;
   if(f.mov==='p30'){const u=[us,ue,dc].filter(Boolean).sort().pop()||'';if(u&&u>=diasAtras(30))return false}}
  return true}
-function ordPr(L,o){const k={cod:(a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}),
+const a02Ordl=i=>String(i.local||'').trim()?normT(i.local):'\uffff';
+function ordPr(L,o){const k={cod:(a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}),local:(a,b)=>a02Ordl(a).localeCompare(a02Ordl(b),'pt-BR',{numeric:true}),
  smaior:(a,b)=>saldoVis(b)-saldoVis(a),smenor:(a,b)=>saldoVis(a)-saldoVis(b),vmaior:(a,b)=>valorVis(b)-valorVis(a),
  novo:(a,b)=>dataCadI(b).localeCompare(dataCadI(a)),velho:(a,b)=>dataCadI(a).localeCompare(dataCadI(b)),
  usai:(a,b)=>String(estI(b.id).ultSai||'').localeCompare(String(estI(a.id).ultSai||''))}[o];
@@ -24566,19 +24681,24 @@ function rotFPr(f){const o=[];const m=(a,b,fm)=>a!==''&&b!==''?fm(a)+' a '+fm(b)
  if(f.foto)o.push(['foto',f.foto==='com'?'Com foto':'Sem foto']);if(f.val)o.push(['val',f.val==='com'?'Com valor':'Sem valor']);
  if(f.un)o.push(['un','Unidade: '+un(f.un)]);if(f.cat)o.push(['cat',f.cat]);if(f.marca)o.push(['marca',f.marca==='-'?'Sem marca':'Marca: '+f.marca]);
  if(f.lig)o.push(['lig',f.lig==='sim'?'Ligado ao Combustível':'Não ligado ao Combustível']);
+ if(f.loc)o.push(['loc',f.loc==='-'?'Sem local de guarda':'Local: '+f.loc]);
+ if(f.rep)o.push(['rep',({semmin:'Sem estoque mínimo',commin:'Com estoque mínimo',semmax:'Sem estoque máximo',semprazo:'Sem prazo de reposição'})[f.rep]||'']);
  if(f.smin!==''||f.smax!=='')o.push(['s','Saldo '+m(f.smin,f.smax,fQtd)]);
  if(f.vmin!==''||f.vmax!=='')o.push(['v','Valor '+m(f.vmin,f.vmax,fMoeda)]);
  if(f.cde||f.cate)o.push(['c','Cadastrado '+(f.cde&&f.cate?'de '+fData(f.cde)+' a '+fData(f.cate):f.cde?'desde '+fData(f.cde):'até '+fData(f.cate))]);
  if(f.mov)o.push(['mov',(MOV_PR.find(x=>x[0]===f.mov)||['',''])[1]]);
  if(f.ord)o.push(['ord','Ordem: '+(ORD_PR.find(x=>x[0]===f.ord)||['',''])[1]]);
  return o}
+const CAD_PR={semgrupo:'Sem grupo',semfoto:'Sem foto',semlocal:'Sem local de guarda',incompleto:'Cadastro incompleto',rep:'Parecem repetidos',marcado:'Marcados como repetidos'};
+function a02BateCad(i,c){if(!c||c==='marcado')return true;if(c==='semlocal')return !String(i.local||'').trim();if(c==='incompleto')return a02Faltas(i).length>0;if(c==='rep')return a02ParDe(i.id).length>0;return true}
 function filtraProdPr(sc){const U=UXP(sc);const Q=JB_BUSCA.pergunta(U.q);const f=fPr(U);
- const L=ordPr(DATA.almItens.filter(i=>{if(!doEsc(i,sc))return false;if(U.sit==='Inativo'?ativo(i):!ativo(i))return false;
+ const L=ordPr(DATA.almItens.filter(i=>{if(!doEsc(i,sc))return false;if(U.cad==='marcado'){if(!i.duplicadoDe)return false}else if(U.sit==='Inativo'?ativo(i):!ativo(i))return false;
+  if(!a02BateCad(i,U.cad))return false;
   if(!bateGrpPr(i,U.grp))return false;
   if(U.sit&&U.sit!=='Inativo'&&(U.sit==='Repor agora'?!(repI(i).comprar>0):U.sit==='Sem valor'?!semValorI(i):U.sit==='Sem foto'?temFotoI(i):sitItem(i)!==U.sit))return false;
   if(!bateFPr(i,f))return false;
   return !Q.length||JB_BUSCA.bateT(Q,tokItem(i))}).sort(ordNomePr),f.ord);
- const fl=[U.q.trim()?'busca “'+U.q.trim()+'”':'',rotGrpPr(U.grp),U.sit,...rotFPr(f).map(x=>x[1])].filter(Boolean).join(' · ');
+ const fl=[U.q.trim()?'busca “'+U.q.trim()+'”':'',rotGrpPr(U.grp),U.sit,CAD_PR[U.cad]||'',...rotFPr(f).map(x=>x[1])].filter(Boolean).join(' · ');
  return{L,f:fl}}
 /* o painel “Mais filtros”: abre e fecha; o que muda aplica na hora */
 function painelFPr(sc){const U=UXP(sc);const f=fPr(U);const fixa=CAT_ESC[sc]||'';
@@ -24595,6 +24715,8 @@ function painelFPr(sc){const U=UXP(sc);const f=fPr(U);const fixa=CAT_ESC[sc]||''
   ${sel('un','Unidade',uns.map(u=>[u,un(u)===u?u:un(u)+' ('+u+')']),'Todas as unidades')}
   ${cats.length?sel('cat','Categoria',cats,'Todas as categorias'):''}
   ${sel('marca','Marca',[['-','Sem marca'],...mcs],'Todas as marcas')}
+  ${sel('loc','Local de guarda',[['-','Sem local de guarda'],...a02Locais(sc).map(x=>[x.nome,x.nome+' ('+x.n+')'])],'Todos os locais')}
+  ${sel('rep','Estoque mínimo e máximo',[['semmin','Sem estoque mínimo'],['commin','Com estoque mínimo'],['semmax','Sem estoque máximo'],['semprazo','Sem prazo de reposição']],'Qualquer situação')}
   ${sel('mov','Movimentação',MOV_PR,'Qualquer movimentação')}
   ${!fixa&&xs.some(i=>cmbInfo(i))?sel('lig','Combustível',[['sim','Ligados ao Combustível'],['nao','Não ligados']],'Ligados ou não'):''}
   ${sel('ord','Ordenar por',ORD_PR.slice(1),'Nome (A a Z)')}
@@ -24606,23 +24728,29 @@ function abaProdPr(cp,P,sc){
  const U=UXP(sc);const coz=sc==='coz';const fixa=CAT_ESC[sc]||'';
  const gs=DATA.almGrupos.filter(g=>ativo(g)&&escCat(g.categoria)===sc).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
  const cats=fixa?[]:CAT_NOMES.filter(x=>escCat(x)==='alm');
- cp.innerHTML=`<div class="apr-filtros"><input type="search" id="prQ" placeholder="Pesquisar produto, código, marca ou local" value="${esc(U.q)}" aria-label="Pesquisar produto" autocomplete="off">
+ /* alm02: contadores clicáveis do cadastro (o que falta e o que parece repetido). Tocar filtra a lista; tocar de novo tira o filtro. */
+ const K=a02Cont(sc);const ciCad=[['semgrupo','Sem grupo',K.semgrupo,U.grp==='g:'],['semfoto','Sem foto',K.semfoto,U.sit==='Sem foto'],['semlocal','Sem local',K.semlocal,U.cad==='semlocal'],['incompleto','Cadastro incompleto',K.incompleto,U.cad==='incompleto'],
+  ...(K.rep?[['rep','Parecem repetidos',K.rep,U.cad==='rep']]:[]),...(K.marcado?[['marcado','Marcados como repetidos',K.marcado,U.cad==='marcado']]:[])];
+ cp.innerHTML=`<div class="apr-chips alm02-cad" id="a02Cad" role="group" aria-label="Conferir o cadastro dos produtos"><span class="alm02-cad-t">Conferir o cadastro:</span>${ciCad.map(([k,l,n,on])=>`<button type="button" data-a02c="${k}" class="${on?'on':''}${n?'':' zero'}" aria-pressed="${on}">${esc(l)} <b>${esc(String(n))}</b></button>`).join('')}</div>
+  <div class="apr-filtros"><input type="search" id="prQ" placeholder="Pesquisar por nome, código, marca, grupo, categoria ou local" value="${esc(U.q)}" aria-label="Pesquisar produto" autocomplete="off">
   <select id="prG" aria-label="Grupo"><option value="">${coz?'Todos os tipos e grupos':'Todos os grupos'}</option>${coz?`<optgroup label="Tipos">${TIPOS_COZ.map(x=>`<option value="t:${esc(x)}" ${U.grp==='t:'+x?'selected':''}>${esc(x)}</option>`).join('')}<option value="t:" ${U.grp==='t:'?'selected':''}>Sem tipo</option></optgroup>`:''}${gs.length?`<optgroup label="Grupos">${gs.map(g=>`<option value="g:${esc(g.id)}" ${U.grp==='g:'+g.id?'selected':''}>${esc(g.nome)}</option>`).join('')}<option value="g:" ${U.grp==='g:'?'selected':''}>Sem grupo</option></optgroup>`:''}${cats.length?`<optgroup label="Categorias">${cats.map(x=>`<option value="c:${esc(x)}" ${U.grp==='c:'+x?'selected':''}>${esc(x)}</option>`).join('')}</optgroup>`:''}</select>
   <select id="prS" aria-label="Situação"><option value="">Todas as situações</option>${optH(SIT_PR,U.sit)}</select>
-  <button type="button" class="btn apr-fbt${nFPr(U)?' on':''}" id="prFb" aria-expanded="${!!U.fAb}" aria-controls="prFp">${ic('filtro')}Mais filtros${nFPr(U)?' ('+nFPr(U)+')':''}</button></div>
+  <button type="button" class="btn apr-fbt${nFPr(U)?' on':''}" id="prFb" aria-expanded="${!!U.fAb}" aria-controls="prFp">${ic('filtro')}Mais filtros${nFPr(U)?' ('+nFPr(U)+')':''}</button>${P.edI?`<button type="button" class="btn" id="a02Org" aria-haspopup="menu">${ic('editar')}Organizar o cadastro ▾</button>`:''}</div>
   ${painelFPr(sc)}
-  ${U.grp||U.sit||nFPr(U)?`<div class="apr-ativos">${U.grp?`<button type="button" class="apr-chip" data-xg aria-label="Tirar o filtro">${esc(rotGrpPr(U.grp).replace(/^./,x=>x.toUpperCase()))}${ic('fechar')}</button>`:''}${U.sit?`<button type="button" class="apr-chip" data-xs aria-label="Tirar o filtro">${esc(U.sit)}${ic('fechar')}</button>`:''}${rotFPr(fPr(U)).map(([k,l])=>`<button type="button" class="apr-chip" data-xf="${esc(k)}" aria-label="Tirar o filtro">${esc(l)}${ic('fechar')}</button>`).join('')}${(U.grp||U.sit?1:0)+nFPr(U)>1?`<button type="button" class="apr-chip apr-chip-l" data-fpl>Limpar tudo</button>`:''}</div>`:''}
+  ${U.grp||U.sit||U.cad||nFPr(U)?`<div class="apr-ativos">${U.cad?`<button type="button" class="apr-chip" data-xc aria-label="Tirar o filtro">${esc(CAD_PR[U.cad]||'')}${ic('fechar')}</button>`:''}${U.grp?`<button type="button" class="apr-chip" data-xg aria-label="Tirar o filtro">${esc(rotGrpPr(U.grp).replace(/^./,x=>x.toUpperCase()))}${ic('fechar')}</button>`:''}${U.sit?`<button type="button" class="apr-chip" data-xs aria-label="Tirar o filtro">${esc(U.sit)}${ic('fechar')}</button>`:''}${rotFPr(fPr(U)).map(([k,l])=>`<button type="button" class="apr-chip" data-xf="${esc(k)}" aria-label="Tirar o filtro">${esc(l)}${ic('fechar')}</button>`).join('')}${(U.grp?1:0)+(U.sit?1:0)+(U.cad?1:0)+nFPr(U)>1?`<button type="button" class="apr-chip apr-chip-l" data-fpl>Limpar tudo</button>`:''}</div>`:''}
   <p class="apr-cont" id="prCt"></p>
   <div class="apr-lista" id="prL"></div><button type="button" class="btn apr-mais" id="prM" hidden>Mostrar mais</button>`;
  const pinta=()=>{const {L}=filtraProdPr(sc);const el=$('#prL',cp);const tem=DATA.almItens.some(i=>doEsc(i,sc));
   el.innerHTML=L.length?L.slice(0,U.n).map(i=>{const e=estI(i.id);const s=sitItem(i);const sv=ativo(i)&&semValorI(i);const xc=cmbInfo(i);
    return `<div class="apr-card${s==='Abaixo do mínimo'?' baixo':(xc?xc.saldo+e.saldo:e.saldo)<=0?' zero':''}"><button type="button" class="apr-ft" data-ver="${esc(i.id)}" aria-label="Ver ${esc(i.nome)}">${fotoPr(i)||ic(IC_ESC[sc])}</button>
-    <button type="button" class="apr-tx" data-ver="${esc(i.id)}"><b>${esc(i.nome)}</b><small>${esc([i.codigo,i.marca,nomeGrupo(i.grupoId)||(coz?i.tipoCoz:fixa?'':i.categoria),i.local].filter(Boolean).join(' · '))}</small>${s==='Abaixo do mínimo'?'<em class="apr-al">Abaixo do mínimo</em>':''}${sv?'<em class="apr-sv">Sem valor</em>':''}</button>
+    <button type="button" class="apr-tx" data-ver="${esc(i.id)}"><b>${esc(i.nome)}</b><small>${esc([i.codigo,i.marca,nomeGrupo(i.grupoId)||(coz?i.tipoCoz:fixa?'':i.categoria),i.local].filter(Boolean).join(' · '))}</small>${s==='Abaixo do mínimo'?'<em class="apr-al">Abaixo do mínimo</em>':''}${sv?'<em class="apr-sv">Sem valor</em>':''}${a02MarcaCard(i,U)}</button>
     ${xc?`<div class="apr-sd apr-sd-cmb" title="No estoque do Setor de Combustível"><b>${esc(fQtd(xc.saldo))}</b><small>${esc(xc.un)} no Combustível</small><small>${xc.cm>0?esc(fMoeda(xc.valor)):'sem valor'}</small>${e.saldo>0?`<small>+ ${esc(fQtd(e.saldo)+' '+un(i.unidade))} aqui</small>`:''}</div>`:`<div class="apr-sd"><b>${esc(fQtd(e.saldo))}</b><small>${esc(un(i.unidade))}</small><small>${sv?'sem valor':esc(fMoeda(e.valor))}</small></div>`}
     <div class="apr-bt">${sv&&P.edI?`<button type="button" class="btn min apr-pv" data-pv="${esc(i.id)}">${ic('moeda')}Pôr valor</button>`:''}${P.edS&&ativo(i)?(xc?`<button type="button" class="btn min" data-saicmb="${esc(i.id)}" ${xc.saldo>0?'':'disabled title="Sem saldo no Combustível"'}>${ic('saida')}Saída</button>`:`<button type="button" class="btn min" data-sai="${esc(i.id)}" ${e.disp>0?'':'disabled title="Sem saldo"'}>${ic('saida')}Saída</button>`):''}${P.edA&&ativo(i)?`<button type="button" class="btn min" data-ent="${esc(i.id)}">${ic('entrada')}Entrada</button>`:''}${P.edA||P.edI?`<button type="button" class="btn min" data-edp="${esc(i.id)}">${ic('editar')}Editar</button>`:''}${P.edA?`<button type="button" class="btn min perigo apr-exp" data-exp="${esc(i.id)}" title="Excluir" aria-label="Excluir ${esc(i.nome)}">${ic('lixo')}<span>Excluir</span></button>`:''}</div></div>`}).join('')
-   :noNada(tem?'Nenhum produto com estes filtros':(fixa?'Nenhum produto '+DO_ESC[sc]+' cadastrado ainda':'Nenhum produto cadastrado ainda'),tem?(U.sit==='Sem valor'?'Todos os produtos daqui já têm valor.':achadoNoutroPr(sc,U.q)):`<div class="vazio-acoes">${P.edI?`<button type="button" class="btn pri" data-foto>${ic('camera')}${fixa?'Cadastrar produto':'Cadastrar por foto'}</button>`:''}</div>`);
+   :noNada(tem?'Nenhum produto com estes filtros':(fixa?'Nenhum produto '+DO_ESC[sc]+' cadastrado ainda':'Nenhum produto cadastrado ainda'),tem?(U.sit==='Sem valor'?'Todos os produtos daqui já têm valor.':achadoNoutroPr(sc,U.q)+a02SugereBusca(sc,U.q)):`<div class="vazio-acoes">${P.edI?`<button type="button" class="btn pri" data-foto>${ic('camera')}${fixa?'Cadastrar produto':'Cadastrar por foto'}</button>`:''}</div>`);
   $$('[data-ver]',el).forEach(b=>b.onclick=()=>fichaPr(b.dataset.ver));
-  $$('[data-outro]',el).forEach(b=>b.onclick=()=>{const k=b.dataset.outro;const X=UXP(k);X.q=U.q;X.aba='prod';X.grp='';X.sit='';X.n=60;JBNAV.ir(ROTA_ESC[k])});
+  $$('[data-outro]',el).forEach(b=>b.onclick=()=>{const k=b.dataset.outro;const X=UXP(k);X.q=U.q;X.aba='prod';X.grp='';X.sit='';X.cad='';X.n=60;JBNAV.ir(ROTA_ESC[k])});
+  $$('[data-a02q]',el).forEach(b=>b.onclick=()=>{U.q=b.dataset.a02q;U.n=60;renderTela()});
+  $$('[data-a02ina]',el).forEach(b=>b.onclick=()=>{U.sit='Inativo';U.cad='';U.n=60;renderTela()});
   $$('[data-sai]',el).forEach(b=>b.onclick=()=>modalLancPr('saida',b.dataset.sai));
   $$('[data-saicmb]',el).forEach(b=>b.onclick=()=>saidaCmbPr(b.dataset.saicmb));
   $$('[data-ent]',el).forEach(b=>b.onclick=()=>modalLancPr('entrada',b.dataset.ent));
@@ -24637,12 +24765,16 @@ function abaProdPr(cp,P,sc){
  $('#prG',cp).onchange=e=>{U.grp=e.target.value;U.n=60;renderTela()};
  $('#prS',cp).onchange=e=>{U.sit=e.target.value;U.n=60;renderTela()};
  const xg=$('[data-xg]',cp);if(xg)xg.onclick=()=>{U.grp='';renderTela()};
+ const xc=$('[data-xc]',cp);if(xc)xc.onclick=()=>{U.cad='';U.n=60;renderTela()};
+ $$('[data-a02c]',cp).forEach(b=>b.onclick=()=>{const k=b.dataset.a02c;const on=k==='semgrupo'?U.grp==='g:':k==='semfoto'?U.sit==='Sem foto':U.cad===k;
+  U.grp='';U.sit='';U.cad='';if(!on){if(k==='semgrupo')U.grp='g:';else if(k==='semfoto')U.sit='Sem foto';else U.cad=k}U.n=60;renderTela()});
+ if($('#a02Org',cp))$('#a02Org',cp).onclick=()=>a02MenuOrganizar($('#a02Org',cp),sc);
  const xs=$('[data-xs]',cp);if(xs)xs.onclick=()=>{U.sit='';renderTela()};
  /* V190: Mais filtros */
  $('#prFb',cp).onclick=()=>{U.fAb=!U.fAb;const p=$('#prFp',cp);p.hidden=!U.fAb;$('#prFb',cp).setAttribute('aria-expanded',String(!!U.fAb))};
  $$('#prFp [data-fp]',cp).forEach(x=>{const ev=x.tagName==='SELECT'||x.type==='date'?'change':'change';x.addEventListener(ev,()=>{fPr(U)[x.dataset.fp]=x.value;U.n=60;renderTela()})});
  $$('[data-xf]',cp).forEach(b=>b.onclick=()=>{const f=fPr(U);const k=b.dataset.xf;({s:['smin','smax'],v:['vmin','vmax'],c:['cde','cate']}[k]||[k]).forEach(z=>f[z]='');U.n=60;renderTela()});
- $$('[data-fpl]',cp).forEach(b=>b.onclick=()=>{U.f=FPR0();U.grp='';U.sit='';U.q='';U.n=60;renderTela()});
+ $$('[data-fpl]',cp).forEach(b=>b.onclick=()=>{U.f=FPR0();U.grp='';U.sit='';U.cad='';U.q='';U.n=60;renderTela()});
  pinta()}
 /* grupos: um cartão por grupo (e "Sem grupo"); tocou, aparece tudo daquele grupo. Na cozinha, também os tipos. */
 function abaGrpPr(cp,sc){
@@ -24651,13 +24783,23 @@ function abaGrpPr(cp,sc){
   return `<button type="button" class="apr-gc" data-g="${esc(k)}"><span class="apr-gc-ic">${ic(ico||IC_ESC[sc])}</span><span class="apr-gc-tx"><b>${esc(nome)}</b><small>${esc(xs.length+(xs.length===1?' produto':' produtos')+' · '+cs+' com saldo'+(sub?' · '+sub:''))}</small>${sv?`<em class="apr-sv">${esc(sv+' sem valor')}</em>`:''}</span><span class="apr-gc-v">${esc(fMoeda(v))}</span></button>`};
  const gs=DATA.almGrupos.filter(g=>ativo(g)&&escCat(g.categoria)===sc).map(g=>({g,xs:its.filter(i=>i.grupoId===g.id)})).sort((a,b)=>String(a.g.nome).localeCompare(String(b.g.nome),'pt-BR'));
  const semG=its.filter(i=>!(i.grupoId&&GRUPO(i.grupoId)));
+ /* alm02: a mesma tela vista por local de guarda (onde o produto fica) */
+ const gv=U.gv==='l'?'l':'g';const tg=`<div class="apr-chips alm02-gv" role="group" aria-label="Como agrupar"><button type="button" data-gv="g" class="${gv==='g'?'on':''}">Por grupo</button><button type="button" data-gv="l" class="${gv==='l'?'on':''}">Por local de guarda</button></div>`;
+ if(gv==='l'){
+  const ls=a02Locais(sc).map(o=>({o,xs:its.filter(i=>normT(i.local||'')===o.k)}));const semL=its.filter(i=>!String(i.local||'').trim());
+  cp.innerHTML=tg+`<div class="apr-gl">${ls.map(x=>card('l:'+x.o.nome,x.o.nome,'',x.xs,'caixa')).join('')}${semL.length?card('l:','Sem local de guarda','',semL,'caixa'):''}</div>`
+   +(ls.length?'':`<p class="ajuda" style="margin:10px 2px 0">Nenhum produto tem local de guarda ainda. Preencha o local no cadastro do produto${pode('almItens','e')?' ou use “Organizar o cadastro” na aba Produtos para dizer onde ficam vários de uma vez':''}.</p>`);
+  $$('[data-gv]',cp).forEach(b=>b.onclick=()=>{U.gv=b.dataset.gv;renderTela()});
+  $$('[data-g]',cp).forEach(b=>b.onclick=()=>{const k=b.dataset.g;U.grp='';U.sit='';U.cad='';fPr(U).loc=k.slice(2)||'-';U.fAb=false;U.aba='prod';U.n=60;renderTela()});
+  return}
  let h='';
  if(coz){const tps=TIPOS_COZ.map(t=>({t,xs:its.filter(i=>i.tipoCoz===t)}));const semT=its.filter(i=>!i.tipoCoz);
   h+=`<h4 class="apr-h4">Tipos da cozinha</h4><div class="apr-gl">${tps.map(x=>card('t:'+x.t,x.t,'',x.xs,'cozinha')).join('')}${semT.length?card('t:','Sem tipo','',semT,'cozinha'):''}</div><h4 class="apr-h4">Grupos</h4>`}
  h+=`<div class="apr-gl">${gs.map(x=>card('g:'+x.g.id,x.g.nome,fixa?'':x.g.categoria||'',x.xs)).join('')}${semG.length?card('g:','Sem grupo','',semG):''}</div>`;
  if(!gs.length)h+=`<p class="ajuda" style="margin:10px 2px 0">Os grupos nascem sozinhos no cadastro por foto (${sc==='lim'?'Detergentes, Vassouras, Panos':coz?'Temperos, Massas, Bebidas':'Rolamentos, Luvas, Parafusos'}…), também nos produtos antigos quando forem fotografados de novo.${pode('almGrupos','e')?' Também dá para criar em <a href="#/almGrupos">Grupos de materiais</a>.':''}</p>`;
- cp.innerHTML=h;
- $$('[data-g]',cp).forEach(b=>b.onclick=()=>{U.grp=b.dataset.g;U.aba='prod';U.n=60;renderTela()});
+ cp.innerHTML=tg+h;
+ $$('[data-gv]',cp).forEach(b=>b.onclick=()=>{U.gv=b.dataset.gv;renderTela()});
+ $$('[data-g]',cp).forEach(b=>b.onclick=()=>{U.grp=b.dataset.g;U.cad='';U.aba='prod';U.n=60;renderTela()});
 }
 /* V190 (06/12/2026, pedido do Jeferson): filtro completo dos lançamentos (entradas e saídas): tipo, período com
    atalhos, setor, para quem, quem lançou, categoria, faixa de valor e ordem. */
@@ -24741,12 +24883,14 @@ function fichaPr(id){
  const kv=(l,v)=>v===''||v==null?'':`<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`;
  modalPr(i.nome,`<div class="apr-fi">${temFotoI(i)?`<div class="apr-fi-ft">${fotoPr(i)}</div>`:''}<div class="apr-fi-sd"><small>Tem agora</small><b>${esc(qtdUn(e.saldo,i))}</b>${e.emp?`<small>${esc(qtdUn(e.emp,i))} emprestado(s)</small>`:''}${sv?'<em class="apr-sv">Sem valor</em>':''}</div></div>
   <div class="apr-kv">${kv('Código',i.codigo)}${kv('Estoque',NOME_ESC[escI(i)])}${kv('Grupo',nomeGrupo(i.grupoId)||'—')}${kv('Categoria',i.categoria)}${ehCoz(i)?kv('Tipo',i.tipoCoz||'—'):''}${kv('Marca',i.marca)}${kv('Local',i.local)}${kv('Especificação',i.especificacao)}${i.categoria==='EPI'?kv('Nº do CA',i.ca||'—'):''}
-   ${kv('Custo médio',sv?'sem valor':fMoeda(e.cm)+(soRef?' (referência)':''))}${kv('Valor em estoque',sv?'sem valor':fMoeda(e.valor)+(soRef?' (referência)':''))}${temMin(i)?kv('Mínimo',qtdUn(+i.minimo,i)):''}${p&&p.comprar>0?kv('Comprar',qtdUn(p.comprar,i)):''}</div>
+   ${kv('Custo médio',sv?'sem valor':fMoeda(e.cm)+(soRef?' (referência)':''))}${kv('Valor em estoque',sv?'sem valor':fMoeda(e.valor)+(soRef?' (referência)':''))}${temMin(i)?kv('Mínimo',qtdUn(+i.minimo,i)):''}${+i.maximo>0?kv('Máximo',qtdUn(+i.maximo,i)):''}${+i.prazoRep>0?kv('Prazo de reposição',i.prazoRep+' dia(s)'):''}${p&&p.comprar>0?kv('Comprar',qtdUn(p.comprar,i)):''}</div>
+  ${a02HtmlFichaCad(i,edI)}
   <div class="apr-fi-ac">${sv&&edI?`<button type="button" class="btn pri apr-pv" data-f="valor">${ic('moeda')}Pôr valor</button>`:soRef&&edI?`<button type="button" class="btn pri apr-pv" data-f="valor">${ic('moeda')}Corrigir valor</button>`:''}${edI&&APP.assets?`<label class="btn" style="cursor:pointer">${ic('camera')}${temFotoI(i)?'Trocar foto':'Tirar foto'}<input type="file" accept="image/*" capture="environment" hidden data-ffoto></label>`:''}${pode('almSaida','e')&&ativo(i)&&(e.disp>0||(cmbInfo(i)&&cmbInfo(i).saldo>0))?`<button type="button" class="btn${sv?'':' pri'}" data-f="${e.disp>0?'sai':'saicmb'}">${ic('saida')}Saída</button>`:''}${pode('almAjustes','e')&&ativo(i)?`<button type="button" class="btn" data-f="ent">${ic('entrada')}Entrada</button>`:''}<button type="button" class="btn" data-f="ed">${ic('editar')}Editar cadastro</button>${ativo(i)&&pode('almAjustes','e')&&pode('almItens','e')&&!cmbInfo(i)?`<button type="button" class="btn" data-f="dup">${ic('saida')}Cadastro duplicado</button>`:''}<button type="button" class="btn" data-f="mov">${ic('lupa')}Todas as movimentações</button></div>
   <h4 class="apr-h4">Últimos lançamentos</h4>${movs.length?`<div class="apr-mv">${movs.map(m=>`<div><span>${esc(fData(m.data))}</span><b class="${m.q<0?'sai':'ent'}">${m.q<0?'−':'+'}${esc(qtdUn(Math.abs(m.q),i))}</b><small>${esc(m.rot||m.tipo)}${m.doc?' · '+esc(m.doc):''}</small>${ajEd(m)?`<button type="button" class="btn min" data-edaj="${esc(ajEd(m).id)}">${ic('editar')}Editar</button>`:m.href?`<button type="button" class="btn min" data-go="${esc(m.href)}">Ver</button>`:''}</div>`).join('')}</div>`:'<p class="ajuda">Nenhum lançamento ainda.</p>'}`,'',null,
   {depois:v=>{$$('[data-f]',v).forEach(b=>b.onclick=()=>{v.remove();const f=b.dataset.f;
     if(f==='sai')modalLancPr('saida',id);else if(f==='saicmb')saidaCmbPr(id);else if(f==='dup')modalDuplicadoPr(id);else if(f==='ent')modalLancPr('entrada',id);else if(f==='valor')modalValorPr([id]);else if(f==='ed')JBNAV.ir('#/almItens/'+id);else{UM2.item=id;UM2.cat='';UM2.tipo='';UM2.de='';UM2.ate='';UM2.esc='';JBNAV.ir('#/almMov')}});
    $$('[data-go]',v).forEach(b=>b.onclick=()=>{v.remove();JBNAV.ir(b.dataset.go)});
+   $$('[data-a02]',v).forEach(b=>b.onclick=()=>{v.remove();a02Acao(b.dataset.a02,id)});
    $$('[data-edaj]',v).forEach(b=>b.onclick=()=>{v.remove();const a=DATA.almAjustes.find(x=>x.id===b.dataset.edaj);if(a)editarAjPr(a)});
    const ff=$('[data-ffoto]',v);if(ff)ff.onchange=async()=>{const fl=ff.files&&ff.files[0];if(!fl)return;ff.disabled=true;toast('Guardando a foto…');
     try{const pq=await prepFotoPr(fl,900,.78);const r=await APP.assets.upload(new File([pq],'produto.jpg',{type:'image/jpeg'}));const at=ITEM(id);
@@ -24755,6 +24899,178 @@ function fichaPr(id){
     catch(err){console.warn('foto do produto',err);ff.disabled=false;toast('A foto não foi guardada agora. Tente de novo.','erro')}}}});
 }
 
+/* ===== alm02: organizar o cadastro (grupo, local, foto, repetidos, mínimo e máximo) =====
+   Tudo aqui é feito pela pessoa, produto a produto ou em lote, e cada alteração passa por gravarRegistro (valida, grava e
+   entra no histórico). Nada é criado, apagado, juntado ou preenchido sozinho. */
+const a02Espera=async cond=>{for(let k=0;k<40&&!cond();k++)await new Promise(ok=>setTimeout(ok,100))};
+function a02MarcaCard(i,U){let h='';
+ if(i.duplicadoDe){const o=ITEM(i.duplicadoDe);h+=`<em class="alm02-rep">${ativo(i)?'Marcado como repetido de ':'Juntado em '}${esc(o?(o.codigo||nomeItem(o)):'outro cadastro')}</em>`}
+ else if(U.cad==='rep'){const p=a02ParDe(i.id);if(p.length)h+=`<em class="alm02-rep">Parece com ${esc(p.slice(0,2).map(x=>x.i.codigo||x.i.nome).join(', '))}</em>`}
+ if(ativo(i)&&(['incompleto','semlocal'].includes(U.cad)||U.grp==='g:'||U.sit==='Sem foto')){const f=a02Faltas(i);if(f.length)h+=`<em class="alm02-falta">Falta: ${esc(f.join(', '))}</em>`}
+ return h}
+/* a busca não achou: produtos inativos com o mesmo nome e palavras parecidas (erro de digitação) */
+const a02Perto=(p,t)=>t.startsWith(p)||(/\d/.test(p)&&t.includes(p))||(p.length>=5&&[p.length-1,p.length,p.length+1].some(n=>a02Ed1(p,t.slice(0,n))));
+function a02SugereBusca(sc,q){const Q=JB_BUSCA.pergunta(q);if(!Q.length)return '';let h='';
+ const ina=DATA.almItens.filter(i=>!ativo(i)&&doEsc(i,sc)&&JB_BUSCA.bateT(Q,tokItem(i)));
+ if(ina.length)h+=`<p class="ajuda" style="margin:10px 0 0">Há ${ina.length===1?'1 produto inativo':ina.length+' produtos inativos'} com esta busca: <b>${esc(ina.slice(0,3).map(i=>nomeItem(i)).join(', '))}${ina.length>3?'…':''}</b> <button type="button" class="btn min" data-a02ina>Ver inativos</button></p>`;
+ const pa=DATA.almItens.filter(i=>ativo(i)&&doEsc(i,sc)&&Q.every(p=>tokItem(i).some(t=>a02Perto(p,t)))).slice(0,4);
+ if(pa.length)h+=`<p class="ajuda" style="margin:10px 0 0">Será que você quis dizer: ${pa.map(i=>`<button type="button" class="btn min" data-a02q="${esc(i.nome)}">${esc(nomeItem(i))}</button>`).join(' ')}</p>`;
+ return h}
+function a02MenuOrganizar(btn,sc){const K=a02Cont(sc);
+ abrirMenuMais(btn,[
+  {l:'Colocar vários produtos num grupo',sub:'Só grupos que já existem: nenhum grupo novo é criado.',fn:()=>a02Lote(sc,'grupo')},
+  {l:'Dizer onde ficam vários produtos',sub:'O local de guarda: prateleira, armário, depósito…',fn:()=>a02Lote(sc,'local')},
+  {l:'Fotografar os produtos sem foto',sub:K.semfoto+(K.semfoto===1?' produto sem foto':' produtos sem foto')+'. Um por um, direto da câmera.',fn:()=>a02FilaFotos(sc)},
+  {l:'Ver produtos que parecem repetidos',sub:K.rep?K.rep+' produtos parecidos. Você decide: nada é juntado sozinho.':'Nenhum produto parecido agora.',fn:()=>a02Repetidos(sc)}])}
+/* lote: colocar vários produtos num grupo que já existe, ou dizer o local de guarda de vários.
+   A lista é a da tela (respeita a busca e os filtros). Só aparecem os que ainda não têm grupo (ou local), a não ser que se peça. */
+function a02Lote(sc,modo,opc){opc=opc||{};
+ if(!pode('almItens','e')){toast('Seu perfil não altera o cadastro dos produtos.','erro');return}
+ const U=UXP(sc);const gr=modo==='grupo';let tem=false,alvoG='';const marc=new Set(opc.so||[]);
+ const base=()=>opc.so?opc.so.map(ITEM).filter(i=>i&&ativo(i)):filtraProdPr(sc).L.filter(i=>ativo(i));
+ const semI=i=>gr?!(i.grupoId&&GRUPO(i.grupoId)):!String(i.local||'').trim();
+ const lista=()=>base().filter(i=>tem||opc.so||semI(i));
+ const gs=DATA.almGrupos.filter(g=>ativo(g)&&escCat(g.categoria)===sc).sort((a,b)=>String(a.categoria+a.nome).localeCompare(String(b.categoria+b.nome),'pt-BR'));
+ if(gr&&!gs.length){toast('Ainda não há grupos neste estoque. Crie o grupo em Grupos de materiais e volte aqui.','erro');return}
+ const corpo=`<p class="ajuda" style="margin:0 0 8px">${gr?'Escolha um grupo que já existe e marque os produtos que entram nele. Nenhum grupo novo é criado e nada é marcado sozinho.':'Escreva o local de guarda (ou escolha um que já existe) e marque os produtos que ficam lá.'} A lista segue a busca e os filtros da tela.</p>
+  ${gr?H.campoM('a02G','Grupo',`<select id="a02G"><option value="">Escolha o grupo…</option>${gs.map(g=>`<option value="${esc(g.id)}">${esc((sc==='alm'?g.categoria+' › ':'')+g.nome)}</option>`).join('')}</select>`)
+   :H.campoM('a02Loc','Local de guarda',`<input id="a02Loc" list="a02LocL" autocomplete="off" placeholder="Ex.: prateleira B3"><datalist id="a02LocL">${a02Locais('').map(x=>`<option value="${esc(x.nome)}">`).join('')}</datalist>`)}
+  <div class="apr-chips alm02-lote-ac">${gr?'<button type="button" data-a02m="sug" disabled>Marcar os que parecem deste grupo</button>':''}<button type="button" data-a02m="todos">Marcar todos</button><button type="button" data-a02m="nenhum">Desmarcar todos</button>${opc.so?'':`<label class="alm02-tem"><input type="checkbox" id="a02Tem"> Mostrar também os que já têm ${gr?'grupo':'local'}</label>`}</div>
+  <p class="ajuda" id="a02Res" style="margin:4px 0"></p><div class="apr-pk" id="a02L"></div>`;
+ modalPr(gr?'Colocar produtos num grupo':'Dizer onde ficam os produtos',corpo,gr?'Colocar no grupo':'Gravar o local',async v=>{
+  const alvo=gr?GRUPO(alvoG):null;const local=gr?'':a02LocalCanon(H.valM(v,'a02Loc'));
+  if(gr&&!alvo){toast('Escolha o grupo.','erro');return false}if(!gr&&!local){toast('Escreva o local de guarda.','erro');return false}
+  const ids=[...marc].filter(id=>{const i=ITEM(id);return i&&ativo(i)&&(!alvo||i.categoria===alvo.categoria)});
+  if(!ids.length){toast('Marque os produtos.','erro');return false}
+  if(!await confirmar(gr?'Colocar no grupo '+alvo.nome+'?':'Gravar o local “'+local+'”?',ids.length+(ids.length===1?' produto vai':' produtos vão')+(gr?' para o grupo ':' ficar em ')+(gr?alvo.nome:local)+'. Cada mudança fica no histórico do produto.',{ok:gr?'Colocar no grupo':'Gravar o local'}))return false;
+  let feitos=0;const falhas=[];
+  for(const id of ids){const at=ITEM(id);if(!at)continue;const n=clone(at);if(gr)n.grupoId=alvo.id;else n.local=local;
+   const er=Object.values(conferirRegistro('almItens',n).erros);if(er.length){falhas.push(nomeItem(at)+': '+er[0]);continue}
+   try{await gravarRegistro('almItens',n,clone(at),false);feitos++}catch(e){falhas.push(nomeItem(at)+': '+motivoErro(e))}}
+  refrescaPr();
+  toast(feitos+(feitos===1?' produto atualizado':' produtos atualizados')+(gr?' no grupo ':' no local ')+(gr?alvo.nome:local)+'.'+(falhas.length?' '+falhas.length+' não mudou(aram).':''),falhas.length?'aviso':'ok');
+  if(falhas.length)setTimeout(()=>toast(falhas.slice(0,2).join(' · ')+(falhas.length>2?' …':''),'erro'),600)},
+  {depois:v=>{const L=$('#a02L',v);
+   const pinta=()=>{const xs=lista();const g=gr&&alvoG?GRUPO(alvoG):null;const okI=i=>!g||i.categoria===g.categoria;
+    L.innerHTML=xs.slice(0,300).map(i=>{const sug=gr?a02GrupoSug(i):[];const par=!!g&&sug.some(x=>x.g.id===g.id);const atual=gr?nomeGrupo(i.grupoId):String(i.local||'').trim();
+     return `<div class="apr-pki${marc.has(i.id)?' on':''}${okI(i)?'':' off'}"><label class="apr-pkc"><input type="checkbox" data-a02k="${esc(i.id)}" ${marc.has(i.id)?'checked':''} ${okI(i)?'':'disabled'}><span class="apr-pkf">${fotoPr(i)||ic(IC_ESC[sc])}</span><span class="apr-pkn"><b>${esc(nomeItem(i))}</b><small>${esc([i.codigo,i.marca,atual?'hoje: '+atual:'',sc==='alm'?i.categoria:''].filter(Boolean).join(' · '))}</small></span><em>${!okI(i)?'outra categoria':par?'parece deste grupo':gr&&sug.length&&!g?'sugestão: '+esc(sug[0].g.nome):''}</em></label></div>`}).join('')
+     +(xs.length>300?`<p class="ajuda" style="margin:6px 4px">Mostrando 300 de ${xs.length}. Use a busca da tela para separar.</p>`:'')
+     ||`<p class="ajuda" style="margin:8px 4px">Nenhum produto ${gr?'sem grupo':'sem local'} com os filtros de agora.</p>`;
+    $('#a02Res',v).textContent=marc.size+(marc.size===1?' produto marcado':' produtos marcados')+' de '+xs.length+'.';
+    const bs=$('[data-a02m="sug"]',v);if(bs)bs.disabled=!g};
+   L.addEventListener('change',e=>{const c=e.target.closest('[data-a02k]');if(!c)return;if(c.checked)marc.add(c.dataset.a02k);else marc.delete(c.dataset.a02k);pinta()});
+   const sg=$('#a02G',v);if(sg)sg.onchange=()=>{alvoG=sg.value;const g=GRUPO(alvoG);if(g)[...marc].forEach(id=>{const i=ITEM(id);if(i&&i.categoria!==g.categoria)marc.delete(id)});pinta()};
+   const tm=$('#a02Tem',v);if(tm)tm.onchange=()=>{tem=tm.checked;pinta()};
+   $$('[data-a02m]',v).forEach(b=>b.onclick=()=>{const m=b.dataset.a02m;const g=GRUPO(alvoG);const xs=lista().filter(i=>!g||i.categoria===g.categoria);
+    if(m==='nenhum')marc.clear();else if(m==='todos')xs.forEach(i=>marc.add(i.id));else if(m==='sug'&&g)xs.forEach(i=>{if(a02GrupoSug(i).some(x=>x.g.id===g.id))marc.add(i.id)});pinta()});
+   pinta()}});
+}
+/* fotos: um produto de cada vez, direto da câmera, e já passa para o próximo */
+function a02FilaFotos(sc){
+ if(!pode('almItens','e')){toast('Seu perfil não altera o cadastro dos produtos.','erro');return}
+ if(!APP.assets){toast(APP.modo==='local'?'A foto só funciona na versão publicada, com armazenamento em nuvem.':'Seu acesso não permite enviar fotos.','erro');return}
+ const fila=filtraProdPr(sc).L.filter(i=>ativo(i)&&!temFotoI(i));let k=0,feitas=0,ocupado=false;
+ if(!fila.length){toast('Nenhum produto sem foto com os filtros de agora.','ok');return}
+ modalPr('Fotografar os produtos sem foto','<div id="a02Fq"></div>','',null,{depois:v=>{
+  const box=$('#a02Fq',v);
+  const pinta=msg=>{const i=fila[k];
+   if(!i){box.innerHTML=`<p><b>${feitas?feitas+(feitas===1?' foto guardada.':' fotos guardadas.'):'Nenhuma foto guardada.'}</b></p><p class="ajuda">${fila.length-feitas?(fila.length-feitas)+' ficaram sem foto (puladas ou com erro). Dá para repetir quando quiser.':'Todos os produtos da lista já têm foto.'}</p>`;const vt=$('[data-r]',v);if(vt)vt.textContent='Fechar';return}
+   box.innerHTML=`<p class="ajuda" style="margin:0 0 6px">Produto ${k+1} de ${fila.length} · ${feitas} foto(s) guardada(s)</p>
+    <div class="alm02-fq"><b>${esc(nomeItem(i))}</b><small>${esc([i.codigo,i.marca,nomeGrupo(i.grupoId),i.local].filter(Boolean).join(' · '))}</small></div>
+    ${msg?`<p class="ajuda" style="color:#B42318;margin:6px 0">${esc(msg)}</p>`:''}
+    <div class="apr-cp"><label class="btn pri" style="cursor:pointer">${ic('camera')}Tirar foto<input type="file" accept="image/*" capture="environment" hidden id="a02Ff"></label><button type="button" class="btn" id="a02Pula">Pular este</button></div>`;
+   $('#a02Pula',v).onclick=()=>{k++;pinta()};
+   $('#a02Ff',v).onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f||ocupado)return;ocupado=true;box.querySelectorAll('button,label').forEach(x=>x.style.pointerEvents='none');
+    try{const meta=await subirFotoProduto(f);const at=ITEM(i.id);await gravarRegistro('almItens',{...clone(at),foto:meta},clone(at),false);feitas++;k++;ocupado=false;refrescaPr();pinta()}
+    catch(err){console.warn('foto do produto',err);ocupado=false;pinta('A foto não foi guardada agora. Tente de novo ou pule este produto.')}}};
+  pinta()}});
+}
+/* repetidos: o sistema só mostra os que parecem iguais; a pessoa marca "repetido de", "são diferentes" ou tira a marca. Nada é juntado nem apagado. */
+async function a02Marcar(ids,principalId){
+ const p=ITEM(principalId);if(!p||!ativo(p)){toast('Escolha um cadastro certo que esteja ativo.','erro');return false}
+ if(p.duplicadoDe){toast(rotItem(p)+' também está marcado como repetido. Escolha o cadastro certo.','erro');return false}
+ let n=0;
+ for(const id of ids){if(id===principalId)continue;const at=ITEM(id);if(!at||!ativo(at))continue;
+  if(at.duplicadoDe===principalId){continue}
+  await gravarRegistro('almItens',{...clone(at),duplicadoDe:principalId},clone(at),false);
+  try{await registrarLog('almItens',at.id,'marcou como repetido de '+(p.codigo||p.id))}catch(e){}n++}
+ await a02Espera(()=>ids.every(id=>id===principalId||(ITEM(id)||{}).duplicadoDe===principalId));refrescaPr();return n}
+async function a02Diferentes(ids){let n=0;
+ for(const id of ids){const at=ITEM(id);if(!at)continue;const resto=ids.filter(x=>x!==id);const novos=[...new Set([...(at.naoRepetidoCom||[]),...resto])];
+  if(novos.length===(at.naoRepetidoCom||[]).length)continue;await gravarRegistro('almItens',{...clone(at),naoRepetidoCom:novos},clone(at),false);
+  try{await registrarLog('almItens',at.id,'confirmou que não é repetido dos parecidos')}catch(e){}n++}
+ await a02Espera(()=>ids.every(id=>{const o=ITEM(id);return !o||ids.filter(x=>x!==id).every(x=>(o.naoRepetidoCom||[]).includes(x))}));refrescaPr();return n}
+async function a02Desmarcar(id){const at=ITEM(id);if(!at||!at.duplicadoDe)return false;
+ if(!ativo(at)){toast('Este cadastro já foi juntado (ficou inativo). A marca fica como histórico.','erro');return false}
+ /* o banco junta os campos do registro; apagar a chave não limpa o valor antigo. Por isso a marca é limpa gravando vazio. */
+ const n=clone(at);n.duplicadoDe='';await gravarRegistro('almItens',n,clone(at),false);
+ try{await registrarLog('almItens',at.id,'tirou a marca de repetido')}catch(e){}
+ await a02Espera(()=>!(ITEM(id)||{}).duplicadoDe);refrescaPr();return true}
+function a02Repetidos(sc){
+ const ed=pode('almItens','e');const esc1={};
+ const dados=()=>{const cl=a02Clusters().filter(c=>escI(c[0])===sc);const mar=DATA.almItens.filter(i=>doEsc(i,sc)&&i.duplicadoDe&&ativo(i)).sort(ordNomePr);const jun=DATA.almItens.filter(i=>doEsc(i,sc)&&i.duplicadoDe&&!ativo(i)).sort(ordNomePr);return{cl,mar,jun}};
+ const linha=(i,r,k)=>{const e=estI(i.id);return `<div class="alm02-cl-i">${r?`<label><input type="radio" name="a02p${k}" value="${esc(i.id)}" ${r.sel===i.id?'checked':''}> <span><b>${esc(rotItemM(i))}</b><small>${esc([nomeGrupo(i.grupoId)||'sem grupo',i.local||'sem local','tem '+qtdUn(e.saldo,i),temFotoI(i)?'com foto':'sem foto'].join(' · '))}</small></span></label>`:`<span><b>${esc(rotItemM(i))}</b><small>${esc(['tem '+qtdUn(e.saldo,i)].join(' · '))}</small></span>`}<button type="button" class="btn min" data-a02v="${esc(i.id)}">Ver</button></div>`};
+ modalPr('Produtos que parecem repetidos',`<p class="ajuda" style="margin:0 0 8px">O programa só mostra os que parecem o mesmo produto. Marca diferente é produto diferente. <b>Nada é juntado ou apagado sozinho.</b> Marcar como repetido só põe um aviso no cadastro; para passar o saldo para o cadastro certo, use “Cadastro duplicado” na ficha do produto.</p><div id="a02R"></div>`,'',null,{depois:v=>{
+  const box=$('#a02R',v);const pinta=()=>{const D=dados();
+   const melhor=c=>c.slice().sort((a,b)=>estI(b.id).saldo-estI(a.id).saldo||String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}))[0].id;
+   D.cl.forEach((c,k)=>{const ch=c.map(i=>i.id).join('|');if(!esc1[ch]||!c.some(i=>i.id===esc1[ch]))esc1[ch]=melhor(c)});
+   box.innerHTML=(D.cl.length?D.cl.map((c,k)=>{const ch=c.map(i=>i.id).join('|');const mots=[...new Set(c.flatMap(i=>a02ParDe(i.id).map(x=>x.motivo)))];
+    return `<div class="alm02-cl" data-ch="${esc(ch)}"><p class="ajuda" style="margin:0 0 4px"><b>${c.length} cadastros parecidos</b> · ${esc(mots.join(', '))}</p>${c.map(i=>linha(i,ed?{sel:esc1[ch]}:null,k)).join('')}
+     ${ed?`<div class="alm02-cl-ac"><button type="button" class="btn min pri" data-a02mk="${k}">Marcar os outros como repetidos do cadastro selecionado</button><button type="button" class="btn min" data-a02df="${k}">São produtos diferentes</button></div>`:''}</div>`}).join(''):'<p class="ajuda" style="margin:8px 4px">Nenhum produto parecido com outro agora.</p>')
+    +(D.mar.length?`<h4 class="apr-h4">Já marcados como repetidos (continuam ativos, com o saldo que têm)</h4>${D.mar.map(i=>{const o=ITEM(i.duplicadoDe);return `<div class="alm02-cl-i"><span><b>${esc(rotItemM(i))}</b><small>repetido de ${esc(o?rotItemM(o):'outro cadastro')} · tem ${esc(qtdUn(estI(i.id).saldo,i))}</small></span><span class="alm02-cl-b"><button type="button" class="btn min" data-a02v="${esc(i.id)}">Ver</button>${ed?`<button type="button" class="btn min" data-a02un="${esc(i.id)}">Tirar a marca</button>`:''}</span></div>`}).join('')}`:'')
+    +(D.jun.length?`<h4 class="apr-h4">Já juntados antes (inativos)</h4>${D.jun.map(i=>{const o=ITEM(i.duplicadoDe);return `<div class="alm02-cl-i"><span><b>${esc(rotItemM(i))}</b><small>juntado em ${esc(o?rotItemM(o):'outro cadastro')}</small></span><button type="button" class="btn min" data-a02v="${esc(i.id)}">Ver</button></div>`}).join('')}`:'');
+   $$('[data-ch]',box).forEach(w=>$$('input[type=radio]',w).forEach(r=>r.onchange=()=>{esc1[w.dataset.ch]=r.value}));
+   $$('[data-a02v]',box).forEach(b=>b.onclick=()=>{v.remove();fichaPr(b.dataset.a02v)});
+   $$('[data-a02mk]',box).forEach(b=>b.onclick=async()=>{const w=b.closest('[data-ch]');const ids=w.dataset.ch.split('|');const pid=esc1[w.dataset.ch];const p=ITEM(pid);if(!p)return;
+    if(!await confirmar('Marcar como repetidos?','Os outros '+(ids.length-1)+' cadastro(s) ficam marcados como repetidos de '+rotItem(p)+'. Nada é juntado nem apagado e o saldo de cada um continua como está.',{ok:'Marcar'}))return;
+    b.disabled=true;try{const n=await a02Marcar(ids,pid);if(n!==false)toast(n+(n===1?' cadastro marcado':' cadastros marcados')+' como repetido de '+(p.codigo||p.nome)+'.','ok')}catch(e){toast('Não foi possível marcar: '+motivoErro(e)+'.','erro')}pinta()});
+   $$('[data-a02df]',box).forEach(b=>b.onclick=async()=>{const w=b.closest('[data-ch]');const ids=w.dataset.ch.split('|');b.disabled=true;
+    try{await a02Diferentes(ids);toast('Certo: estes produtos são diferentes e não vão mais aparecer como parecidos.','ok')}catch(e){toast('Não foi possível guardar: '+motivoErro(e)+'.','erro')}pinta()});
+   $$('[data-a02un]',box).forEach(b=>b.onclick=async()=>{b.disabled=true;try{if(await a02Desmarcar(b.dataset.a02un))toast('Marca de repetido retirada.','ok')}catch(e){toast('Não foi possível retirar a marca: '+motivoErro(e)+'.','erro')}pinta()})};
+  pinta()}});
+}
+/* escolher o cadastro certo para um produto repetido (só marca; não mexe no saldo) */
+function a02ModalMarcar(id){
+ const i=ITEM(id);if(!i)return;if(!pode('almItens','e')){toast('Seu perfil não altera o cadastro dos produtos.','erro');return}
+ const sc=escI(i);let alvo='',busca=String(i.nome||'').split(/\s+/).slice(0,2).join(' ');
+ const cand=()=>{const Q=JB_BUSCA.pergunta(busca);return DATA.almItens.filter(x=>x.id!==id&&ativo(x)&&!x.duplicadoDe&&doEsc(x,sc)&&(!Q.length||JB_BUSCA.bateT(Q,tokItem(x)))).sort(ordNomePr)};
+ const linha=x=>{const ex=estI(x.id);return `<div class="apr-pki${alvo===x.id?' on':''}"><label class="apr-pkc"><input type="radio" name="a02A" value="${esc(x.id)}" ${alvo===x.id?'checked':''}><span class="apr-pkf">${fotoPr(x)||ic(IC_ESC[sc])}</span><span class="apr-pkn"><b>${esc(x.nome)}</b><small>${esc([x.codigo,x.marca,un(x.unidade)].filter(Boolean).join(' · '))}</small></span><em>tem ${esc(qtdUn(ex.saldo,x))}</em></label></div>`};
+ modalPr('Marcar como repetido · '+i.nome,`<p class="ajuda" style="margin:0 0 8px"><b>${esc(rotItem(i))}</b> é o mesmo produto de outro cadastro? Escolha o cadastro certo. Só fica uma marca de aviso: <b>nada é juntado, apagado nem muda de saldo</b>.</p>
+  <input type="search" id="a02Q" class="apr-pkq-b" placeholder="Procurar o cadastro certo (nome, código, marca)" autocomplete="off"><div class="apr-pk" id="a02P"></div>`,'Marcar como repetido',async v=>{
+  const a=ITEM(alvo);if(!a){toast('Escolha o cadastro certo do produto.','erro');return false}
+  try{const n=await a02Marcar([id],alvo);if(n===false)return false;toast(rotItem(i)+' marcado como repetido de '+rotItem(a)+'.','ok')}catch(e){toast('Não foi possível marcar: '+motivoErro(e)+'.','erro');return false}},
+  {depois:v=>{const L=$('#a02P',v);const pinta=()=>{L.innerHTML=cand().slice(0,60).map(linha).join('')||'<p class="ajuda" style="margin:8px 4px">Nenhum produto com esse nome neste estoque.</p>'};
+   $('#a02Q',v).value=busca;$('#a02Q',v).oninput=e=>{busca=e.target.value;pinta()};L.addEventListener('change',e=>{const r=e.target.closest('[name="a02A"]');if(r){alvo=r.value;pinta()}});pinta()}});
+}
+/* mínimo, máximo e prazo de reposição direto da ficha, com as mesmas regras do cadastro */
+function a02Reposicao(id){
+ const i=ITEM(id);if(!i)return;if(!pode('almItens','e')){toast('Seu perfil não altera o cadastro dos produtos.','erro');return}
+ const val=x=>x==null?'':String(x);const u=un(i.unidade);
+ modalPr('Estoque mínimo e máximo · '+i.nome,`<p class="ajuda" style="margin:0 0 8px">Hoje tem <b>${esc(qtdUn(estI(id).saldo,i))}</b>. Deixe em branco o que não quiser controlar.</p>
+  ${H.campoM('a02Mi','Estoque mínimo ('+esc(u)+')',`<input id="a02Mi" type="number" step="any" min="0" inputmode="decimal" value="${esc(val(i.minimo))}">`,'Abaixo disso o sistema avisa.')}
+  ${H.campoM('a02Ma','Estoque máximo ('+esc(u)+')',`<input id="a02Ma" type="number" step="any" min="0" inputmode="decimal" value="${esc(val(i.maximo))}">`,'Até quanto vale comprar. Não pode ser menor que o mínimo.')}
+  ${H.campoM('a02Pz','Prazo de reposição (dias)',`<input id="a02Pz" type="number" step="1" min="0" inputmode="numeric" value="${esc(val(i.prazoRep))}">`,'Quantos dias o fornecedor leva para entregar.')}
+  <div id="a02Rs" class="ajuda"></div>`,'Salvar',async v=>{
+  const n=clone(ITEM(id));const lê=k=>{const x=String(H.valM(v,k)||'').trim();return x===''?'':+x};
+  n.minimo=lê('a02Mi');n.maximo=lê('a02Ma');n.prazoRep=lê('a02Pz');
+  const E=conferirRegistro('almItens',n).erros;const er=[...['minimo','maximo','prazoRep'].map(k=>E[k]).filter(Boolean),...Object.values(E)];if(er.length){toast(er[0],'erro');return false}
+  const at=ITEM(id);await gravarRegistro('almItens',n,clone(at),false);await a02Espera(()=>{const o=ITEM(id);return o&&(o.minimo==null?'':o.minimo)===(n.minimo===''?'':n.minimo)});refrescaPr();toast('Estoque mínimo e máximo guardados.','ok')},
+  {depois:v=>{const mostra=()=>{const t={...clone(i)};const lê=k=>{const x=String(H.valM(v,k)||'').trim();return x===''?'':+x};t.minimo=lê('a02Mi');t.maximo=lê('a02Ma');t.prazoRep=lê('a02Pz');
+    const E=conferirRegistro('almItens',t).erros;const er=['minimo','maximo','prazoRep'].map(k=>E[k]).filter(Boolean);const r=$('#a02Rs',v);r.innerHTML=er.length?`<b style="color:#B42318">${esc(er[0])}</b>`:a02HtmlRepo(t)};
+   ['a02Mi','a02Ma','a02Pz'].forEach(k=>$('#'+k,v).addEventListener('input',mostra));mostra()}});
+}
+/* o que falta no cadastro e os atalhos para completar, na ficha do produto */
+function a02HtmlFichaCad(i,edI){const f=ativo(i)?a02Faltas(i):[];const par=ativo(i)&&!i.duplicadoDe?a02ParDe(i.id):[];const ma=i.duplicadoDe?ITEM(i.duplicadoDe):null;const L=[];
+ if(f.length)L.push(`<p class="alm02-fi-f"><b>Falta no cadastro:</b> ${esc(f.join(', '))}.</p>`);
+ if(i.duplicadoDe)L.push(`<p class="alm02-fi-f"><b>${ativo(i)?'Marcado como repetido de':'Juntado em'}</b> ${esc(ma?rotItemM(ma):'outro cadastro')}.</p>`);
+ else if(par.length)L.push(`<p class="alm02-fi-f"><b>Parece repetido de:</b> ${esc(par.slice(0,3).map(x=>rotItemM(x.i)).join('; '))}.</p>`);
+ const B=[];if(edI&&ativo(i)){if(!(i.grupoId&&GRUPO(i.grupoId)))B.push(['grupo','Escolher o grupo']);if(!String(i.local||'').trim())B.push(['local','Dizer onde fica']);
+  B.push(['rep',temMin(i)||+i.maximo>0||+i.prazoRep>0?'Mudar mínimo e máximo':'Definir mínimo e máximo']);B.push(i.duplicadoDe?['desmarcar','Tirar a marca de repetido']:['marcar','Marcar como repetido'])}
+
+ return L.length||B.length?`<div class="alm02-fi">${L.join('')}${B.length?`<div class="alm02-fi-b">${B.map(([k,l])=>`<button type="button" class="btn min" data-a02="${k}">${esc(l)}</button>`).join('')}</div>`:''}</div>`:''}
+async function a02Acao(k,id){const i=ITEM(id);if(!i)return;const sc=escI(i);
+ if(k==='grupo')a02Lote(sc,'grupo',{so:[id]});else if(k==='local')a02Lote(sc,'local',{so:[id]});else if(k==='rep')a02Reposicao(id);else if(k==='marcar')a02ModalMarcar(id);
+ else if(k==='desmarcar'){try{if(await a02Desmarcar(id))toast('Marca de repetido retirada.','ok')}catch(e){toast('Não foi possível retirar a marca: '+motivoErro(e)+'.','erro')}}}
 /* ---------- lançar saída ou entrada: busca, marca os produtos e põe a quantidade ----------
    V146: a lista é a do estoque da tela (almoxarifado ou cozinha). Toda saída diz para quem foi entregue (a pessoa)
    ou, sem a pessoa, o setor. EPI não vira requisição: vai para a Entrega de EPI, com o funcionário que recebeu. */
@@ -25316,6 +25632,9 @@ ${its.length?its.join('\n'):'(nenhum produto cadastrado ainda)'}
 8. "local": só se a frase disser onde fica guardado.
 10. EMBALAGEM: óleo, graxa, Arla, combustível, tinta e outros líquidos usam a unidade "litro" (graxa e produto em pó: "kg"). Se o produto vem em balde, galão, tambor, bombona, lata ou caixa: "embalagens" = quantas embalagens a FRASE diz (ex.: "tem 8 tambor" → 8); "tipoEmbalagem" = o nome (balde, galão, tambor…); "conteudoEmbalagem" = quanto tem em CADA embalagem, lido no RÓTULO da foto, na unidade escolhida (ex.: "20 L" → 20; "balde 18 kg" → 18). Aí "quantidade" = embalagens × conteudoEmbalagem. NUNCA ponha o número de embalagens como se fosse litros ou quilos. Se não der para ler quanto tem em cada uma, deixe "conteudoEmbalagem" null e diga em "observacao" que falta conferir o volume.
 9. "confianca": "alta" se o produto está nítido e você tem certeza; "baixa" se a foto está borrada ou não dá para saber o que é. Em "observacao" diga em poucas palavras o que conferir.`}
+/* alm02: grupo que JÁ EXISTE na categoria: o mesmo nome, ou o mesmo no singular/plural ("Rolamento" = "Rolamentos"). Nunca cria. */
+function achaGrupoPr(nome,cat){const k=normT(nome);const pk=JB_BUSCA.pergunta(nome).join(' ');
+ return DATA.almGrupos.find(x=>x.categoria===cat&&normT(x.nome)===k)||(pk?DATA.almGrupos.find(x=>x.categoria===cat&&JB_BUSCA.pergunta(x.nome).join(' ')===pk):null)||null}
 function modalFotoPr(ini){
  ini=ini||{};if(!pode('almItens','e')){toast('Seu perfil não cadastra produtos.','erro');return}
  const sc=ini.sc||ESC;const coz=sc==='coz';const fixa=CAT_ESC[sc]||'';const U=UXP(sc);
@@ -25327,10 +25646,10 @@ function modalFotoPr(ini){
  const corpo=`<div class="apr-foto"><label class="apr-fz" for="fpF"><input type="file" accept="image/*" capture="environment" id="fpF" hidden><span id="fpP">${ic('camera')}<b>Tirar foto do produto</b><small>${fixa?'opcional '+NA_ESC[sc]+' · ou da galeria':'obrigatória no almoxarifado · ou da galeria'}</small></span></label>
   <div>${H.campoM('fpT','O que é e quanto tem',`<textarea id="fpT" rows="3" placeholder="${sc==='lim'?'Ex.: tem 10 desse, fica no depósito':coz?'Ex.: tem 10 pacotes, fica na despensa':'Ex.: tem 10 desse, marca SKF, fica na prateleira B'}"></textarea>`)}
   <div class="apr-ler"><button type="button" class="btn" id="fpLer">${ic('faisca')}Ler com IA</button><span class="ajuda" id="fpSt">Tire a foto e diga quanto tem. A IA preenche; você confere e salva.</span></div></div></div>
-  <div id="fpDup"></div>
+  <div id="fpDup"></div><div id="fpPar"></div>
   ${H.campoM('fpNome','Nome do produto<i> *</i>',`<input id="fpNome" autocomplete="off" value="${esc(ini.nome||'')}" placeholder="${sc==='lim'?'Ex.: Detergente neutro 500 ml':coz?'Ex.: Arroz tipo 1 5 kg':'Ex.: Rolamento 6205 2RS'}">`)}
   <div class="duas">${H.campoM('fpMarca','Marca',`<input id="fpMarca" autocomplete="off" list="fpMarL"><datalist id="fpMarL">${[...new Set(DATA.almItens.map(i=>i.marca).filter(Boolean))].sort().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`)}${H.campoM('fpEsp','Especificação',`<input id="fpEsp" autocomplete="off" placeholder="${coz?'Peso, sabor, embalagem':sc==='lim'?'Volume, fragrância, embalagem':'Medidas, voltagem, material, aplicação'}">`)}</div>
-  <div class="duas">${fixa?`<input type="hidden" id="fpCat" value="${esc(fixa)}">${coz?H.campoM('fpTipo','Tipo (cozinha)',`<select id="fpTipo"><option value="">Selecione…</option>${optH(TIPOS_COZ,'')}</select>`):''}`:H.campoM('fpCat','Categoria<i> *</i>',`<select id="fpCat"><option value="">Selecione…</option>${optH(CAT_NOMES,'')}</select>`,'Cozinha e Limpeza vão para as telas delas. EPI vai para a Entrega de EPI na saída.')}${H.campoM('fpGrp','Grupo',`<input id="fpGrp" list="fpGrpL" autocomplete="off" placeholder="${sc==='lim'?'Ex.: Detergentes':coz?'Ex.: Temperos':'Ex.: Rolamentos'}"><datalist id="fpGrpL">${gs().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`,'Se o grupo não existir, ele é criado ao salvar.')}</div>
+  <div class="duas">${fixa?`<input type="hidden" id="fpCat" value="${esc(fixa)}">${coz?H.campoM('fpTipo','Tipo (cozinha)',`<select id="fpTipo"><option value="">Selecione…</option>${optH(TIPOS_COZ,'')}</select>`):''}`:H.campoM('fpCat','Categoria<i> *</i>',`<select id="fpCat"><option value="">Selecione…</option>${optH(CAT_NOMES,'')}</select>`,'Cozinha e Limpeza vão para as telas delas. EPI vai para a Entrega de EPI na saída.')}${H.campoM('fpGrp','Grupo',`<input id="fpGrp" list="fpGrpL" autocomplete="off" placeholder="${sc==='lim'?'Ex.: Detergentes':coz?'Ex.: Temperos':'Ex.: Rolamentos'}"><datalist id="fpGrpL">${gs().map(x=>`<option value="${esc(x)}">`).join('')}</datalist><div id="fpGrpH" class="ajuda"></div>`,'Escolha um grupo que já existe. Se o grupo não existir, ele é criado ao salvar.')}</div>
   <div class="duas">${H.campoM('fpEmbN','Quantas embalagens',`<input id="fpEmbN" type="number" step="any" min="0" inputmode="decimal" placeholder="ex.: 8">`,'Se vem em balde, galão, tambor, caixa…')}${H.campoM('fpEmbT','Tipo de embalagem',`<input id="fpEmbT" list="fpEmbTL" autocomplete="off" placeholder="balde, galão, tambor…"><datalist id="fpEmbTL">${['balde','galão','tambor','bombona','lata','caixa','frasco','pote','saco','fardo'].map(x=>`<option value="${x}">`).join('')}</datalist>`)}</div>
   <div class="duas">${H.campoM('fpUn','Unidade<i> *</i>',`<select id="fpUn">${optH(UNIDS,'unidade')}</select>`,'Óleo, Arla e combustível: litro. Graxa: kg.')}${H.campoM('fpEmbC','Quanto tem em cada embalagem',`<input id="fpEmbC" type="number" step="any" min="0" inputmode="decimal" placeholder="ex.: 20">`,'Na unidade ao lado (balde de 20 L → 20).')}</div>
   <div class="duas">${H.campoM('fpQtd','Quantidade total que tem',`<input id="fpQtd" type="number" step="any" min="0" inputmode="decimal">`,'Com embalagens, a conta é feita sozinha.')}<div id="fpEmbR" class="ajuda" style="align-self:center"></div></div>
@@ -25370,7 +25689,7 @@ function modalFotoPr(ini){
     const er=Object.values(conferirRegistro('almAjustes',st).erros);if(er.length){toast(er[0],'erro');return false}await gravarAjPr(st)}const mud={};if(fotoMeta&&!(ie.foto&&ie.foto.id))mud.foto=fotoMeta;[['marca','fpMarca'],['especificacao','fpEsp'],['local','fpLoc']].forEach(([k,id])=>{if(!ie[k]&&g(id))mud[k]=g(id)});
    if(catAuto(ie.nome,'')==='EPI'&&ie.categoria!=='EPI')mud.categoria='EPI';if(ehCoz(ie)&&!ie.tipoCoz&&g('fpTipo'))mud.tipoCoz=g('fpTipo');
    /* V146: o produto antigo fotografado de novo entra no grupo que a leitura achou */
-   const gn2=g('fpGrp');const cat2=mud.categoria||ie.categoria;if(gn2&&!(ie.grupoId&&GRUPO(ie.grupoId))){let gr=DATA.almGrupos.find(x=>normT(x.nome)===normT(gn2)&&x.categoria===cat2);
+   const gn2=g('fpGrp');const cat2=mud.categoria||ie.categoria;if(gn2&&!(ie.grupoId&&GRUPO(ie.grupoId))){let gr=achaGrupoPr(gn2,cat2);
     if(!gr&&pode('almGrupos','e')){const sg2={...MODS.almGrupos.padrao(),id:novoId(),nome:gn2,categoria:cat2,local:ie.local||''};if(!Object.values(conferirRegistro('almGrupos',sg2).erros).length){try{gr=await gravarRegistro('almGrupos',sg2,null,true)}catch(e){console.warn('grupo',e)}}}
     if(gr)mud.grupoId=gr.id}
    if(Object.keys(mud).length){const at=ITEM(ie.id);try{await gravarRegistro('almItens',{...clone(at),...mud},clone(at),false)}catch(e){console.warn(e)}}
@@ -25379,7 +25698,7 @@ function modalFotoPr(ini){
   const cat=g('fpCat');if(!cat){toast('Escolha a categoria.','erro');return false}
   if(escCat(cat)==='alm'&&!blob){toast('Tire a foto do produto: no almoxarifado todo material é cadastrado com foto.','erro');return false}
   const gn=g('fpGrp');let gid='';
-  if(gn){let gr=DATA.almGrupos.find(x=>normT(x.nome)===normT(gn)&&x.categoria===cat);
+  if(gn){let gr=achaGrupoPr(gn,cat);
    if(!gr){if(!pode('almGrupos','e')){toast('Seu perfil não cria grupos. Escolha um grupo que já existe ou deixe em branco.','erro');return false}
     const sg={...MODS.almGrupos.padrao(),id:novoId(),nome:gn,categoria:cat,local:g('fpLoc')};const er=Object.values(conferirRegistro('almGrupos',sg).erros);if(er.length){toast('Grupo: '+er[0],'erro');return false}
     gr=await gravarRegistro('almGrupos',sg,null,true)}
@@ -25410,7 +25729,20 @@ function modalFotoPr(ini){
       Marca diferente é produto novo, separado, no mesmo grupo do outro. O de lá sem marca: pergunta (somar grava a
       marca nele). Vários com o mesmo nome e a marca não foi lida: a pessoa escolhe qual. */
    const aplicarAlvo=()=>{const r=v.querySelector('[name=fpModo]:checked');const it=r&&r.value!=='novo'?ITEM(r.dataset.alvo||exist):null;if(it&&UNIDS.includes(it.unidade)){$('#fpUn',v).value=it.unidade;contaEmb()}};
-   const marcarDup=()=>{const nm=normT(H.valM(v,'fpNome'));const marcaTx=String(H.valM(v,'fpMarca')||'').trim();const mc=normT(marcaTx);
+   /* alm02: produtos de nome parecido (não igual) já cadastrados, e os grupos que já existem e combinam */
+   const parecidos=()=>{const box=$('#fpPar',v);if(!box)return;const nome=String(H.valM(v,'fpNome')||'').trim();const nm=normT(nome);
+    const L=nome.length>=3?a02ParecidosDe({id:'',nome,marca:H.valM(v,'fpMarca'),refFab:'',categoria:fixa||H.valM(v,'fpCat')||''}).filter(x=>normT(x.i.nome)!==nm):[];
+    box.innerHTML=L.length?`<div class="alm02-par"><small>Parece com produto já cadastrado. Se for o mesmo, toque em “É este” para somar nele:</small>${L.slice(0,4).map(x=>`<div class="alm02-par-i"><span><b>${esc(rotItemM(x.i))}</b><small>tem ${esc(qtdUn(estI(x.i.id).saldo,x.i))} · ${esc(x.motivo)}</small></span><button type="button" class="btn min" data-a02nome="${esc(x.i.id)}">É este</button></div>`).join('')}</div>`:''};
+   const dicaGrp=()=>{const h=$('#fpGrpH',v);if(!h)return;const nome=String(H.valM(v,'fpGrp')||'').trim();const cat=fixa||H.valM(v,'fpCat')||'';
+    const chip=g=>`<button type="button" class="btn min" data-a02g="${esc(g.nome)}">${esc(g.nome)}</button>`;
+    if(nome&&cat){const ex=achaGrupoPr(nome,cat);if(ex){h.innerHTML=ex.nome!==nome?`Vai entrar no grupo que já existe: <b>${esc(ex.nome)}</b>.`:'';return}
+     const pk=JB_BUSCA.pergunta(nome);const pa=DATA.almGrupos.filter(g=>ativo(g)&&g.categoria===cat&&JB_BUSCA.pergunta(g.nome).some(w=>pk.some(x=>a02Ig(x,w)))).slice(0,3);
+     h.innerHTML='Este grupo ainda não existe e será criado ao salvar.'+(pa.length?' Já existe: '+pa.map(chip).join(' '):'');return}
+    const sg=a02GrupoSug({id:'',nome:H.valM(v,'fpNome'),categoria:cat}).slice(0,3);h.innerHTML=sg.length&&!nome?'Grupos que combinam: '+sg.map(x=>chip(x.g)).join(' '):''};
+   v.addEventListener('click',e=>{const b=e.target.closest('[data-a02g],[data-a02nome]');if(!b)return;
+    if(b.dataset.a02g!=null){const g=$('#fpGrp',v);g.value=b.dataset.a02g;grpMan=true;g.dispatchEvent(new Event('change'));dicaGrp();return}
+    const it=ITEM(b.dataset.a02nome);if(!it)return;const nm=$('#fpNome',v);nm.value=it.nome;const mk=$('#fpMarca',v);if(it.marca)mk.value=it.marca;exist=it.id;escolheu=false;nm.dispatchEvent(new Event('input'));exist=it.id;marcarDup()});
+   const marcarDup=()=>{try{parecidos();dicaGrp()}catch(e){console.warn('alm02',e)}const nm=normT(H.valM(v,'fpNome'));const marcaTx=String(H.valM(v,'fpMarca')||'').trim();const mc=normT(marcaTx);
     const box=$('#fpDup',v);const r0=v.querySelector('[name=fpModo]:checked');const ant=r0?r0.value+'|'+(r0.value==='novo'?'':r0.dataset.alvo||''):'';
     const ia=exist&&ITEM(exist)?ITEM(exist):null;
     let L=[...new Set([ia,...(nm?DATA.almItens.filter(i=>ativo(i)&&normT(i.nome)===nm):[])].filter(Boolean))];
@@ -25437,8 +25769,8 @@ function modalFotoPr(ini){
    ['fpNome'].forEach(id=>$('#'+id,v).addEventListener('input',()=>{exist='';escolheu=false;marcarDup()}));
    $('#fpMarca',v).addEventListener('input',()=>{escolheu=false;marcarDup()});
    $('#fpDup',v).addEventListener('change',()=>{escolheu=true;aplicarAlvo()});
-   $('#fpGrp',v).addEventListener('input',()=>{grpMan=true});
-   if(!fixa)$('#fpCat',v).addEventListener('change',()=>{catMan=true});
+   $('#fpGrp',v).addEventListener('input',()=>{grpMan=true;dicaGrp()});
+   if(!fixa)$('#fpCat',v).addEventListener('change',()=>{catMan=true;dicaGrp();parecidos()});
    $('#fpGrp',v).addEventListener('change',()=>{const gr=DATA.almGrupos.find(x=>normT(x.nome)===normT(H.valM(v,'fpGrp')));const c=$('#fpCat',v);if(gr&&!c.value&&!fixa)c.value=gr.categoria;const l=$('#fpLoc',v);if(gr&&gr.local&&!l.value)l.value=gr.local});
    const ler=async()=>{const frase=String(H.valM(v,'fpT')||'').trim();
     if(!blob&&!frase){st.textContent='Tire a foto ou escreva o que é o produto.';return}
@@ -25467,7 +25799,7 @@ function modalFotoPr(ini){
    if(ini.nome)marcarDup()}});
  /* depois de salvar: limpa para o próximo produto e mostra o que já foi feito */
  function limpar(v,feito){if(ctrl)ctrl.abort();blob=null;exist='';escolheu=false;grpMan=false;catMan=false;if(url){URL.revokeObjectURL(url);url=''}
-  ['fpNome','fpMarca','fpEsp','fpQtd','fpPreco','fpT','fpGrp','fpEmbN','fpEmbT','fpEmbC'].forEach(id=>{const x=$('#'+id,v);if(x)x.value=''});caLido='';$('#fpF',v).value='';$('#fpDup',v).innerHTML='';
+  ['fpNome','fpMarca','fpEsp','fpQtd','fpPreco','fpT','fpGrp','fpEmbN','fpEmbT','fpEmbC'].forEach(id=>{const x=$('#'+id,v);if(x)x.value=''});caLido='';$('#fpF',v).value='';$('#fpDup',v).innerHTML='';{const a=$('#fpPar',v);if(a)a.innerHTML='';const b=$('#fpGrpH',v);if(b)b.innerHTML=''}
   $('#fpP',v).innerHTML=`${ic('camera')}<b>Foto do próximo produto</b><small>ou escolher da galeria</small>`;$('#fpSt',v).textContent='Salvo. Tire a foto do próximo produto.';
   const gl=$('#fpGrpL',v);if(gl)gl.innerHTML=gs().map(x=>`<option value="${esc(x)}">`).join('');
   refrescaPr();const fe=$('#fpFeitos',v);fe.innerHTML=`✔ ${esc(feito)}${n>1?` · ${n} produto(s) nesta sessão`:''}`}
@@ -25488,7 +25820,7 @@ async function porConteudoPr(i,q){if(!i||!(q>0)||!['litro','kg'].includes(i.unid
 /* preço da última compra do produto (para avisar preço fora do normal) */
 function ultimoPrecoAlm(id,exceto){let b=null;DATA.almEntradas.forEach(e=>{if(e.id===exceto)return;(e.itens||[]).forEach(l=>{if(l&&l.itemId===id&&+l.preco>0&&(!b||String(e.data||'')>b.data))b={p:+l.preco,data:String(e.data||'')}})});return b}
 /* abre o produto na tela dele (Estoque / Produtos, Cozinha ou Limpeza), já filtrado, com a ficha aberta */
-function abrirProdutoAlm(id){const i=ITEM(id);if(!i)return;const k=escI(i);const X=UXP(k);X.aba='prod';X.q=i.nome;X.grp='';X.sit='';X.n=60;JBNAV.ir(ROTA_ESC[k]);setTimeout(()=>{try{fichaPr(id)}catch(e){}},450)}
+function abrirProdutoAlm(id){const i=ITEM(id);if(!i)return;const k=escI(i);const X=UXP(k);X.aba='prod';X.q=i.nome;X.grp='';X.sit='';X.cad='';X.n=60;JBNAV.ir(ROTA_ESC[k]);setTimeout(()=>{try{fichaPr(id)}catch(e){}},450)}
 /* V176: escolher o produto digitando o nome (no lugar da lista com todos os produtos, ruim de usar no celular) */
 function escolherItemAlm(opc){opc=opc||{};return new Promise(res=>{let feito=false;const fim=x=>{if(!feito){feito=true;res(x)}};
  const base=DATA.almItens.filter(i=>(ativo(i)||i.id===opc.sel)&&(!opc.filtro||opc.filtro(i))).sort(ordNomePr);
@@ -25860,6 +26192,42 @@ html .resumo>div.apr-res-b.tem{border-color:var(--at,#b26a00)!important}html .re
 .apr-rs-vl{font-weight:600;white-space:nowrap}
 @media (max-width:640px){.apr-rs{grid-template-columns:48px minmax(0,1fr)}.apr-rs-n{width:48px;height:48px}.apr-rs-v{grid-column:2}
  .apr-rs-l{grid-template-columns:44px minmax(0,1fr) auto;padding:9px 12px}.apr-rs-l .btn{grid-column:2/-1;justify-self:start}}
+</style>
+<style id="alm02-estilos">
+/* ===== alm02 (15/12/2026): cadastro de produtos · só aparência ===== */
+.alm02-cad{align-items:center;margin:0 0 10px}
+.alm02-cad-t{font-size:12.5px;color:var(--fraco,#7a7068);margin-right:2px}
+.alm02-cad button b{margin-left:4px}
+.alm02-cad button.zero{opacity:.55}
+.alm02-gv{margin:0 0 10px}
+.alm02-rep,.alm02-falta{display:inline-block;margin:4px 6px 0 0;font-style:normal;font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;line-height:1.5}
+.alm02-rep{color:#6b3a86;background:#F3E8F7}
+.alm02-falta{color:var(--at,#b26a00);background:var(--at-bg,#FFF3DF)}
+.alm02-foto{display:flex;align-items:center;gap:10px}
+.alm02-foto img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--linha,#E8E1DA)}
+.alm02-foto span{font-size:12.5px;color:var(--fraco,#7a7068)}
+.alm02-par{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid var(--linha,#E8E1DA);background:var(--suave-bg,#F4EFEA);border-radius:12px}
+.alm02-par>small{font-size:12.5px;color:var(--fraco,#7a7068)}
+.alm02-par-i{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.alm02-par-i b{display:block;font-size:13.5px;overflow-wrap:anywhere}.alm02-par-i small{display:block;font-size:12px;color:var(--fraco,#7a7068)}
+.alm02-repo{font-size:13.5px;line-height:1.5}
+.alm02-lote-ac{align-items:center;margin:6px 0}
+.alm02-lote-ac button:disabled{opacity:.5;cursor:default}
+.alm02-tem{font-size:13px;display:inline-flex;align-items:center;gap:6px;margin-left:4px}
+.alm02-fq{padding:12px 14px;border:1px solid var(--linha,#E8E1DA);border-radius:14px;margin:0 0 10px;background:var(--suave-bg,#F4EFEA)}
+.alm02-fq b{display:block;font-size:17px;overflow-wrap:anywhere}.alm02-fq small{display:block;font-size:12.5px;color:var(--fraco,#7a7068);margin-top:2px}
+.alm02-cl{border:1px solid var(--linha,#E8E1DA);border-radius:14px;padding:10px 12px;margin:0 0 10px;background:var(--branco,#fff)}
+.alm02-cl-i{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--linha2,#F0EBE6)}
+.alm02-cl-i label{display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0}
+.alm02-cl-i b{display:block;font-size:14px;overflow-wrap:anywhere}.alm02-cl-i small{display:block;font-size:12px;color:var(--fraco,#7a7068)}
+.alm02-cl-b{display:flex;gap:6px;flex-wrap:wrap}
+.alm02-cl-ac{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.alm02-cl-ac .btn,.alm02-fi-b .btn,.alm02-par-i .btn{white-space:normal;max-width:100%;height:auto;min-height:34px;line-height:1.25;text-align:center}
+.alm02-cl-ac .btn{flex:1 1 auto}
+.alm02-fi{margin:10px 0 0}
+.alm02-fi-f{margin:0 0 6px;font-size:13.5px}
+.alm02-fi-b{display:flex;flex-wrap:wrap;gap:8px}
+@media (max-width:640px){.alm02-par-i,.alm02-cl-i{flex-wrap:wrap}}
 </style>
 <style id="lanc-ia-estilos">
 /* ===== Lançamento Inteligente por Foto (V65) · só aparência das telas novas ===== */
@@ -37035,6 +37403,9 @@ function lembretesSetores(){
  tenta('almox',()=>{if(!pode('almItens'))return;
   const bx=AL&&AL.abaixoMin?AL.abaixoMin():[];
   if(bx.length)add('min-'+bx.map(i=>i.id).sort().join('.').slice(0,120),'media',bx.length+' '+pl(bx.length,'item do almoxarifado abaixo do mínimo','itens do almoxarifado abaixo do mínimo'),lista(bx,i=>rotItemV(i.id)+(AL.estI?' ('+fQtd(AL.estI(i.id).saldo)+' de '+fQtd(i.minimo)+')':''),4),'#/almEstoque','almItens','Almoxarifado');
+  /* alm02: cadastro de produtos incompleto (só um lembrete; não bloqueia nada) */
+  if(AL&&AL.GRUPO){const ai=(DATA.almItens||[]).filter(i=>itemAtivo(i)&&!i.duplicadoDe);const sg=ai.filter(i=>!(i.grupoId&&AL.GRUPO(i.grupoId))).length,sf=ai.filter(i=>!(i.foto&&i.foto.id)&&!['Cozinha','Limpeza'].includes(i.categoria)).length;
+   if(sg||sf)add('cad-'+Math.floor(sg/10)+'-'+Math.floor(sf/10),'baixa',(sg+sf)+' pendência(s) no cadastro de produtos do almoxarifado',(sg?sg+' sem grupo':'')+(sg&&sf?' · ':'')+(sf?sf+' sem foto':'')+'. Toque nos contadores “Conferir o cadastro” em Estoque / Produtos para ver e completar.','#/almProdutos','almItens','Almoxarifado')}
   const ca=(DATA.almItens||[]).filter(i=>itemAtivo(i)&&i.categoria==='EPI'&&i.caValidade&&i.caValidade<h);
   if(ca.length)add('ca-'+ca.map(i=>i.id+i.caValidade).sort().join('.').slice(0,120),'media',ca.length+' EPI com CA vencido',lista(ca,i=>rotItemV(i.id)+' (CA '+(i.ca||'—')+', venceu '+fData(i.caValidade)+')'),'#/almItens','almItens','Almoxarifado')});
  tenta('ferramentas',()=>{if(!pode('almEmprestimos'))return;
