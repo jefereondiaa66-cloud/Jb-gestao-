@@ -3140,6 +3140,22 @@ teste('pneus', 'V256: módulo Pneus do Setor de Combustível — bloco próprio 
   assert.ok(!/DATA\.(locais|veiculos|frota)\s*(=[^=]|\.push\(|\.splice\()/.test(semCom), 'o cadastro de veículos é reaproveitado, nunca duplicado nem alterado');
 });
 
+teste('bomba-barro', 'V267: o totalizador da bomba de diesel conta também o abastecimento de máquina lançado no Setor do Barro (retroescavadeira) — só leitura: nada é copiado nem gravado, o estoque central não muda; saída anulada, extração, outro combustível e lançamento anterior à leitura de partida ficam de fora; a tela Conferência das bombas mostra a linha "Barro:"', () => {
+  const app = ler('app/jb-gestao.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const i = app.indexOf('function bombaBarro(p)'), f = app.indexOf('function bombaEventos', i);
+  assert.ok(i > 0 && f > i, 'função bombaBarro encontrada antes de bombaEventos');
+  const b = app.slice(i, f);
+  assert.ok(/x\.tipo==='saida'&&x\.origem==='abastecimento'&&!x\.anulada/.test(b), 'só conta saída de abastecimento que não foi anulada (extração e entrada ficam de fora)');
+  assert.ok(/combBarro55\(x\)===nm/.test(b) && /String\(x\.criadoEm\|\|''\)>em/.test(b), 'respeita o combustível (S10 x S500) e só conta depois da leitura de partida');
+  assert.ok(!/gravar\(|aplicar\(|\.insert\(|\.push\(|DATA\.consumos\s*=|DATA\.barroDsl\s*=/.test(b), 'só lê: não grava nem copia nada');
+  assert.ok(/bombaDepois\(p\)\.concat\(bombaBarro\(p\)/.test(app), 'bombaEventos soma os abastecimentos do Barro aos da fábrica');
+  assert.ok(/litrosBarro/.test(app) && /nBarro/.test(app), 'o total informa quantos litros e abastecimentos vieram do Barro');
+  assert.ok(app.includes("x.barro?'Barro: '"), 'a Conferência das bombas mostra a linha do Barro');
+  assert.ok(ler('scripts/testar-bomba-barro-v267.mjs').includes('V267'), 'teste no navegador da V267');
+  if (ci) assert.ok(ci.includes('node scripts/testar-bomba-barro-v267.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

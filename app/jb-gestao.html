@@ -29331,18 +29331,31 @@ function bombaDepois(p){
  const em=String(p.bombaLeituraEm);
  return DATA.consumos.filter(c=>passaNaBomba(c)&&c.produtoId===p.id&&String(c.criadoEm||'')>em).sort(ordBomba);
 }
+/* V267 (15/12/2026, pedido do Jeferson): a retroescavadeira (e toda máquina do Barro) abastece na MESMA bomba da fábrica,
+   então o totalizador tem que andar com ela. O abastecimento de máquina lançado no Setor do Barro (barroDsl: saída com origem
+   "abastecimento", não anulada) entra na conta como um abastecimento a mais. Nada é copiado nem gravado: o lançamento
+   continua existindo uma vez só, no Barro, e o estoque central não muda (ele já desconta esses litros). */
+const nmComb55=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
+const combBarro55=x=>nmComb55(x&&x.combustivel)==='diesel s500'?'diesel s500':'diesel s10';   /* registro antigo sem o campo é S10 */
+function bombaBarro(p){
+ const em=String(p.bombaLeituraEm),nm=nmComb55(p.nome);
+ return (DATA.barroDsl||[]).filter(x=>x&&x.tipo==='saida'&&x.origem==='abastecimento'&&!x.anulada&&combBarro55(x)===nm&&String(x.criadoEm||'')>em)
+  .map(x=>({id:x.id,barro:true,setor:'combustivel',origem:'Estoque da fábrica',produtoId:p.id,data:x.data,hora:x.hora||'',criadoEm:x.criadoEm||'',
+   quantidade:round3(+x.litros||0),unidade:p.unidade||'L',localId:x.localId||'',operador:x.operador||'',abastecidoEm:'Máquina do Barro'}));
+}
 /* contador da bomba evento a evento (extra: abastecimentos ainda não gravados, para "lançar vários") */
 function bombaEventos(p,extra){
  if(!temLeitura(p))return null;
- const L=bombaDepois(p).concat((extra||[]).filter(c=>c.produtoId===p.id&&passaNaBomba(c))).sort(ordBomba);
+ const L=bombaDepois(p).concat(bombaBarro(p),(extra||[]).filter(c=>c.produtoId===p.id&&passaNaBomba(c))).sort(ordBomba);
  let pos=round3(+p.bombaLeitura);const ev=[];
  L.forEach(c=>{const antes=pos;const t=totDig(c);const q=round3(+c.quantidade||0);const depois=t!=null?t:round3(antes+q);
   ev.push({c,antes,depois,litros:q,andou:round3(depois-antes),semLanc:round3(depois-antes-q)});pos=depois});
  return{base:round3(+p.bombaLeitura),em:p.bombaLeituraEm,ev,total:pos};
 }
 function bombaTotal(p){
- const E=bombaEventos(p);if(!E)return null;
- return{base:E.base,em:E.em,litros:round3(E.ev.reduce((s,x)=>s+x.litros,0)),n:E.ev.length,total:E.total,semLanc:round3(E.ev.reduce((s,x)=>s+Math.max(0,x.semLanc),0))};
+ const E=bombaEventos(p);if(!E)return null;const B=E.ev.filter(x=>x.c.barro);
+ return{base:E.base,em:E.em,litros:round3(E.ev.reduce((s,x)=>s+x.litros,0)),n:E.ev.length,total:E.total,semLanc:round3(E.ev.reduce((s,x)=>s+Math.max(0,x.semLanc),0)),
+  litrosBarro:round3(B.reduce((s,x)=>s+x.litros,0)),nBarro:B.length};
 }
 /* leitura da bomba logo depois de um abastecimento já gravado (null se ele não entra na conta) */
 function bombaApos(c){
@@ -29365,7 +29378,7 @@ MP.fields.splice(iObs<0?MP.fields.length:iObs,0,
   if(!isFinite(+v))return '<span class="ajuda">Informe só números.</span>';
   if(!temLeitura(salvo)||+salvo.bombaLeitura!==round3(+v))return `<b>${esc(fQtd(round3(+v)))} ${un}</b> <span class="ajuda">Ao salvar, esta passa a ser a leitura de partida e cada abastecimento lançado depois soma sozinho.</span>`;
   const T=bombaTotal(salvo);
-  return `<b>${esc(fQtd(T.total))} ${un}</b> <span class="ajuda">Leitura de partida ${esc(fQtd(T.base))} em ${esc(fHora55(T.em))} + ${esc(fQtd(T.litros))} ${un} em ${T.n} abastecimento(s) lançado(s) depois${T.semLanc>0?' + '+esc(fQtd(T.semLanc))+' '+un+' que a bomba andou sem lançamento':''}.</span>`}});
+  return `<b>${esc(fQtd(T.total))} ${un}</b> <span class="ajuda">Leitura de partida ${esc(fQtd(T.base))} em ${esc(fHora55(T.em))} + ${esc(fQtd(T.litros))} ${un} em ${T.n} abastecimento(s) lançado(s) depois${T.nBarro?' (inclui '+esc(fQtd(T.litrosBarro))+' '+un+' em '+T.nBarro+' abastecimento(s) de máquina do Barro)':''}${T.semLanc>0?' + '+esc(fQtd(T.semLanc))+' '+un+' que a bomba andou sem lançamento':''}.</span>`}});
 const vP0=MP.validar;
 MP.validar=function(st){const e=vP0.call(this,st);if(ehCombBomba(st)&&st.bombaLeitura!==''&&st.bombaLeitura!=null){if(!isFinite(+st.bombaLeitura))e.bombaLeitura='Informe só números.';else if(+st.bombaLeitura<0)e.bombaLeitura='Não pode ser negativo.'}return e};
 const pP0=MP.preparar;
@@ -29405,7 +29418,7 @@ if(typeof ini0==='function'){
    const ps=DATA.produtos.filter(p=>p.situacao!=='Inativo'&&temLeitura(p)).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
    if(!ps.length||!c||c.querySelector('.bomba55'))return;
    const itens=ps.map(p=>{const T=bombaTotal(p);return{href:'#/produtos/'+p.id,ic:'bomba',t:nomeBomba(p),
-    s:'partida '+fQtd(T.base)+' em '+fHora55(T.em)+(T.n?' · + '+fQtd(T.litros)+' '+(p.unidade||'L')+' em '+T.n+' abastecimento(s)':' · nenhum abastecimento depois')+(T.semLanc>0?' · '+fQtd(T.semLanc)+' '+(p.unidade||'L')+' sem lançamento':''),
+    s:'partida '+fQtd(T.base)+' em '+fHora55(T.em)+(T.n?' · + '+fQtd(T.litros)+' '+(p.unidade||'L')+' em '+T.n+' abastecimento(s)'+(T.nBarro?' (inclui '+fQtd(T.litrosBarro)+' '+(p.unidade||'L')+' do Barro)':''):' · nenhum abastecimento depois')+(T.semLanc>0?' · '+fQtd(T.semLanc)+' '+(p.unidade||'L')+' sem lançamento':''),
     v:fQtd(T.total)+' '+(p.unidade||'L')}});
    const html=`<div class="bloco bomba55" style="margin-bottom:14px"><h3>Totalizador da bomba${pode('consumos')?'<a href="#/bombasConf">Conferência das bombas</a>':''}${pode('produtos','e')?'<a href="#/produtos">Ajustar leitura</a>':''}</h3>${lstV(itens,'')}</div>`;
    const hero=c.querySelector('.hero');
@@ -29627,7 +29640,7 @@ const UB={de:hoje().slice(0,8)+'01',ate:hoje()};
 function telaBombas(c){
  const ps=BB?DATA.produtos.filter(p=>p.situacao!=='Inativo'&&BB.temLeitura(p)).sort(porNome):[];
  const de=UB.de||'0000-01-01',ate=UB.ate||'9999-12-31';
- const nomeAlvo=x=>x.combLenha?'Fornecedor de lenha: '+(x.combLenha.fornecedorNome||''):x.pagLenha?'Pagamento de lenha: '+(x.pagLenha.fornecedorNome||''):x.abastecidoEm==='Veículo de terceiro'?'Terceiro: '+window.TERCEIROS_V56.nome(x):nomeLocal(LOCAL(x.localId))||'—';
+ const nomeAlvo=x=>x.barro?'Barro: '+(nomeLocal(LOCAL(x.localId))||'máquina'):x.combLenha?'Fornecedor de lenha: '+(x.combLenha.fornecedorNome||''):x.pagLenha?'Pagamento de lenha: '+(x.pagLenha.fornecedorNome||''):x.abastecidoEm==='Veículo de terceiro'?'Terceiro: '+window.TERCEIROS_V56.nome(x):nomeLocal(LOCAL(x.localId))||'—';
  const RES=[],ABS=[]; /* o que a tela mostra, para exportar */
  const blocos=ps.map(p=>{const E=BB.eventos(p);const un=p.unidade||'L';
   const antesP=E.ev.filter(x=>String(x.c.data)<de);const noP=E.ev.filter(x=>String(x.c.data)>=de&&String(x.c.data)<=ate);
@@ -29641,7 +29654,7 @@ function telaBombas(c){
    <div class="resumo">${k(esc(fQtd(ini)+' '+un),'Totalizador inicial')}${k(esc(fQtd(fim)+' '+un),'Totalizador final')}${k(esc(fQtd(saiu)+' '+un),'Litros que saíram da bomba')}${k(esc(fQtd(lanc)+' '+un),'Litros lançados')}${k(esc(fQtd(dif)+' '+un),'Diferença sem lançamento',Math.abs(dif)>0.0005?'v56-dif':'')}</div>
    ${Math.abs(dif)>0.0005?`<div class="aviso ${dif>0?'pe':'at'}" style="margin:0 0 10px"><span>${dif>0?'A bomba andou '+esc(fQtd(dif)+' '+un)+' a mais que o lançado no período: pode ter abastecimento sem lançar.':'Foram lançados '+esc(fQtd(-dif)+' '+un)+' a mais do que a bomba andou. Confira os totalizadores.'}</span></div>`:''}
    ${noP.length?`<div class="tabwrap"><table class="tbl cartao"><thead><tr><th>Data</th><th>Máquina ou terceiro</th><th>Operador</th><th class="num">Litros lançados</th><th class="num">Totalizador antes</th><th class="num">Totalizador depois</th><th class="num">Sem lançamento</th></tr></thead><tbody>
-    ${noP.map(x=>`<tr class="clic" data-go="#/consumos/${esc(x.c.id)}"><td data-l="Data">${esc(fData(x.c.data))}${x.c.hora?' '+esc(x.c.hora):''}</td><td data-l="Máquina ou terceiro">${esc(nomeAlvo(x.c))}</td><td data-l="Operador">${esc(x.c.operador||'—')}</td><td data-l="Litros lançados" class="num">${esc(fQtd(x.litros))}</td><td data-l="Totalizador antes" class="num">${esc(fQtd(x.antes))}</td><td data-l="Totalizador depois" class="num">${esc(fQtd(x.depois))}${BB.totDig(x.c)==null?' <span class="ajuda">(calculado)</span>':''}</td><td data-l="Sem lançamento" class="num">${Math.abs(x.semLanc)>0.0005?'<b style="color:var(--pe)">'+esc(fQtd(x.semLanc))+'</b>':'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="ex-vazio">Nenhum abastecimento desta bomba no período.</div>'}
+    ${noP.map(x=>`<tr class="clic" data-go="${x.c.barro?'#/abastBarro':'#/consumos/'+esc(x.c.id)}"><td data-l="Data">${esc(fData(x.c.data))}${x.c.hora?' '+esc(x.c.hora):''}</td><td data-l="Máquina ou terceiro">${esc(nomeAlvo(x.c))}</td><td data-l="Operador">${esc(x.c.operador||'—')}</td><td data-l="Litros lançados" class="num">${esc(fQtd(x.litros))}</td><td data-l="Totalizador antes" class="num">${esc(fQtd(x.antes))}</td><td data-l="Totalizador depois" class="num">${esc(fQtd(x.depois))}${BB.totDig(x.c)==null?' <span class="ajuda">(calculado)</span>':''}</td><td data-l="Sem lançamento" class="num">${Math.abs(x.semLanc)>0.0005?'<b style="color:var(--pe)">'+esc(fQtd(x.semLanc))+'</b>':'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="ex-vazio">Nenhum abastecimento desta bomba no período.</div>'}
    <p class="ajuda" style="margin:8px 0 0">A conta começa na leitura de partida (${esc(fQtd(E.base)+' '+un)} em ${esc(fDataHora(E.em))}). “Calculado”: o abastecimento foi lançado sem o totalizador, então o sistema somou os litros.</p></section>`});
  c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('bomba')}</span><div><h1>Conferência das bombas</h1><p>Quanto saiu de cada bomba pelo totalizador e quanto foi lançado. A diferença é combustível que saiu sem lançamento.</p></div></div>
   <div class="acoes">${ps.length?`<button type="button" class="btn" id="cbExp">${ic('baixar')}Exportar ▾</button>`:''}${pode('consumos','e')?`<a class="btn" href="#/consLote">${ic('planilha')}Lançar vários</a><a class="btn pri" href="#/consumos/novo">${ic('mais')}Novo abastecimento</a>`:''}</div></div>
