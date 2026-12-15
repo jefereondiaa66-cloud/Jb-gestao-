@@ -215,6 +215,32 @@ try {
     await ir(page, '#/psecpainel');
     ok(/Conferência com a maromba/i.test(await txt(page, '#svCorpo')) && await cabe(page), 'painel do Secador abre e cabe na tela');
 
+    /* 11. V266: ambientes próprios da Enforna, da Desenforna e do Secador */
+    await ir(page, '#/pfornadas');
+    const ae = await page.evaluate(() => ({ amb: !!document.querySelector('#svCorpo .v266-amb'), fornos: document.querySelectorAll('#svCorpo .v266-forno').length, lista: document.querySelectorAll('#svCorpo tr[data-id]').length,
+      bt: !!document.querySelector('[data-nenf="fz-3"]') }));
+    ok(ae.amb && ae.fornos >= 3 && ae.lista >= 3 && ae.bt, `Enforna com ambiente próprio: painel, ${ae.fornos} fornos em cartões e a lista de sempre embaixo (${ae.lista} linhas)`);
+    await page.click('[data-nenf="fz-3"]'); await page.waitForSelector('#camada [data-acao="salvar"]', { timeout: 8000 });
+    ok(await page.evaluate(() => (document.querySelector('#camada [data-k="fornoId"]') || {}).value === 'fz-3' && !!document.querySelector('#camada [data-campo="funcionarios"]') && /6 furos/.test(document.querySelector('#camada').textContent)), '"Enfornar" abre a enforna já no forno, com produto e funcionários envolvidos');
+    await page.evaluate(() => JBNAV.voltar()); await esperar(page, 600);
+    await ir(page, '#/pdesenf');
+    const ad = await page.evaluate(() => ({ amb: !!document.querySelector('#svCorpo .v266-amb'), bt: document.querySelector('[data-ndes="fz-2"]'), fid: (document.querySelector('[data-ndes="fz-2"]') || {}).dataset }));
+    ok(ad.amb && ad.bt && ad.fid && ad.fid.fid === 'tz-e3', 'Desenforna com ambiente próprio: o Forno Z2 aparece para desenfornar, com a fornada certa');
+    await ir(page, '#/psecent');
+    ok(/Entrada no secador/.test(await txt(page, '#svCorpo h1')) && await cabe(page), 'Secador › Entrada: tela própria');
+    await ir(page, '#/psecsai');
+    ok(await page.evaluate(() => /Saída do secador/.test((document.querySelector('#svCorpo h1') || {}).textContent || '') && (!!document.querySelector('#svCorpo td[data-l="Entrada de origem"]') || /Nenhuma saída/.test(document.querySelector('#svCorpo').textContent))), 'Secador › Saída: tela própria, cada saída com a entrada de origem');
+    const subs = await page.evaluate(() => [...document.querySelectorAll('.pm-sub a')].map((a) => a.textContent.trim()));
+    ok(subs.join('|') === 'Painel|Entrada|Saída|Entradas, saídas e perdas|Saldo e lotes', 'subtelas do Secador: ' + subs.join(', '));
+    await ir(page, '#/movProducao');
+    ok(await page.evaluate(() => !!document.querySelector('[data-mvgr="sen"]') && !!document.querySelector('[data-mvgr="ssa"]') && !!document.querySelector('[data-mvf="fornada"]')), 'Movimentações: Entrada e Saída do secador separadas e filtro por fornada');
+    await ir(page, '#/setor-producao');
+    ok(await page.evaluate(() => !!document.querySelector('.v265-fluxo .v266-cmp')), 'Painel geral: comparativos diário e mensal e desempenho das máquinas');
+    await ir(page, '#/pmarpainel');
+    ok(/Comparativo com o período anterior/i.test(await txt(page, '#svCorpo')), 'Maromba: comparativo com o período anterior');
+    await ir(page, '#/ppronto');
+    ok(/Produção por período/i.test(await txt(page, '#svCorpo')) && /6 furos/i.test(await txt(page, '#svCorpo')), 'Tijolo pronto: produção por período e por produto');
+
     /* 10. relatórios novos */
     const rel = await page.evaluate(() => ['rp_q_forno', 'rp_q_fichas', 'rp_q_comp', 'rp_sec_dia', 'rp_sec_perm', 'rp_fluxo', 'rp_resp'].map((id) => { const r = PRODUCAO_SETOR.RELS_P.find((x) => x.id === id); if (!r) return id + ': falta';
       try { const o = r.b({ ini: hoje().slice(0, 8) + '01', fim: hoje(), mes: hoje().slice(0, 7), rapido: 'mes' }); return Array.isArray(o.rows) && o.cols.length ? '' : id + ': vazio'; } catch (e) { return id + ': ' + e.message; } }).filter(Boolean));

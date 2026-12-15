@@ -2183,7 +2183,7 @@ teste('producao-v265', 'V265: Produção pelo fluxo da fábrica (Queima, Secador
   /* nada apagado: o cancelamento grava o mesmo registro com o motivo; nenhuma chamada de apagar */
   assert.ok(!/\bapagar\(/.test(b) && b.includes('cancelado:true,motivoCancelamento:') && b.includes('gravarRegistro(mod,novo,rec,false)'), 'cancelar grava o motivo, quem e quando, sem apagar');
   assert.ok(app.includes("const v=base.filter(r=>r.tipo===TIPO[m]&&r.cancelado!==true);"), 'cancelado sai das contas da Produção');
-  assert.ok(app.includes("SETS.producao.grupos.push(['can','Cancelados'])") && app.includes("const noGrupo=(r,g)=>!g?r.g!=='can':"), 'cancelados aparecem só no grupo Cancelados das Movimentações');
+  assert.ok(app.includes("G.push(['can','Cancelados'])") && app.includes("const noGrupo=(r,g)=>!g?r.g!=='can':"), 'cancelados aparecem só no grupo Cancelados das Movimentações');
   /* regras protegidas: contagem inicial e enforna com desenforna ou com lenha lançada não se cancelam */
   assert.ok(b.includes("rec.mov==='Contagem inicial')return 'A contagem inicial não se cancela") && b.includes('Esta carga já tem desenforna lançada') && b.includes('x.enfornaId===rec.id'), 'cancelamentos que quebrariam saldos são recusados');
   /* validações só nos lançamentos novos; antigos continuam como estão */
@@ -2197,6 +2197,18 @@ teste('producao-v265', 'V265: Produção pelo fluxo da fábrica (Queima, Secador
   assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   if (ci) assert.ok(ci.includes('node scripts/testar-producao-v265.mjs'), 'teste no navegador roda na conferência automática');
+});
+teste('producao-v266', 'V266: cada operação da Produção com o seu ambiente (Enforna, Desenforna, Entrada e Saída do secador), produto, funcionários envolvidos, gráficos nos relatórios, só acrescentando', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<script id="producao-v266">');
+  assert.ok(i > 0, 'bloco V266 presente');
+  const b = app.slice(i, app.indexOf('</script>', i));
+  assert.ok(!/\bapagar\(|gravarRegistro\(/.test(b), 'o bloco não grava nem apaga nada sozinho (só os formulários de sempre gravam)');
+  assert.ok(b.includes("embrulha('pfornadas',painelEnforna)") && b.includes("embrulha('pdesenf',painelDesenforna)") && b.includes('t0.apply(this,arguments)'), 'a lista de sempre continua, o painel entra em cima');
+  assert.ok(b.includes("{k:'funcionarios',l:'Funcionários envolvidos'") && b.includes("const PRODUTO='Tijolo de 6 furos'"), 'funcionários envolvidos e produto');
+  for (const r of ['psecent', 'psecsai']) assert.ok(b.includes(r + ':tela(') && app.includes("'#/" + r + "'"), 'tela ' + r);
+  assert.ok(app.includes("['sen','Entrada no secador'],['ssa','Saída do secador']") && app.includes("&&(!U.fornada||r.fornada===U.fornada)"), 'Movimentações com entrada e saída do secador e filtro por fornada');
+  assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
 });
 teste('producao-maquinas', 'V202: Produção com máquinas, boquilhas e manutenção da fábrica (dentro da coleção da Produção), máquina e boquilha opcionais na maromba e na parada, nomes do cadastro nos responsáveis, linha do tempo da carga e relatórios novos, sem mexer no que existia', () => {
   const app = ler('app/jb-gestao.html');
