@@ -149,9 +149,19 @@ Deno.serve(async (req: Request) => {
       return [200, { ok: true, texto, modelo: msg.model }];
     } catch (e) {
       if (e instanceof Anthropic.APIUserAbortError) return e2(499, "cancelado", "Leitura cancelada.");
+      // V247 (15/12/2026): o que a Anthropic respondeu fica no log (status, tipo e texto do erro; nunca a chave),
+      // para a causa de uma falha aparecer sem adivinhação. Antes, chave recusada e pedido recusado não deixavam rastro.
+      const ee = e as { status?: number; message?: string; error?: { error?: { type?: string; message?: string } } };
+      const detalhe = String(ee?.error?.error?.message ?? ee?.message ?? "").replace(/sk-ant-\S+/g, "sk-ant-…").slice(0, 300);
+      console.error(JSON.stringify({ evento: "ia_erro", uid: eu.uid, status: ee?.status ?? null, tipo: ee?.error?.error?.type ?? null, detalhe, modelo: MODELO }));
       if (e instanceof Anthropic.RateLimitError) return e2(429, "rate_limited", "Muitas leituras seguidas. Espere um minuto e tente de novo.");
-      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return e2(503, "sem_chave", "A chave da API do Claude guardada no servidor não foi aceita. Avise o administrador.");
-      if (e instanceof Anthropic.BadRequestError) return e2(400, "pedido", "A IA recusou o pedido: " + String((e as Error).message).slice(0, 200));
+      if (e instanceof Anthropic.AuthenticationError) return e2(503, "sem_chave", "A chave da API do Claude guardada no servidor não foi aceita (chave inválida, apagada ou desativada). Avise o administrador.");
+      if (e instanceof Anthropic.PermissionDeniedError) return e2(503, "sem_permissao_ia", "A conta da API do Claude não tem permissão para esta leitura (chave sem acesso ao modelo ou conta bloqueada). Avise o administrador.");
+      if (e instanceof Anthropic.NotFoundError) return e2(503, "modelo_ia", "O modelo de IA configurado não foi encontrado ou não está liberado para a chave. Avise o administrador.");
+      if (e instanceof Anthropic.BadRequestError) {
+        if (/credit balance|billing|spend limit|usage limit|purchase credits/i.test(detalhe)) return e2(503, "sem_saldo", "A conta da API do Claude está sem saldo ou bateu o limite de gasto. Avise o administrador para recarregar em Console > Billing.");
+        return e2(400, "pedido", "A IA recusou o pedido: " + detalhe.slice(0, 200));
+      }
       if (e instanceof Anthropic.APIConnectionError) return e2(503, "servidor", "O serviço de IA não respondeu. Tente de novo em instantes.");
       console.error("leitura falhou", e);
       return e2(502, "servidor", "O serviço de IA respondeu com erro. Tente de novo em instantes.");
