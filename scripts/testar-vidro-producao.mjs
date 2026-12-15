@@ -96,7 +96,8 @@ try {
   /* os nove módulos de sempre, todos e na mesma ordem; uma função nova do setor (Controle por grade, V156.1: antes de
      Relatórios) pode entrar entre eles */
   const barra = await page.evaluate(() => [...document.querySelectorAll('.sv-abas .dir-aba')].map((a) => a.textContent.trim()));
-  const nove = ['Início', 'Lançar', 'Movimentações', 'Maromba', 'Secador', 'Fornos', 'Tijolo pronto', 'Relatórios', 'Configurações'];
+  /* V265 (15/12/2026): o dono reorganizou a barra pelo fluxo da fábrica; Início virou Painel geral e Fornos virou Queima */
+  const nove = ['Painel geral', 'Lançar', 'Maromba', 'Secador', 'Queima', 'Tijolo pronto', 'Movimentações', 'Relatórios', 'Configurações'];
   ok(barra.filter((x) => nove.includes(x)).join('|') === nove.join('|') && barra.length <= nove.length + 4, /* depois vieram Controle por grade (V156), Máquinas e Consultas (V201/V202) */ 'os nove módulos na barra, na mesma ordem: ' + barra.join(' | '));
   ok(await page.evaluate(() => !!document.querySelector('.c2-home .vc-hic') && /Registrar parada/.test(document.querySelector('.vc-rapido').textContent) && /Lançar/.test(document.querySelector('.vc-rapido').textContent)), 'cabeçalho com os atalhos e o Lançar de sempre');
   ok(await page.evaluate(() => !!document.querySelector('.pp-hero svg.vc-area')), '"Maromba hoje" com o gráfico dos 14 dias');

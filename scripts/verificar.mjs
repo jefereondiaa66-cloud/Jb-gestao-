@@ -1530,8 +1530,12 @@ teste('grade', 'Controle de Produção por Grade (V156): coleções próprias, v
   /* navegação só pelo JBNAV */
   assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
   /* ligações com o resto do programa (só acrescentam) */
-  assert.ok(app.includes("function abasP(){return comExtrasP([") && app.includes("{r:'#/pcfg',m:'pcfg',ic:'engrenagem',l:'Configurações',at:['pcfg']}]).filter(a=>pode(a.m,a.e?'e':'v'))}")
-    && app.includes("function comExtrasP(L){(window.PROD_ABAS_EXTRA||[]).forEach(a=>{const i=a.antes?L.findIndex(x=>x.r===a.antes):-1;if(i>=0)L.splice(i,0,a);else L.push(a)});return L}"), 'aba da Produção só acrescentada, as antigas na mesma ordem');
+  /* V265 (15/12/2026): o dono mandou reorganizar as abas pelo fluxo da fábrica. Nenhuma tela some: todas as rotas antigas continuam nas abas
+     (algumas como subtelas) e as abas de outras funções continuam entrando por PROD_ABAS_EXTRA. */
+  {const ab = app.slice(app.indexOf('function abasP(){'), app.indexOf('function comExtrasP(L)'));
+   for (const r of ['#/setor-producao', '#/plancar', '#/movProducao', '#/pmaromba', '#/pparadas', '#/psecagem', '#/psecmov', '#/pfornadas', '#/pdesenf', '#/plenha', '#/ppronto', '#/pprontomov', '#/prel', '#/pmes', '#/pcfg'])
+    assert.ok(ab.includes("'" + r + "'"), 'aba ou subtela da Produção continua: ' + r);
+   assert.ok(ab.includes('const L=comExtrasP([') && ab.includes('ORDEM_ABAS_P') && app.includes("function comExtrasP(L){(window.PROD_ABAS_EXTRA||[]).forEach(a=>{const i=a.antes?L.findIndex(x=>x.r===a.antes):-1;if(i>=0)L.splice(i,0,a);else L.push(a)});return L}"), 'abas de outras funções continuam entrando');}
   /* V156.1 ("não apareceu"): a barra de abas fica desligada nos setores; o controle aparece também no painel e no Lançar */
   assert.ok(b.includes("antes:'#/prel'") && b.includes("window.PROD_LANC_EXTRA.push({k:'pgDia',m:'pgDia'") && b.includes('window.PROD_MES_EXTRA.push(cartaoMesProd)'), 'controle à vista: módulo antes de Relatórios, Lançar e cartão no painel');
   assert.ok(app.includes("].concat(window.PROD_LANC_EXTRA||[]).filter(x=>pode(x.m,'e'));") && app.includes("<div class=\"pp-ind2${mesX?' pp-ind2-x':''}\"><h3 class=\"pp-sub\">No mês · ${esc(fMes(N.m))}</h3>${mes}${mesX}${perdas}</div>"), 'pontos de extensão da Produção (só acrescentam)');
@@ -2170,6 +2174,29 @@ teste('producao-navegacao', 'V201: Produção com resumo do lançamento antes do
   assert.ok(app.includes('html body.pm-ctx #camada .veu{background:rgba(18,20,24,.52)!important;backdrop-filter:none!important'), 'fundo do formulário sem desfoque, só na Produção');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   if (ci) assert.ok(ci.includes('node scripts/testar-producao-navegacao.mjs'), 'teste no navegador roda na conferência automática');
+});
+teste('producao-v265', 'V265: Produção pelo fluxo da fábrica (Queima, Secador e Maromba com painel; cancelar com motivo; responsável da lista; conferência entre etapas) só acrescentando', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<script id="producao-v265">');
+  assert.ok(i > 0, 'bloco V265 presente');
+  const b = app.slice(i, app.indexOf('</script>', i));
+  /* nada apagado: o cancelamento grava o mesmo registro com o motivo; nenhuma chamada de apagar */
+  assert.ok(!/\bapagar\(/.test(b) && b.includes('cancelado:true,motivoCancelamento:') && b.includes('gravarRegistro(mod,novo,rec,false)'), 'cancelar grava o motivo, quem e quando, sem apagar');
+  assert.ok(app.includes("const v=base.filter(r=>r.tipo===TIPO[m]&&r.cancelado!==true);"), 'cancelado sai das contas da Produção');
+  assert.ok(app.includes("SETS.producao.grupos.push(['can','Cancelados'])") && app.includes("const noGrupo=(r,g)=>!g?r.g!=='can':"), 'cancelados aparecem só no grupo Cancelados das Movimentações');
+  /* regras protegidas: contagem inicial e enforna com desenforna ou com lenha lançada não se cancelam */
+  assert.ok(b.includes("rec.mov==='Contagem inicial')return 'A contagem inicial não se cancela") && b.includes('Esta carga já tem desenforna lançada') && b.includes('x.enfornaId===rec.id'), 'cancelamentos que quebrariam saldos são recusados');
+  /* validações só nos lançamentos novos; antigos continuam como estão */
+  assert.ok(b.includes('const novoReg=(mod,st)=>!(DATA[mod]||[]).some(x=>x.id===st.id);') && (b.match(/if\(novo&&!String\(st\.responsavel/g) || []).length >= 2 && b.includes("if(novo&&['Entrada no secador','Saída do secador','Perda'].includes(st.mov)&&!String(st.responsavel"), 'responsável obrigatório só nos lançamentos novos');
+  assert.ok(b.includes("e.mov='A produção da maromba deste dia já entrou no secador"), 'a mesma maromba não entra duas vezes no secador');
+  /* nenhuma fórmula antiga trocada: as telas novas leem os cálculos de sempre */
+  for (const f of ['P.cargas()', 'P.secagem()', 'P.calcMar(', 'P.pronto()']) assert.ok(b.includes(f), 'usa o cálculo de sempre: ' + f);
+  /* telas e rotas */
+  for (const r of ['pqueima', 'pqfichas', 'pqficha', 'psecpainel', 'pmarpainel']) assert.ok(b.includes(r + ':tela(') && app.includes("'" + r + "'"), 'tela ' + r);
+  for (const id of ['rp_q_forno', 'rp_q_fichas', 'rp_q_comp', 'rp_sec_dia', 'rp_sec_perm', 'rp_fluxo', 'rp_resp']) assert.ok(b.includes("id:'" + id + "'"), 'relatório ' + id);
+  assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) assert.ok(ci.includes('node scripts/testar-producao-v265.mjs'), 'teste no navegador roda na conferência automática');
 });
 teste('producao-maquinas', 'V202: Produção com máquinas, boquilhas e manutenção da fábrica (dentro da coleção da Produção), máquina e boquilha opcionais na maromba e na parada, nomes do cadastro nos responsáveis, linha do tempo da carga e relatórios novos, sem mexer no que existia', () => {
   const app = ler('app/jb-gestao.html');
