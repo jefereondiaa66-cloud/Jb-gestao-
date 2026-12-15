@@ -31,15 +31,21 @@ import Anthropic from "npm:@anthropic-ai/sdk";
 
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-const CHAVE_IA = (() => {
-  const direta = (Deno.env.get("ANTHROPIC_API_KEY") ?? "").trim();
-  if (direta) return direta;
-  for (const v of Object.values(Deno.env.toObject())) {
-    const t = (v || "").trim();
-    if (/^sk-ant-\S+$/.test(t)) return t;
-  }
-  return "";
+// 15/12/2026: todas as chaves do Claude guardadas nos segredos, sem espaço, aspas nem quebra de linha coladas junto.
+// Primeiro a do nome certo (ANTHROPIC_API_KEY); depois qualquer outro segredo cujo valor é uma chave. Se a primeira for
+// recusada pela Anthropic, a função tenta a seguinte. O log guarda só a "impressão" da chave (nome do segredo, tamanho,
+// começo e 4 últimas letras), nunca a chave.
+const limpaChave = (v: string) => (v || "").trim().replace(/^["'`]+|["'`]+$/g, "").replace(/\s+/g, "");
+const CHAVES: { nome: string; chave: string }[] = (() => {
+  const amb = Deno.env.toObject();
+  const lista: { nome: string; chave: string }[] = [];
+  const poe = (nome: string, valor: string) => { const c = limpaChave(valor); if (/^sk-ant-\S+$/.test(c) && !lista.some((x) => x.chave === c)) lista.push({ nome, chave: c }); };
+  poe("ANTHROPIC_API_KEY", Deno.env.get("ANTHROPIC_API_KEY") ?? "");
+  for (const nome of Object.keys(amb).sort()) poe(nome, amb[nome]);
+  return lista;
 })();
+const CHAVE_IA = CHAVES[0]?.chave ?? "";
+const impressao = (x: { nome: string; chave: string }) => ({ segredo: x.nome.length > 45 ? "(nome comprido)" : x.nome, tamanho: x.chave.length, comeco: x.chave.slice(0, 11), fim: x.chave.slice(-4) });
 const MODELO = Deno.env.get("JB_IA_MODELO") || "claude-opus-5-5";
 const MAX_MENSAGENS = 12;
 const MAX_LETRAS = 400_000;
@@ -101,12 +107,13 @@ Deno.serve(async (req: Request) => {
   if (!String(mensagens[0].content).includes(MARCA)) return falha(400, "pedido", "Pedido inválido.");
 
   const esforco = corpo.rapido === true ? "low" : "medium";
-  const cliente = new Anthropic({ apiKey: CHAVE_IA, maxRetries: 2, timeout: 280_000 });
   const t0 = Date.now();
   let fluxoIA: { abort: () => void } | null = null;
 
   const escrever = async (aoTexto?: (d: string) => void): Promise<[number, Record<string, unknown>]> => {
     const e2 = (status: number, erro: string, mensagem: string): [number, Record<string, unknown>] => [status, { erro, mensagem }];
+    for (let k = 0; k < CHAVES.length; k++) {
+    const cliente = new Anthropic({ apiKey: CHAVES[k].chave, maxRetries: 2, timeout: 280_000 });
     try {
       const fl = cliente.beta.messages.stream({
         model: MODELO,
@@ -138,7 +145,8 @@ Deno.serve(async (req: Request) => {
       // dizia "chave não aceita". Os códigos enviados à tela são os que o programa já entende (sem_chave, servidor, pedido).
       const ee = e as { status?: number; message?: string; error?: { error?: { type?: string; message?: string } } };
       const detalhe = String(ee?.error?.error?.message ?? ee?.message ?? "").replace(/sk-ant-\S+/g, "sk-ant-…").slice(0, 300);
-      console.error(JSON.stringify({ evento: "ia_erro", uid: eu!.uid, status: ee?.status ?? null, tipo: ee?.error?.error?.type ?? null, detalhe, modelo: MODELO }));
+      console.error(JSON.stringify({ evento: "ia_erro", uid: eu!.uid, status: ee?.status ?? null, tipo: ee?.error?.error?.type ?? null, detalhe, modelo: MODELO, chave: impressao(CHAVES[k]), chaves_guardadas: CHAVES.length }));
+      if (e instanceof Anthropic.AuthenticationError && k < CHAVES.length - 1) continue;   // chave recusada: tenta a próxima guardada
       if (e instanceof Anthropic.RateLimitError) return e2(429, "rate_limited", "Muitos pedidos seguidos. Espere um minuto e tente de novo.");
       if (e instanceof Anthropic.AuthenticationError) return e2(503, "sem_chave", "A chave da API do Claude guardada no servidor não foi aceita (chave inválida, apagada ou desativada). Avise o administrador.");
       if (e instanceof Anthropic.PermissionDeniedError) return e2(503, "sem_chave", "A conta da API do Claude não tem permissão para esta redação (chave sem acesso ao modelo ou conta bloqueada). Avise o administrador.");
@@ -151,6 +159,8 @@ Deno.serve(async (req: Request) => {
       console.error("contrato falhou", e);
       return e2(502, "servidor", "O serviço de IA respondeu com erro. Tente de novo em instantes.");
     }
+    }
+    return e2(503, "sem_chave", "A chave da API do Claude guardada no servidor não foi aceita. Avise o administrador.");
   };
   const parar = () => { try { fluxoIA?.abort(); } catch { /* já terminou */ } };
 
