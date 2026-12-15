@@ -22504,6 +22504,103 @@ function tabTitulos(f){
    <td data-l="Valor" class="num">${esc(fMoeda(o.valor))}</td><td data-l="Pago" class="num">${esc(fMoeda(o.s.pagoEf))}</td><td data-l="Saldo" class="num"><b>${esc(fMoeda(o.s.saldo))}</b></td><td data-l="Situação">${H.tagSit(o.s.st)}</td>
    <td class="acs">${podePagarFin()&&H.abertaO(o)?`<button type="button" class="btn min pri" data-tpg="${esc(o.ref)}">Pagar</button>`:''}${pode('fpagar')?`<button type="button" class="btn min" data-tab="${esc(o.ref)}">Abrir no Financeiro</button>`:''}</td></tr>`}).join('')}</tbody></table></div>`}
 function ligarTitulos(c){$$('[data-tpg]',c).forEach(b=>b.onclick=()=>A.pagar(b.dataset.tpg));$$('[data-tab]',c).forEach(b=>b.onclick=()=>A.abrirObrig(b.dataset.tab))}
+/* ===== alm03 (15/12/2026, melhorias do almoxarifado · entradas e recebimentos) =====
+   Só ajuda a ver e a conferir. Nada é criado, corrigido, apagado ou recalculado sozinho, e o custo médio não foi tocado:
+   · conferência de cada entrada: itens + frete × total lançado × total da nota × parcelas gravadas × compromissos do Financeiro;
+   · o que falta de documentação (número da nota, foto ou PDF);
+   · compras que não estão bem ligadas ao Financeiro (só MOSTRA; quem decide o que fazer é o dono);
+   · fotos e PDFs da nota em miniatura, com visualização ampliada.
+   Campos novos, todos opcionais e compatíveis com os registros antigos: anexos (lista de arquivos da nota; o campo anexo continua sendo o primeiro)
+   e conferencia (quais itens a pessoa marcou como conferidos com a nota). */
+const A03_F_DOC=['Sem número da nota','Sem foto ou arquivo da nota','Sem nota e sem arquivo','Com nota e com arquivo'];
+const A03_F_CF=['Pedem conferência','Sem conta a pagar','Ligação com o Financeiro','Valores que não fecham','Nada a conferir'];
+const A03_LIM_DOC=90;   /* dias: a PENDÊNCIA de documentação só olha entradas recentes; o histórico antigo fica nos filtros da lista de Entradas */
+let A03M={a:null,b:null,m:new WeakMap()};
+const a03Url=id=>(window.JB_BLOB_URL&&window.JB_BLOB_URL(id))||'/_blob/'+id;
+/* arquivos da nota guardados no registro (ou no rascunho): sem repetir; o primeiro é o campo antigo "anexo" */
+const a03Lista=x=>{const v=[],vistos=new Set();const add=a=>{if(a&&a.id&&!vistos.has(a.id)){vistos.add(a.id);v.push(a)}};(Array.isArray(x&&x.anexos)?x.anexos:[]).forEach(add);add(x&&x.anexo);return v};
+/* para mostrar: junto os arquivos que a leitura por IA guardou (ia.arquivos), mesmo quando o registro não traz o nome deles */
+const a03ListaVer=e=>{const v=a03Lista(e),vistos=new Set(v.map(a=>a.id));((e&&e.ia&&e.ia.arquivos)||[]).forEach(id=>{if(id&&!vistos.has(id)){vistos.add(id);v.push({id,nome:'Arquivo da nota',tipo:''})}});return v};
+const a03Img=a=>!!a&&(/^image\//i.test(a.tipo||'')||(!a.tipo&&/\.(jpe?g|png|gif|webp|bmp|heic)$/i.test(a.nome||'')));
+const a03Pdf=a=>!!a&&(/pdf/i.test(a.tipo||'')||/\.pdf$/i.test(a.nome||''));
+const a03Tam=n=>{n=+n||0;return n>=1048576?fNum(n/1048576,1)+' MB':n>=1024?Math.round(n/1024)+' KB':n?n+' B':''};
+/* a conferência de uma entrada JÁ GRAVADA: cada achado tem k (chave), g (fin, val ou doc), n (pe = vermelho, at = amarelo, in = só informa), t (título curto) e d (explicação) */
+function a03Conf(e){
+ if(A03M.a!==DATA.almEntradas||A03M.b!==DATA.fTitulos)A03M={a:DATA.almEntradas,b:DATA.fTitulos,m:new WeakMap()};
+ let c=A03M.m.get(e);if(c)return c;
+ const n=x=>+x||0;const ls=(e.itens||[]).filter(l=>l&&l.itemId);
+ const sub=r2(ls.reduce((a,l)=>a+(semPreco(l)?0:n(l.qtd)*n(l.preco)),0)),fr=r2(n(e.frete)),calc=r2(sub+fr),total=r2(n(e.total));
+ const semV=ls.filter(l=>semPreco(l)&&n(l.qtd)>0).length;
+ const tn=e.totalNota!=null&&e.totalNota!==''&&!isNaN(+e.totalNota)?r2(+e.totalNota):null;
+ const nParc=(e.parcelas||[]).length;const parc=nParc?r2(soma(e.parcelas,p=>p.valor)):null;
+ const f=finDe(e);const veFin=DATA.fTitulos.length>0||!f.ids.length;   /* sem acesso aos compromissos do Financeiro não dá para conferir: não acusa nada */
+ const vivos=f.os.filter(o=>!o.cancelado);const tit=r2(soma(vivos,o=>o.valor));
+ const arq=a03ListaVer(e);const nota=String(e.nota||'').trim();
+ const P=[];const p=(k,g,nv,t,d)=>P.push({k,g,n:nv,t,d});
+ if(!e.cancelado){
+  if(total>0){
+   if(!f.ids.length)p('sem-conta','fin','pe','Sem conta a pagar','Esta compra de '+fMoeda(total)+' não tem conta a pagar no Financeiro. Abra a entrada e use “Lançar a conta a pagar”, se for o caso.');
+   else if(veFin){
+    if(f.falta.length)p('sumiu','fin','pe','Conta a pagar não encontrada',f.falta.length+' '+(f.falta.length===1?'compromisso que esta entrada guardou não existe':'compromissos que esta entrada guardou não existem')+' mais no Financeiro (podem ter sido excluídos lá).');
+    else if(f.os.length&&!vivos.length)p('cancelada','fin','at','Conta a pagar cancelada','Todos os compromissos desta compra estão cancelados no Financeiro.');
+    else if(vivos.length&&!ig(tit,total))p('valor-fin','fin','pe','Valor no Financeiro diferente','A entrada é de '+fMoeda(total)+' e os compromissos no Financeiro somam '+fMoeda(tit)+' (diferença de '+fMoeda(Math.abs(r2(tit-total)))+'). Confira qual dos dois está certo.');
+    const outro=vivos.filter(o=>o.rec&&o.rec.almEntradaId&&o.rec.almEntradaId!==e.id);
+    if(outro.length)p('vinculo-outro','fin','pe','Compromisso ligado a outra entrada','O compromisso nº '+outro.map(o=>o.rec.numero).join(', ')+' do Financeiro diz que veio de outra entrada. Confira antes de mexer em qualquer um dos dois.');
+    const semV2=vivos.filter(o=>o.rec&&!o.rec.almEntradaId);
+    if(semV2.length)p('sem-vinculo','fin','at','Compromisso sem o vínculo de volta','O compromisso nº '+semV2.map(o=>o.rec.numero).join(', ')+' do Financeiro não guarda de qual compra veio. Continua funcionando; só falta a ligação no sentido do Financeiro para a entrada. Corrigir isso é decisão do dono: nada é mudado sozinho.')}
+   if(parc!=null&&!ig(parc,total))p('parcelas','fin','at','Parcelas gravadas com valor antigo','As parcelas guardadas na entrada somam '+fMoeda(parc)+', mas o total é '+fMoeda(total)+'.'+(veFin&&vivos.length&&ig(tit,total)?' O Financeiro já está com o valor certo: ao abrir a entrada e salvar de novo, as parcelas daqui se acertam.':''))}
+  if(ls.length&&Math.abs(calc-total)>=0.011)p('soma-linhas','val','at','Itens + frete diferente do total','Os itens somam '+fMoeda(sub)+' e o frete '+fMoeda(fr)+' ('+fMoeda(calc)+'), mas o total lançado é '+fMoeda(total)+'.');
+  if(tn!=null&&!ig(tn,total))p('total-nota','val','at','Total da nota diferente do lançado','A nota diz '+fMoeda(tn)+' e a entrada foi lançada com '+fMoeda(total)+' (diferença de '+fMoeda(Math.abs(r2(tn-total)))+').');
+  if(semV)p('sem-valor','val','in',semV+(semV===1?' item sem valor':' itens sem valor'),(semV===1?'Um item entrou':'Itens entraram')+' no estoque sem preço. Ponha o preço depois (filtro “Sem valor” no estoque).');
+  if(!nota)p('sem-nota','doc','at','Sem número da nota','O número da nota ou do cupom não foi informado.');
+  if(!arq.length)p('sem-anexo','doc','at','Sem foto ou arquivo da nota','Nenhuma foto ou PDF da nota foi anexado.')}
+ const confere=P.filter(x=>x.g!=='doc'&&x.n!=='in');
+ c={sub,fr,calc,total,tn,parc,nParc,tit,nTit:vivos.length,semV,f,veFin,arq,nota,nL:ls.length,P,confere,doc:P.filter(x=>x.g==='doc'),
+  tem:k=>P.some(x=>x.k===k),temG:g=>confere.some(x=>x.g===g),texto:P.filter(x=>x.n!=='in').map(x=>x.t).join(' · ')};
+ A03M.m.set(e,c);return c}
+const A03_CURTO={'sem-conta':'sem conta a pagar','sumiu':'conta não encontrada','cancelada':'conta cancelada','valor-fin':'valor no Financeiro','vinculo-outro':'ligada a outra entrada','sem-vinculo':'sem vínculo no Financeiro','parcelas':'parcelas antigas','soma-linhas':'soma não fecha','total-nota':'total da nota','sem-nota':'sem nota','sem-anexo':'sem foto'};
+/* as etiquetas da coluna "Conferência" da lista de Entradas */
+function a03Tags(e){const c=a03Conf(e);const xs=c.P.filter(x=>x.n!=='in');
+ if(!xs.length)return tag('em ordem','ok');
+ return xs.map(x=>`<span class="tag ${x.n}" title="${esc(x.d)}">${esc(A03_CURTO[x.k]||x.t)}</span>`).join(' ')}
+/* o que vai para o botão PENDÊNCIAS: três grupos, só de aviso. "Sem vínculo" e "conta cancelada" ficam fora (não há o que fazer pela tela) */
+function a03Pend(){
+ const lim=addDias(hoje(),-A03_LIM_DOC);const fin=[],val=[],doc=[];
+ DATA.almEntradas.forEach(e=>{if(e.cancelado)return;const c=a03Conf(e);
+  if(c.P.some(x=>x.g==='fin'&&x.n!=='in'&&x.k!=='sem-vinculo'&&x.k!=='cancelada'))fin.push(e);
+  if(c.P.some(x=>x.g==='val'&&x.n==='at'))val.push(e);
+  if(c.doc.length&&String(e.data||'')>=lim)doc.push(e)});
+ const ord=(a,b)=>String(b.data||'').localeCompare(String(a.data||''));
+ return{fin:fin.sort(ord),val:val.sort(ord),doc:doc.sort(ord)}}
+/* miniaturas dos arquivos da nota: foto abre ampliada; PDF e outros abrem em outra aba. rm=true mostra o botão de tirar (só no formulário) */
+function a03Galeria(arqs,rm){
+ return `<div class="alm03-gal">${arqs.map((a,k)=>{const u=a03Url(a.id);const nome=a.nome||'arquivo';
+  const th=a03Img(a)?`<button type="button" class="alm03-th" data-a03ver="${k}" aria-label="Ver a foto ${esc(nome)} ampliada"><img src="${esc(u)}" alt="${esc(nome)}" loading="lazy"></button>`
+   :`<a class="alm03-th alm03-pdf" href="${esc(u)}" target="_blank" rel="noopener" aria-label="Abrir ${esc(nome)}">${a03Pdf(a)?'PDF':'Abrir'}</a>`;
+  return `<figure class="alm03-arq">${th}<figcaption title="${esc(nome)}">${esc(nome)}${a.tam?'<small>'+esc(a03Tam(a.tam))+'</small>':''}</figcaption>${rm?`<button type="button" class="alm03-rm" data-a03rm="${k}" aria-label="Tirar ${esc(nome)} desta entrada">×</button>`:''}</figure>`}).join('')}</div>`}
+/* a foto ampliada (também serve para a Leitura por foto): its = [{url,nome}] */
+function a03VerImgs(its,k){
+ if(!its||!its.length)return;k=Math.max(0,Math.min(its.length-1,k||0));
+ document.querySelectorAll('.alm03-veu').forEach(x=>x.remove());
+ const v=document.createElement('div');v.className='veu alm03-veu';v.style.alignItems='center';v.style.justifyContent='center';
+ const pinta=()=>{const a=its[k];v.innerHTML=`<div class="modal alm03-lb" role="dialog" aria-modal="true" aria-label="Foto da nota"><div class="alm03-lb-top"><b>${esc(a.nome||'Foto da nota')}</b>${its.length>1?`<span class="ajuda">${k+1} de ${its.length}</span>`:''}</div>
+  <div class="alm03-lb-img"><img src="${esc(a.url)}" alt="${esc(a.nome||'Foto da nota')}"></div><p class="ajuda" style="margin:6px 0 0">Toque na foto para ampliar ou voltar ao tamanho da tela.</p>
+  <div class="acoes">${its.length>1?'<button type="button" class="btn" data-a03="ant">Anterior</button><button type="button" class="btn" data-a03="prox">Próxima</button>':''}<a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">Abrir em outra aba</a><button type="button" class="btn pri" data-a03="x">Fechar</button></div></div>`};
+ const fecha=()=>{document.removeEventListener('keydown',tecla);v.remove()};
+ const tecla=ev=>{if(ev.key==='Escape')fecha();else if(ev.key==='ArrowLeft'&&its.length>1){k=(k+its.length-1)%its.length;pinta()}else if(ev.key==='ArrowRight'&&its.length>1){k=(k+1)%its.length;pinta()}};
+ v.addEventListener('click',ev=>{const b=ev.target.closest('[data-a03]');
+  if(ev.target.closest('.alm03-lb-img img')){ev.target.closest('.alm03-lb-img').classList.toggle('zoom');return}
+  if(b){const q=b.dataset.a03;if(q==='x')fecha();else if(q==='ant'){k=(k+its.length-1)%its.length;pinta()}else if(q==='prox'){k=(k+1)%its.length;pinta()}return}
+  if(ev.target===v)fecha()});
+ document.addEventListener('keydown',tecla);pinta();document.body.appendChild(v);const bx=v.querySelector('[data-a03="x"]');if(bx)bx.focus()}
+const a03Ver=(arqs,k)=>{const im=arqs.filter(a03Img);const a=arqs[k];if(!a)return;if(!a03Img(a)){window.open(a03Url(a.id),'_blank','noopener');return}
+ a03VerImgs(im.map(x=>({url:a03Url(x.id),nome:x.nome})),im.indexOf(a))};
+/* o clique nas miniaturas e nos contadores clicáveis da lista de Entradas (uma só escuta, vale para todas as telas) */
+if(!window.__alm03Cli){window.__alm03Cli=1;
+ document.addEventListener('click',ev=>{const t=ev.target&&ev.target.closest?ev.target.closest('[data-a03f]'):null;if(!t)return;ev.preventDefault();
+  const [k,v]=String(t.dataset.a03f).split(':');const st=ui('almEntradas');st.f[k]=st.f[k]===v?'':v;st.pag=0;renderTela()},true);
+ document.addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;const t=ev.target&&ev.target.closest?ev.target.closest('[data-a03f]'):null;if(t){ev.preventDefault();t.click()}},true)}
+window.ALM03_V263={conf:a03Conf,tags:a03Tags,pend:a03Pend,lista:a03Lista,listaVer:a03ListaVer,verImgs:a03VerImgs,ver:a03Ver,galeria:a03Galeria,url:a03Url};
 
 /* ================= almoxarifado: cadastros e lançamentos simples (formulário padrão do sistema) ================= */
 const OP_ATIVO=[[true,'Ativo'],[false,'Inativo']];
@@ -22932,17 +23029,27 @@ MODS.almEmprestimos={titulo:'Ferramentas emprestadas',sing:'empréstimo',ic:'fer
 /* ---------- entradas e saídas: listas no formato padrão; o lançamento tem tela própria ---------- */
 const formaTxt=r=>r.forma==='vista'?'À vista'+(r.pagoVia?' · '+r.pagoVia:''):'A prazo'+((r.parcelas||[]).length>1?' · '+r.parcelas.length+'x':'');
 MODS.almEntradas={titulo:'Entradas (compras)',sing:'entrada',ic:'entrada',
+ rotulos:{totalNota:'Total da nota',anexo:'Foto da nota',anexos:'Fotos e arquivos da nota',conferencia:'Itens conferidos com a nota'},   /* alm03: nomes claros no histórico de alterações */
  desc:'Compras recebidas: itens, quantidade, preço e frete. Somam no estoque e geram a conta a pagar no Financeiro.',
  fields:[{k:'data',l:'Data',t:'data',s:'Entrada'},{k:'fornecedorId',l:'Fornecedor',t:'sel',op:()=>optsFornA(),s:'Entrada'},{k:'nota',l:'Nota',t:'txt',s:'Entrada'},{k:'total',l:'Total',t:'moeda',s:'Entrada'},
   {k:'frete',l:'Frete',t:'moeda',s:'Entrada'},{k:'forma',l:'Forma',t:'sel',op:[['vista','À vista'],['prazo','A prazo']],s:'Entrada'},{k:'pagoVia',l:'Pago via',t:'txt',s:'Entrada'},{k:'recebedor',l:'Recebido por',t:'txt',s:'Entrada'},{k:'obs',l:'Observações',t:'area',s:'Entrada'},{k:'itens',l:'Itens',t:'txt',s:'Entrada'},{k:'parcelas',l:'Parcelas',t:'txt',s:'Entrada'}],
  cols:[{k:'data',l:'Data',t:'data'},{k:'_f',l:'Fornecedor',v:r=>'<b>'+esc(nomeFornA(r.fornecedorId))+'</b>',o:r=>nomeFornA(r.fornecedorId)},{k:'nota',l:'Nota',v:r=>esc(r.nota||'—')},
   {k:'_n',l:'Itens',v:r=>String((r.itens||[]).length),o:r=>(r.itens||[]).length},{k:'total',l:'Total',t:'moeda'},{k:'_fp',l:'Pagamento',v:r=>esc(formaTxt(r)),o:r=>r.forma},
-  {k:'_st',l:'Conta a pagar',v:r=>{const f=finDe(r);return tagFin(f)+(f.saldo>0.004?'<span class="sub" style="display:block;font-size:11.5px;color:var(--fraco)">'+esc(fMoeda(f.saldo)+(f.venc?' · vence '+fData(f.venc):''))+'</span>':'')},o:r=>finDe(r).st}],
+  {k:'_st',l:'Conta a pagar',v:r=>{const f=finDe(r);return tagFin(f)+(f.saldo>0.004?'<span class="sub" style="display:block;font-size:11.5px;color:var(--fraco)">'+esc(fMoeda(f.saldo)+(f.venc?' · vence '+fData(f.venc):''))+'</span>':'')},o:r=>finDe(r).st},
+  /* alm03: o que pede conferência em cada compra (nota, foto, valores, ligação com o Financeiro); a busca da lista também acha estas palavras */
+  {k:'_cf',l:'Conferência',v:r=>a03Tags(r),o:r=>a03Conf(r).texto||'em ordem'}],
  filtros:[{k:'data',l:'Data',t:'periodo',campo:'data'},{k:'fornecedorId',l:'Fornecedor',op:()=>optsFornA()},{k:'forma',l:'Pagamento',op:[['vista','À vista'],['prazo','A prazo']]},
-  {k:'_st',l:'Conta a pagar',op:['Pago','Em aberto','Parcial','Vencido'],fn:(r,v)=>finDe(r).st===v}],
+  {k:'_st',l:'Conta a pagar',op:['Pago','Em aberto','Parcial','Vencido'],fn:(r,v)=>finDe(r).st===v},
+  {k:'_doc',l:'Documentos',op:A03_F_DOC,
+   fn:(r,v)=>{const c=a03Conf(r);const sn=c.tem('sem-nota'),sa=c.tem('sem-anexo');return v===A03_F_DOC[0]?sn:v===A03_F_DOC[1]?sa:v===A03_F_DOC[2]?sn&&sa:!sn&&!sa}},
+  {k:'_cf',l:'Conferência',op:A03_F_CF,
+   fn:(r,v)=>{const c=a03Conf(r);return v===A03_F_CF[0]?c.confere.length>0:v===A03_F_CF[1]?c.tem('sem-conta'):v===A03_F_CF[2]?c.temG('fin'):v===A03_F_CF[3]?c.temG('val'):!c.confere.length}}],
  ordem:['data','desc'],semExcluir:true,imutavel:true,padrao:()=>({}),rotaItem:'#/almEntrada/',rotaNovo:'#/almEntrada/nova',
  resumo(rows){const b=(v,l)=>`<div><b>${v}</b><span>${l}</span></div>`;const fs=rows.map(finDe);
-  return `<div class="resumo">${b(rows.length,'Entradas no filtro')}${b(esc(fMoeda(soma(rows,r=>r.total))),'Total comprado')}${b(esc(fMoeda(soma(fs,f=>f.pago))),'Pago')}${b(esc(fMoeda(soma(fs,f=>f.saldo))),'Em aberto')}${b(esc(fMoeda(soma(fs.filter(f=>f.st==='Vencido'),f=>f.saldo))),'Vencido')}</div>`}};
+  /* alm03: contadores que também são atalhos (tocar aplica o filtro; tocar de novo tira) */
+  const st=ui('almEntradas').f;const cs=rows.map(a03Conf);const bc=(v,l,k,q,tt)=>{const on=st[k]===q;return `<div class="alm03-clic${on?' on':''}" role="button" tabindex="0" aria-pressed="${on}" data-a03f="${k}:${q}" title="${esc(on?'Tocar de novo tira o filtro':tt)}"><b>${v}</b><span>${l}</span></div>`};
+  return `<div class="resumo">${b(rows.length,'Entradas no filtro')}${b(esc(fMoeda(soma(rows,r=>r.total))),'Total comprado')}${b(esc(fMoeda(soma(fs,f=>f.pago))),'Pago')}${b(esc(fMoeda(soma(fs,f=>f.saldo))),'Em aberto')}${b(esc(fMoeda(soma(fs.filter(f=>f.st==='Vencido'),f=>f.saldo))),'Vencido')}</div>
+  <div class="resumo alm03-ind" aria-label="O que conferir nas entradas">${bc(cs.filter(c=>c.tem('sem-nota')).length,'Sem número da nota','_doc',A03_F_DOC[0],'Tocar para ver só as entradas sem número da nota')}${bc(cs.filter(c=>c.tem('sem-anexo')).length,'Sem foto ou arquivo','_doc',A03_F_DOC[1],'Tocar para ver só as entradas sem foto ou PDF da nota')}${bc(cs.filter(c=>c.confere.length).length,'Pedem conferência','_cf',A03_F_CF[0],'Tocar para ver só as entradas com a conta a pagar ou os valores para conferir')}${bc(cs.filter(c=>c.tem('sem-conta')).length,'Sem conta a pagar','_cf',A03_F_CF[1],'Tocar para ver só as compras sem conta a pagar no Financeiro')}</div>`}};
 const fReq=n=>'Req. '+String(+n||0).padStart(4,'0');
 /* V239 (09/12/2026, pedido do Jeferson): requisição gravada SEM valor (custo 0) passa a valer pelo custo atual do produto.
    Caso real: o aditivo saiu (4 un.) em 03/12, quando ainda não tinha preço, e a linha ficou com custo 0. O preço de referência
@@ -23270,10 +23377,10 @@ let RE=null;
 /* o cofre de rascunhos (área de trabalho V57) lê e devolve o rascunho daqui */
 window.JB_RASC_E={ler:()=>RE,por:v=>{RE=v}};
 function rascunhoE(e){
- if(e)return{id:e.id,data:e.data||hoje(),fornecedorId:e.fornecedorId||'',nota:e.nota||'',itens:clone(e.itens||[]).map(l=>({itemId:l.itemId,qtd:l.qtd,preco:l.preco,...(l.destino?{destino:l.destino}:{})})),frete:e.frete||'',
+ if(e)return{id:e.id,data:e.data||hoje(),fornecedorId:e.fornecedorId||'',nota:e.nota||'',itens:clone(e.itens||[]).map(l=>({itemId:l.itemId,qtd:l.qtd,preco:l.preco,...(l.destino?{destino:l.destino}:{}),...(e.conferencia&&(e.conferencia.itens||[]).includes(l.itemId)?{conf:true}:{})})),frete:e.frete||'',
   forma:e.forma==='vista'?'vista':'prazo',pagoVia:e.pagoVia||'PIX',contaId:'',nParc:Math.max(1,(e.parcelas||[]).length||1),venc1:((e.parcelas||[])[0]||{}).venc||addDias(e.data||hoje(),30),recebedor:e.recebedor||'',obs:e.obs||'',
-  totalNota:e.totalNota==null?'':e.totalNota,anexo:e.anexo||null,fotos:{}};
- return{id:null,data:hoje(),fornecedorId:'',nota:'',itens:[{itemId:'',qtd:'',preco:''}],frete:'',forma:'prazo',pagoVia:'PIX',contaId:'',nParc:1,venc1:addDias(hoje(),30),recebedor:respP(ABA_ALM),obs:'',totalNota:'',anexo:null,fotos:{}}}
+  totalNota:e.totalNota==null?'':e.totalNota,anexo:e.anexo||null,anexos:clone(a03Lista(e)),fotos:{}};
+ return{id:null,data:hoje(),fornecedorId:'',nota:'',itens:[{itemId:'',qtd:'',preco:''}],frete:'',forma:'prazo',pagoVia:'PIX',contaId:'',nParc:1,venc1:addDias(hoje(),30),recebedor:respP(ABA_ALM),obs:'',totalNota:'',anexo:null,anexos:[],fotos:{}}}
 /* V56: o mesmo item em duas linhas vira uma linha só (quantidades somadas, preço médio ponderado) */
 function juntarLinhasE(ls){const m=new Map();const difs=[];
  /* V146: linha sem preço fica sem preço (null); junto com linha de preço, vale o preço das que têm */
@@ -23405,27 +23512,48 @@ function conferirE(d){
 function linhasE(d){
  const opI=sel=>`<option value="">Selecione…</option>`+optsItens(null,sel).map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
  return d.itens.map((l,k)=>{const i=ITEM(l.itemId);const tot=r2(numE(l.qtd)*numE(l.preco));const e=i?estI(i.id):null;
-  return `<tr data-li="${k}"><td data-l="Item"><div class="cmp"><button type="button" class="btn ei-pick" data-eesc="${k}" aria-label="Escolher o produto da linha ${k+1}">${ic('lupa')}<span>${i?esc(rotItem(i)+' ('+un(i.unidade)+')'):'Procurar o produto…'}</span></button><select data-ei="itemId" hidden aria-label="Item da linha ${k+1}">${opI(l.itemId)}</select></div>${i?`<small class="vd-saldo">Saldo ${esc(fQtd(e.saldo)+' '+un(i.unidade))} · custo médio ${esc(fMoeda(e.cm))}</small>`:''}${i&&window.JB_ESTOQUE?JB_ESTOQUE.htmlDestinoLinha(i,l,k):''}${i&&!d.id&&(itemSemFoto(i)||(d.fotos||{})[i.id])?fotoProdH(i,(d.fotos||{})[i.id],'data-eprodfoto="'+k+'"'):''}${!i&&pode('almItens','e')?`<button type="button" class="btn min v56-novoit" data-enovo="${k}">${ic('mais')}novo item</button>`:''}</td>
+  return `<tr data-li="${k}"><td data-l="Item"><div class="cmp"><button type="button" class="btn ei-pick" data-eesc="${k}" aria-label="Escolher o produto da linha ${k+1}">${ic('lupa')}<span>${i?esc(rotItem(i)+' ('+un(i.unidade)+')'):'Procurar o produto…'}</span></button><select data-ei="itemId" hidden aria-label="Item da linha ${k+1}">${opI(l.itemId)}</select></div>${i?`<small class="vd-saldo">Saldo ${esc(fQtd(e.saldo)+' '+un(i.unidade))} · custo médio ${esc(fMoeda(e.cm))}${(u=>u?' · última compra '+esc(fMoeda(u.p)+' em '+fData(u.data)):'')(ultimoPrecoAlm(i.id,d.id))}</small>`:''}${i&&window.JB_ESTOQUE?JB_ESTOQUE.htmlDestinoLinha(i,l,k):''}${i&&!d.id&&(itemSemFoto(i)||(d.fotos||{})[i.id])?fotoProdH(i,(d.fotos||{})[i.id],'data-eprodfoto="'+k+'"'):''}${!i&&pode('almItens','e')?`<button type="button" class="btn min v56-novoit" data-enovo="${k}">${ic('mais')}novo item</button>`:''}</td>
    <td data-l="Quantidade" class="num"><div class="cmp"><input data-ei="qtd" type="number" step="any" min="0" inputmode="decimal" value="${esc(l.qtd)}" aria-label="Quantidade da linha ${k+1}"></div></td>
    <td data-l="Un.">${esc(i?un(i.unidade):'—')}</td>
    <td data-l="Preço unitário" class="num"><div class="cmp"><input data-ei="preco" data-masc="moeda" inputmode="decimal" placeholder="sem valor" value="${esc(l.preco===''||l.preco==null?'':fMoedaCampo(l.preco))}" aria-label="Preço da linha ${k+1}"></div></td>
    <td data-l="Total" class="num" data-et="${k}">${l.itemId&&semPreco(l)?'<span class="tag at">sem valor</span>':esc(fMoeda(tot))}</td>
+   <td data-l="Conferido" class="alm03-cf"><label class="alm03-ck" title="Marque quando já conferiu esta linha com a nota e com a mercadoria que chegou"><input type="checkbox" data-a03ck="${k}" ${l.conf&&l.itemId?'checked':''} ${l.itemId?'':'disabled'} aria-label="Conferi a linha ${k+1} com a nota e com a mercadoria"><span>conferi</span></label></td>
    <td>${d.itens.length>1?`<button type="button" class="ib" data-erm="${k}" aria-label="Tirar a linha ${k+1}">${ic('fechar')}</button>`:''}</td></tr>`}).join('')}
+/* alm03: os arquivos da nota no rascunho (o campo antigo "anexo" continua valendo quando o rascunho não tem a lista) */
+const a03LD=d=>a03Lista(d);
+function a03CkResumo(d,c){
+ const ck=(rot,txt,cls)=>`<li><span>${esc(rot)}</span>${tag(txt,cls)}</li>`;const arqs=a03LD(d);const nTot=c.ls.length,nC=c.ls.filter(l=>l.conf).length;
+ const tn=d.totalNota!==''&&d.totalNota!=null&&!isNaN(+d.totalNota)?r2(+d.totalNota):null;
+ return `<h4 class="alm03-h4">Conferência da nota</h4><ul class="alm03-ckl" aria-label="Conferência da nota">
+  ${ck('Número da nota',String(d.nota||'').trim()?'informado':'não informado',String(d.nota||'').trim()?'ok':'at')}
+  ${ck('Foto ou PDF da nota',arqs.length?arqs.length+(arqs.length===1?' arquivo':' arquivos'):'sem arquivo',arqs.length?'ok':'at')}
+  ${ck('Total da nota',tn==null?'não informado':ig(tn,c.total)?'confere':'diferença de '+fMoeda(Math.abs(r2(tn-c.total))),tn==null?'':ig(tn,c.total)?'ok':'at')}
+  ${nTot?ck('Itens conferidos',nC?nC+' de '+nTot:'nenhum marcado',nC===nTot?'ok':nC?'at':''):''}</ul>`}
 function resumoE(d){
  const r=conferirE(d);const c=r.c;const ln=(l,v,cls)=>`<div class="${cls||''}"><span>${esc(l)}</span><b>${esc(v)}</b></div>`;
  const er=d.tentou?r.erros:r.erros.filter(x=>/negativo|pagos|inválido|não pode/.test(x));
- return `<h3>Resumo da entrada</h3><div class="vd-tot">${ln('Itens ('+c.ls.length+')',fMoeda(c.sub))}${ln('Frete','+ '+fMoeda(c.fr))}${ln('Total',fMoeda(c.total),'vd-grande')}
+ return `<h3>Resumo da entrada</h3><div class="vd-tot">${ln('Fornecedor',d.fornecedorId?nomeFornA(d.fornecedorId):'—')}${ln('Data e nota',(d.data?fData(d.data):'—')+(String(d.nota||'').trim()?' · nota '+String(d.nota).trim():''))}${ln('Itens ('+c.ls.length+')',fMoeda(c.sub))}${ln('Frete','+ '+fMoeda(c.fr))}${ln('Total',fMoeda(c.total),'vd-grande')}
+  ${c.total>0?ln('Pagamento',d.forma==='vista'?'À vista'+(d.pagoVia?' ('+d.pagoVia+')':''):'A prazo em '+c.parcelas.length+'x'):''}
   ${c.parcelas.map(p=>ln((d.forma==='vista'?'Pago à vista':'Parcela '+p.n)+' · '+fData(p.venc),fMoeda(p.valor))).join('')}
   ${d.totalNota!==''&&d.totalNota!=null&&!isNaN(+d.totalNota)?ln('Total da nota',fMoeda(+d.totalNota))+(()=>{const dif=r2(+d.totalNota-c.total);return Math.abs(dif)>=0.005?ln('Diferença',(dif>0?'faltam ':'sobram ')+fMoeda(Math.abs(dif)),'v56-dif'):ln('Diferença','confere')})():''}</div>
   ${(()=>{const dif=d.totalNota!==''&&d.totalNota!=null&&!isNaN(+d.totalNota)?r2(+d.totalNota-c.total):0;return dif>=0.005&&c.ls.length?`<button type="button" class="btn" id="eDifDiv" style="width:100%;margin-bottom:8px">${ic('mais')}Lançar a diferença (${esc(fMoeda(dif))}) como itens diversos</button>`:''})()}
+  ${a03CkResumo(d,c)}
   ${er.length||r.avisos.length?`<ul class="vd-avisos">${er.map(x=>`<li class="pe">${esc(x)}</li>`).join('')}${r.avisos.map(x=>`<li class="at">${esc(x)}</li>`).join('')}</ul>`:''}
   <button type="button" class="btn pri vd-ok" id="eOk" ${pode('almEntrada','e')?'':'disabled'}>${ic('entrada')}${d.id?'Salvar alterações':'Confirmar entrada'}</button>
   <ol class="vd-passos"><li>Soma os itens no estoque e recalcula o custo médio (o frete é rateado entre os itens)${window.JB_ESTOQUE?JB_ESTOQUE.txtPassoEntrada(c.ls):''}</li><li>${c.total>0?'Lança a conta a pagar no Financeiro (setor Almoxarifado / Cozinha)':'Sem valor: não lança conta a pagar'}</li><li>Fica no histórico e nos relatórios</li></ol>`}
-function fotoE(d){const a=d.anexo;const lk=a&&a.id?`<a href="/_blob/${esc(a.id)}" target="_blank" rel="noopener">${ic('clip','style="width:14px;height:14px;vertical-align:-2px"')} ${esc(a.nome||'arquivo')}</a>`:'<span class="ajuda">Nenhum arquivo anexado.</span>';
+function fotoE(d){
+ /* sem a lista "anexos" (é o caso da janela "Lançar entrada" do Estoque / Produtos) o botão continua de UM arquivo só, como era antes; a tela Nova entrada sempre tem a lista */
+ if(!Array.isArray(d.anexos))return fotoEUma(d);
+ const L=a03LD(d);
+ const lk=L.length?a03Galeria(L,true):'<span class="ajuda">Nenhum arquivo anexado.</span>';
+ if(!APP.assets)return `<label>Foto do cupom ou da nota</label><div>${lk}<div class="ajuda">${APP.modo==='local'?'Anexos só funcionam na versão publicada com armazenamento em nuvem.':'Seu acesso não permite enviar arquivos.'}</div></div>`;
+ return `<label>Foto do cupom ou da nota</label><div class="alm03-fotos">${lk}<div class="inline v56-arq"><label class="btn min" style="cursor:pointer">${ic('clip')}${L.length?'Anexar mais':'Anexar foto/PDF'}<input type="file" accept="application/pdf,image/*" hidden multiple data-efoto></label><label class="btn min v56-cam" style="cursor:pointer">Tirar foto<input type="file" accept="image/*" capture="environment" hidden data-efoto></label></div><span class="ajuda">Pode anexar mais de uma foto ou PDF da mesma nota (frente e verso, várias páginas). Toque na miniatura para ver ampliada.</span></div>`}
+/* alm03: o botão de UM arquivo só (Substituir / Remover), exatamente como era antes: segue valendo na janela "Lançar entrada" do Estoque / Produtos */
+function fotoEUma(d){const a=d.anexo;const lk=a&&a.id?`<a href="/_blob/${esc(a.id)}" target="_blank" rel="noopener">${ic('clip','style="width:14px;height:14px;vertical-align:-2px"')} ${esc(a.nome||'arquivo')}</a>`:'<span class="ajuda">Nenhum arquivo anexado.</span>';
  if(!APP.assets)return `<label>Foto do cupom ou da nota</label><div>${lk}<div class="ajuda">${APP.modo==='local'?'Anexos só funcionam na versão publicada com armazenamento em nuvem.':'Seu acesso não permite enviar arquivos.'}</div></div>`;
  return `<label>Foto do cupom ou da nota</label><div class="inline v56-arq">${lk}<label class="btn min" style="cursor:pointer">${ic('clip')}${a&&a.id?'Substituir':'Anexar foto/PDF'}<input type="file" accept="application/pdf,image/*" hidden data-efoto></label><label class="btn min v56-cam" style="cursor:pointer">Tirar foto<input type="file" accept="image/*" capture="environment" hidden data-efoto></label>${a&&a.id?'<button type="button" class="btn min perigo" id="eFotoRm">Remover</button>':''}</div>`}
 function formE(c){
- const d=RE;const novo=!d.id;
+ const d=RE;const novo=!d.id;if(!Array.isArray(d.anexos))d.anexos=a03Lista(d);   /* alm03: o rascunho sempre tem a lista de arquivos da nota */
  c.innerHTML=cab('entrada',novo?'Entrada de compra':'Editar entrada','Fornecedor, itens, frete e pagamento. Nada é gravado até você confirmar. Ao confirmar, soma no estoque e cria o boleto.',`<a class="btn" href="${novo?'#/almEntradas':'#/almEntrada/'+esc(d.id)}">${ic('esquerda')}Voltar</a>${novo?'<button type="button" class="btn" id="eLimpar">Limpar</button>':''}${novo&&pode('almIA','e')?`<a class="btn" href="#/almIA">${ic('camera')}Tirar foto da nota</a>`:''}${novo&&pode('almAjustes','e')?'<a class="btn" href="#/almSemCompra">Não é compra?</a>':''}`)+
   `<div class="vd-grade"><form id="frmE" class="vd-form" novalidate>
    <fieldset class="sec"><legend>Fornecedor e nota</legend><div class="campos">
@@ -23437,8 +23565,8 @@ function formE(c){
     <div class="cmp w2" id="eFotoW">${fotoE(d)}</div></div>
     ${pode('almFornecedores','e')?`<div class="inline" style="margin-top:8px"><button type="button" class="btn min" id="eNovoF">${ic('mais')}Cadastrar fornecedor novo</button></div>`:''}</fieldset>
    <fieldset class="sec"><legend>Itens recebidos</legend>
-    <div class="tabwrap"><table class="tbl cartao vd-itens"><thead><tr><th>Item</th><th class="num">Quantidade</th><th>Un.</th><th class="num">Preço unit.</th><th class="num">Total</th><th></th></tr></thead><tbody id="eItens">${linhasE(d)}</tbody></table></div>
-    <div class="inline" style="margin-top:8px"><button type="button" class="btn min" id="eAdd">${ic('mais')}Adicionar item</button>${pode('almItens','e')?`<button type="button" class="btn min" id="eNovoI">${ic('livro')}Cadastrar item novo</button>`:''}</div><p class="ajuda" style="margin:6px 0 0">Ainda sem o preço? Deixe em branco: o item entra no estoque como “sem valor” e o preço é posto depois.</p></fieldset>
+    <div class="tabwrap"><table class="tbl cartao vd-itens"><thead><tr><th>Item</th><th class="num">Quantidade</th><th>Un.</th><th class="num">Preço unit.</th><th class="num">Total</th><th>Conferido</th><th></th></tr></thead><tbody id="eItens">${linhasE(d)}</tbody></table></div>
+    <div class="inline" style="margin-top:8px"><button type="button" class="btn min" id="eAdd">${ic('mais')}Adicionar item</button><button type="button" class="btn min" id="a03CkTodos" title="Marca ou desmarca todas as linhas como conferidas com a nota">${ic('check')}Marcar todos como conferidos</button>${pode('almItens','e')?`<button type="button" class="btn min" id="eNovoI">${ic('livro')}Cadastrar item novo</button>`:''}</div><p class="ajuda" style="margin:6px 0 0">Ainda sem o preço? Deixe em branco: o item entra no estoque como “sem valor” e o preço é posto depois.</p></fieldset>
    <fieldset class="sec"><legend>Frete e pagamento</legend><div class="campos">
     <div class="cmp"><label for="eFrete">Frete</label><input id="eFrete" data-ev="frete" data-masc="moeda" inputmode="decimal" placeholder="0,00" value="${esc(d.frete===''?'':fMoedaCampo(d.frete))}"><span class="ajuda">Rateado entre os itens no custo médio.</span></div>
     <div class="cmp"><label for="eForma">Pagamento<i> *</i></label><select id="eForma" data-ev="forma">${optH([['prazo','A prazo'],['vista','À vista (já pago)']],d.forma)}</select></div>
@@ -23456,14 +23584,21 @@ function formE(c){
   const li=t.closest('[data-li]');if(li&&t.dataset.ei&&t.dataset.ei!=='itemId'){const k=+li.dataset.li;const l=d.itens[k];if(!l)return;l[t.dataset.ei]=t.dataset.ei==='preco'?lerMoeda(t.value):(t.value===''?'':+t.value);
    const cel=$(`[data-et="${k}"]`,c);if(cel){if(l.itemId&&semPreco(l))cel.innerHTML='<span class="tag at">sem valor</span>';else cel.textContent=fMoeda(r2(numE(l.qtd)*numE(l.preco)))}atuRes()}});
  c.addEventListener('change',e=>{const t=e.target;
-  if(t.dataset.efoto!==undefined){const f=t.files&&t.files[0];if(!f)return;if(f.size>20*1024*1024){toast('Arquivo maior que 20 MB.','erro');return}
-   toast('Enviando o arquivo…');APP.assets.upload(f).then(r=>{d.anexo={id:r.id,nome:f.name,tipo:r.contentType,tam:r.sizeBytes};const w=$('#eFotoW',c);if(w)w.innerHTML=fotoE(d);toast('Arquivo anexado. Ele é gravado quando você confirmar a entrada.','ok')}).catch(err=>toast(err&&err.code==='unsupported_type'?'Tipo de arquivo não aceito. Use PDF ou imagem.':'Não foi possível enviar o arquivo.','erro'));return}
+  if(t.dataset.efoto!==undefined){const fs=[...(t.files||[])];t.value='';if(!fs.length)return;
+   /* alm03: pode anexar mais de uma foto ou PDF da mesma nota; o primeiro continua no campo antigo "anexo" */
+   const grande=fs.filter(f=>f.size>20*1024*1024);if(grande.length)toast('Arquivo maior que 20 MB: '+grande.map(f=>f.name).join(', ')+'.','erro');
+   const ok=fs.filter(f=>f.size<=20*1024*1024);if(!ok.length)return;
+   toast(ok.length>1?'Enviando '+ok.length+' arquivos…':'Enviando o arquivo…');
+   (async()=>{let n=0;for(const f of ok){try{const r=await APP.assets.upload(f);const L=a03LD(d).concat([{id:r.id,nome:f.name,tipo:r.contentType||f.type||'',tam:r.sizeBytes||f.size}]);d.anexos=L;d.anexo=L[0]||null;n++;const w=$('#eFotoW',c);if(w)w.innerHTML=fotoE(d);atuRes()}
+     catch(err){toast(err&&err.code==='unsupported_type'?'Tipo de arquivo não aceito: '+f.name+'. Use PDF ou imagem.':'Não foi possível enviar '+f.name+'.','erro')}}
+    if(n)toast((n>1?n+' arquivos anexados':'Arquivo anexado')+'. Eles são gravados quando você confirmar a entrada.','ok')})();return}
+  if(t.dataset.a03ck!==undefined){const l=d.itens[+t.dataset.a03ck];if(l){l.conf=t.checked;atuRes()}return}
   if(t.dataset.eprodfoto!==undefined){const l=d.itens[+t.dataset.eprodfoto];const f=t.files&&t.files[0];if(!l||!l.itemId||!f)return;if(!d.fotos)d.fotos={};const ant=d.fotos[l.itemId];if(ant&&ant.url)URL.revokeObjectURL(ant.url);d.fotos[l.itemId]={blob:f,url:URL.createObjectURL(f)};atuItens();return}
   if(t.dataset.ev&&t.tagName==='SELECT'){d[t.dataset.ev]=t.value;if(t.dataset.ev==='forma')vis();atuRes();return}
   if(t.dataset.edest!=null){const l=d.itens[+t.dataset.edest];if(l){l.destino=t.value;atuItens()}return}
   const li=t.closest('[data-li]');if(li&&t.dataset.ei==='itemId'){const k=+li.dataset.li;const id=t.value;
    const ult=DATA.almEntradas.filter(x=>x.id!==d.id&&(x.itens||[]).some(l=>l.itemId===id)).sort((a,b)=>String(b.data).localeCompare(String(a.data)))[0];
-   const pl=ult&&ult.itens.find(l=>l.itemId===id);d.itens[k]={...d.itens[k],itemId:id,destino:'',preco:d.itens[k].preco!==''&&d.itens[k].preco!=null?d.itens[k].preco:(pl?+pl.preco:'')};atuItens()}});
+   const pl=ult&&ult.itens.find(l=>l.itemId===id);d.itens[k]={...d.itens[k],itemId:id,destino:'',conf:false,preco:d.itens[k].preco!==''&&d.itens[k].preco!=null?d.itens[k].preco:(pl?+pl.preco:'')};atuItens()}});
  c.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
   /* V176: escolher o produto digitando o nome (no lugar da lista com todos os produtos) */
   if(t.dataset.eesc!=null){const k=+t.dataset.eesc;const l=d.itens[k];if(!l)return;const id=await escolherItemAlm({titulo:'Produto da linha '+(k+1),sel:l.itemId,novo:pode('almItens','e')});
@@ -23474,7 +23609,10 @@ function formE(c){
   if(t.id==='eNovoF'){d.aguarda='fornecedor';JBNAV.ir('#/almFornecedores/novo');return}
   if(t.id==='eNovoI'){modalNovoItemFoto('',async rec=>{for(let n=0;n<30&&!ITEM(rec.id);n++)await new Promise(r=>setTimeout(r,100));if(RE!==d)return;const vaz=d.itens.find(l=>!l.itemId);if(vaz)vaz.itemId=rec.id;else d.itens.push({itemId:rec.id,qtd:'',preco:''});if(document.querySelector('#eItens'))renderTela()});return}
   if(t.dataset.enovo!=null){const k=+t.dataset.enovo;modalNovoItemFoto('',async rec=>{for(let n=0;n<30&&!ITEM(rec.id);n++)await new Promise(r=>setTimeout(r,100));if(RE!==d)return;d.itens[k]={...(d.itens[k]||{qtd:'',preco:''}),itemId:rec.id};if(!document.querySelector('#eItens'))return;renderTela();const q=$(`[data-li="${k}"] [data-ei="qtd"]`,c);if(q&&!matchMedia('(pointer:coarse)').matches)q.focus()});return}
-  if(t.id==='eFotoRm'){d.anexo=null;const w=$('#eFotoW',c);if(w)w.innerHTML=fotoE(d);return}
+  if(t.id==='eFotoRm'){d.anexo=null;d.anexos=[];const w=$('#eFotoW',c);if(w)w.innerHTML=fotoE(d);atuRes();return}
+  if(t.dataset.a03ver!==undefined){a03Ver(a03LD(d),+t.dataset.a03ver);return}
+  if(t.dataset.a03rm!==undefined){const L=a03LD(d).filter((a,k)=>k!==+t.dataset.a03rm);d.anexos=L;d.anexo=L[0]||null;const w=$('#eFotoW',c);if(w)w.innerHTML=fotoE(d);atuRes();return}
+  if(t.id==='a03CkTodos'){const marcar=d.itens.some(l=>l.itemId&&!l.conf);d.itens.forEach(l=>{if(l.itemId)l.conf=marcar});atuItens();return}
   if(t.id==='eDifDiv'){const cc=calcE(d);const dif=r2(+d.totalNota-cc.total);if(!(dif>0))return;
    const usar=it=>{const vaz=d.itens.find(l=>!l.itemId);const lin={itemId:it.id,qtd:1,preco:dif};if(vaz)Object.assign(vaz,lin);else d.itens.push(lin);atuItens();toast('Diferença lançada como “'+it.nome+'”. Ela aparece em Meus pendentes até alguém detalhar os itens.','ok')};
    const it=itemDiversos();if(it)usar(it);else modalNovoItem('Itens diversos (não visíveis no cupom)',async rec=>{for(let n=0;n<30&&!ITEM(rec.id);n++)await new Promise(r=>setTimeout(r,100));if(RE!==d)return;const vaz=d.itens.find(l=>!l.itemId);const lin={itemId:rec.id,qtd:1,preco:dif};if(vaz)Object.assign(vaz,lin);else d.itens.push(lin);renderTela()});return}
@@ -23487,7 +23625,9 @@ async function salvarE(btn){
   /* V226: falta a foto do produto: leva a tela até o botão da câmera da linha */
   if(/foto do produto/.test(r.erros.join(' '))){const pf=document.querySelector('[data-eprodfoto]');const tr=pf&&pf.closest('tr');if(tr&&tr.scrollIntoView)tr.scrollIntoView({behavior:'smooth',block:'center'})}return}
  const c=r.c;const ant=d.id?DATA.almEntradas.find(x=>x.id===d.id):null;const J=juntarLinhasE(c.ls);
- const txt=nomeFornA(d.fornecedorId)+' · '+c.ls.length+' item(ns) · total '+fMoeda(c.total)+(c.total>0?(d.forma==='vista'?' · pago à vista ('+d.pagoVia+')':' · a prazo em '+c.parcelas.length+'x, 1º vencimento '+fData(c.parcelas[0].venc)):'')+'.'+(r.avisos.length?' Atenção: '+r.avisos.join(' '):'');
+ /* alm03: a pessoa pode marcar os itens que já conferiu com a nota; se marcou só alguns, o aviso lembra quantos faltam (não bloqueia nada) */
+ const nCk=c.ls.filter(l=>l.conf).length;
+ const txt=nomeFornA(d.fornecedorId)+' · '+c.ls.length+' item(ns) · total '+fMoeda(c.total)+(c.total>0?(d.forma==='vista'?' · pago à vista ('+d.pagoVia+')':' · a prazo em '+c.parcelas.length+'x, 1º vencimento '+fData(c.parcelas[0].venc)):'')+'.'+(nCk&&nCk<c.ls.length?' Conferência: '+nCk+' de '+c.ls.length+' linhas marcadas como conferidas.':'')+(r.avisos.length?' Atenção: '+r.avisos.join(' '):'');
  if(!await confirmar(ant?'Salvar as alterações da entrada?':'Confirmar a entrada?',txt,{ok:ant?'Salvar':'Confirmar entrada'}))return;
  btn.disabled=true;const agora=agoraIso();
  /* V226: a foto do produto tirada agora sobe e vai para o cadastro dele antes de qualquer registro; se falhar, nada é gravado */
@@ -23497,9 +23637,16 @@ async function salvarE(btn){
  let destL=null;if(window.JB_ESTOQUE){try{destL=await JB_ESTOQUE.prepararLinhasEntrada(J.ls)}catch(err){btn.disabled=false;toast(String(err&&err.message||err)+' Nada foi gravado.','erro');return}}
  const rec={...(ant?clone(ant):{id:novoId(),criadoEm:agora,criadoPor:eu(),milheiros:null,precoMilheiro:null}),
   data:d.data,fornecedorId:d.fornecedorId,nota:String(d.nota||'').trim(),itens:J.ls.map((l,k)=>({itemId:l.itemId,qtd:r3(numE(l.qtd)),preco:semPreco(l)?null:J.difs.includes(l.itemId)?l.preco:r2(numE(l.preco)),...(destL&&destL[k]?destL[k]:{})})),frete:c.fr,total:c.total,
-  totalNota:d.totalNota===''||d.totalNota==null||isNaN(+d.totalNota)?null:r2(+d.totalNota),anexo:d.anexo||null,
+  totalNota:d.totalNota===''||d.totalNota==null||isNaN(+d.totalNota)?null:r2(+d.totalNota),anexo:a03LD(d)[0]||null,
   forma:d.forma,pagoVia:d.forma==='vista'?d.pagoVia:'',parcelas:c.parcelas,recebedor:String(d.recebedor||'').trim(),obs:String(d.obs||'').trim(),alteradoEm:agora,alteradoPor:eu()};
  if(!ant)rec.finTitulos=[];
+ /* alm03: todos os arquivos da nota (só grava a lista quando ela mudou ou é nova) e os itens marcados como conferidos (só quando a pessoa marcou algum) */
+ {const L=a03LD(d);const antL=ant?a03Lista(ant):[];if(L.length&&(!ant||JSON.stringify(L.map(a=>a.id))!==JSON.stringify(antL.map(a=>a.id))))rec.anexos=L;
+  else if(ant&&!L.length&&Array.isArray(ant.anexos))rec.anexos=[];
+  const marc=[...new Set(c.ls.map(l=>l.itemId))].filter(id=>c.ls.filter(l=>l.itemId===id).every(l=>l.conf));const totI=new Set(c.ls.map(l=>l.itemId)).size;
+  if(marc.length){const igC=ant&&ant.conferencia&&ant.conferencia.total===totI&&JSON.stringify([...(ant.conferencia.itens||[])].sort())===JSON.stringify([...marc].sort());
+   rec.conferencia=igC?ant.conferencia:{itens:marc,total:totI,por:eu(),em:agora}}
+  else if(ant&&ant.conferencia)rec.conferencia=null}   /* o banco junta os campos novos com os antigos: para tirar a marca é preciso gravar vazio (null), como já se faz com o campo anexo */
  try{await gravar('almEntradas',rec,ant);await registrarLog('almEntradas',rec.id,ant?'alterou':'criou',ant,rec,rotulosDe(MODS.almEntradas))}
  catch(err){btn.disabled=false;toast(msgFalhaSalvar(err),'erro');return}
  const conta=d.forma==='vista'&&!ant?d.contaId:'';RE=null;
@@ -23519,25 +23666,55 @@ async function sincFinEntrada(rec,ant,contaId){
    await logV('almEntradas',rec.id,'ligou ao Financeiro',[{c:'Compromissos',de:(rec.finTitulos||[]).length+'',para:ids.length+''}])}
   return{ok:true}}
  catch(err){console.error(err);return{ok:false,msg:msgErro(err)}}}
+/* alm03: "Conferência da entrada": os mesmos números lado a lado, o que bate e o que não bate, e o que fazer (só mostra; nada é corrigido sozinho) */
+function a03BlocoConf(e){
+ const c=a03Conf(e);const dif=(a,b)=>fMoeda(Math.abs(r2(a-b)));
+ const ok=(t)=>tag(t,'ok'),av=(t)=>tag(t,'at'),vm=(t)=>tag(t,'pe');
+ const par=[['Itens ('+c.nL+(c.nL===1?' linha':' linhas')+')',esc(fMoeda(c.sub))],['Frete',esc(fMoeda(c.fr))],
+  ['Itens + frete',esc(fMoeda(c.calc))+' '+(c.total<=0&&!c.calc?'':Math.abs(c.calc-c.total)<0.011?ok('confere com o total lançado'):av('diferente do total lançado'))],
+  ['Total lançado na entrada','<b>'+esc(fMoeda(c.total))+'</b>'],
+  ['Total impresso na nota',c.tn==null?'<span class="ajuda">não informado</span>':esc(fMoeda(c.tn))+' '+(ig(c.tn,c.total)?ok('confere'):av('diferença de '+dif(c.tn,c.total)))]];
+ if(c.total>0){
+  par.push(['Parcelas gravadas na entrada',c.parc==null?'<span class="ajuda">sem parcelas gravadas</span>':esc(fMoeda(c.parc))+' em '+c.nParc+(c.nParc===1?' parcela ':' parcelas ')+(ig(c.parc,c.total)?ok('confere'):av('diferença de '+dif(c.parc,c.total)))]);
+  par.push(['Contas a pagar no Financeiro',!c.f.ids.length?vm('sem conta a pagar'):!c.veFin?'<span class="ajuda">seu acesso não mostra o Financeiro</span>':c.f.falta.length?vm('não encontrada(s) no Financeiro'):c.nTit?esc(fMoeda(c.tit))+' em '+c.nTit+(c.nTit===1?' compromisso ':' compromissos ')+(ig(c.tit,c.total)?ok('confere'):vm('diferença de '+dif(c.tit,c.total))):av('cancelada(s) no Financeiro')])}
+ else par.push(['Contas a pagar no Financeiro','<span class="ajuda">entrada sem valor: não gera conta a pagar</span>']);
+ par.push(['Número da nota',c.nota?esc(c.nota):av('não informado')],['Foto ou arquivo da nota',c.arq.length?ok(c.arq.length+(c.arq.length===1?' arquivo':' arquivos')):av('sem foto ou arquivo')]);
+ if(e.conferencia&&(e.conferencia.itens||[]).length){const q=e.conferencia;par.push(['Itens conferidos na entrada',esc((q.itens||[]).length+' de '+(q.total||c.nL)+(q.por?' · por '+(nomeUsuario(q.por)||'—'):'')+(q.em?' em '+fData(String(q.em).slice(0,10)):'')),0])}
+ const fs=c.P.filter(x=>x.n!=='in'||x.k==='sem-valor');
+ return `<section class="bloco w2 alm03-bl"><h3>Conferência da entrada</h3>${kvV(par)}
+  ${fs.length?`<ul class="alm03-lista">${fs.map(x=>`<li class="${x.n}"><b>${esc(x.t)}.</b> ${esc(x.d)}</li>`).join('')}</ul>`:`<p class="alm03-tudo">${ok('Tudo confere')} <span class="ajuda">Os valores, a conta a pagar e os documentos desta entrada estão em ordem.</span></p>`}</section>`}
+/* alm03: o que a leitura por IA guardou da nota (quando a entrada veio de "Lançar por foto") */
+const A03_TIPO={nota_fiscal:'Nota fiscal',nfce:'NFC-e',cupom:'Cupom',boleto:'Boleto',fatura:'Fatura / conta de consumo',recibo:'Recibo',comprovante:'Comprovante de pagamento',pedido:'Pedido',outro:'Documento'};
+function a03BlocoIA(e){
+ const ia=e.ia;if(!ia)return '';const lidos=Array.isArray(ia.itensLidos)?ia.itensLidos:[];const n=(e.itens||[]).length;const baixa=lidos.filter(x=>x.conf==='baixa').length;
+ const tot=ia.total!=null&&ia.total!==''&&!isNaN(+ia.total)?r2(+ia.total):null;
+ const par=[['Documento',esc((A03_TIPO[ia.tipo]||'Documento')+(ia.numero?' nº '+ia.numero:'')+(ia.emissao?' · emissão '+fData(ia.emissao):''))],
+  ['Total lido da nota',tot==null?'<span class="ajuda">não lido</span>':esc(fMoeda(tot))+' '+(ig(tot,e.total)?tag('igual ao lançado','ok'):tag('lançado: '+fMoeda(e.total),'at'))],
+  ['Itens lidos × lançados',lidos.length?esc(lidos.length+' lidos pela IA · '+n+' lançados'+(lidos.length!==n?' (itens repetidos juntados ou marcados para não lançar)':'')):'<span class="ajuda">a lista de itens lidos não ficou guardada</span>']];
+ if(baixa)par.push(['Leitura duvidosa',tag(baixa+(baixa===1?' item':' itens')+' com baixa confiança','at')]);
+ if((ia.pendencias||[]).length)par.push(['Ficou para completar',esc(ia.pendencias.join(', ')),1]);
+ return `<section class="bloco alm03-bl"><h3>Leitura da nota por IA</h3>${kvV(par)}<p class="ajuda" style="margin:0 17px 14px">A foto original fica guardada nesta entrada. Confira a leitura com a foto: toque na miniatura em “Dados da entrada”.</p></section>`}
 function detalheE(c,e){
- const f=finDe(e);const ed=pode('almEntrada','e');const forn=FORNA(e.fornecedorId);const ls=fretesDe(e);
+ const f=finDe(e);const cf=a03Conf(e);const ed=pode('almEntrada','e');const forn=FORNA(e.fornecedorId);const ls=fretesDe(e);
  const pgsAnt=DATA.almPagamentos.filter(p=>p.docId===e.id);
  c.innerHTML=cab('entrada','Entrada de '+fData(e.data),esc(nomeFornA(e.fornecedorId))+(e.nota?' · nota '+esc(e.nota):'')+' · '+esc(formaTxt(e)),
   `<a class="btn" href="#/almEntradas">${ic('esquerda')}Entradas</a><button type="button" class="btn" id="edDoc">${ic('doc')}Registro da entrada</button>${ed?`<a class="btn" href="#/almEntrada/${esc(e.id)}/editar">${ic('editar')}Editar</a><button type="button" class="btn perigo" id="edExc">${ic('lixo')}Excluir</button>`:''}`)+
   `${f.ids.length&&f.falta.length?`<div class="aviso pe" style="margin-bottom:12px"><span>${f.falta.length} compromisso(s) desta entrada não existem mais no Financeiro. ${ed?'<button type="button" class="btn min" id="edFin">Lançar de novo a conta a pagar</button>':''}</span></div>`:''}
   ${!f.ids.length&&+e.total>0?`<div class="aviso at" style="margin-bottom:12px"><span>Esta entrada ainda não tem conta a pagar no Financeiro. ${ed?'<button type="button" class="btn min" id="edFin">Lançar a conta a pagar</button>':''}</span></div>`:''}
   <div class="vv-grade">
-   <section class="bloco"><h3>Dados da entrada</h3>${kvV([['Data',esc(fData(e.data))],['Fornecedor',esc(nomeFornA(e.fornecedorId))],['CPF/CNPJ',esc(forn?fmtDoc(forn.doc)||'—':'—')],['Nota ou cupom',esc(e.nota||'—')],
-     ['Pagamento',esc(formaTxt(e))],e.totalNota!=null&&e.totalNota!==''?['Total da nota',esc(fMoeda(e.totalNota))+(ig(e.totalNota,e.total)?'':' <span class="tag at">diferente do total lançado</span>')]:null,
-     ['Foto do cupom',(e.anexos&&e.anexos.length>1?e.anexos:[e.anexo]).filter(a=>a&&a.id).map(a=>`<a href="/_blob/${esc(a.id)}" target="_blank" rel="noopener">${esc(a.nome||'arquivo')}</a>`).join('<br>')||'<span class="tag at">sem foto</span>'],e.ia?['Lançamento por foto',esc('Lido por IA'+(e.ia.numero?' · documento nº '+e.ia.numero:'')+(e.ia.emissao?' · emissão '+fData(e.ia.emissao):'')+((e.ia.pendencias||[]).length?' · ficou para completar: '+e.ia.pendencias.join(', '):''))]:null,['Recebido por',esc(e.recebedor||'—')],['Lançado por',esc(quem(e)||'—')],['Registrado em',esc(fDataHora(e.criadoEm||e.lancadoEm||e.createdAt))],e.obs?['Observações',esc(e.obs),1]:null])}</section>
+   <section class="bloco"><h3>Dados da entrada</h3>${kvV([['Data',esc(fData(e.data))],['Fornecedor',esc(nomeFornA(e.fornecedorId))],['CPF/CNPJ',esc(forn?fmtDoc(forn.doc)||'—':'—')],['Nota ou cupom',e.nota?esc(e.nota):'<span class="tag at">sem número da nota</span>'],
+     ['Pagamento',esc(formaTxt(e))],['Valor dos itens',esc(fMoeda(cf.sub))],['Frete',esc(fMoeda(cf.fr))],['Total lançado','<b>'+esc(fMoeda(e.total))+'</b>'],e.totalNota!=null&&e.totalNota!==''?['Total da nota',esc(fMoeda(e.totalNota))+(ig(e.totalNota,e.total)?'':' <span class="tag at">diferente do total lançado</span>')]:null,
+     ['Foto ou PDF da nota',cf.arq.length?a03Galeria(cf.arq,false):'<span class="tag at">sem foto ou arquivo</span>',1],['Recebido por',esc(e.recebedor||'—')],['Lançado por',esc(quem(e)||'—')],['Registrado em',esc(fDataHora(e.criadoEm||e.lancadoEm||e.createdAt))],e.obs?['Observações',esc(e.obs),1]:null])}</section>
    <section class="bloco"><h3>Conta a pagar no Financeiro${pode('fpagar')?'<a href="#/fpagar">Contas a pagar</a>':''}</h3>${kvV([['Situação',tagFin(f)],['Total',esc(fMoeda(e.total))],['Pago',esc(fMoeda(f.pago))],['Saldo',esc(fMoeda(f.saldo))],f.venc?['Próximo vencimento',esc(fData(f.venc))]:null])}
     ${tabTitulos(f)}${!podePagarFin()&&f.saldo>0?'<p class="ajuda" style="margin:0 17px 14px">O pagamento é registrado no Setor Financeiro.</p>':''}</section>
+   ${a03BlocoConf(e)}${a03BlocoIA(e)}
    <section class="bloco w2"><h3>Itens recebidos</h3>${tabela(['Item','Categoria',['Quantidade',1],'Un.',['Preço unit.',1],['Frete rateado',1],['Total',1]],
      ls.map(x=>{const i=ITEM(x.l.itemId);return `<tr>${td('Item',i&&pode('almItens')?`<a href="#/almItens/${esc(i.id)}">${esc(rotItem(i))}</a>`:esc(rotItem(i)))}${td('Categoria',esc((i||{}).categoria||''))}${td('Quantidade',esc(fQtd(x.q)),1)}${td('Un.',esc(un((i||{}).unidade)))}${td('Preço unit.',semPreco(x.l)?'<span class="tag at">sem valor</span>':esc(fMoeda(x.l.preco)),1)}${td('Frete rateado',esc(fMoeda(x.fr)),1)}${td('Total',esc(fMoeda(x.v+x.fr)),1)}</tr>`}))}</section>
    ${pgsAnt.length?`<section class="bloco w2"><h3>Pagamento registrado no controle antigo</h3>${tabela(['Data','Forma',['Valor',1],'Observação'],pgsAnt.map(p=>`<tr>${td('Data',esc(fData(p.data)))}${td('Forma',esc(p.forma||'—'))}${td('Valor',esc(fMoeda(p.valor)),1)}${td('Observação',esc((p.obs||'')+(p.auto?' (gerado sozinho, à vista)':'')))}</tr>`))}<p class="ajuda" style="margin:8px 17px 14px">O mesmo pagamento está no compromisso do Financeiro acima. Ele vale uma vez só.</p></section>`:''}
    <section class="bloco w2"><h3>Histórico de alterações</h3><div class="vv-hist">${historicoHtml('almEntradas',e.id)}</div></section>
   </div>`;
  ligarTitulos(c);
+ $$('[data-a03ver]',c).forEach(b=>b.onclick=()=>a03Ver(cf.arq,+b.dataset.a03ver));
  $('#edDoc',c).onclick=()=>verDoc(docEntrada(e),{voltar:'#/almEntrada/'+e.id});
  if($('#edExc',c))$('#edExc',c).onclick=()=>excluirE(e);
  if($('#edFin',c))$('#edFin',c).onclick=async()=>{const b=$('#edFin',c);b.disabled=true;const atual=DATA.almEntradas.find(x=>x.id===e.id)||e;const rec=clone(atual);
@@ -23561,6 +23738,10 @@ function docEntrada(e){
  D.parteNome=forn.nome||'';D.arquivo='Entrada_almoxarifado_'+String(e.data||'')+'_'+nomeArq(forn.nome||'fornecedor');D.rodape='Registro de entrada do almoxarifado · '+fData(e.data)+' · '+(forn.nome||'');
  D.blocos.push({tipo:'tabela',head:['Item','Quantidade','Unidade','Preço unitário','Total'],dir:[1,3,4],body:(e.itens||[]).map(l=>{const i=ITEM(l.itemId)||{};return[rotItem(i),fQtd(l.qtd),un(i.unidade),semPreco(l)?'sem valor':fMoeda(l.preco),semPreco(l)?'sem valor':fMoeda((+l.qtd||0)*(+l.preco||0))]}),foot:['Itens','','','',fMoeda(r2(soma(e.itens||[],l=>(+l.qtd||0)*(+l.preco||0))))]});
  D.blocos.push({tipo:'tabela',head:['Valores','Valor'],dir:[1],body:[['Itens',fMoeda(r2(soma(e.itens||[],l=>(+l.qtd||0)*(+l.preco||0))))],['(+) Frete',fMoeda(e.frete)]],foot:['Total da entrada',fMoeda(e.total)]});
+ /* alm03: a conferência com a nota também sai no documento */
+ {const cf=a03Conf(e);const q=e.conferencia;const lin=[['Número da nota',cf.nota||'não informado'],['Total impresso na nota',cf.tn==null?'não informado':fMoeda(cf.tn)+(ig(cf.tn,e.total)?' (confere)':' (diferença de '+fMoeda(Math.abs(r2(cf.tn-e.total)))+')')],['Foto ou arquivo da nota',cf.arq.length?cf.arq.length+(cf.arq.length===1?' arquivo guardado':' arquivos guardados'):'sem foto ou arquivo']];
+  if(q&&(q.itens||[]).length)lin.push(['Itens conferidos',(q.itens||[]).length+' de '+(q.total||cf.nL)]);
+  D.blocos.push({tipo:'tabela',head:['Conferência','Situação'],body:lin})}
  D.blocos.push({tipo:'tabela',head:['Pagamento','Detalhe'],body:[['Forma',formaTxt(e)],...(e.parcelas||[]).map(p=>['Parcela '+p.n+' · vence '+fData(p.venc),fMoeda(p.valor)]),['Pago',fMoeda(f.pago)],['Saldo a pagar',fMoeda(f.saldo)]]});
  if(e.obs)D.blocos.push({tipo:'p',texto:'Observações: '+e.obs});
  const emp=CFG.empresa||{};D.local=(emp.cidade?emp.cidade+', ':'')+dataExtenso(e.data)+'.';
@@ -23924,6 +24105,19 @@ function telaInv(el){
 
 /* ================= almoxarifado: contas a pagar ================= */
 const UPA={sit:'abertas'};
+/* alm03: compras que não estão bem ligadas ao Financeiro. SÓ MOSTRA: nenhum compromisso é criado, mudado ou apagado por aqui */
+function a03BlocoFin(){
+ const xs=DATA.almEntradas.filter(e=>!e.cancelado).map(e=>({e,c:a03Conf(e)})).map(x=>({...x,fs:x.c.P.filter(p=>p.g==='fin')})).filter(x=>x.fs.length)
+  .sort((a,b)=>(b.fs.some(p=>p.n==='pe')-a.fs.some(p=>p.n==='pe'))||String(b.e.data||'').localeCompare(String(a.e.data||'')));
+ /* compromisso que aponta para uma entrada que não existe mais (só olha o período que está carregado) */
+ const ids=new Set(DATA.almEntradas.map(e=>e.id));const dMin=DATA.almEntradas.reduce((m,e)=>!m||String(e.data||'')<m?String(e.data||''):m,'');
+ const orf=dMin?DATA.fTitulos.filter(t=>t.almEntradaId&&!ids.has(t.almEntradaId)&&!t.cancelado&&String(t.data||'')>=dMin):[];
+ const itens=xs.slice(0,40).map(({e,c,fs})=>({href:'#/almEntrada/'+e.id,ic:'moeda',cls:fs.some(p=>p.n==='pe')?'a-pe':'a-at',t:nomeFornA(e.fornecedorId)+' · '+fData(e.data)+(e.nota?' · nota '+e.nota:''),s:fs.map(p=>p.t).join(' · '),v:fMoeda(e.total)}));
+ return `<section class="bloco alm03-bl alm03-fin"><h3>Compras para conferir com o Financeiro${xs.length+orf.length?' · '+(xs.length+orf.length):''}</h3>
+  <p class="ajuda" style="margin:0 17px 8px">Aqui aparecem só as compras cuja conta a pagar está faltando, sumiu, tem valor diferente da entrada ou não guarda o vínculo de volta. O sistema só mostra: nada é criado, mudado ou apagado sozinho. Toque numa compra para ver o que fazer.</p>
+  ${xs.length?lstV(itens,'')+(xs.length>40?`<p class="ajuda" style="margin:6px 17px 12px">E mais ${xs.length-40} compra(s). Use o filtro “Conferência” em Entradas para ver todas.</p>`:''):''}
+  ${orf.length?`<p class="ajuda" style="margin:8px 17px 4px"><b>${orf.length} ${orf.length===1?'compromisso do Financeiro aponta':'compromissos do Financeiro apontam'} para uma entrada que não existe mais:</b> ${esc(orf.slice(0,6).map(t=>'nº '+t.numero+' ('+fMoeda(t.valor)+')').join(', '))}${orf.length>6?'…':''}. Confira no Financeiro.</p>`:''}
+  ${!xs.length&&!orf.length?`<p class="alm03-tudo" style="margin:0 17px 14px">${tag('Tudo ligado','ok')} <span class="ajuda">Todas as compras têm conta a pagar no Financeiro, com o mesmo valor.</span></p>`:''}</section>`}
 function telaPagarAlm(c){
  const L=DATA.almEntradas.filter(e=>+e.total>0||(e.finTitulos||[]).length).map(e=>({e,f:finDe(e)}));
  const V=L.filter(x=>UPA.sit==='abertas'?x.f.saldo>0.004||x.f.st==='Sem conta a pagar'||x.f.st==='Compromisso não encontrado':UPA.sit==='pagas'?x.f.st==='Pago':true)
@@ -23931,7 +24125,7 @@ function telaPagarAlm(c){
  const m=mesAtual();const pagMes=r2(soma(L,x=>soma(x.f.os,o=>soma(o.pagamentos.filter(p=>String(p.data).startsWith(m)),p=>p.valor))));
  c.innerHTML=cab('moeda','Contas a pagar do almoxarifado','Cada entrada com valor tem o seu compromisso no Setor Financeiro (setor de origem Almoxarifado / Cozinha). O pagamento é registrado lá e aparece aqui; nada é lançado em dobro.',
   `${pode('fpag')?`<a class="btn" href="#/fpag">${ic('moeda')}Pagamentos do Financeiro</a>`:''}`)+
-  resumo([[fMoeda(soma(L,x=>x.f.saldo)),'Em aberto'],[fMoeda(soma(L.filter(x=>x.f.st==='Vencido'),x=>x.f.saldo)),'Vencido'],[fMoeda(pagMes),'Pago em '+fMes(m)],[fMoeda(soma(L,x=>x.f.pago)),'Pago no total']])+
+  resumo([[fMoeda(soma(L,x=>x.f.saldo)),'Em aberto'],[fMoeda(soma(L.filter(x=>x.f.st==='Vencido'),x=>x.f.saldo)),'Vencido'],[fMoeda(pagMes),'Pago em '+fMes(m)],[fMoeda(soma(L,x=>x.f.pago)),'Pago no total']])+a03BlocoFin()+
   `<div class="fi-filtros"><select id="paS" aria-label="Situação">${optH([['abertas','Situação: em aberto'],['pagas','Situação: pagas'],['todas','Situação: todas']],UPA.sit)}</select></div>`+
   (V.length?tabela(['Entrada','Fornecedor','Nota',['Total',1],['Pago',1],['Saldo',1],'Vencimento','Situação',''],V.map(({e,f})=>{const o=f.os.find(x=>H.abertaO(x));
    return `<tr>${td('Entrada',`<a href="#/almEntrada/${esc(e.id)}">${esc(fData(e.data))}</a>`)}${td('Fornecedor','<b>'+esc(nomeFornA(e.fornecedorId))+'</b>')}${td('Nota',esc(e.nota||'—'))}${td('Total',esc(fMoeda(e.total)),1)}${td('Pago',esc(fMoeda(f.pago)),1)}${td('Saldo',`<b>${esc(fMoeda(f.saldo))}</b>`,1)}
@@ -26320,6 +26514,43 @@ html .resumo>div.apr-res-b.tem{border-color:var(--at,#b26a00)!important}html .re
 .alm05-ext b{font-size:15px}
 .alm05-ext small{color:var(--suave,#7a7068)}
 </style>
+<style id="alm03-estilos">
+/* ===== alm03 (15/12/2026): entradas e recebimentos · só aparência ===== */
+.alm03-ind .alm03-clic{cursor:pointer}
+.alm03-ind .alm03-clic:hover{border-color:var(--brasa,#D3121C)}
+.alm03-ind .alm03-clic.on{border-color:var(--brasa,#D3121C);box-shadow:0 0 0 2px rgba(211,18,28,.14)}
+.alm03-ind .alm03-clic:focus-visible{outline:2px solid var(--brasa,#D3121C);outline-offset:2px}
+.alm03-gal{display:flex;flex-wrap:wrap;gap:10px;margin:2px 0 6px}
+.alm03-arq{margin:0;position:relative;width:104px}
+.alm03-th{display:block;width:104px;height:120px;border:1px solid var(--linha,#E8E1DA);border-radius:10px;overflow:hidden;background:var(--fundo2,#FAF8F5);padding:0;cursor:zoom-in}
+.alm03-th img{width:100%;height:100%;object-fit:cover;display:block}
+.alm03-pdf{display:grid;place-items:center;font-weight:700;font-size:15px;color:var(--brasa,#C2410C);text-decoration:none;cursor:pointer}
+.alm03-arq figcaption{font-size:11.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--suave,#5B5B63)}
+.alm03-arq figcaption small{display:block;font-size:10.5px;color:var(--fraco,#7a7068)}
+.alm03-rm{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;line-height:28px;padding:0;font-size:16px}
+.alm03-fotos .inline{margin-top:4px}
+.veu.alm03-veu{z-index:9600}
+.alm03-lb{width:min(920px,calc(100vw - 20px));max-height:calc(100vh - 24px);display:flex;flex-direction:column;overflow:hidden}
+.alm03-lb-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:8px}
+.alm03-lb-img{overflow:auto;flex:1;min-height:200px;max-height:72vh;text-align:center;background:var(--fundo2,#FAF8F5);border-radius:10px}
+.alm03-lb-img img{max-width:100%;max-height:70vh;cursor:zoom-in}
+.alm03-lb-img.zoom img{max-width:none;max-height:none;width:auto;cursor:zoom-out}
+.alm03-h4{margin:12px 0 4px;font-size:12.5px;font-weight:600;color:var(--suave,#5B5B63)}
+.alm03-ckl{list-style:none;margin:0 0 4px;padding:0;display:grid;gap:5px}
+.alm03-ckl li{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12.6px;color:var(--suave,#5B5B63)}
+.alm03-cf{white-space:nowrap}
+.alm03-ck{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px;color:var(--suave,#5B5B63);min-height:34px}
+.alm03-ck input{width:18px;height:18px;accent-color:var(--brasa,#D3121C)}
+.alm03-bl{margin-bottom:0}
+.alm03-lista{list-style:none;margin:0;padding:0 17px 14px;display:grid;gap:6px}
+.alm03-lista li{font-size:13px;line-height:1.45;padding:8px 11px;border-radius:var(--r1,8px)}
+.alm03-lista li.pe{background:var(--pe-bg);color:var(--pe)}
+.alm03-lista li.at{background:var(--at-bg);color:#8a5a00}
+.alm03-lista li.in{background:var(--in-bg,rgba(43,108,176,.08));color:var(--tinta,#1a1a1a)}
+.alm03-tudo{margin:0;padding:0 17px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.alm03-fin .lst{margin:0 8px 8px}
+@media (max-width:640px){.alm03-arq{width:92px}.alm03-th{width:92px;height:108px}.alm03-cf{white-space:normal}}
+</style>
 <style id="lanc-ia-estilos">
 /* ===== Lançamento Inteligente por Foto (V65) · só aparência das telas novas ===== */
 .lia-zona{border:2px dashed var(--linha,#E8E1DA);border-radius:14px;padding:22px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;background:var(--fundo2,#FAF8F5)}
@@ -26763,6 +26994,7 @@ function alertas(job){
  if(almox){
   const ls=C.linhas.filter(l=>!l.ignorar);
   if(!ls.length)erros.push('Nenhum item para dar entrada. Mude para "Só Financeiro" ou inclua os itens.');
+  if(!String(C.nota||'').trim())info.push('O número da nota ou do cupom não foi lido: a entrada fica sem número. Depois você completa em Editar, na entrada.');   /* alm03 */
   ls.forEach(l=>{const n='Item '+(l.k+1)+' ('+(l.desc||'sem descrição')+')';
    if(!(+l.qtd>0))erros.push(n+': quantidade não lida. Informe a quantidade.');
    if(l.total==null||!(+l.total>=0))erros.push(n+': valor não lido. Informe o valor total do item.');
@@ -26830,7 +27062,7 @@ function tela(c,origem){
 function miniaturas(){
  if(!J.arqs.length)return '';
  const mexe=J.fase!=='gravando'&&J.fase!=='pronto';
- return `<div class="lia-mini">${J.arqs.map(a=>`<figure>${a.url?`<img src="${esc(a.url)}" alt="${esc(a.nome)}">`:'<div class="lia-pdf">PDF</div>'}<figcaption title="${esc(a.nome)}">${esc(a.nome)}</figcaption>${mexe?`<button type="button" class="lia-rm" data-liarm="${esc(a.id)}" aria-label="Tirar ${esc(a.nome)}">×</button>`:''}</figure>`).join('')}</div>`}
+ return `<div class="lia-mini">${J.arqs.map(a=>`<figure>${a.url?`<img src="${esc(a.url)}" alt="${esc(a.nome)}" data-a03z="1" title="Tocar para ver a foto ampliada" style="cursor:zoom-in">`:'<div class="lia-pdf">PDF</div>'}<figcaption title="${esc(a.nome)}">${esc(a.nome)}</figcaption>${mexe?`<button type="button" class="lia-rm" data-liarm="${esc(a.id)}" aria-label="Tirar ${esc(a.nome)}">×</button>`:''}</figure>`).join('')}</div>`}
 function botoesCaptura(){
  const web=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)&&!matchMedia('(pointer:coarse)').matches;
  return `<div class="lia-bts">
@@ -26953,7 +27185,10 @@ function ligar(c){
   ['dragleave','drop'].forEach(ev=>zona.addEventListener(ev,e=>{e.preventDefault();zona.classList.remove('arrastando')}));
   zona.addEventListener('drop',e=>adicionar(e.dataTransfer&&e.dataTransfer.files))}
  $$('[data-liaarq]',c).forEach(i=>i.onchange=()=>{const f=Array.from(i.files||[]);i.value='';adicionar(f)});
- c.onclick=async e=>{const t=e.target.closest('button');if(!t)return;
+ c.onclick=async e=>{
+  /* alm03: a foto da nota abre ampliada para conferir a leitura com o original */
+  {const z=e.target.closest('[data-a03z]');if(z&&window.ALM03_V263&&J){const its=J.arqs.filter(a=>a.url).map(a=>({url:a.url,nome:a.nome}));const k=its.findIndex(x=>x.url===z.getAttribute('src'));ALM03_V263.verImgs(its,k<0?0:k);return}}
+  const t=e.target.closest('button');if(!t)return;
   if(t.dataset.liarm){tirar(t.dataset.liarm);return}
   if(t.id==='liaNovo'||t.id==='liaNovo2'){if(J&&J.fase==='conferir'&&!await confirmar('Começar outro lançamento?','O documento lido ainda não foi lançado e será descartado.',{ok:'Descartar'}))return;novo();return}
   if(t.id==='liaWeb'){abrirCamera();return}
@@ -37503,6 +37738,11 @@ function lembretesSetores(){
   /* alm02: cadastro de produtos incompleto (só um lembrete; não bloqueia nada) */
   if(AL&&AL.GRUPO){const ai=(DATA.almItens||[]).filter(i=>itemAtivo(i)&&!i.duplicadoDe);const sg=ai.filter(i=>!(i.grupoId&&AL.GRUPO(i.grupoId))).length,sf=ai.filter(i=>!(i.foto&&i.foto.id)&&!['Cozinha','Limpeza'].includes(i.categoria)).length;
    if(sg||sf)add('cad-'+Math.floor(sg/10)+'-'+Math.floor(sf/10),'baixa',(sg+sf)+' pendência(s) no cadastro de produtos do almoxarifado',(sg?sg+' sem grupo':'')+(sg&&sf?' · ':'')+(sf?sf+' sem foto':'')+'. Toque nos contadores “Conferir o cadastro” em Estoque / Produtos para ver e completar.','#/almProdutos','almItens','Almoxarifado')}
+  /* alm03: compras (entradas) para conferir: ligação com o Financeiro e valores primeiro; documentos (nota e foto) só das compras dos últimos 90 dias. Só avisa: nada é lançado nem corrigido sozinho */
+  try{const A3=window.ALM03_V263;if(A3&&pode('almEntradas')){const q=A3.pend();const nm=e=>A56&&A56.nomeFornA?A56.nomeFornA(e.fornecedorId):'Fornecedor';const rt=e=>nm(e)+' · '+fData(e.data)+(e.nota?' · nota '+e.nota:'')+' · '+fMoeda(e.total);
+   if(q.fin.length)add('ent-fin-'+q.fin.length+'-'+q.fin[0].id,'media',q.fin.length+' '+pl(q.fin.length,'compra do almoxarifado com a conta a pagar para conferir','compras do almoxarifado com a conta a pagar para conferir'),lista(q.fin,rt,3)+'. Abra a compra para ver o que está diferente. Nada é mudado sozinho.','#/almEntradas','almEntradas','Almoxarifado');
+   if(q.val.length)add('ent-val-'+q.val.length+'-'+q.val[0].id,'baixa',q.val.length+' '+pl(q.val.length,'compra do almoxarifado com valores que não fecham','compras do almoxarifado com valores que não fecham'),lista(q.val,rt,3)+'. O total da nota ou a soma dos itens está diferente do que foi lançado.','#/almEntradas','almEntradas','Almoxarifado');
+   if(q.doc.length)add('ent-doc-'+q.doc.length+'-'+q.doc[0].id,'baixa',q.doc.length+' '+pl(q.doc.length,'compra recente sem número da nota ou sem foto','compras recentes sem número da nota ou sem foto'),lista(q.doc,rt,3)+'. Abra a compra, toque em Editar e complete quando tiver a nota.','#/almEntradas','almEntradas','Almoxarifado')}}catch(e){console.warn('alm03 pendências',e)}
   const ca=(DATA.almItens||[]).filter(i=>itemAtivo(i)&&i.categoria==='EPI'&&i.caValidade&&i.caValidade<h);
   if(ca.length)add('ca-'+ca.map(i=>i.id+i.caValidade).sort().join('.').slice(0,120),'media',ca.length+' EPI com CA vencido',lista(ca,i=>rotItemV(i.id)+' (CA '+(i.ca||'—')+', venceu '+fData(i.caValidade)+')'),'#/almItens','almItens','Almoxarifado')});
  tenta('ferramentas',()=>{if(!pode('almEmprestimos'))return;
