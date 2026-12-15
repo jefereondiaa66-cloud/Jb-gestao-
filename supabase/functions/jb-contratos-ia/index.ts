@@ -121,7 +121,11 @@ Deno.serve(async (req: Request) => {
       fluxoIA = fl;
       fl.on("text", (d: string) => { if (aoTexto && d) aoTexto(d); });
       const msg = await fl.finalMessage();
-      if (msg.stop_reason === "refusal") return e2(422, "refused", "A IA não aceitou esse pedido. Explique de outro jeito.");
+      if (msg.stop_reason === "refusal") {
+        // 15/12/2026: recusa da IA também deixa rastro no log (antes sumia sem aviso)
+        console.error(JSON.stringify({ evento: "ia_recusa", uid: eu!.uid, modelo: msg.model, esforco, mensagens: mensagens.length, saida: msg.usage?.output_tokens }));
+        return e2(422, "refused", "A IA não aceitou esse pedido. Explique de outro jeito.");
+      }
       const texto = msg.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
       if (!texto.trim()) return e2(502, "empty_completion", "A IA não devolveu resposta. Tente de novo.");
       console.log(JSON.stringify({ evento: "contrato", uid: eu!.uid, modelo: msg.model, esforco, mensagens: mensagens.length,
@@ -129,9 +133,20 @@ Deno.serve(async (req: Request) => {
       return [200, { ok: true, texto, cortado: msg.stop_reason === "max_tokens", modelo: msg.model }];
     } catch (e) {
       if (e instanceof Anthropic.APIUserAbortError) return e2(499, "cancelado", "Pedido cancelado.");
+      // 15/12/2026: o que a Anthropic respondeu fica no log (status, tipo e texto do erro; nunca a chave) e a tela
+      // diz a causa exata. Antes, chave recusada, falta de saldo e pedido recusado não deixavam rastro e a tela só
+      // dizia "chave não aceita". Os códigos enviados à tela são os que o programa já entende (sem_chave, servidor, pedido).
+      const ee = e as { status?: number; message?: string; error?: { error?: { type?: string; message?: string } } };
+      const detalhe = String(ee?.error?.error?.message ?? ee?.message ?? "").replace(/sk-ant-\S+/g, "sk-ant-…").slice(0, 300);
+      console.error(JSON.stringify({ evento: "ia_erro", uid: eu!.uid, status: ee?.status ?? null, tipo: ee?.error?.error?.type ?? null, detalhe, modelo: MODELO }));
       if (e instanceof Anthropic.RateLimitError) return e2(429, "rate_limited", "Muitos pedidos seguidos. Espere um minuto e tente de novo.");
-      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return e2(503, "sem_chave", "A chave da API do Claude guardada no servidor não foi aceita. Avise o administrador.");
-      if (e instanceof Anthropic.BadRequestError) return e2(400, "pedido", "A IA recusou o pedido: " + String((e as Error).message).slice(0, 200));
+      if (e instanceof Anthropic.AuthenticationError) return e2(503, "sem_chave", "A chave da API do Claude guardada no servidor não foi aceita (chave inválida, apagada ou desativada). Avise o administrador.");
+      if (e instanceof Anthropic.PermissionDeniedError) return e2(503, "sem_chave", "A conta da API do Claude não tem permissão para esta redação (chave sem acesso ao modelo ou conta bloqueada). Avise o administrador.");
+      if (e instanceof Anthropic.NotFoundError) return e2(503, "servidor", "O modelo de IA configurado não foi encontrado ou não está liberado para a chave. Avise o administrador.");
+      if (e instanceof Anthropic.BadRequestError) {
+        if (/credit balance|billing|spend limit|usage limit|purchase credits/i.test(detalhe)) return e2(503, "sem_chave", "A conta da API do Claude está sem saldo ou bateu o limite de gasto. Avise o administrador para recarregar em Console > Billing.");
+        return e2(400, "pedido", "A IA recusou o pedido: " + detalhe.slice(0, 200));
+      }
       if (e instanceof Anthropic.APIConnectionError) return e2(503, "servidor", "O serviço de IA não respondeu. Tente de novo em instantes.");
       console.error("contrato falhou", e);
       return e2(502, "servidor", "O serviço de IA respondeu com erro. Tente de novo em instantes.");
