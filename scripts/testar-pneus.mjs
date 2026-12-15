@@ -39,15 +39,17 @@ const base = `http://127.0.0.1:${http.address().port}`;
 const browser = await chromium.launch();
 const resultados = [];
 let falhas = 0;
+const ERROS = [];
 const ok = (c, m) => { resultados.push([c ? 'ok' : 'FALHOU', m]); console.log(`  ${c ? '✔' : '✘'} ${m}`); if (!c) falhas++; };
 const naoExec = (m) => { resultados.push(['não executado', m]); console.log(`  – NÃO EXECUTADO: ${m}`); };
 try {
   const ctx = await browser.newContext();
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
   const page = await ctx.newPage();
-  const erros = [];
+  const erros = ERROS;
   page.on('pageerror', (e) => erros.push(String(e && (process.env.PILHA ? e.stack : e.message))));
   page.on('dialog', (d) => d.accept());
+  page.on('console', (m) => { if (process.env.DIAG_CONSOLE && (m.type() === 'error' || m.type() === 'warning')) ERROS.push('console: ' + m.text().slice(0, 300)); });
   await page.addInitScript(({ codigo, docs }) => {
     const criar = (0, eval)('(' + codigo.replace(/^function criarServidorFalso/m, 'function') + ')');
     const srv = criar({ admins: ['u_DONO'] });
@@ -148,7 +150,7 @@ try {
   ok(s2.st1 === 'Em estoque' && s2.cond1 === 'Usado' && s2.st2 === 'Instalado' && s2.loc2 === 'l_cam' && s2.pos2 === POS[0] && s2.km2 === 30000, `saldo inicial: um em estoque (usado) e outro instalado em ${s2.loc2}, posição ${s2.pos2}, ${s2.km2} km`);
   ok(/Entrada\*/.test(s2.movs) && /Instalação\*/.test(s2.movs) && s2.semNota && /Saldo inicial/.test(s2.orig), `entradas marcadas como saldo inicial, sem nota fiscal retroativa (${s2.movs})`);
 
-  /* 3. entrada com nota fiscal: vários pneus, cada um identificado, e nota obrigatória */
+  /* 3. entrada com nota fiscal: vários pneus, cada um identificado (a nota em si é opcional: V259) */
   const s3 = await page.evaluate(async () => {
     await T.abrirNF();
     const set = (k, v) => T.escolher(k, v); const lin = T.lin;
@@ -179,7 +181,7 @@ try {
   });
   ok(s3.janela && /Nota fiscal/.test(s3.partes) && /Pneus da nota/.test(s3.partes), `a entrada abre na janela padrão de lançamento, em partes (${s3.partes})`);
   ok(s3.campos, 'a entrada pede número, chave de acesso, arquivo da nota, fornecedor, CNPJ e condição de pagamento');
-  ok(s3.v1.aberto && /número da nota/i.test(s3.v1.tx) && /fornecedor/i.test(s3.v1.tx), 'sem número da nota a entrada é recusada');
+  ok(s3.v1.aberto && !/número da nota/i.test(s3.v1.tx) && !/fornecedor/i.test(s3.v1.tx) && /marca/i.test(s3.v1.tx), 'número e fornecedor da nota não são mais exigidos; a recusa é só pelos dados do pneu (marca, modelo, medida, valor)');
   ok(s3.v2.aberto && /série/i.test(s3.v2.tx), 'três pneus e duas séries: recusa e pede uma série por pneu');
   ok(s3.v3.aberto && /44/.test(s3.v3.tx), 'chave de acesso com menos de 44 dígitos é recusada');
   ok(s3.valores === 'Pirelli,Goodyear' && /5/.test(s3.total) && /9\.000,00/.test(s3.total), `total da nota calculado na tela: ${s3.total.replace(/\n/g, ' ')}`);
@@ -325,7 +327,7 @@ try {
     location.hash = '#/pnFin'; await T.esperar(() => document.querySelector('.pn-tbl')); await T.dorme(200);
     const c = document.querySelector('.pn-corpo').innerText; o.custos = { invest: /12\.300,00/.test(c), serv: /350,00/.test(c), veiculo: /Caminhão Teste 01/.test(c), barras: document.querySelectorAll('.pn-bl').length };
     location.hash = '#/pneus'; await T.esperar(() => document.querySelector('.pn-hero .kpi')); await T.dorme(200);
-    o.painel = { kpis: document.querySelectorAll('.pn-hero .kpi').length, alertas: document.querySelectorAll('.pn-corpo .lst li').length > 3, botoes: ['.pn-nf', '.pn-mov', '.pn-serv', '.pn-insp', '.pn-saldo', '.pn-cfg'].filter((s) => document.querySelector(s)).length };
+    o.painel = { kpis: document.querySelectorAll('.pn-hero .kpi').length, alertas: document.querySelectorAll('.pn-corpo .lst li').length > 3, botoes: ['.pn-nf', '.pn-troca', '.pn-mov', '.pn-serv', '.pn-insp', '.pn-saldo', '.pn-cfg'].filter((s) => document.querySelector(s)).length };
     location.hash = '#/pnPneu'; await T.esperar(() => document.querySelector('.pn-card')); await T.dorme(200);
     o.inv = { cards: document.querySelectorAll('.pn-card').length };
     const q = document.querySelector('[data-pnq]'); q.value = 'goodyear'; q.dispatchEvent(new Event('input', { bubbles: true })); await T.dorme(150); o.inv.busca = document.querySelectorAll('.pn-card').length;
@@ -339,7 +341,7 @@ try {
   ok(s7.veic.km === 75200 && s7.veic.cpk && s7.veic.aloc >= 3650, `custo acumulado do veículo ${s7.veic.aloc.toFixed(2)} e custo por km calculado (${s7.veic.km} km com pneus)`);
   ok(s7.veic.verm >= 1 && s7.pop, 'desenho colore o pneu em alerta e abre o menu do pneu (retirar, rodízio, inspeção, serviço)');
   ok(s7.custos.invest && s7.custos.serv && s7.custos.veiculo && s7.custos.barras === 12, 'tela de custos: investido, serviços, custo por veículo e compras dos últimos 12 meses');
-  ok(s7.painel.kpis === 6 && s7.painel.alertas && s7.painel.botoes === 6, 'painel com 6 indicadores, alertas e os 6 botões de ação');
+  ok(s7.painel.kpis === 7 && s7.painel.alertas && s7.painel.botoes === 7, 'painel com 7 indicadores (agora com o valor de mercado), alertas e os 7 botões de ação (agora com Instalar / saída de pneu)');
   ok(s7.inv.cards === 7 && s7.inv.busca === 2 && s7.inv.instalados === 3, `inventário: ${s7.inv.cards} pneus, busca "goodyear" acha ${s7.inv.busca}, filtro Instalados mostra ${s7.inv.instalados}`);
 
 
@@ -385,7 +387,7 @@ try {
   ok(s9.admin.canc && s9.gerente.canc && !s9.estoquista.canc && !s9.financeiro.canc, 'só administrador e gerente cancelam lançamento');
   ok(s9.finTela.cards > 0 && !s9.finTela.botaoNF && !s9.finTela.botaoSaldo && s9.nfBloqueada, 'perfil só de consulta vê o inventário, não vê os botões de lançar e não abre a entrada: ' + JSON.stringify([s9.finTela, s9.nfBloqueada]));
 
-  /* 10. nota fiscal e foto obrigatórias quando o envio de arquivos está liberado */
+  /* 10. com o envio de arquivos liberado: a foto do pneu continua obrigatória; a nota fiscal é opcional e, se faltar, fica pendente */
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   const s10a = await page.evaluate(async () => {
     window.__up = 0; APP.assets = { upload: async (f) => { window.__up++; return { id: 'blob_' + window.__up, contentType: f.type, sizeBytes: f.size }; } };
@@ -408,11 +410,52 @@ try {
     const falta = MODS.pnMov.validar({ tipoMov: 'Instalação', pneuId: p.id, localId: 'l_cam', posicao: '1D', km: 1, motorista: 'x', feitoPor: 'y', motivo: 'Outro', data: addDias(hoje(), -1), hora: '08:00' });
     r.fotoObrigatoria = !!falta.foto; APP.assets = undefined; return r;
   });
-  ok(/nota fiscal anexada é obrigatória/.test(s10a.semArquivo) && s10a.notas === 1, 'sem o arquivo da nota fiscal a entrada é recusada');
+  ok(!/nota fiscal anexada/.test(s10a.semArquivo) && /foto do pneu é obrigatória/.test(s10a.semArquivo) && s10a.notas === 1, 'sem o arquivo da nota fiscal, a recusa não é mais por causa da nota (só falta a foto do pneu)');
   ok(/foto do pneu é obrigatória/.test(s10b.semFoto) && s10b.notas === 1, 'com a nota anexada mas sem a foto do pneu, ainda é recusada');
   ok(s10c.alertaAntiga, 'a nota antiga, lançada sem arquivo (antes de liberar o envio), aparece como NF pendente');
   ok(/^blob_/.test(s10c.arq) && /^blob_/.test(s10c.foto) && s10c.codigo === 'PN-0008' && !!s10c.movFoto && !s10c.alerta777, `com nota e foto a entrada vale: arquivo ${s10c.arq}, foto ${s10c.foto}, pneu ${s10c.codigo}, sem alerta de NF pendente para ela`);
   ok(s10c.fotoObrigatoria, 'instalação e retirada também exigem a foto do pneu quando o envio de arquivos está liberado');
+
+  /* 10d. nota fiscal opcional: sem número, sem fornecedor e sem arquivo a entrada vale e a nota fica PENDENTE até ser completada */
+  await page.evaluate(async () => {
+    window.__up = 100; APP.assets = { upload: async (f) => { window.__up++; return { id: 'blob_' + window.__up, contentType: f.type, sizeBytes: f.size }; } };
+    await T.abrirNF();
+    T.escolher('data', addDias(hoje(), -1));
+    T.lin(0, 'marca', 'Michelin'); T.lin(0, 'modelo', 'XZE2'); T.lin(0, 'medida', '275/80R22.5'); T.lin(0, 'qtd', '1'); T.lin(0, 'valor', '1.900,00');
+  });
+  await page.setInputFiles('#camada [data-nffoto="0"]', { name: 'pneu2.png', mimeType: 'image/png', buffer: png });
+  await page.waitForFunction(() => /Foto anexada/.test(document.querySelector('#camada [data-fnome]').textContent), null, { timeout: 8000 });
+  const s10d = await page.evaluate(async () => {
+    const avisoNovo = (document.querySelector('#camada .aviso') || {}).innerText || '';
+    await T.dorme(800); await T.salvarGaveta();
+    await T.esperar(() => DATA.pnNota.length === 3 && DATA.pnPneu.length === 9, 10000); await T.sincronizado(); await T.dorme(300);
+    const nf = DATA.pnNota.find((n) => !String(n.numero || '').trim()); const p = DATA.pnPneu.find((x) => x.notaId === nf.id); const m = DATA.pnMov.find((x) => x.pneuId === p.id);
+    const A = PNEUS_V.alertas().filter((a) => a.tipo === 'NF pendente' && a.rota === '#/pnNota/' + nf.id);
+    const r = { avisoNovo, salvou: !!nf, numero: nf.numero, forn: nf.fornecedor || '', sinc: nf.id, alerta: A.map((a) => a.titulo + ' | ' + a.det).join(' ; '), movObs: m && m.obs, fornPneu: p.fornecedor || '' };
+    /* a lista, a ficha e os relatórios não quebram com a nota sem número */
+    SV = 'combustivel'; JBNAV.ir('#/pnNota'); await T.dorme(1200); r.lista = document.body.innerText.includes('sem número') && !/undefined|NaN/.test(document.body.innerText);
+    JBNAV.ir('#/pnFicha/' + p.id); await T.dorme(1200); r.ficha = !/undefined|NaN/.test(document.body.innerText) && /pendente/i.test(document.body.innerText);
+    /* completa a nota (número + fornecedor + arquivo) e a pendência some */
+    abrirRegistro('pnNota', nf.id); try { await T.esperar(() => document.querySelector('#camada [data-acao="salvar"]'), 8000); } catch (e) { throw new Error('DIAG ' + String(e.message).slice(0, 200) + ' | toasts: ' + T.toasts() + ' | camada: ' + document.querySelector('#camada').innerHTML.slice(0, 200) + ' | existe: ' + !!DATA.pnNota.find((n) => n.id === nf.id) + ' | tela: ' + document.querySelector('#conteudo').innerText.slice(0, 160)); } await T.dorme(400);
+    r.avisoAberta = (document.querySelector('#camada .aviso') || {}).innerText || '';
+    T.escolher('numero', '9001'); T.escolher('fornecedor', 'Pneus Norte Ltda');
+    r.id = nf.id; return r;
+  });
+  await page.setInputFiles('#camada [data-campo="arquivo"] input[type=file]', { name: 'nota9001.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 teste') });
+  await page.waitForFunction(() => /nota9001/.test(document.querySelector('#camada [data-campo="arquivo"]').innerText), null, { timeout: 8000 });
+  const s10e = await page.evaluate(async (id) => {
+    await T.dorme(800); await T.salvarGaveta(); await T.dorme(900); await T.sincronizado();
+    const nf = DATA.pnNota.find((n) => n.id === id);
+    const r = { numero: nf.numero, forn: nf.fornecedor, arq: nf.arquivo && nf.arquivo.id, alerta: PNEUS_V.alertas().some((a) => a.tipo === 'NF pendente' && a.rota === '#/pnNota/' + id), notas: DATA.pnNota.length, pneus: DATA.pnPneu.length };
+    APP.assets = undefined; return r;
+  }, s10d.id);
+  ok(/opcional/i.test(s10d.avisoNovo) && /pendente/i.test(s10d.avisoNovo), 'na entrada nova a tela avisa que a nota é opcional e que o que faltar fica pendente');
+  ok(s10d.salvou && !s10d.numero && !s10d.forn, 'entrada sem número, sem fornecedor e sem arquivo da nota é aceita e gravada');
+  ok(/sem número/i.test(s10d.alerta) && /número da nota/.test(s10d.alerta) && /fornecedor/.test(s10d.alerta) && /foto ou PDF/.test(s10d.alerta), 'a nota em branco gera o alerta NF pendente dizendo o que falta: ' + s10d.alerta);
+  ok(/sem número de nota fiscal/i.test(s10d.movObs || '') && !s10d.fornPneu, 'o lançamento de entrada do pneu registra que a nota está pendente');
+  ok(s10d.lista && s10d.ficha, 'a lista de notas e a ficha do pneu mostram "sem número / pendente", sem undefined nem NaN');
+  ok(/pendente/i.test(s10d.avisoAberta), 'ao abrir a nota pendente a tela mostra o que falta');
+  ok(s10e.numero === '9001' && s10e.forn === 'Pneus Norte Ltda' && /^blob_/.test(s10e.arq) && !s10e.alerta && s10e.notas === 3 && s10e.pneus === 9, 'completar a nota (número, fornecedor e arquivo) tira a pendência, sem criar pneus de novo');
 
   /* 11. cancelar sem apagar: o lançamento fica no histórico com o motivo */
   const s11 = await page.evaluate(async () => {
@@ -430,14 +473,126 @@ try {
   ok(s11.entradaNaoCancela, 'a entrada no estoque não pode ser cancelada (ela é a origem do pneu)');
   ok(/motivo/i.test(s11.curto) && s11.abertoAinda, 'cancelar exige um motivo escrito');
   ok(s11.canc.tipo === 'Retorno' && /por engano/.test(s11.canc.motivo) && s11.canc.quem && s11.n[0] === s11.n[1], `lançamento cancelado continua no histórico com motivo e autor (${s11.n[1]} lançamentos, nenhum apagado)`);
-  ok(s11.est === 'Em manutenção' && s11.tela && s11.resEstoque === 2, 'cancelar desfaz o efeito: o pneu volta para a manutenção e o estoque cai para ' + s11.resEstoque);
+  ok(s11.est === 'Em manutenção' && s11.tela && s11.resEstoque === 3, 'cancelar desfaz o efeito: o pneu volta para a manutenção e o estoque cai para ' + s11.resEstoque);
 
+
+
+  /* 11b. V259: instalar / saída de pneu (troca rápida), instalação em Manutenção / Instalação e valor de mercado */
+  const s11a = await page.evaluate(async () => {
+    const o = {}; SV = 'combustivel'; const L = LOCAL('l_cam'); const oc = PNEUS_V.ocupantes(L.id); const pos = PNEUS_V.posicoes(L).map((x) => x.cod);
+    const ocupada = pos.find((c) => oc.get(c)); const saiu = oc.get(ocupada);
+    const ent = PNEUS_V.pneusVivos().find((p) => PNEUS_V.est(p.id).st === 'Em estoque');
+    o.ocupada = ocupada; o.saiId = saiu.id; o.saiCod = saiu.codigo; o.entId = ent.id; o.entCod = ent.codigo;
+    o.kmAntes = PNEUS_V.est(saiu.id).kmInst;
+    o.abas = [...document.querySelectorAll('.pn-abas a')].map((a) => a.textContent.trim());
+    location.hash = '#/pneus'; await T.dorme(700); o.btnPainel = !!document.querySelector('.pn-troca'); o.txtPainel = (document.querySelector('.pn-corpo') || document.body).innerText;
+    window.__up = 300; APP.assets = { upload: async (f) => { window.__up++; return { id: 'blob_' + window.__up, contentType: f.type, sizeBytes: f.size }; } };
+    await T.abrirNovo('pnTroca', 'combustivel', { localId: 'l_cam', posicao: ocupada });
+    o.posVal = (document.querySelector('#camada [data-k="posicao"]') || {}).value; o.kmPre = (document.querySelector('#camada [data-k="km"]') || {}).value;
+    o.mostraSaiu = document.querySelector('#camada').innerText.includes(saiu.codigo);
+    o.temMotivo = !!document.querySelector('#camada [data-k="motivoSaida"]') && !!document.querySelector('#camada [data-k="destinoSaida"]');
+    const r0 = await T.tentar(); o.faltas = r0.erros.join(' | ');
+    T.escolher('motivoSaida', 'Estourou'); await T.dorme(150); o.destinoSug = document.querySelector('#camada [data-k="destinoSaida"]').value;
+    T.escolher('pneuEntraId', ent.id); T.escolher('feitoPor', 'Borracheiro Zé'); T.escolher('motorista', 'Motorista Teste'); T.escolher('valorInstalacao', 120);
+    o.opEntra = [...document.querySelectorAll('#camada [data-k="pneuEntraId"] option')].map((x) => x.textContent).join(' || ');
+    o.kmBom = Math.max(+o.kmPre || 0, (o.kmAntes || 0) + 500); T.escolher('km', o.kmBom); await T.dorme(200);
+    const r1 = await T.tentar(); o.semFoto = r1.erros.join(' | ');
+    return o;
+  });
+  await page.setInputFiles('#camada [data-campo="foto"] input[type=file]', { name: 'pneu-novo.png', mimeType: 'image/png', buffer: png });
+  await page.waitForFunction(() => /pneu-novo/.test(document.querySelector('#camada [data-campo="foto"]').innerText), null, { timeout: 8000 });
+  const s11c = await page.evaluate(async (ini) => {
+    const o = {}; const n0 = [DATA.pnMov.length, DATA.pnServ.length]; await T.dorme(700);
+    T.escolher('km', 1); await T.dorme(200); const rk = await T.tentar(); o.kmErros = rk.erros.join(' | ') + (rk.aviso ? ' [aviso: ' + rk.aviso + ']' : ''); o.kmBaixo = /Menor que a leitura/.test(o.kmErros) && DATA.pnTroca.length === 0;
+    T.escolher('km', ini.kmBom); await T.dorme(900); /* o programa ignora dois cliques em Salvar com menos de 0,7 s de diferença */ const r = await T.tentar(); o.erros = r.erros.join(' | ') + (r.aviso ? ' [aviso]' : ''); 
+    await T.dorme(500); try { await T.esperar(() => DATA.pnTroca.length === 1 && DATA.pnMov.length === n0[0] + 2 && DATA.pnServ.length === n0[1] + 1, 12000); } catch (e) { o.travou = 'trocas ' + DATA.pnTroca.length + ', movs +' + (DATA.pnMov.length - n0[0]) + ', serv +' + (DATA.pnServ.length - n0[1]) + ', erros na tela: ' + [...document.querySelectorAll('#camada .cmp.erro')].map((w) => (w.querySelector('.msg') || {}).textContent).join(' | '); return o; }
+    await T.sincronizado(); await T.dorme(400);
+    const t = DATA.pnTroca[0]; o.troca = { sai: t.pneuSaiId === ini.saiId, ent: t.pneuEntraId === ini.entId, motivo: t.motivoSaida, dest: t.destinoSaida, veic: !!t.veiculo };
+    const ms = DATA.pnMov.find((m) => m.id === t.movSaidaId), me = DATA.pnMov.find((m) => m.id === t.movEntraId), sv = DATA.pnServ.find((v) => v.id === t.servId);
+    o.mov = { saidaTipo: ms && ms.tipoMov, saidaDest: ms && ms.destino, entraTipo: me && me.tipoMov, entraPos: me && me.posicao, entraFoto: !!(me && me.foto && me.foto.id), mesmaHora: !!(ms && me && ms.data === me.data && ms.hora === me.hora) };
+    o.serv = sv ? { tipo: sv.tipoServ, forn: sv.fornecedor, valor: sv.valor, pneu: sv.pneuId === ini.entId, desc: sv.descricao, sit: sv.situacao } : null;
+    o.eSai = T.est(ini.saiCod); o.eEnt = T.est(ini.entCod);
+    o.custoEnt = PNEUS_V.custo(PNEUS_V.pneusVivos().find((p) => p.id === ini.entId)).man;
+    o.ordem = PNEUS_V.est(ini.saiId).ult && PNEUS_V.est(ini.saiId).ult.tipoMov;
+    o.alertaTroca = PNEUS_V.alertas().some((a) => a.tipo === 'Troca incompleta');
+    location.hash = '#/pnTroca'; await T.dorme(800); o.lista = (document.querySelector('.pn-corpo, #tela, main') || document.body).innerText; APP.assets = undefined;
+    return o;
+  }, s11a);
+  ok(s11a.btnPainel && /Instalar \/ saída de pneu/.test(s11a.txtPainel), 'o painel tem o botão Instalar / saída de pneu');
+  ok(s11a.abas.includes('Manutenção / Instalação') && !s11a.abas.includes('Manutenção'), 'a aba Manutenção virou Manutenção / Instalação: ' + s11a.abas.join(', '));
+  ok(s11a.posVal === s11a.ocupada && s11a.mostraSaiu && s11a.temMotivo, `troca rápida: já abre com o veículo e a posição ${s11a.ocupada} e mostra o pneu que sai (${s11a.saiCod}); km sugerido: ${s11a.kmPre || 'nenhuma leitura do veículo ainda'}`);
+  ok(/aconteceu/i.test(s11a.faltas) && /estoque/i.test(s11a.faltas), 'sem dizer o que houve com o pneu que sai e sem escolher o que entra: recusa (' + s11a.faltas.slice(0, 120) + ')');
+  ok(s11a.destinoSug === 'Descarte', 'estourou: o destino do pneu que saiu já vem como Descarte');
+  ok(s11a.opEntra.includes(s11a.entCod) && !s11a.opEntra.includes(s11a.saiCod), 'só os pneus do estoque aparecem para entrar');
+  
+  ok(/foto/i.test(s11a.semFoto), 'sem a foto do pneu que entrou, a troca é recusada: ' + s11a.semFoto);
+  ok(!s11c.travou, 'a troca foi gravada: ' + (s11c.travou || 'ok') + ' | ' + s11c.erros);
+  if (s11c.travou) throw new Error('troca não gravada: ' + s11c.travou + ' | ' + s11c.erros);
+  ok(s11c.kmBaixo, `km menor que o da instalação do pneu que sai (${s11a.kmAntes}) é recusado e nada é gravado: ${s11c.kmErros}`);
+  ok(!/\S/.test(s11c.erros.replace(/\[aviso\]/, '')) || /\[aviso\]/.test(s11c.erros), 'com a foto, a troca é aceita (' + s11c.erros + ')');
+  ok(s11c.troca.sai && s11c.troca.ent && s11c.troca.motivo === 'Estourou' && s11c.troca.dest === 'Descarte' && s11c.troca.veic, 'a troca guarda o pneu que saiu, o que entrou, o motivo e o destino');
+  ok(s11c.mov.saidaTipo === 'Retirada' && s11c.mov.saidaDest === 'Descarte' && s11c.mov.entraTipo === 'Instalação' && s11c.mov.entraPos === s11a.ocupada && s11c.mov.entraFoto && s11c.mov.mesmaHora, 'a troca lançou sozinha a retirada (descarte) e a instalação na mesma posição, com a foto');
+  ok(s11c.eSai.st === 'Descartado' && s11c.eEnt.st === 'Instalado' && s11c.eEnt.pos === s11a.ocupada, `o pneu que saiu ficou ${s11c.eSai.st} e o que entrou ficou ${s11c.eEnt.st} na posição ${s11c.eEnt.pos}`);
+  ok(s11c.serv && s11c.serv.tipo === 'Instalação' && s11c.serv.forn === 'Borracheiro Zé' && s11c.serv.valor === 120 && s11c.serv.pneu && s11c.serv.sit === 'Concluído' && /Instalação do pneu/.test(s11c.serv.desc), 'o custo informado virou serviço de Instalação (quem instalou, quanto custou) sem digitar descrição');
+  ok(s11c.custoEnt >= 120 && !s11c.alertaTroca, 'o custo da instalação soma no custo do pneu que entrou e não há alerta de troca incompleta');
+  ok(/Estourou|Descarte/.test(s11c.lista) && !/undefined|NaN/.test(s11c.lista), 'a lista de trocas mostra a troca feita, sem undefined nem NaN');
+
+  /* 11c. posição livre (só entra) e pneu que já saiu do estoque; instalação em Manutenção / Instalação sem descrição */
+  const s11d = await page.evaluate(async () => {
+    const o = {}; SV = 'combustivel'; const L = LOCAL('l_cam'); const oc = PNEUS_V.ocupantes(L.id); const pos = PNEUS_V.posicoes(L).map((x) => x.cod);
+    const livre = pos.find((c) => !oc.get(c)); const ent = PNEUS_V.pneusVivos().find((p) => PNEUS_V.est(p.id).st === 'Em estoque');
+    o.livre = livre; o.entCod = ent && ent.codigo;
+    if (!livre || !ent) return o;
+    const v = (extra) => ({ localId: 'l_cam', posicao: livre, pneuEntraId: ent.id, feitoPor: 'Borracheiro Zé', motorista: 'Motorista Teste', km: 90000, data: addDias(hoje(), -1), hora: '08:00', ...extra });
+    o.vLivre = Object.keys(MODS.pnTroca.validar(v({}))).filter((k) => k !== '_aviso').join(',');
+    const outro = PNEUS_V.pneusVivos().find((p) => PNEUS_V.est(p.id).st === 'Instalado');
+    o.vForaEstoque = (MODS.pnTroca.validar(v({ pneuEntraId: outro.id })).pneuEntraId || '');
+    o.vSemFeito = (MODS.pnTroca.validar(v({ feitoPor: '' })).feitoPor || '');
+    /* serviço de instalação sem descrição é aceito; conserto sem descrição continua exigindo */
+    const reqDesc = (tipoServ) => { const f = MODS.pnServ.fields.find((x) => x.k === 'descricao'); return typeof f.req === 'function' ? !!f.req({ tipoServ }) : !!f.req; };
+    o.vInst = reqDesc('Instalação') ? 'descricao' : ''; o.vConserto = reqDesc('Conserto') ? 'descricao' : '';
+    o.tipos = MODS.pnServ.fields.find((f) => f.k === 'tipoServ').op; o.tipos = (typeof o.tipos === 'function' ? o.tipos({}) : o.tipos).map((x) => (Array.isArray(x) ? x[0] : x)).join(',');
+    /* a ficha de um pneu instalado tem o botão Trocar este pneu */
+    const inst = PNEUS_V.pneusVivos().find((p) => PNEUS_V.est(p.id).st === 'Instalado'); location.hash = '#/pnFicha/' + inst.id; await T.dorme(900); o.btnFicha = !!document.querySelector('.pn-trocar');
+    document.querySelector('.pn-trocar').click(); await T.esperar(() => document.querySelector('#camada [data-acao="salvar"]'), 8000); await T.dorme(300);
+    o.fichaAbre = { loc: (document.querySelector('#camada [data-k="localId"]') || {}).value, pos: (document.querySelector('#camada [data-k="posicao"]') || {}).value, esperada: PNEUS_V.est(inst.id).posicao }; await T.fechar();
+    return o;
+  });
+  ok(s11d.livre && s11d.entCod && !s11d.vLivre, 'posição livre: só o pneu entra, sem pedir motivo nem destino (' + (s11d.vLivre || 'sem erros') + ')');
+  ok(/estoque/i.test(s11d.vForaEstoque), 'pneu que já está instalado não pode entrar de novo: ' + s11d.vForaEstoque);
+  ok(/quem instalou/i.test(s11d.vSemFeito), 'a troca exige dizer quem instalou');
+  ok(!/descricao/.test(s11d.vInst) && /descricao/.test(s11d.vConserto), 'em Manutenção / Instalação, o tipo Instalação não exige descrição; conserto continua exigindo');
+  ok(/^Instalação,/.test(s11d.tipos), 'Instalação é o primeiro tipo de serviço: ' + s11d.tipos);
+  ok(s11d.btnFicha && s11d.fichaAbre.loc === 'l_cam' && s11d.fichaAbre.pos === s11d.fichaAbre.esperada, 'a ficha do pneu instalado tem o botão Trocar este pneu, que abre a troca já na posição dele');
+
+  /* 11d. valor de mercado: campo à parte, indicador no painel, e não muda o valor da nota nem o custo */
+  const s11e = await page.evaluate(async () => {
+    const o = {}; SV = 'combustivel'; const p = PNEUS_V.pneusVivos().find((x) => PNEUS_V.est(x.id).st === 'Em estoque');
+    const antes = { valorUnit: p.valorUnit, custo: PNEUS_V.custo(p).total, merc: PNEUS_V.resumo().valorMerc, sem: PNEUS_V.resumo().semMerc };
+    await T.abrirNovo('pnPneu', 'combustivel', {}); o.campo = !!document.querySelector('#camada [data-k="valorMercado"]'); await T.fechar();
+    location.hash = '#/pnPneu/' + p.id; await T.esperar(() => document.querySelector('#camada [data-k="valorMercado"]'), 8000); await T.dorme(300);
+    T.escolher('valorMercado', 1650); T.escolher('valorMercadoObs', 'pesquisa em lojas online'); await T.dorme(150);
+    o.dataSug = !!document.querySelector('#camada [data-k="valorMercadoData"]');
+    await T.salvarGaveta(); await T.sincronizado(); await T.dorme(500);
+    const dep = PNEUS_V.pneusVivos().find((x) => x.id === p.id); const r = PNEUS_V.resumo();
+    o.dep = { merc: dep.valorMercado, data: dep.valorMercadoData === hoje(), obs: dep.valorMercadoObs, valorUnit: dep.valorUnit === antes.valorUnit, custo: PNEUS_V.custo(dep).total === antes.custo };
+    o.res = { soma: r.valorMerc - antes.merc, sem: antes.sem - r.semMerc };
+    o.invalido = (MODS.pnPneu.validar({ ...dep, valorMercado: 'abc' }).valorMercado || '');
+    location.hash = '#/pneus'; await T.dorme(800); o.kpi = /Valor de mercado/.test(document.querySelector('.pn-hero').innerText) && /1\.650,00/.test(document.querySelector('.pn-hero').innerText);
+    location.hash = '#/pnFicha/' + p.id; await T.dorme(800); o.ficha = /Valor de mercado/.test(document.querySelector('.pn-corpo').innerText);
+    return o;
+  });
+  ok(s11e.campo, 'o cadastro do pneu tem o campo Valor de mercado hoje (estimado)');
+  ok(s11e.dep.merc === 1650 && s11e.dep.data && s11e.dep.obs === 'pesquisa em lojas online', 'valor de mercado gravado com a data de hoje e de onde veio');
+  ok(s11e.dep.valorUnit && s11e.dep.custo && s11e.res.soma === 1650 && s11e.res.sem === 1, 'o valor de mercado não muda o valor da nota nem o custo do pneu; só entra no total de mercado');
+  ok(/inválid/i.test(s11e.invalido), 'valor de mercado inválido é recusado');
+  ok(s11e.kpi && s11e.ficha, 'o painel mostra o indicador Valor de mercado e a ficha mostra o valor do pneu');
 
   /* 12. celular (390 px): nenhuma tela do módulo com rolagem para o lado e botões ao alcance do dedo */
   await page.setViewportSize({ width: 390, height: 844 });
   const s12 = await page.evaluate(async () => {
     const o = {}; SV = 'combustivel'; const p = T.pn('PN-0003');
-    const rotas = { painel: '#/pneus', inventario: '#/pnPneu', estoque: '#/pnEstoque', ficha: '#/pnFicha/' + p.id, veiculos: '#/pnVeic', veiculo: '#/pnVeic/l_cam', movs: '#/pnMov', servicos: '#/pnServ', custos: '#/pnFin', relatorios: '#/pnRel', refs: '#/pnRef' };
+    const rotas = { painel: '#/pneus', inventario: '#/pnPneu', estoque: '#/pnEstoque', ficha: '#/pnFicha/' + p.id, veiculos: '#/pnVeic', veiculo: '#/pnVeic/l_cam', movs: '#/pnMov', servicos: '#/pnServ', troca: '#/pnTroca', custos: '#/pnFin', relatorios: '#/pnRel', refs: '#/pnRef' };
     for (const [k, r] of Object.entries(rotas)) {
       location.hash = r; await T.dorme(700);
       const w = document.documentElement.clientWidth; const sw = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
@@ -456,7 +611,7 @@ try {
     return o;
   });
   const sobras = Object.entries(s12).filter(([k, v]) => !['modalNF', 'rolaNF', 'fechou'].includes(k) && (v.sobra > 2 || v.largos > 0));
-  ok(sobras.length === 0, `celular: nenhuma das 11 telas passa da largura da tela ${sobras.map(([k, v]) => k + ' (+' + v.sobra + 'px, ' + v.largos + ' itens)').join(', ')}`);
+  ok(sobras.length === 0, `celular: nenhuma das 12 telas passa da largura da tela ${sobras.map(([k, v]) => k + ' (+' + v.sobra + 'px, ' + v.largos + ' itens)').join(', ')}`);
   ok(s12.fechou && s12.modalNF.esq >= 0 && s12.modalNF.dir <= s12.modalNF.larg, `celular: a janela da nota fiscal cabe na tela (${s12.modalNF.esq} a ${s12.modalNF.dir} de ${s12.modalNF.larg}) e o Cancelar fecha`);
   ok(s12.rolaNF.sobra > 100 && s12.rolaNF.salvarVisivel && s12.rolaNF.cancelarVisivel && s12.rolaNF.fimVisivel, `celular: o corpo da janela da nota rola por dentro (${s12.rolaNF.sobra}px a mais) e Salvar e Cancelar ficam sempre à vista`);
   /* 12b. celular: as janelinhas do módulo (posição do veículo, desenho dos pneus, alertas, motivo) nunca passam da tela, rolam por dentro
@@ -495,7 +650,7 @@ try {
   ok(relevantes.length === 0, `sem erros de JavaScript${relevantes.length ? ': ' + relevantes.slice(0, 3).join(' | ') : ''}`);
   await ctx.close();
 } catch (e) {
-  falhas++; console.error('  ✘ o teste parou:', e && (e.stack || e.message || e));
+  falhas++; console.error('  ✘ o teste parou:', e && (e.stack || e.message || e)); if (ERROS.length) console.error('  erros da página:', ERROS.slice(-6).join(' || '));
 } finally {
   await browser.close(); http.close();
 }

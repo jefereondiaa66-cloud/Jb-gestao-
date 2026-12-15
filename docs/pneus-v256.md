@@ -6,7 +6,7 @@ posição, retirada, manutenção e reforma, custos, histórico individual, rela
 ## Onde fica
 
 Setor de Combustível → **Pneus** (menu "Controle"; rota `#/pneus`). Dentro dele, uma barra com 10 telas:
-Painel · Inventário · Estoque · Notas fiscais · Por veículo · Movimentações · Manutenção · Inspeções · Custos · Relatórios
+Painel · Inventário · Estoque · Notas fiscais · Por veículo · Movimentações · Manutenção / Instalação · Inspeções · Custos · Relatórios
 (a lista de preços de referência fica no Inventário/Ficha). Atalhos também na Central de lançamentos:
 "Entrada de pneus (nota fiscal)", "Instalar ou retirar pneu", "Serviço em pneu" e "Inspeção de pneu".
 
@@ -33,9 +33,9 @@ Por isso **não há migração**. O veículo é o cadastro de veículos que já 
 - Nenhum pneu, nota, serviço ou lançamento é apagado. Os lançamentos do livro são imutáveis. Para corrigir, administrador ou
   gerente usa **Cancelar lançamento** (só o último do pneu, com motivo de 5 letras ou mais): o lançamento fica no histórico
   marcado "cancelado" com o motivo e quem cancelou, e o pneu volta à situação anterior. A Entrada não se cancela.
-- Entrada de pneu novo **exige a nota fiscal** (número, fornecedor, data e foto/PDF quando o envio de arquivos está liberado,
-  chave de 44 dígitos se informada). Vários pneus por nota, cada um com código e série próprios. Nota repetida (mesmo número
-  e fornecedor, ou mesma chave) é recusada.
+- Entrada de pneu novo **não exige mais a nota fiscal** (V259): número, fornecedor e foto/PDF da nota são opcionais e o que faltar
+  fica como pendência. A data, os dados do pneu e a foto do pneu continuam obrigatórios; chave de 44 dígitos, se informada.
+  Vários pneus por nota, cada um com código e série próprios. Nota repetida (mesmo número e fornecedor, ou mesma chave) é recusada.
 - Pneu que já existia entra por **Saldo inicial**, sem nota retroativa, direto em estoque ou já instalado num veículo.
 - Instalação e retirada pedem responsável, quem instalou/executou, data e hora, km, posição, motivo e (quando liberado) foto.
   Retirada pede destino: estoque, manutenção, reforma ou descarte.
@@ -97,3 +97,31 @@ pra baixo / não consigo voltar".
 - Em `salvarRegistro` o texto de erro virou à prova de campo sem `.msg` (campos internos de um bloco próprio).
 - Testes: `scripts/testar-pneus.mjs` (81 conferências) abre a nota na janela padrão no tamanho do celular, rola até o fim com Salvar
   e Cancelar à vista, e confere que cada janelinha cabe na tela, tem o Voltar à vista e fecha.
+
+## V259 · nota opcional, instalar / saída, Manutenção / Instalação e valor de mercado
+
+Pedido do dono (15/12/2026, pelo celular).
+
+- **Nota fiscal opcional.** Na entrada de pneus, número, fornecedor e arquivo da nota podem ficar em branco. O que faltar vira
+  **pendência**: alerta "NF pendente" (prioridade média, com o que falta e link para a nota), marcação "(pendente)" na lista de
+  notas, na ficha do pneu e na linha do tempo, e a observação "Entrada sem número de nota fiscal (nota pendente)" no lançamento
+  de entrada. Ao abrir a nota e completar, a pendência some sozinha e nenhum pneu é criado de novo. Continuam obrigatórios: data,
+  dados de cada pneu (marca, modelo, medida, valor) e a foto do pneu (quando o envio de arquivos está liberado).
+- **Instalar / saída de pneu** (`pnTroca`, botão principal do painel; a movimentação de antes virou "Movimentação completa").
+  Lançamento rápido: veículo e posição → o sistema mostra o pneu que está lá → o que aconteceu com ele (estourou, furou, dano,
+  desgaste, troca preventiva, outro) e para onde vai (sugerido: estourou = descarte, furou = manutenção, desgaste = reforma) →
+  pneu que entra, escolhido entre os do estoque (da mesma medida primeiro) → foto → quem instalou, quanto custou, km, data e hora.
+  Ao salvar, grava a troca e lança sozinho a **Retirada**, a **Instalação** (ids `…-1`, `…-2`, para manter a ordem do livro) e,
+  se houve custo, o serviço de **Instalação** (`…-3`). Posição livre: só instala. Também há o botão "Trocar este pneu" na ficha de
+  um pneu instalado. Se algum dos lançamentos falhar, aparece o alerta "Troca incompleta" (prioridade alta).
+- **Manutenção / Instalação.** A aba Manutenção virou "Manutenção / Instalação" e o serviço ganhou o tipo **Instalação**
+  (primeiro da lista): quem instalou (oficina ou pessoa) e quanto custou; descrição não é obrigatória nesse tipo (o sistema escreve).
+  O valor soma ao custo do pneu como qualquer serviço e não muda o valor de compra.
+- **Valor de mercado** (`valorMercado`, `valorMercadoData`, `valorMercadoObs` no pneu). Estimativa de quanto o pneu vale hoje, pela
+  marca e condição (novo ou recapado). Aparece no cadastro, no inventário, na ficha e como indicador no painel. **Não entra** no
+  custo do pneu, no custo por km nem no valor investido: o valor de compra continua sendo o da nota fiscal (ou o do saldo inicial).
+- Testes: `scripts/testar-pneus.mjs` ganhou as seções 10d/10e (nota em branco e completada) e 11b (troca rápida com posição
+  ocupada, posição livre, foto obrigatória, serviço de instalação, botão da ficha, valor de mercado); `scripts/verificar.mjs`
+  confere as regras novas.
+- Reversão: tirar `pnTroca` do módulo (o que já foi lançado fica no livro e continua válido), voltar `req:1` em número e
+  fornecedor da nota e tirar os três campos de valor de mercado (os valores gravados no pneu ficam no banco sem uso).
