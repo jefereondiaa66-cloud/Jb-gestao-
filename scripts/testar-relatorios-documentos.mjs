@@ -202,8 +202,12 @@ try {
   // o Almoxarifado ganhou relatórios depois (reposição, curva ABC, grupos, posição do estoque): os de antes precisam continuar todos lá
   const ANTES_ALM = ['Consumo por setor', 'Consumo por máquina', 'Consumo por item', 'Compras por fornecedor', 'Compras por categoria', 'Cozinha: compras por mês e tipo', 'EPIs entregues por funcionário', 'Itens abaixo do mínimo', 'Lançamentos do setor'];
   const faltamAlm = ANTES_ALM.filter((n) => !conv.almox.res.some((x) => x.includes(n)));
+  // Paletes: os 6 relatórios de antes precisam continuar todos lá. Depois deles o programa ganhou, em todos os setores, o "Resumo do setor"
+  // (sempre o primeiro da lista) e o "Saldo de contas a pagar por fornecedor" (sempre o último): por isso a conferência é por nome, não por contagem exata.
+  const ANTES_PAL = ['Movimentações por mês', 'Movimentações por tipo', 'Paletes com clientes', 'Compras e consertos', 'Quebras, descartes e cobranças', 'Lançamentos do setor'];
+  const faltamPal = ANTES_PAL.filter((n) => !conv.paletes.res.some((x) => x.startsWith(n)));
   // V183 (02/12/2026): Paletes ganhou "Movimentações por mês" (5 → 6); Almoxarifado ganhou "Consumo e compras por mês"
-  ok(!faltamAlm.length && conv.almox.n >= ANTES_ALM.length && conv.paletes.n === 6 && conv.paletes.res.some((x) => x.startsWith('Movimentações por mês')) && conv.almox.res.some((x) => x.startsWith('Consumo e compras por mês')) && conv.barro.n >= 4 && conv.almox.vazioOk, `Almoxarifado (${conv.almox.n}), Paletes (${conv.paletes.n}) e Barro (${conv.barro.n}) na tela padrão de relatórios, com todos os relatórios de antes` + (faltamAlm.length ? ' · sumiu: ' + faltamAlm.join(', ') : ''));
+  ok(!faltamAlm.length && conv.almox.n >= ANTES_ALM.length && !faltamPal.length && conv.paletes.n >= ANTES_PAL.length && /^Resumo do setor/.test(conv.paletes.res[0] || '') && conv.paletes.res.some((x) => x.startsWith('Movimentações por mês')) && conv.almox.res.some((x) => x.startsWith('Consumo e compras por mês')) && conv.barro.n >= 4 && conv.almox.vazioOk, `Almoxarifado (${conv.almox.n}), Paletes (${conv.paletes.n}) e Barro (${conv.barro.n}) na tela padrão de relatórios, com todos os relatórios de antes` + (faltamAlm.length ? ' · sumiu: ' + faltamAlm.join(', ') : '') + (faltamPal.length ? ' · sumiu em Paletes: ' + faltamPal.join(', ') : ''));
 
   /* ---------- 4. Financeiro, Fiscal, Controladoria e ficha do funcionário ---------- */
   const fin = await page.evaluate(async () => {
@@ -231,7 +235,10 @@ try {
     const b = document.getElementById('printDoc'); if (b) b.remove(); document.body.classList.remove('imprime-doc');
     return r;
   });
-  ok(outros.abaFiscal && outros.relFiscal.length === 4, `Setor Fiscal: aba Relatórios (${outros.relFiscal.join(', ')})`);
+  // Fiscal: os 4 relatórios de antes continuam todos lá; o "Resumo do setor" entrou na frente da lista em todos os setores
+  const ANTES_FISC = ['Notas fiscais (todas as situações)', 'Faturamento fiscal por destinatário', 'Notas por situação', 'Tributos destacados nas notas autorizadas'];
+  const faltamFisc = ANTES_FISC.filter((n) => !outros.relFiscal.some((x) => x.startsWith(n)));
+  ok(outros.abaFiscal && !faltamFisc.length && /^Resumo do setor/.test(outros.relFiscal[0] || ''), `Setor Fiscal: aba Relatórios (${outros.relFiscal.join(', ')})` + (faltamFisc.length ? ' · sumiu: ' + faltamFisc.join(', ') : ''));
   ok(outros.ctl && outros.ctlDoc === 'DEMONSTRATIVO DOS LANÇAMENTOS DO MÊS', 'Controladoria: documento do mês');
   ok(outros.imprimiu, 'Imprimir: abre o documento e chama a impressão uma vez');
 
