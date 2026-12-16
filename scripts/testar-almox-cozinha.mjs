@@ -86,7 +86,10 @@ try {
   let tx = await textoTela();
   ok(/Estoque do almoxarifado/.test(tx) && /Estoque da cozinha/.test(tx), 'início mostra o valor do almoxarifado e o da cozinha separados');
   ok(await page.locator('#svCorpo a[href="#/almCozinha"]').count() >= 2, 'a Cozinha também está nos módulos do setor');
-  ok(await page.locator('#svCorpo a[href="#/almInventarios"], #svCorpo a[href^="#/almInv/"]').count() === 0, 'o módulo Inventários saiu do almoxarifado');
+  /* MUDOU de propósito (Agente 09, dez/2026): o dono tirou o inventário do almoxarifado em 20/11 e agora pediu o acesso pela navegação.
+     O Inventários voltou só como aba do menu (que, no visual novo, também aparece nos "Módulos" do Início); o conteúdo do Início
+     continua sem nenhum cartão ou atalho de inventário. Para conferir isso, o link só pode estar dentro dos Módulos (.c2-acesso). */
+  ok(await page.evaluate(() => [...document.querySelectorAll('#svCorpo a[href="#/almInventarios"], #svCorpo a[href^="#/almInv/"]')].every((a) => a.closest('.c2-acesso'))), 'o Início não tem cartão de inventário: o acesso ao Inventários é só pelo menu do setor (decisão do dono, dez/2026)');
   await foto('01-inicio');
 
   // 2. cada estoque com os seus produtos
