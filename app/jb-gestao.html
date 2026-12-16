@@ -4749,7 +4749,7 @@ async function salvarArquivo(nome,dados){
 /* opc (opcional): {filtros:'Período: … · Setor: …'}: os filtros da tela saem no topo do PDF e da planilha */
 function exportar(formato,nome,cols,rows,titulo,opc){
  opc=opc||{};const filtros=String(opc.filtros||'').trim();
- const cab=cols.map(c=>c.l);const doc_=formato==='pdf'||formato==='ver';const vazio=v=>v===''||v==null;
+ const cab=cols.map(c=>c.l);const doc_=formato==='pdf'||formato==='ver'||formato==='imprimir'||formato==='compartilhar';const vazio=v=>v===''||v==null;   /* alm08: imprimir e compartilhar são o mesmo documento do PDF: dinheiro e números formatados (antes saíam como 1830.72) */
  /* só formata como data o que é data (aaaa-mm-dd ou aaaa-mm); o resto (ex.: "Total") sai como está */
  const ehData=v=>/^\d{4}-\d{2}(-\d{2})?/.test(String(v==null?'':v));
  const val=(c,r)=>{const v=r[c.k];if(c.t==='moeda')return doc_?(vazio(v)?'':fMoeda(v)):(vazio(v)?'':round2(v));if(c.t==='data')return ehData(v)?fData(v):(v==null?'':String(v));if(c.t==='hm')return fHm(v);if(c.t==='num')return doc_?(vazio(v)?'':fNum(v,Number.isInteger(+v)?0:2)):(vazio(v)?'':(+v||0));return v==null?'':String(v)};
@@ -24739,11 +24739,15 @@ const REL_SEM_PER=['minimo','repor','abc','grupo','saldo'];
 const URA={id:'setor',de:'',ate:''};
 function dadosRelAlm(){
  const de=URA.de||'0000',ate=URA.ate||'9999';const noP=d=>!!d&&d>=de&&d<=ate;
+ /* alm08 (16/12/2026): filtros opcionais de categoria e grupo (pelo item) e de setor (pela requisição). Sem filtro (o normal), fI e fS ficam
+    nulos e as contas são exatamente as de antes; o teste testar-almox-relatorios-v263 compara linha a linha com a versão anterior. */
+ const fI=typeof URA.fI==='function'?URA.fI:null,fS=typeof URA.fS==='function'?URA.fS:null;const okC=(s,id)=>(!fI||fI(id))&&(!fS||fS(s));const okI=i=>!fI||fI(i.id);
  const saidas=DATA.almSaidas.filter(s=>noP(s.data));const devs=DATA.almDevolucoes.filter(d=>noP(d.data));const ents=DATA.almEntradas.filter(e=>noP(e.data));
- const consumo=[];saidas.forEach(s=>(s.itens||[]).forEach(l=>consumo.push({s,dt:s.data,itemId:l.itemId,q:+l.qtd||0,v:custoLinhaSaida(l).t})));
- devs.forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId);if(!s)return;(d.itens||[]).forEach(l=>{const o=(s.itens||[]).find(i=>i.itemId===l.itemId);consumo.push({s,dt:d.data,itemId:l.itemId,q:-(+l.qtd||0),v:-(+l.qtd||0)*(o?custoLinhaSaida(o).u:estI(l.itemId).cm)})})});   /* V183: dt = data da requisição ou da devolução (para o mês) */
+ const consumo=[];saidas.forEach(s=>(s.itens||[]).forEach(l=>{if(okC(s,l.itemId))consumo.push({s,dt:s.data,itemId:l.itemId,q:+l.qtd||0,v:custoLinhaSaida(l).t})}));
+ devs.forEach(d=>{const s=DATA.almSaidas.find(x=>x.id===d.saidaId);if(!s)return;(d.itens||[]).forEach(l=>{if(!okC(s,l.itemId))return;const o=(s.itens||[]).find(i=>i.itemId===l.itemId);consumo.push({s,dt:d.data,itemId:l.itemId,q:-(+l.qtd||0),v:-(+l.qtd||0)*(o?custoLinhaSaida(o).u:estI(l.itemId).cm)})})});   /* V183: dt = data da requisição ou da devolução (para o mês) */
  const grupo=(xs,k,rot)=>{const m=new Map();xs.forEach(x=>{const kk=k(x);const g=m.get(kk)||{k:kk,rot:rot(x),n:new Set(),q:0,v:0};g.q+=x.q;g.v+=x.v;if(x.s)g.n.add(x.s.id);m.set(kk,g)});return [...m.values()].map(g=>({...g,n:g.n.size,v:r2(g.v),q:r3(g.q)})).sort((a,b)=>b.v-a.v)};
  const id=URA.id;
+ if(id==='_base')return{cols:[],rows:[],consumo,saidas,devs,ents};   /* alm08: a mesma lista de consumo, para os relatórios novos (nada é recalculado por fora) */
  /* V183: consumo e compras de cada mês, com o consumo de cada setor no mês. Mesmas contas dos relatórios ao lado:
     consumo = requisições − devoluções pelo custo médio (o mês é o da requisição ou o da devolução); compras = entradas */
  if(id==='mes'){const P={ini:URA.de,fim:URA.ate};const mesDe=d=>String(d||'').slice(0,7);const epis=DATA.almEpis.filter(x=>noP(x.data));
@@ -24768,30 +24772,255 @@ function dadosRelAlm(){
  if(id==='epi'){const m=new Map();DATA.almEpis.filter(x=>noP(x.data)).forEach(x=>{const k=x.funcId+'|'+x.itemId;const g=m.get(k)||{func:nomeF(x.funcId)||'—',item:rotItem(ITEM(x.itemId)),q:0,ult:''};g.q=r3(g.q+(+x.qtd||0));if(x.data>g.ult)g.ult=x.data;m.set(k,g)});
   return{cols:[{k:'func',l:'Funcionário'},{k:'item',l:'EPI'},{k:'q',l:'Quantidade',t:'num'},{k:'ult',l:'Última entrega',t:'data'}],rows:[...m.values()].sort((a,b)=>String(a.func).localeCompare(String(b.func),'pt-BR'))}}
  if(id==='minimo')return{cols:[{k:'codigo',l:'Código'},{k:'nome',l:'Item'},{k:'saldo',l:'Saldo',t:'num'},{k:'min',l:'Mínimo',t:'num'},{k:'un',l:'Unidade'},{k:'forn',l:'Fornecedor habitual'}],
-  rows:abaixoMin().map(i=>({codigo:i.codigo,nome:i.nome,saldo:estI(i.id).saldo,min:+i.minimo,un:un(i.unidade),forn:i.fornecedorId?nomeFornA(i.fornecedorId):'—'}))};
+  rows:abaixoMin().filter(okI).map(i=>({codigo:i.codigo,nome:i.nome,saldo:estI(i.id).saldo,min:+i.minimo,un:un(i.unidade),forn:i.fornecedorId?nomeFornA(i.fornecedorId):'—'}))};
  if(id==='repor')return{cols:[{k:'codigo',l:'Código'},{k:'nome',l:'Item'},{k:'saldo',l:'Saldo',t:'num'},{k:'ponto',l:'Ponto de reposição',t:'num'},{k:'mes',l:'Consumo/mês',t:'num'},{k:'comprar',l:'Comprar',t:'num'},{k:'un',l:'Unidade'},{k:'valor',l:'Valor estimado',t:'moeda'},{k:'forn',l:'Fornecedor habitual'}],
-  rows:aRepor().map(i=>{const p=repI(i),e=estI(i.id);return{codigo:i.codigo,nome:i.nome,saldo:e.saldo,ponto:p.ponto,mes:p.mes,comprar:p.comprar,un:un(i.unidade),valor:r2(p.comprar*e.cm),forn:i.fornecedorId?nomeFornA(i.fornecedorId):'—'}}).sort((a,b)=>String(a.forn).localeCompare(String(b.forn),'pt-BR')||String(a.codigo).localeCompare(String(b.codigo),'pt-BR',{numeric:true}))};
- if(id==='abc'){const C=consumoAlm();const xs=DATA.almItens.filter(i=>C[i.id]&&C[i.id].abc).sort((a,b)=>C[b.id].v365-C[a.id].v365);const tot=soma(xs,i=>C[i.id].v365);let ac=0;
+  rows:aRepor().filter(okI).map(i=>{const p=repI(i),e=estI(i.id);return{codigo:i.codigo,nome:i.nome,saldo:e.saldo,ponto:p.ponto,mes:p.mes,comprar:p.comprar,un:un(i.unidade),valor:r2(p.comprar*e.cm),forn:i.fornecedorId?nomeFornA(i.fornecedorId):'—'}}).sort((a,b)=>String(a.forn).localeCompare(String(b.forn),'pt-BR')||String(a.codigo).localeCompare(String(b.codigo),'pt-BR',{numeric:true}))};
+ if(id==='abc'){const C=consumoAlm();const xs=DATA.almItens.filter(i=>C[i.id]&&C[i.id].abc&&okI(i)).sort((a,b)=>C[b.id].v365-C[a.id].v365);const tot=soma(xs,i=>C[i.id].v365);let ac=0;
   return{cols:[{k:'abc',l:'Curva'},{k:'codigo',l:'Código'},{k:'nome',l:'Item'},{k:'q',l:'Consumo em 12 meses',t:'num'},{k:'un',l:'Unidade'},{k:'v',l:'Valor consumido',t:'moeda'},{k:'pct',l:'% acumulado'}],
    rows:xs.map(i=>{ac+=C[i.id].v365;return{abc:C[i.id].abc,codigo:i.codigo,nome:i.nome,q:r3(C[i.id].q365),un:un(i.unidade),v:C[i.id].v365,pct:(tot>0?Math.round(ac/tot*1000)/10:0).toLocaleString('pt-BR')+'%'}})}}
- if(id==='grupo'){const at=DATA.almItens.filter(ativo);const gs=[...DATA.almGrupos.map(g=>({rot:g.nome,cat:g.categoria,xs:at.filter(i=>i.grupoId===g.id)})),{rot:'(sem grupo)',cat:'—',xs:at.filter(i=>!i.grupoId||!GRUPO(i.grupoId))}].filter(x=>x.xs.length);
+ if(id==='grupo'){const at=DATA.almItens.filter(i=>ativo(i)&&okI(i));const gs=[...DATA.almGrupos.map(g=>({rot:g.nome,cat:g.categoria,xs:at.filter(i=>i.grupoId===g.id)})),{rot:'(sem grupo)',cat:'—',xs:at.filter(i=>!i.grupoId||!GRUPO(i.grupoId))}].filter(x=>x.xs.length);
   return{cols:[{k:'rot',l:'Grupo'},{k:'cat',l:'Categoria'},{k:'n',l:'Itens',t:'num'},{k:'s',l:'Com saldo',t:'num'},{k:'r',l:'Para repor',t:'num'},{k:'v',l:'Valor em estoque',t:'moeda'}],
    rows:gs.map(x=>({rot:x.rot,cat:x.cat,n:x.xs.length,s:x.xs.filter(i=>estI(i.id).saldo>0).length,r:x.xs.filter(i=>repI(i).comprar>0).length,v:r2(soma(x.xs,i=>estI(i.id).valor))})).sort((a,b)=>b.v-a.v)}}
  if(id==='saldo')return{cols:[{k:'codigo',l:'Código'},{k:'nome',l:'Produto'},{k:'grupo',l:'Grupo'},{k:'local',l:'Local'},{k:'saldo',l:'Saldo',t:'num'},{k:'un',l:'Unidade'},{k:'cm',l:'Custo médio',t:'moeda'},{k:'v',l:'Valor',t:'moeda'}],
-  rows:DATA.almItens.filter(ativo).sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{numeric:true})).map(i=>{const e=estI(i.id);return{codigo:i.codigo||'',nome:i.nome+(i.marca?' · '+i.marca:''),grupo:nomeGrupo(i.grupoId)||i.categoria||'',local:i.local||'',saldo:e.saldo,un:un(i.unidade),cm:r2(e.cm),v:e.valor}})};
+  rows:DATA.almItens.filter(i=>ativo(i)&&okI(i)).sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{numeric:true})).map(i=>{const e=estI(i.id);return{_id:i.id,codigo:i.codigo||'',nome:i.nome+(i.marca?' · '+i.marca:''),grupo:nomeGrupo(i.grupoId)||i.categoria||'',local:i.local||'',saldo:e.saldo,un:un(i.unidade),cm:r2(e.cm),v:e.valor}})};
  return{cols:[],rows:[]}}
 /* V120: a mesma tela de relatórios dos outros setores (lista, filtros, pesquisa, Visualizar, PDF, Imprimir, Compartilhar, Excel e CSV),
    com os mesmos relatórios e os mesmos cálculos de antes (dadosRelAlm, sem período: tudo), mais os Lançamentos do setor */
-const URAL={id:'setor',rapido:'tudo',ini:'',fim:''};
-window.JB_RELS=window.JB_RELS||{};JB_RELS.almox={saldoForn:['Almoxarifado / Cozinha'],rota:'#/almRel',ui:URAL,lista:()=>[...REL_A.map(([id,n])=>({id,n,m:'almRel'})),...(window.JB_DOCL?[JB_DOCL.relLanc('almox',URAL,{m:'almRel'})]:[])]};
+const URAL={id:'setor',rapido:'tudo',ini:'',fim:'',a08cat:'',a08grp:'',a08set:'',a08dias:''};   /* alm08: a08* = filtros de categoria, grupo, setor e dias parado (vazio = todos) */
+/* alm08 (16/12/2026): relatórios novos do almoxarifado (entram depois dos 13 de sempre; a ordem do arquivo não muda, só a lista na tela é agrupada) */
+const REL_A08=[['a08_comp','Comparativo: este período × anterior × ano passado'],['a08_valor','Valor do estoque por categoria (com os itens sem valor)'],['a08_catgrp','Consumo por categoria e grupo'],['a08_top','Produtos de maior consumo'],['a08_parados','Materiais parados (sem saída há N dias)'],['a08_ajper','Ajustes, acertos e perdas']];
+window.JB_RELS=window.JB_RELS||{};JB_RELS.almox={saldoForn:['Almoxarifado / Cozinha'],rota:'#/almRel',ui:URAL,lista:()=>[...REL_A.map(([id,n])=>({id,n,m:'almRel'})),...REL_A08.map(([id,n])=>({id,n,m:'almRel'})),...(window.JB_DOCL?[JB_DOCL.relLanc('almox',URAL,{m:'almRel'})]:[])]};
 function telaRelAlm(c){
  const qtdCol=x=>x.t==='num'?{...x,v:r=>esc(r[x.k]==null||r[x.k]===''?'':fQtd(r[x.k]))}:x;
- const rels=REL_A.map(([id,n])=>({id,n,m:'almRel',f:REL_SEM_PER.includes(id)?[]:['rapido','periodo'],...(id==='mes'?{porMes:1}:{}),
-  b(U){URA.id=id;URA.de=REL_SEM_PER.includes(id)?'':(U.ini||'');URA.ate=REL_SEM_PER.includes(id)?'':(U.fim||'');const R=dadosRelAlm();
-   return {cols:R.cols.map(qtdCol),rows:R.rows,...(R.total?{total:R.total}:{}),...(R.extras?{extras:R.extras.map(x=>({...x,cols:x.cols.map(qtdCol)}))}:{}),...(R.nota?{nota:R.nota}:{})}}}));   /* V183: total, quadros extras e nota quando o relatório tiver */
+ const rels=REL_A.map(([id,n])=>({id,n,m:'almRel',f:REL_SEM_PER.includes(id)?[]:['rapido','periodo'],...(id==='mes'?{porMes:1}:{}),...(id==='item'||id==='saldo'?{dicaLinha:'Toque na linha para abrir o produto.'}:{}),
+  b(U){URA.id=id;URA.de=REL_SEM_PER.includes(id)?'':(U.ini||'');URA.ate=REL_SEM_PER.includes(id)?'':(U.fim||'');a08FiltrosURA(id,U);let R;try{R=dadosRelAlm()}finally{URA.fI=null;URA.fS=null}
+   R=a08Leitura(id,R);   /* alm08: só acrescenta (linha de total que não soma unidades diferentes, nota, "sem valor" visível, linha que abre o produto); os números das linhas não mudam */
+   return {cols:R.cols.map(qtdCol),rows:R.rows,...(R.total?{total:R.total}:{}),...(R.semTotal?{semTotal:true}:{}),...(R.extras?{extras:R.extras.map(x=>x.cols?{...x,cols:x.cols.map(qtdCol)}:x)}:{}),...(R.nota?{nota:R.nota}:{})}}}));   /* V183: total, quadros extras e nota quando o relatório tiver */
+ rels.push(...a08Rels(qtdCol));
  if(window.JB_DOCL)rels.push(JB_DOCL.relLanc('almox',URAL,{m:'almRel'}));
- telaRelatorios(c,{rels,ui:URAL,saldoForn:['Almoxarifado / Cozinha'],h1:'Relatórios do almoxarifado',p:'Consumo pelas requisições (menos as devoluções) e pelo custo médio; compras pelas entradas; e todos os lançamentos do setor. Visualize, imprima ou exporte em PDF, Excel ou CSV.'});
+ telaRelatorios(c,{rels,ui:URAL,saldoForn:['Almoxarifado / Cozinha'],h1:'Relatórios do almoxarifado',p:'Consumo pelas requisições (menos as devoluções) e pelo custo médio; compras pelas entradas; e todos os lançamentos do setor. Visualize, imprima ou exporte em PDF, Excel ou CSV.',grupo:a08GrupoDe,grupos:A08_GRUPOS});
+ a08DepoisDaTela(c);
 }
+
+/* ================= alm08 (16/12/2026): relatórios e indicadores do almoxarifado =================
+   Pedido do Jeferson (evolução do Almoxarifado, item 3.10). SÓ CONSULTA: nada aqui grava, apaga ou muda um registro, uma regra ou um cálculo.
+   · Os 13 relatórios de sempre continuam com as mesmas linhas e os mesmos números (o teste compara com a versão anterior, linha a linha).
+     Ganharam: linha de Total (só do que se soma: dinheiro e contagens; quantidade de unidades diferentes NUNCA é somada), uma nota que explica
+     a conta, "sem valor" à vista na Posição do estoque e no Consumo por item, filtros de categoria, grupo e setor onde fazem sentido, e a linha
+     da Posição do estoque e do Consumo por item abre o produto.
+   · Relatórios novos (depois dos de sempre): comparativo por período, valor do estoque por categoria, consumo por categoria e grupo, produtos de
+     maior consumo, materiais parados e ajustes/acertos/perdas. Todos saem das MESMAS contas: o consumo é a lista de dadosRelAlm (requisições −
+     devoluções pelo custo médio), as compras são o "Compras por fornecedor", o valor do estoque é estI (saldo × custo médio, V248) e os ajustes
+     e perdas são as linhas de movsAlm (as mesmas da tela Movimentações).
+   · Exportar (PDF, Excel, CSV, imprimir, compartilhar) é o da tela padrão de relatórios: o arquivo leva as mesmas linhas e o mesmo Total da tela.
+   · Item sem preço aparece como "sem valor" (não um zero escondido) e fica fora dos totais em R$, com a contagem ao lado.
+   Funções para o painel do setor (Agente 09): window.ALM08_V263. */
+const A08_GRUPOS=['Visão geral','Consumo e saídas','Compras','Estoque e valor','EPIs','Ajustes e perdas','Lançamentos e contas'];
+const A08_GRUPO={mes:'Visão geral',a08_comp:'Visão geral',setor:'Consumo e saídas',maquina:'Consumo e saídas',item:'Consumo e saídas',a08_catgrp:'Consumo e saídas',a08_top:'Consumo e saídas',
+ forn:'Compras',cat:'Compras',cozinha:'Compras',a08_valor:'Estoque e valor',saldo:'Estoque e valor',grupo:'Estoque e valor',minimo:'Estoque e valor',repor:'Estoque e valor',abc:'Estoque e valor',a08_parados:'Estoque e valor',
+ epi:'EPIs',a08_ajper:'Ajustes e perdas',lanc:'Lançamentos e contas',_saldoForn:'Lançamentos e contas'};
+const a08GrupoDe=r=>A08_GRUPO[r.id]||'Lançamentos e contas';
+/* filtros de cada relatório: cat = categoria, grp = grupo de materiais, set = setor da requisição, dias = dias sem saída */
+const A08_F={setor:['cat','grp'],maquina:['cat','grp','set'],item:['cat','grp','set'],minimo:['cat','grp'],repor:['cat','grp'],abc:['cat','grp'],grupo:['cat'],saldo:['cat','grp'],
+ a08_catgrp:['cat','grp','set'],a08_top:['cat','grp','set'],a08_parados:['dias','cat','grp'],a08_ajper:['cat','grp']};
+const A08_DIAS=[['30','30 dias ou mais'],['60','60 dias ou mais'],['90','90 dias ou mais'],['180','180 dias ou mais'],['365','1 ano ou mais']];
+const a08Dias=U=>{const n=+((U&&U.a08dias)||0);return n>0?n:90};
+const a08SetorDe=s=>s.setor||'(sem setor)';   /* o mesmo rótulo do "Consumo por setor" */
+function a08FI(cat,grp){if(!cat&&!grp)return null;
+ return id=>{const i=ITEM(id);if(!i)return false;if(cat&&(i.categoria||'')!==cat)return false;if(grp&&(grp==='-'?!!(i.grupoId&&GRUPO(i.grupoId)):i.grupoId!==grp))return false;return true}}
+const a08FS=set=>set?(s=>a08SetorDe(s)===set):null;
+const a08Usa=(id,k)=>(A08_F[id]||[]).includes(k);
+/* põe no URA os filtros que o relatório aceita (os outros ficam nulos: o relatório sai exatamente como antes) */
+function a08FiltrosURA(id,U){U=U||{};URA.fI=a08FI(a08Usa(id,'cat')?U.a08cat||'':'',a08Usa(id,'grp')?U.a08grp||'':'');URA.fS=a08Usa(id,'set')?a08FS(U.a08set||''):null}
+/* chama um relatório de sempre (ou a lista de consumo '_base') com outro período, sem deixar nada mudado no URA */
+function a08Rel(id,ini,fim,fI,fS){const o={id:URA.id,de:URA.de,ate:URA.ate,fI:URA.fI,fS:URA.fS};
+ try{URA.id=id;URA.de=ini||'';URA.ate=fim||'';URA.fI=fI||null;URA.fS=fS||null;return dadosRelAlm()}finally{Object.assign(URA,o)}}
+const a08Cons=(ini,fim,fI,fS)=>a08Rel('_base',ini,fim,fI,fS).consumo||[];
+const a08Tot=(id,ini,fim,k)=>r2(soma(a08Rel(id,ini,fim).rows,x=>+x[k]||0));
+const a08DD=(a,b)=>Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/864e5);
+const a08Sv=i=>!!i&&ativo(i)&&semValorI(i);
+const A08_SV='<span class="tag at">sem valor</span>';
+/* ---------- períodos do comparativo ---------- */
+function a08PerAnt(ini,fim){if(!ini||!fim)return null;
+ const m=mesInteiroV({ini,fim});if(m)return periodoDoMesV(mesMenos(m,1));
+ if(ini.slice(8)==='01'&&ini.slice(0,7)===fim.slice(0,7)){const pm=mesMenos(ini.slice(0,7),1);const fpm=addDias(addMeses(pm+'-01',1),-1);const d=pm+'-'+fim.slice(8,10);return[pm+'-01',d>fpm?fpm:d]}
+ const L=a08DD(ini,fim)+1;return[addDias(ini,-L),addDias(ini,-1)]}
+function a08AnoAnt(ini,fim){if(!ini||!fim)return null;const f=d=>{const y=String(+d.slice(0,4)-1)+d.slice(4);return y.slice(5)==='02-29'?y.slice(0,8)+'28':y};return[f(ini),f(fim)]}
+const a08PerTxt=p=>p?(p[0]===p[1]?fData(p[0]):fData(p[0])+' a '+fData(p[1])):'—';
+/* ---------- última saída e primeira entrada de cada item (pelas linhas de movsAlm; acerto de contagem não é saída) ---------- */
+function a08UltMov(){const M=new Map();
+ movsAlm().forEach(m=>{if(!m||!m.itemId||!m.q)return;const d=String(m.data||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;const o=M.get(m.itemId)||{sai:'',ent1:''};
+  if(m.q<0){if(m.rot!=='Acerto de contagem'&&d>o.sai)o.sai=d}else if(!o.ent1||d<o.ent1)o.ent1=d;M.set(m.itemId,o)});return M}
+/* ---------- materiais parados: item ativo, com saldo, sem saída há N dias ou mais (nunca saiu: conta desde a primeira entrada) ---------- */
+function a08Parados(dias,fI){const N=+dias>0?+dias:90;const h=hoje();const lim=addDias(h,-N);const U=a08UltMov();const L=[];
+ DATA.almItens.forEach(i=>{if(!ativo(i)||(fI&&!fI(i.id)))return;const e=estI(i.id);if(!(e.saldo>0))return;const u=U.get(i.id)||{sai:'',ent1:''};
+  const ref=u.sai||u.ent1||String(i.data||i.criadoEm||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(ref)||ref>lim)return;
+  L.push({item:i,id:i.id,saldo:e.saldo,un:un(i.unidade),sai:u.sai,ent1:u.ent1,ref,dias:a08DD(ref,h),sv:a08Sv(i),valor:e.valor})});
+ L.sort((a,b)=>b.valor-a.valor||b.dias-a.dias||String(a.item.nome||'').localeCompare(String(b.item.nome||''),'pt-BR'));
+ return{dias:N,itens:L,n:L.length,valor:r2(soma(L,x=>x.valor)),semValor:L.filter(x=>x.sv).length}}
+/* ---------- valor do estoque (saldo × custo médio, o mesmo da Posição do estoque e do Saldo em tabela), por categoria ---------- */
+function a08ValorEstoque(dias){const P=a08Parados(dias);const par=new Map(P.itens.map(x=>[x.id,x]));const m=new Map();
+ const ordem=[...(CAT_NOMES||[])];const at=DATA.almItens.filter(ativo);
+ at.forEach(i=>{const k=i.categoria||'(sem categoria)';const g=m.get(k)||{cat:k,itens:0,comSaldo:0,valor:0,semValor:0,soRef:0,abaixo:0,parados:0,valorParado:0};const e=estI(i.id);
+  g.itens++;if(e.saldo>0){g.comSaldo++;if(a08Sv(i))g.semValor++;else if(valorSoRefI(i))g.soRef++}g.valor+=e.valor;if(temMin(i)&&e.saldo<+i.minimo)g.abaixo++;
+  const p=par.get(i.id);if(p){g.parados++;g.valorParado+=p.valor}m.set(k,g)});
+ const cats=[...m.values()].map(g=>({...g,valor:r2(g.valor),valorParado:r2(g.valorParado)})).sort((a,b)=>{const x=ordem.indexOf(a.cat),y=ordem.indexOf(b.cat);return (x<0?99:x)-(y<0?99:y)||a.cat.localeCompare(b.cat,'pt-BR')});
+ return{total:r2(soma(at,i=>estI(i.id).valor)),itens:at.length,comSaldo:at.filter(i=>estI(i.id).saldo>0).length,semValor:at.filter(i=>estI(i.id).saldo>0&&a08Sv(i)).length,
+  semValorTodos:at.filter(a08Sv).length,soRef:soma(cats,g=>g.soRef),cats,parados:P}}
+/* ---------- consumo por item (a lista de sempre), ordenado do maior para o menor ---------- */
+function a08PorItem(ini,fim,fI,fS){const C=a08Cons(ini,fim,fI,fS);const m=new Map();
+ C.forEach(x=>{const g=m.get(x.itemId)||{id:x.itemId,q:0,v:0,req:new Set()};g.q+=x.q;g.v+=x.v;if(x.q>0&&x.s)g.req.add(x.s.id);m.set(x.itemId,g)});
+ const L=[...m.values()].map(g=>{const i=ITEM(g.id)||{};return{id:g.id,item:i,nome:rotItem(ITEM(g.id)),codigo:i.codigo||'',cat:i.categoria||'',grupo:nomeGrupo(i.grupoId)||'',un:un(i.unidade),q:r3(g.q),v:r2(g.v),n:g.req.size,sv:a08Sv(ITEM(g.id))&&!(Math.abs(g.v)>0.004)}})
+  .sort((a,b)=>b.v-a.v||b.q-a.q||a.nome.localeCompare(b.nome,'pt-BR'));
+ const tot=r2(soma(L,x=>x.v));return{itens:L,total:tot}}
+function a08Maiores(ini,fim,n,fI,fS){const R=a08PorItem(ini,fim,fI,fS);return{...R,itens:R.itens.filter(x=>x.v>0.004).slice(0,n||10)}}
+/* maior quantidade dentro de cada unidade de medida (unidades diferentes não se comparam nem se somam) */
+function a08PorUnidade(L,n){const por=new Map();L.filter(x=>x.q>0).forEach(x=>{const u=x.un||'—';if(!por.has(u))por.set(u,[]);por.get(u).push(x)});
+ return [...por.entries()].map(([u,xs])=>({u,itens:xs.sort((a,b)=>b.q-a.q||a.nome.localeCompare(b.nome,'pt-BR')).slice(0,n||5),total:xs.length})).sort((a,b)=>b.total-a.total||String(a.u).localeCompare(String(b.u),'pt-BR'))}
+/* ---------- ajustes, acertos de contagem e perdas (linhas de movsAlm, as mesmas da tela Movimentações) ---------- */
+const A08_AJ={'Entrada sem compra':1,'Saída por ajuste':1,'Acerto de contagem':1,'Ferramenta perdida':1,'Ferramenta danificada':1};
+function a08Ajustes(ini,fim,fI){const de=ini||'0000',ate=fim||'9999';const m=new Map();
+ movsAlm().forEach(x=>{if(!x||!A08_AJ[x.rot]||!x.q)return;const d=String(x.data||'').slice(0,10);if(!(d>=de&&d<=ate))return;if(fI&&!fI(x.itemId))return;
+  const tipo=x.rot==='Acerto de contagem'?(x.q>0?'Acerto de contagem (sobrou)':'Acerto de contagem (faltou)'):x.rot;const rec=x.rec||{};
+  const mot=String((x.rot.startsWith('Ferramenta')?rec.devObs:rec.motivo)||'').trim()||'(sem motivo)';const k=tipo+'|'+semAcento(mot).toLowerCase();
+  const g=m.get(k)||{tipo,mot,n:0,ent:0,sai:0,sv:0,itens:new Set()};g.n++;g.itens.add(x.itemId);const v=+x.valor||0;if(v>0)g.ent+=v;else g.sai+=-v;
+  if(!(Math.abs(v)>0.004)&&a08Sv(ITEM(x.itemId)))g.sv++;m.set(k,g)});
+ const ord=['Entrada sem compra','Saída por ajuste','Acerto de contagem (sobrou)','Acerto de contagem (faltou)','Ferramenta perdida','Ferramenta danificada'];
+ return [...m.values()].map(g=>({tipo:g.tipo,mot:g.mot,n:g.n,prods:g.itens.size,ent:r2(g.ent),sai:r2(g.sai),sv:g.sv})).sort((a,b)=>ord.indexOf(a.tipo)-ord.indexOf(b.tipo)||(b.ent+b.sai)-(a.ent+a.sai)||a.mot.localeCompare(b.mot,'pt-BR'))}
+/* ---------- comparativo: o mesmo indicador em três períodos ---------- */
+function a08Comparativo(ini,fim){let semPer=false;if(!ini||!fim){const h=hoje();ini=h.slice(0,8)+'01';fim=h;semPer=true}
+ const pa=a08PerAnt(ini,fim),pb=a08AnoAnt(ini,fim);const P=[[ini,fim],pa,pb];const M=movsAlm();
+ const mv=(p,rot,sinal)=>{const L=M.filter(x=>x&&(Array.isArray(rot)?rot.includes(x.rot):x.rot===rot)&&x.q&&(sinal==null||(sinal>0?x.q>0:x.q<0))&&String(x.data||'').slice(0,10)>=p[0]&&String(x.data||'').slice(0,10)<=p[1]);
+  return{v:r2(soma(L,x=>Math.abs(+x.valor||0))),n:L.length,sv:L.filter(x=>!(Math.abs(+x.valor||0)>0.004)&&a08Sv(ITEM(x.itemId))).length}};
+ const linha=(ind,f,obs)=>{const vs=P.map(p=>f(p));return{ind,a:vs[0].v,b:vs[1].v,c:vs[2].v,na:vs[0].n,nb:vs[1].n,nc:vs[2].n,sva:vs[0].sv||0,obs:typeof obs==='function'?obs(vs):(obs||'')}};
+ const rows=[
+  linha('Compras (entradas)',p=>{const R=a08Rel('forn',p[0],p[1]);return{v:r2(soma(R.rows,x=>+x.v||0)),n:soma(R.rows,x=>+x.n||0)}},vs=>vs[0].n+' compra(s) no período'),
+  linha('Consumo (requisições − devoluções)',p=>{const R=a08Rel('setor',p[0],p[1]);return{v:r2(soma(R.rows,x=>+x.v||0)),n:soma(R.rows,x=>+x.n||0)}},vs=>vs[0].n+' requisição(ões) no período'),
+  linha('EPIs entregues',p=>mv(p,'EPI entregue')),
+  linha('Saídas por ajuste',p=>mv(p,'Saída por ajuste')),
+  linha('Entradas sem compra',p=>mv(p,'Entrada sem compra')),
+  linha('Acertos de contagem: sobras',p=>mv(p,'Acerto de contagem',1)),
+  linha('Acertos de contagem: faltas',p=>mv(p,'Acerto de contagem',-1)),
+  linha('Ferramentas perdidas ou danificadas',p=>mv(p,['Ferramenta perdida','Ferramenta danificada']))];
+ rows.forEach(r=>{if(!r.obs)r.obs=r.na?r.na+' lançamento(s) no período'+(r.sva?' · '+r.sva+' sem valor (fora do total)':''):'nenhum lançamento no período'});
+ return{rows,P,semPer}}
+const a08Var=(a,b)=>{if(!(Math.abs(b)>0.004))return Math.abs(a)>0.004?{t:'novo',c:'sobe'}:{t:'—',c:''};const p=Math.round((a-b)/Math.abs(b)*1000)/10;
+ return p===0?{t:'igual',c:''}:{t:(p>0?'▲ +':'▼ ')+p.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%',c:p>0?'sobe':'desce'}};
+/* ---------- os relatórios novos, no formato da tela padrão (cols, rows, total, nota, extras) ---------- */
+function a08Rels(qtdCol){
+ const per=['rapido','periodo'];const mk=(id,f,b,o)=>({id,n:REL_A08.find(x=>x[0]===id)[1],m:'almRel',f,...(o||{}),b(U){const R=b(U||{});return{...R,cols:R.cols.map(qtdCol),...(R.extras?{extras:R.extras.map(x=>x.cols?{...x,cols:x.cols.map(qtdCol)}:x)}:{})}}});
+ const fIU=(id,U)=>a08FI(a08Usa(id,'cat')?U.a08cat||'':'',a08Usa(id,'grp')?U.a08grp||'':''),fSU=(id,U)=>a08Usa(id,'set')?a08FS(U.a08set||''):null;
+ const pctTxt=(v,t)=>(t>0?Math.round(v/t*1000)/10:0).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+ const barra=k=>({v:r=>`${esc(r[k])}<span class="alm08-barra" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,parseFloat(String(r[k]).replace(',','.'))||0))}%"></i></span>`});
+ const svCol=(k,l)=>({k,l,t:'moeda',v:r=>r._sv?A08_SV:esc(fMoeda(r[k]))});
+ return [
+  mk('a08_comp',per,U=>{const C=a08Comparativo(U.ini||'',U.fim||'');const [p0,p1,p2]=C.P;
+   const vh=k=>r=>{const x=a08Var(r.a,r[k]);return `<span class="alm08-var ${x.c}">${esc(x.t)}</span>`};
+   const rows=C.rows.map(r=>({ind:r.ind,a:r.a,b:r.b,vb:a08Var(r.a,r.b).t,c:r.c,vc:a08Var(r.a,r.c).t,obs:r.obs}));
+   return{cols:[{k:'ind',l:'Indicador'},{k:'a',l:'Este período ('+a08PerTxt(p0)+')',t:'moeda'},{k:'b',l:'Período anterior ('+a08PerTxt(p1)+')',t:'moeda'},{k:'vb',l:'Variação',v:vh('b')},{k:'c',l:'Mesmo período do ano passado ('+a08PerTxt(p2)+')',t:'moeda'},{k:'vc',l:'Variação no ano',v:vh('c')},{k:'obs',l:'Observação'}],
+    rows,total:false,semTotal:true,nota:(C.semPer?'Sem período escolhido: compara este mês (até hoje) com o mesmo pedaço do mês anterior e do ano passado. ':'')+'Período anterior = o mês anterior (ou o mesmo número de dias logo antes). Compras = "Compras por fornecedor"; consumo = "Consumo por setor" (requisições − devoluções pelo custo médio). EPIs, ajustes, acertos e perdas pelo custo médio do produto, como na tela Movimentações. Linhas diferentes não se somam. Item sem valor conta zero e aparece na observação.'}}),
+  mk('a08_valor',[],U=>{const V=a08ValorEstoque(a08Dias(U));const d=V.parados.dias;
+   return{cols:[{k:'cat',l:'Categoria'},{k:'itens',l:'Itens ativos',t:'num'},{k:'comSaldo',l:'Com saldo',t:'num'},{k:'valor',l:'Valor em estoque',t:'moeda'},{k:'semValor',l:'Com saldo e sem valor',t:'num'},{k:'soRef',l:'Valor só de referência',t:'num'},{k:'abaixo',l:'Abaixo do mínimo',t:'num'},{k:'parados',l:'Parados ('+d+'+ d)',t:'num'},{k:'valorParado',l:'Valor parado',t:'moeda'}],
+    rows:V.cats,total:a08Soma(V.cats,[{k:'itens'},{k:'comSaldo'},{k:'valor',t:'moeda'},{k:'semValor'},{k:'soRef'},{k:'abaixo'},{k:'parados'},{k:'valorParado',t:'moeda'}],['itens','comSaldo','valor','semValor','soRef','abaixo','parados','valorParado']),extras:[{tipo:'quadro',titulo:'Resumo do valor do estoque',itens:[['Valor em estoque (custo médio)',fMoeda(V.total)],['Itens com saldo',String(V.comSaldo)],['Itens com saldo e sem valor (fora do total)',String(V.semValor)],['Itens parados há '+d+' dias ou mais',V.parados.n+' · '+fMoeda(V.parados.valor)],['Itens sem preço (com ou sem saldo)',String(V.semValorTodos),1]]}],
+    nota:'Situação de hoje. Valor = saldo × custo médio (o mesmo da Posição do estoque e do Saldo em tabela). "Com saldo e sem valor" = produto que tem saldo mas ainda não tem preço (nenhuma compra com preço nem custo de referência): conta zero no valor até alguém pôr o preço. "Valor só de referência" = o valor vem de uma estimativa (custo de referência), não de compra lançada. Parados = sem saída há '+d+' dias ou mais.'}}),
+  mk('a08_catgrp',per,U=>{const fI=fIU('a08_catgrp',U),fS=fSU('a08_catgrp',U);const C=a08Cons(U.ini||'',U.fim||'',fI,fS);const m=new Map(),mc=new Map();
+   C.forEach(x=>{const i=ITEM(x.itemId)||{};const cat=i.categoria||'(sem categoria)',gr=nomeGrupo(i.grupoId)||'(sem grupo)';const k=cat+'|'+gr;
+    const g=m.get(k)||{cat,grupo:gr,it:new Set(),req:new Set(),v:0};g.it.add(x.itemId);if(x.q>0&&x.s)g.req.add(x.s.id);g.v+=x.v;m.set(k,g);
+    const h=mc.get(cat)||{cat,it:new Set(),v:0};h.it.add(x.itemId);h.v+=x.v;mc.set(cat,h)});
+   const tot=r2(soma([...m.values()],g=>r2(g.v)));
+   const rows=[...m.values()].map(g=>({cat:g.cat,grupo:g.grupo,itens:g.it.size,req:g.req.size,v:r2(g.v)})).sort((a,b)=>b.v-a.v||a.cat.localeCompare(b.cat,'pt-BR')).map(r=>({...r,pct:pctTxt(r.v,tot)}));
+   const rc=[...mc.values()].map(h=>({cat:h.cat,itens:h.it.size,v:r2(h.v)})).sort((a,b)=>b.v-a.v).map(r=>({...r,pct:pctTxt(r.v,tot)}));
+   return{cols:[{k:'cat',l:'Categoria'},{k:'grupo',l:'Grupo de materiais'},{k:'itens',l:'Itens diferentes',t:'num'},{k:'req',l:'Requisições',t:'num',semTotal:1},{k:'v',l:'Consumo (custo médio)',t:'moeda'},{k:'pct',l:'% do consumo',...barra('pct')}],
+    rows,total:a08Soma(rows,[{k:'itens'},{k:'v',t:'moeda'}],['itens','v']),extras:[{titulo:'Consumo de cada categoria',cols:[{k:'cat',l:'Categoria'},{k:'itens',l:'Itens diferentes',t:'num'},{k:'v',l:'Consumo (custo médio)',t:'moeda'},{k:'pct',l:'% do consumo'}],rows:rc,total:true,vazio:'Nenhum consumo no período.'}],
+    nota:'Consumo = requisições menos devoluções, pelo custo médio (a mesma conta do "Consumo por setor"; os EPIs têm relatório próprio). Uma requisição pode ter itens de vários grupos, por isso as requisições não se somam no total.'}}),
+  mk('a08_top',per,U=>{const fI=fIU('a08_top',U),fS=fSU('a08_top',U);const R=a08PorItem(U.ini||'',U.fim||'',fI,fS);let ac=0;
+   const rows=R.itens.map((x,k)=>{ac+=x.v;return{pos:k+1,codigo:x.codigo,nome:x.nome,cat:x.cat,q:x.q,un:x.un,n:x.n,v:x.v,_sv:x.sv,pct:pctTxt(x.v,R.total),ac:pctTxt(ac,R.total),obs:x.sv?'sem valor':'',_go:x.item&&x.item.id?'#/almItens/'+x.item.id:''}});
+   const top10=r2(soma(R.itens.slice(0,10),x=>x.v));const PU=a08PorUnidade(R.itens,5);
+   return{cols:[{k:'pos',l:'Posição',v:r=>`<span class="alm08-pos${r.pos<=3&&r.v>0?' top':''}">${esc(r.pos)}º</span>`},{k:'codigo',l:'Código'},{k:'nome',l:'Produto'},{k:'cat',l:'Categoria'},{k:'q',l:'Quantidade',t:'num',semTotal:1},{k:'un',l:'Unidade'},{k:'n',l:'Requisições',t:'num',semTotal:1},svCol('v','Consumo (custo médio)'),{k:'pct',l:'% do consumo',...barra('pct')},{k:'ac',l:'% acumulado'},{k:'obs',l:'Observação'}],
+    rows,total:a08Soma(rows,[{k:'v',t:'moeda'}],['v']),extras:[{tipo:'quadro',titulo:'Destaques',itens:[['Produtos consumidos',String(R.itens.length)],['Consumo total (custo médio)',fMoeda(R.total)],['Os 10 que mais pesam',fMoeda(top10)+' · '+pctTxt(top10,R.total)+' do consumo'],['Consumidos sem valor (fora do total)',String(R.itens.filter(x=>x.sv).length),1]]},
+     {titulo:'Maior quantidade em cada unidade de medida',cols:[{k:'u',l:'Unidade'},{k:'nome',l:'Produto'},{k:'q',l:'Quantidade',t:'num'}],rows:PU.flatMap(g=>g.itens.map(x=>({u:g.u,nome:x.nome,q:x.q}))),total:false,vazio:'Nenhuma retirada no período.',nota:'Cada unidade de medida separada: quantidades de unidades diferentes não se comparam nem se somam.'}],
+    nota:'Do maior para o menor consumo no período (requisições − devoluções pelo custo médio, a mesma conta do "Consumo por item"). O total soma só o valor: quantidades de unidades diferentes não se somam. Toque na linha para abrir o produto.'}},{dicaLinha:'Toque na linha para abrir o produto.'}),
+  mk('a08_parados',[],U=>{const P=a08Parados(a08Dias(U),fIU('a08_parados',U));
+   const rows=P.itens.map(x=>({codigo:x.item.codigo||'',nome:x.item.nome+(x.item.marca?' · '+x.item.marca:''),cat:x.item.categoria||'',grupo:nomeGrupo(x.item.grupoId)||'',saldo:x.saldo,un:x.un,
+    ult:x.sai?fData(x.sai):'nunca saiu (entrou em '+fData(x.ent1||x.ref)+')',dias:x.dias,v:x.valor,_sv:x.sv,obs:x.sv?'sem valor':'',_go:'#/almItens/'+x.id}));
+   return{cols:[{k:'codigo',l:'Código'},{k:'nome',l:'Produto'},{k:'cat',l:'Categoria'},{k:'grupo',l:'Grupo'},{k:'saldo',l:'Saldo',t:'num',semTotal:1},{k:'un',l:'Unidade'},{k:'ult',l:'Última saída'},{k:'dias',l:'Dias sem saída',t:'num',semTotal:1},svCol('v','Valor parado'),{k:'obs',l:'Observação'}],
+    rows,total:a08Soma(rows,[{k:'v',t:'moeda'}],['v']),extras:[{tipo:'quadro',titulo:'Resumo dos materiais parados',itens:[['Critério','sem saída há '+P.dias+' dias ou mais, com saldo'],['Itens parados',String(P.n)],['Valor parado (custo médio)',fMoeda(P.valor)],['Itens parados sem valor (fora do total)',String(P.semValor),1]]}],
+    nota:'Situação de hoje: itens ativos, com saldo, sem nenhuma saída (requisição, EPI, saída por ajuste, perda, pagamento de lenha ou transferência) há '+P.dias+' dias ou mais. Quem nunca saiu conta desde a primeira entrada. Acerto de contagem não conta como saída. Escolha os dias no filtro "Parado há".'}},{dicaLinha:'Toque na linha para abrir o produto.'}),
+  mk('a08_ajper',per,U=>{const rows=a08Ajustes(U.ini||'',U.fim||'',fIU('a08_ajper',U));
+   return{cols:[{k:'tipo',l:'Tipo'},{k:'mot',l:'Motivo'},{k:'n',l:'Lançamentos (linhas)',t:'num'},{k:'prods',l:'Produtos diferentes',t:'num',semTotal:1},{k:'ent',l:'Entrou no estoque',t:'moeda'},{k:'sai',l:'Saiu do estoque',t:'moeda'},{k:'sv',l:'Linhas sem valor',t:'num'}],
+    rows,total:a08Soma(rows,[{k:'n'},{k:'ent',t:'moeda'},{k:'sai',t:'moeda'},{k:'sv'}],['n','ent','sai','sv']),nota:'Ajustes (entrada sem compra e saída por ajuste), acertos de contagem do inventário e ferramentas perdidas ou danificadas, pelos mesmos valores da tela Movimentações: entrada sem compra pelo preço informado (sem preço, pelo custo médio do produto); o resto pelo custo médio. O que entrou e o que saiu ficam em colunas separadas e não se descontam. "Linhas sem valor" = produto sem preço (conta zero).'}})]}
+/* ---------- os 13 relatórios de sempre: só acrescenta leitura (os números das linhas não mudam) ---------- */
+const A08_NOTAS={setor:'Consumo = requisições menos devoluções, pelo custo médio do produto (a devolução entra no período em que foi feita). Os EPIs têm relatório próprio.',
+ maquina:'Só as requisições com máquina, veículo ou forno informado; a mesma conta do "Consumo por setor".',
+ item:'Requisições menos devoluções de cada item, pelo custo médio. O total soma só o valor: quantidades de unidades diferentes não se somam. Toque na linha para abrir o produto.',
+ forn:'Compras = entradas no almoxarifado (valor da nota com o frete). Pago e em aberto: como está hoje no Financeiro.',
+ cat:'Valor de cada linha das compras, com o frete repartido pelo valor das linhas.',
+ cozinha:'Só produtos da categoria Cozinha, pelo tipo da cozinha (mercearia, carnes e outros), com o frete repartido.',
+ epi:'Quantidade de cada EPI entregue a cada funcionário. Unidades diferentes não se somam.',
+ minimo:'Situação de hoje: itens ativos com saldo menor que o mínimo cadastrado. Item sem mínimo cadastrado não aparece.',
+ repor:'Situação de hoje. Ponto de reposição = consumo por dia × prazo de reposição + mínimo. O total soma só o valor estimado (pelo custo médio).',
+ abc:'Consumo dos últimos 12 meses (requisições − devoluções + EPIs) pelo custo médio. Curva A = até 80% do valor, B = até 95%, C = o resto. Com filtro, o % acumulado é dentro do filtro; a letra da curva continua a do estoque inteiro.',
+ grupo:'Situação de hoje. Valor = saldo × custo médio.',
+ saldo:'Situação de hoje. Valor = saldo × custo médio. "sem valor" = o produto ainda não tem preço (nenhuma compra com preço nem custo de referência): conta zero no total até alguém pôr o preço. Toque na linha para abrir o produto.'};
+/* colunas que NÃO entram no Total: quantidades (unidades diferentes), saldos, mínimos, pontos e contagens que se repetiriam */
+const A08_NAO_SOMA={item:['q','n'],epi:['q'],repor:['saldo','ponto','mes','comprar'],abc:['q'],saldo:['saldo']};
+/* o que entra no Total de cada um (só dinheiro e contagens que se somam). A linha vem pronta porque a tela padrão não soma colunas com
+   "médio" no nome, e aqui "Valor (custo médio)" é dinheiro de verdade. Com a pesquisa nos resultados ligada, a linha pronta some (regra da tela padrão). */
+const A08_TOTAL={setor:['n','v'],maquina:['n','v'],item:['v'],forn:['n','v','pago','saldo'],cat:['n','v'],cozinha:['v'],repor:['valor'],abc:['v'],grupo:['n','s','r','v'],saldo:['v']};
+function a08Soma(rows,cols,ks){if(!rows||!rows.length)return null;const o={};
+ ks.forEach(k=>{const c=cols.find(x=>x.k===k);if(!c)return;const v=soma(rows,r=>+r[k]||0);o[k]=c.t==='moeda'?r2(v):r3(v)});return Object.keys(o).length?o:null}
+function a08Leitura(id,R){if(!R||!Array.isArray(R.cols))return R;
+ const ns=A08_NAO_SOMA[id]||[];let cols=R.cols.map(c=>ns.includes(c.k)?{...c,semTotal:1}:c);let rows=R.rows;let extras=R.extras;
+ if(id==='saldo'){rows=rows.map(r=>{const i=ITEM(r._id);const sv=a08Sv(i);return{...r,_sv:sv,obs:sv?'sem valor':'',_go:r._id?'#/almItens/'+r._id:''}});
+  cols=cols.map(c=>c.k==='cm'?{...c,v:r=>r._sv?A08_SV:esc(fMoeda(r.cm))}:c).concat([{k:'obs',l:'Observação'}]);
+  const nsv=rows.filter(r=>r._sv&&r.saldo>0).length;extras=[...(extras||[]),{tipo:'quadro',titulo:'Valor do estoque',itens:[['Produtos ativos',String(rows.length)],['Com saldo',String(rows.filter(r=>r.saldo>0).length)],['Valor em estoque (custo médio)',fMoeda(r2(soma(rows,r=>+r.v||0)))],['Com saldo e sem valor (fora do total)',String(nsv),1]]}]}
+ if(id==='item'){rows=rows.map(r=>{const sv=a08Sv(ITEM(r.k))&&!(Math.abs(+r.v||0)>0.004);return{...r,_sv:sv,obs:sv?'sem valor':'',_go:ITEM(r.k)?'#/almItens/'+r.k:''}});
+  cols=cols.map(c=>c.k==='v'?{...c,v:r=>r._sv?A08_SV:esc(fMoeda(r.v))}:c).concat([{k:'obs',l:'Observação'}])}
+ const total=R.total||(A08_TOTAL[id]?a08Soma(rows,cols,A08_TOTAL[id]):undefined);
+ /* EPIs e abaixo do mínimo: nada a somar (cada linha é um item com a sua unidade); sem isto a soma automática da tela (V51) juntava quantidades de EPIs diferentes */
+ const semT=!total&&['epi','minimo'].includes(id);
+ return{...R,cols,rows,...(extras?{extras}:{}),...(total?{total}:{}),...(semT?{semTotal:true}:{}),nota:R.nota||A08_NOTAS[id]||''}}
+/* ---------- depois que a tela padrão desenhou: indicadores no alto e filtros de categoria, grupo, setor e dias ---------- */
+function a08Indicadores(){const h=hoje(),ini=h.slice(0,8)+'01',ant=a08PerAnt(ini,h);const V=a08ValorEstoque(90);
+ const ca=a08Tot('setor',ini,h,'v'),cb=a08Tot('setor',ant[0],ant[1],'v');
+ return{valor:V.total,comSaldo:V.comSaldo,semValor:V.semValor,parados:{dias:90,n:V.parados.n,valor:V.parados.valor,semValor:V.parados.semValor},
+  consumoMes:ca,consumoAnt:cb,variacao:a08Var(ca,cb).t,periodoAnt:ant,comprasMes:a08Tot('forn',ini,h,'v'),abaixoMin:abaixoMin().length}}
+function a08IndHtml(){let I;try{I=a08Indicadores()}catch(e){console.warn('alm08: indicadores',e);return ''}
+ const card=(ir,per,v,l,s,cls)=>`<div class="alm08-clic${cls?' '+cls:''}" role="button" tabindex="0" data-a08ir="${ir}"${per?` data-a08per="${per}"`:''} title="Abrir o relatório"><b>${esc(v)}</b><span>${esc(l)}</span>${s?`<small>${esc(s)}</small>`:''}</div>`;
+ return `<div class="resumo alm08-ind" role="group" aria-label="Indicadores do estoque">${card('a08_valor','',fMoeda(I.valor),'Valor do estoque',I.comSaldo+' item(ns) com saldo')}
+  ${card('saldo','',String(I.semValor),'Com saldo e sem valor',I.semValor?'fora do valor do estoque: falta o preço':'todos com preço',I.semValor?'alm08-at':'')}
+  ${card('a08_parados','',String(I.parados.n),'Parados há 90 dias ou mais',fMoeda(I.parados.valor)+' parados',I.parados.n?'alm08-at':'')}
+  ${card('a08_comp','mes',fMoeda(I.consumoMes),'Consumo deste mês',I.variacao==='—'?'sem consumo no mês anterior':I.variacao+' sobre o mesmo pedaço do mês anterior')}
+  ${card('forn','mes',fMoeda(I.comprasMes),'Compras deste mês','entradas no almoxarifado')}
+  ${card('minimo','',String(I.abaixoMin),'Abaixo do mínimo',I.abaixoMin?'itens para repor':'nenhum item',I.abaixoMin?'alm08-at':'')}</div>`}
+function a08Abrir(id,per){if(per==='mes'&&typeof periodoRapidoV==='function'){const p=periodoRapidoV('mes');if(p){URAL.rapido='mes';URAL.ini=p[0];URAL.fim=p[1]}}
+ if(typeof window.JB_REL_ABRIR==='function')window.JB_REL_ABRIR('almox',id);else{URAL.id=id;JBNAV.ir('#/almRel')}}
+function a08FiltrosHtml(id){const f=A08_F[id]||[];if(!f.length)return '';const U=URAL;
+ const sel=(k,rot,ops,todos)=>`<select data-a08f="${k}" aria-label="${esc(rot)}" class="alm08-f${U[k]?' on':''}"><option value="">${esc(todos||rot+': todos')}</option>${ops.map(([v,l])=>`<option value="${esc(v)}"${String(U[k]||'')===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
+ const cats=[...new Set(DATA.almItens.map(i=>i.categoria).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const grs=DATA.almGrupos.filter(g=>!U.a08cat||g.categoria===U.a08cat).slice().sort((a,b)=>String(a.categoria+a.nome).localeCompare(String(b.categoria+b.nome),'pt-BR')).map(g=>[g.id,(U.a08cat?'':g.categoria+' › ')+g.nome]);
+ const sets=[...new Set(DATA.almSaidas.map(a08SetorDe))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const h=[];
+ if(f.includes('dias'))h.push(sel('a08dias','Parado há',A08_DIAS,'Parado há: 90 dias ou mais'));
+ if(f.includes('cat'))h.push(sel('a08cat','Categoria',cats.map(c=>[c,c])));
+ if(f.includes('grp'))h.push(sel('a08grp','Grupo',[['-','(sem grupo)'],...grs]));
+ if(f.includes('set'))h.push(sel('a08set','Setor',sets.map(s=>[s,s])));
+ const ativos=f.some(k=>U['a08'+k]);
+ return h.join('')+(ativos?'<button type="button" class="btn min alm08-limpar" data-a08limpar title="Tirar os filtros de categoria, grupo, setor e dias">Limpar filtros</button>':'')}
+function a08DepoisDaTela(c){try{
+ const cab=c.querySelector('.cab');if(cab&&!c.querySelector('.alm08-ind')){const h=a08IndHtml();if(h)cab.insertAdjacentHTML('afterend',h)}
+ c.querySelectorAll('[data-a08ir]').forEach(d=>{const go=()=>a08Abrir(d.dataset.a08ir,d.dataset.a08per||'');d.onclick=go;d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}});
+ const fx=c.querySelector('.relgrid .filtros');if(fx){const h=a08FiltrosHtml(URAL.id);if(h){const sp=[...fx.children].find(x=>x.tagName==='SPAN'&&/flex:\s*1/.test(x.getAttribute('style')||''));
+   const w=document.createElement('span');w.className='alm08-filtros';w.innerHTML=h;if(sp)fx.insertBefore(w,sp);else fx.appendChild(w);
+   /* o rótulo vai para o PDF e a planilha (filtrosTxtRel lê os seletores com data-r): marca os nossos com data-r também, sem o tratamento padrão */
+   w.querySelectorAll('select[data-a08f]').forEach(s=>{s.setAttribute('data-r',s.dataset.a08f);s.onchange=()=>{const k=s.dataset.a08f;URAL[k]=s.value;if(k==='a08cat'&&URAL.a08grp&&URAL.a08grp!=='-'){const g=GRUPO(URAL.a08grp);if(g&&s.value&&g.categoria!==s.value)URAL.a08grp=''}URAL._q='';renderTela()}});
+   const lp=w.querySelector('[data-a08limpar]');if(lp)lp.onclick=()=>{URAL.a08cat='';URAL.a08grp='';URAL.a08set='';URAL.a08dias='';renderTela()}}}
+}catch(e){console.warn('alm08: tela de relatórios',e)}}
+window.ALM08_V263={rota:'#/almRel',rotaES:'#/almRelES',
+ relatorios:()=>[...REL_A,...REL_A08].map(([id,n])=>({id,n,grupo:A08_GRUPO[id]||'',periodo:!REL_SEM_PER.includes(id)&&!['a08_valor','a08_parados'].includes(id),filtros:A08_F[id]||[]})),
+ abrir:a08Abrir,indicadores:a08Indicadores,valorEstoque:a08ValorEstoque,parados:a08Parados,maioresConsumos:a08Maiores,consumoPorItem:a08PorItem,porUnidade:a08PorUnidade,
+ ajustes:a08Ajustes,comparativo:a08Comparativo,periodoAnterior:a08PerAnt,mesmoPeriodoAnoPassado:a08AnoAnt,variacao:a08Var,ultimaSaida:a08UltMov,filtroItem:a08FI,filtroSetor:a08FS,
+ leitura:a08Leitura,notas:A08_NOTAS,grupos:A08_GRUPOS};
 
 /* ================= paletes: cadastro, regras e saldos ================= */
 const PT=id=>DATA.paleteTipos.find(t=>t.id===id);
@@ -27375,6 +27604,32 @@ html.casca2 #conteudo.lc-pg:not(.lc-fab) .resumo.alm07-ind{display:grid}
  .alm07-painel{padding:10px}
  .alm07-emp .btn.min{min-height:36px}
 }
+</style>
+<style id="alm08-estilos">
+/* ===== alm08 (16/12/2026): relatórios e indicadores do almoxarifado · só aparência ===== */
+.alm08-ind .alm08-clic{cursor:pointer;min-width:0}
+.alm08-ind .alm08-clic:hover{border-color:var(--brasa,#D3121C)}
+.alm08-ind .alm08-clic:focus-visible{outline:2px solid var(--brasa,#D3121C);outline-offset:2px}
+.alm08-ind .alm08-clic b{overflow-wrap:anywhere}
+.alm08-ind .alm08-clic small{display:block;font-size:11.6px;color:var(--suave,#5B5B63);margin-top:2px;line-height:1.35;overflow-wrap:anywhere}
+.alm08-ind .alm08-at b{color:#8a5a00}
+html.casca2 #conteudo.lc-pg:not(.lc-fab) .resumo.alm08-ind{display:grid}
+.alm08-filtros{display:contents}
+.alm08-filtros select.on{border-color:var(--brasa,#A3461F);box-shadow:0 0 0 2px rgba(163,70,31,.12)}
+.alm08-limpar{white-space:nowrap}
+.alm08-var{white-space:nowrap;font-variant-numeric:tabular-nums}
+.alm08-var.sobe{color:#8a5a00}
+.alm08-var.desce{color:#16784A}
+.alm08-barra{display:inline-block;width:64px;max-width:40%;height:6px;margin-left:8px;border-radius:999px;background:var(--linha,#E8E1DA);overflow:hidden;vertical-align:middle}
+.alm08-barra>i{display:block;height:100%;border-radius:999px;background:var(--brasa,#A3461F)}
+.alm08-pos{display:inline-grid;place-items:center;min-width:30px;height:22px;padding:0 6px;border-radius:999px;background:var(--fundo2,#FAF8F5);font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}
+.alm08-pos.top{background:var(--brasa-bg,#FBE9E7);color:var(--brasa2,#A3461F)}
+@media (max-width:640px){
+ .resumo.alm08-ind{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .alm08-ind .alm08-clic b{font-size:17px}
+ .alm08-barra{width:40px}
+}
+@media print{.alm08-ind,.alm08-filtros{display:none!important}}
 </style>
 <style id="lanc-ia-estilos">
 /* ===== Lançamento Inteligente por Foto (V65) · só aparência das telas novas ===== */
