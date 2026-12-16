@@ -22734,8 +22734,10 @@ MODS.almItens={titulo:'Itens do almoxarifado',sing:'item',ic:'livro',
   {k:'_repo',l:'Como fica o aviso',t:'html',vivo:1,w2:1,calc:a02HtmlRepo,s:'Reposição'},
   {k:'fornecedorId',l:'Fornecedor habitual',t:'sel',op:()=>optsFornA(),s:'Reposição'},
   {k:'custoRef',l:'Custo de referência',t:'moeda',aj:'Preço aproximado de uma unidade. Só vale enquanto o item não tiver entrada com preço (saldo inicial que veio da contagem).',s:'Reposição'},
-  {k:'ca',l:'Nº do CA (certificado de aprovação)',t:'txt',sh:r=>r.categoria==='EPI',s:'EPI'},
-  {k:'caValidade',l:'Validade do CA',t:'data',sh:r=>r.categoria==='EPI',s:'EPI'},
+  {k:'ca',l:'Nº do CA (certificado de aprovação)',t:'txt',sh:r=>r.categoria==='EPI',aj:'Opcional. Só os números, como está no certificado que acompanha o EPI. Não preencha se não tiver o número em mãos: nada é preenchido sozinho. As entregas antigas não mudam.',s:'EPI'},
+  {k:'caValidade',l:'Validade do CA',t:'data',sh:r=>r.categoria==='EPI',aj:'Opcional. A data de validade que está no certificado. Perto do vencimento o programa lembra no botão PENDÊNCIAS.',s:'EPI'},
+  {k:'_a07epi',l:'CA e entregas deste EPI',t:'html',w2:1,calc:a07HtmlItemEpi,sh:r=>r.categoria==='EPI'&&salvo(r),s:'EPI'},
+  {k:'_a07fer',l:'Empréstimos desta ferramenta',t:'html',w2:1,calc:a07HtmlItemFer,sh:r=>r.categoria==='Ferramentas'&&salvo(r),s:'Ferramenta'},
   {k:'ativo',l:'Situação',t:'sel',req:1,op:OP_ATIVO,aj:'Inativo: some das listas de lançamento. O histórico continua.',s:'Item'},
   {k:'_est',l:'Estoque agora',t:'html',w2:1,calc:htmlEstoqueItem,s:'Estoque'},
   {k:'obs',l:'Observações',t:'area',w2:1,s:'Estoque'},campoQuando],
@@ -22746,7 +22748,8 @@ MODS.almItens={titulo:'Itens do almoxarifado',sing:'item',ic:'livro',
   {k:'_sit',l:'Situação',v:tagIt,o:r=>sitItem(r)}],
  filtros:[{k:'categoria',l:'Categoria',op:CAT_NOMES},{k:'grupoId',l:'Grupo',op:optsGrupos},{k:'_sit',l:'Situação',op:['Com saldo','Sem saldo','Abaixo do mínimo','Inativo'],fn:(r,v)=>sitItem(r)===v},
   {k:'_cad',l:'Cadastro',op:[['semgrupo','Sem grupo'],['semfoto','Sem foto'],['semlocal','Sem local de guarda'],['incompleto','Cadastro incompleto'],['semmin','Sem estoque mínimo'],['rep','Parecem repetidos'],['marcado','Marcados como repetidos']],
-   fn:(r,v)=>v==='semgrupo'?!(r.grupoId&&GRUPO(r.grupoId)):v==='semfoto'?!temFotoI(r):v==='semlocal'?!String(r.local||'').trim():v==='incompleto'?a02Faltas(r).length>0:v==='semmin'?!temMin(r):v==='rep'?a02ParDe(r.id).length>0:v==='marcado'?!!r.duplicadoDe:true}],
+   fn:(r,v)=>v==='semgrupo'?!(r.grupoId&&GRUPO(r.grupoId)):v==='semfoto'?!temFotoI(r):v==='semlocal'?!String(r.local||'').trim():v==='incompleto'?a02Faltas(r).length>0:v==='semmin'?!temMin(r):v==='rep'?a02ParDe(r.id).length>0:v==='marcado'?!!r.duplicadoDe:true},
+  {k:'_ca',l:'CA do EPI',op:[['sem','EPI sem CA'],['vencido','CA vencido'],['vence','CA vence em breve'],['semval','CA sem validade'],['ok','CA em dia']],fn:(r,v)=>r.categoria==='EPI'&&a07SitCA(r).k===v}],
  ordem:['codigo','asc'],semExcluir:true,
  padrao:()=>({categoria:'',grupoId:'',unidade:'unidade',ativo:true,minimo:'',maximo:'',prazoRep:'',custoRef:'',marca:'',refFab:'',especificacao:'',ca:'',caValidade:'',tipoCoz:'',local:'',fornecedorId:''}),
  aoMudar(st,k){fixAtivo(st,k);if(k==='categoria'&&st.categoria==='Cozinha'&&!st.local)st.local='Cozinha';
@@ -22767,6 +22770,7 @@ MODS.almItens={titulo:'Itens do almoxarifado',sing:'item',ic:'livro',
   if(st.duplicadoDe&&st.duplicadoDe===st.id)e.duplicadoDe='O produto não pode ser repetido dele mesmo.';
   if(st.grupoId){const g=GRUPO(st.grupoId);if(g&&st.categoria&&g.categoria!==st.categoria)e.grupoId='Este grupo é da categoria '+g.categoria+'.'}
   const rf=normT(st.refFab);if(rf&&!st.duplicadoDe){const d=DATA.almItens.find(x=>x.id!==st.id&&normT(x.refFab)===rf);if(d)e.refFab='Já existe item com este código: '+rotItem(d)+'.'}
+  if(st.categoria==='EPI'&&a07CaNum(st.ca)&&!a07CaOk(st.ca))e.ca='Use só os números do CA (de 1 a 6 dígitos).';
   if(st.categoria==='EPI'&&st.caValidade&&st.caValidade<hoje())e._aviso='A validade do CA já passou ('+fData(st.caValidade)+'). Salvar assim mesmo?';
   /* alm02: produto NOVO com nome parecido com outro já cadastrado: só avisa (a marca diferente continua sendo produto diferente) */
   if(!Object.keys(e).length&&!e._aviso&&!DATA.almItens.some(x=>x.id===st.id)){const pc=a02ParecidosDe(st);if(pc.length)e._aviso='Já existe cadastro parecido: '+pc.slice(0,3).map(x=>rotItemM(x.i)).join('; ')+'. Confira se não é o mesmo produto. Salvar assim mesmo?'}
@@ -22776,6 +22780,7 @@ MODS.almItens={titulo:'Itens do almoxarifado',sing:'item',ic:'livro',
  preparar(rec,novo){rec.nome=String(rec.nome||'').trim();rec.minimo=rec.minimo===''||rec.minimo==null||isNaN(+rec.minimo)?null:+rec.minimo;rec.ativo=rec.ativo!==false&&rec.ativo!=='false';
   rec.local=a02LocalCanon(rec.local);
   ['maximo','prazoRep','custoRef'].forEach(k=>{rec[k]=rec[k]===''||rec[k]==null||isNaN(+rec[k])?null:+rec[k]});['marca','refFab','especificacao'].forEach(k=>{rec[k]=String(rec[k]||'').trim()});if(!rec.grupoId)rec.grupoId='';
+  if(rec.categoria==='EPI'&&a07CaNum(rec.ca))rec.ca=a07CaNorm(rec.ca);
   if(rec.categoria!=='EPI'){rec.ca='';rec.caValidade=''}if(rec.categoria!=='Cozinha')rec.tipoCoz='';if(!rec.codigo)rec.codigo=proxCodigo(rec.categoria,rec.id)}};
 
 /* ---------- grupos de materiais ---------- */
@@ -23063,6 +23068,7 @@ MODS.almFuncionarios={titulo:'Funcionários do almoxarifado',sing:'funcionário'
   {k:'_u',l:'Última entrega',v:r=>{const u=epiDaPessoa(r).map(x=>String(x.data||'')).sort().pop();return u?esc(fData(u)):'—'},o:r=>epiDaPessoa(r).map(x=>String(x.data||'')).sort().pop()||''},
   {k:'_a',l:'Situação',v:tagAtivo,o:r=>ativo(r)?'Ativo':'Inativo'}],
  filtros:[{k:'setor',l:'Setor',op:()=>[...new Set(DATA.almFuncionarios.map(x=>x.setor).filter(Boolean))].sort()},{k:'_a',l:'Situação',op:['Ativo','Inativo'],fn:(r,v)=>(ativo(r)?'Ativo':'Inativo')===v}],
+ resumo:rows=>a07HtmlFunc(rows),
  ordem:['nome','asc'],
  padrao:()=>({ativo:true,funcao:'',setor:'',obs:''}),
  aoMudar:fixAtivo,
@@ -23078,33 +23084,45 @@ MODS.almEpis={titulo:'Entrega de EPI',sing:'EPI entregue',ic:'escudo',
   {k:'_novoF',l:'Funcionário novo?',t:'html',w2:1,calc:LINK_FUNC_NOVO,s:'Entrega'},
   {k:'itemId',l:'EPI',t:'sel',req:1,op:()=>optsEpi(),w2:1,s:'Entrega'},
   {k:'qtd',l:'Quantidade',t:'num',req:1,s:'Entrega'},
-  {k:'ca',l:'Nº do CA',t:'txt',aj:'Vem do cadastro do EPI.',s:'Entrega'},
+  {k:'ca',l:'Nº do CA',t:'txt',aj:'Opcional. Vem do cadastro do EPI, se ele já tem CA. Se tiver o certificado em mãos, pode digitar ou corrigir aqui (só os números).',s:'Entrega'},
+  {k:'caValidade',l:'Validade do CA',t:'data',aj:'Opcional. Vem do cadastro do EPI. Fica gravada nesta entrega.',s:'Entrega'},
+  {k:'_caSit',l:'Situação do CA',t:'html',vivo:1,w2:1,calc:a07HtmlCaForm,s:'Entrega'},
   {k:'motivo',l:'Motivo',t:'lista',op:['Entrega inicial','Troca por desgaste','Perda','Dano','Reposição','Outro'],s:'Entrega'},
   {k:'entregador',l:'Entregue por',t:'txt',s:'Entrega'},
   {k:'_sal',l:'Saldo',t:'html',vivo:1,w2:1,calc:htmlSaldoLanc('almEpis'),s:'Entrega'},campoQuem,campoQuando],
  cols:[{k:'data',l:'Data',t:'data'},{k:'_f',l:'Funcionário',v:r=>esc(nomeF(r.funcId)||'—'),o:r=>nomeF(r.funcId)},{k:'_i',l:'EPI',v:r=>esc(rotItem(ITEM(r.itemId))),o:r=>nomeItem(ITEM(r.itemId))},
-  {k:'_q',l:'Quantidade',t:'num',v:r=>esc(fQtd(r.qtd)+' '+un((ITEM(r.itemId)||{}).unidade)),o:r=>+r.qtd||0},{k:'ca',l:'CA'},{k:'motivo',l:'Motivo'},{k:'entregador',l:'Entregue por'}],
- filtros:[{k:'data',l:'Data',t:'periodo',campo:'data'},{k:'funcId',l:'Funcionário',op:()=>optsFuncAlm(true)},{k:'itemId',l:'EPI',op:()=>optsEpi()}],
+  {k:'_q',l:'Quantidade',t:'num',v:r=>esc(fQtd(r.qtd)+' '+un((ITEM(r.itemId)||{}).unidade)),o:r=>+r.qtd||0},
+  {k:'ca',l:'CA',v:r=>a07CelCA(r),o:r=>a07CaNum(r.ca)||'sem CA'},{k:'caValidade',l:'Validade do CA',v:r=>r.caValidade?esc(fData(r.caValidade)):'—',o:r=>r.caValidade||''},{k:'motivo',l:'Motivo'},{k:'entregador',l:'Entregue por'}],
+ /* alm07: consultar por EPI (quem recebeu), por funcionário e por período; os atalhos do topo só escolhem o que aparece */
+ resumo:rows=>a07HtmlEpis(rows),
+ filtros:[{k:'data',l:'Data',t:'periodo',campo:'data'},{k:'funcId',l:'Funcionário',op:()=>optsFuncAlm(true)},{k:'itemId',l:'EPI',op:()=>optsEpi()},
+  {k:'_ca',l:'CA na entrega',op:[['sem','Entrega sem CA'],['com','Entrega com CA']],fn:(r,v)=>v==='sem'?!a07CaNum(r.ca):!!a07CaNum(r.ca)}],
  ordem:['data','desc'],excluirLanc:true,
  padrao:()=>({data:hoje(),qtd:1,motivo:'Entrega inicial',entregador:respP(ABA_ALM)}),
- aoMudar(st,k){if(k==='itemId'){const i=ITEM(st.itemId);if(i&&i.ca)st.ca=i.ca}},
+ /* alm07: ao escolher o EPI, o CA e a validade do cadastro dele vêm junto; se o EPI não tem CA, o campo fica vazio (nunca sobra o CA do EPI anterior) */
+ aoMudar(st,k){if(k==='itemId'){const i=ITEM(st.itemId);st.ca=i&&i.ca?i.ca:'';st.caValidade=i&&i.ca&&i.caValidade?i.caValidade:''}},
  validar(st){const e={};if(!(+st.qtd>0))e.qtd='Informe uma quantidade maior que zero.';if(st.data&&st.data>hoje())e.data='A data não pode ser futura.';
   if(+st.qtd>0&&st.itemId){const x=saldoSem(st.itemId,'almEpis',st.id);if(+st.qtd>x.d+1e-9)e.qtd='Maior que o disponível ('+fQtd(x.d)+').'}
   const i=ITEM(st.itemId);if(i&&i.categoria==='EPI'&&i.caValidade&&st.data&&i.caValidade<st.data&&!e.qtd)e._aviso='O CA deste EPI venceu em '+fData(i.caValidade)+'. Entregar assim mesmo?';
+  if(a07CaNum(st.ca)&&!a07CaOk(st.ca))e.ca='Use só os números do CA (de 1 a 6 dígitos).';
   return e},
- preparar(rec){rec.qtd=r3(rec.qtd)}};
+ /* alm07: entrega NOVA sem CA digitado pega o CA e a validade do cadastro do EPI, se existirem (entregas antigas nunca são mexidas) */
+ preparar(rec,novo){rec.qtd=r3(rec.qtd);
+  if(novo){const i=ITEM(rec.itemId);if(a07CaNum(rec.ca))rec.ca=a07CaNorm(rec.ca);
+   else if(i&&a07CaNum(i.ca)){rec.ca=a07CaNorm(i.ca);if(!rec.caValidade&&i.caValidade)rec.caValidade=i.caValidade}}}};
 
 /* ---------- ferramentas emprestadas ---------- */
 const optsFer=m=>optsItens(i=>i.categoria==='Ferramentas',m);
 const sitEmp=r=>r.devData?(r.devEstado==='Boa'||!r.devEstado?'Devolvida':'Devolvida · '+String(r.devEstado).toLowerCase()):(r.previsao&&r.previsao<hoje()?'Atrasada':'Emprestada');
 const COR_EMP={Devolvida:'ok',Atrasada:'pe',Emprestada:'at'};
-const tagEmp=r=>{const s=sitEmp(r);return tag(s,COR_EMP[s]??(/perdida|danificada/.test(s)?'pe':''))};
+const tagEmp=r=>{const s=sitEmp(r);return tag(s,COR_EMP[s]??(/perdida|danificada/.test(s)?'pe':''))+(s==='Atrasada'?`<span class="alm07-s">há ${a07DiasAtraso(r)} ${a07DiasAtraso(r)===1?'dia':'dias'}</span>`:'')};
 MODS.almEmprestimos={titulo:'Ferramentas emprestadas',sing:'empréstimo',ic:'ferramenta',
  desc:'Quem está com cada ferramenta e até quando. Devolução danificada ou perdida baixa o estoque. Passou da previsão sem devolver, aparece como atrasada.',
  fields:[
   {k:'data',l:'Data do empréstimo',t:'data',req:1,s:'Empréstimo'},
-  {k:'previsao',l:'Devolver até',t:'data',req:1,s:'Empréstimo'},
+  {k:'previsao',l:'Devolver até',t:'data',aj:'Opcional. Já vem com 7 dias; apague a data se não houver prazo. Sem prazo a ferramenta nunca aparece como atrasada.',s:'Empréstimo'},
   {k:'itemId',l:'Ferramenta',t:'sel',req:1,op:()=>optsFer(),w2:1,s:'Empréstimo'},
+  {k:'_quemTem',l:'Quem está com ela agora',t:'html',vivo:1,w2:1,calc:a07HtmlQuemTem,s:'Empréstimo'},
   {k:'qtd',l:'Quantidade',t:'num',req:1,s:'Empréstimo'},
   {k:'funcId',l:'Com quem',t:'sel',req:1,op:()=>optsFuncAlm(),aj:'Escolha na lista dos funcionários do almoxarifado.',s:'Empréstimo'},
   {k:'_novoF',l:'Funcionário novo?',t:'html',w2:1,calc:LINK_FUNC_NOVO,s:'Empréstimo'},
@@ -23114,9 +23132,13 @@ MODS.almEmprestimos={titulo:'Ferramentas emprestadas',sing:'empréstimo',ic:'fer
   {k:'devData',l:'Data da devolução',t:'data',sh:r=>salvo(r),aj:'Preencha quando a ferramenta voltar.',s:'Devolução'},
   {k:'devEstado',l:'Estado na devolução',t:'sel',op:['Boa','Danificada','Perdida'],sh:r=>salvo(r),aj:'Danificada ou perdida: sai do estoque.',s:'Devolução'},
   {k:'devObs',l:'Observação da devolução',t:'txt',w2:1,sh:r=>salvo(r),s:'Devolução'},campoQuem,campoQuando],
- cols:[{k:'data',l:'Data',t:'data'},{k:'_i',l:'Ferramenta',v:r=>esc(rotItem(ITEM(r.itemId))),o:r=>nomeItem(ITEM(r.itemId))},{k:'_q',l:'Quantidade',t:'num',v:r=>esc(fQtd(r.qtd)),o:r=>+r.qtd||0},
-  {k:'_f',l:'Com quem',v:r=>esc(nomeF(r.funcId)||'—'),o:r=>nomeF(r.funcId)},{k:'previsao',l:'Devolver até',t:'data'},{k:'devData',l:'Devolvida em',t:'data'},{k:'_s',l:'Situação',v:tagEmp,o:sitEmp}],
- filtros:[{k:'data',l:'Data',t:'periodo',campo:'data'},{k:'_s',l:'Situação',op:['Emprestada','Atrasada','Devolvida'],fn:(r,v)=>sitEmp(r).startsWith(v)},{k:'funcId',l:'Com quem',op:()=>optsFuncAlm(true)}],
+ cols:[{k:'data',l:'Data',t:'data'},{k:'_i',l:'Ferramenta',v:r=>a07CelFer(r),o:r=>nomeItem(ITEM(r.itemId))},{k:'_q',l:'Quantidade',t:'num',v:r=>esc(fQtd(r.qtd)),o:r=>+r.qtd||0},
+  {k:'_f',l:'Com quem',v:r=>esc(nomeF(r.funcId)||'—'),o:r=>nomeF(r.funcId)},{k:'previsao',l:'Devolver até',v:r=>r.previsao?esc(fData(r.previsao)):(r.devData?'—':'<span class="alm07-s">sem prazo</span>'),o:r=>r.previsao||''},{k:'devData',l:'Devolvida em',t:'data'},{k:'_s',l:'Situação',v:r=>tagEmp(r)+a07CelEstado(r),o:sitEmp}],
+ /* alm07: quem está com cada ferramenta, atrasadas, perdidas e danificadas; histórico por ferramenta e por pessoa (os atalhos só escolhem o que aparece) */
+ resumo:rows=>a07HtmlEmp(rows),
+ filtros:[{k:'data',l:'Data',t:'periodo',campo:'data'},{k:'_s',l:'Situação',op:[['Com alguém agora','Com alguém agora (todas)'],['Emprestada','Emprestada (no prazo)'],'Atrasada','Devolvida',['Danificada','Devolvida danificada'],['Perdida','Perdida na devolução']],
+   fn:(r,v)=>v==='Com alguém agora'?!r.devData:v==='Danificada'||v==='Perdida'?(!!r.devData&&r.devEstado===v):sitEmp(r).startsWith(v)},
+  {k:'itemId',l:'Ferramenta',op:()=>optsFer()},{k:'funcId',l:'Com quem',op:()=>optsFuncAlm(true)}],
  ordem:['data','desc'],excluirLanc:true,
  padrao:()=>({data:hoje(),previsao:addDias(hoje(),7),qtd:1,devData:'',devEstado:'',devObs:''}),
  aoMudar(st,k){if(k==='funcId'&&!st.setor)st.setor=setorF(st.funcId)||'';if(k==='devData'&&st.devData&&!st.devEstado)st.devEstado='Boa'},
@@ -23128,6 +23150,189 @@ MODS.almEmprestimos={titulo:'Ferramentas emprestadas',sing:'empréstimo',ic:'fer
   if(!st.devData&&st.devEstado)e.devData='Informe a data da devolução.';
   return e},
  preparar(rec){rec.qtd=r3(rec.qtd);if(!rec.devData){rec.devData='';rec.devEstado='';rec.devObs=rec.devObs||''}}};
+
+/* ================= alm07 (15/12/2026): EPIs (CA e validade, quem recebeu) e ferramentas emprestadas (quem está com cada uma, atraso, perdas) =================
+   Tudo aqui só LÊ os registros que já existem (almEpis, almEmprestimos, almItens) e mostra de outro jeito, mais as duas ações de gravar que a pessoa pede
+   (informar o CA de um EPI e registrar a devolução). Nada muda o cálculo de saldo (calcAlm): emprestar só reduz o "disponível"; perdida e danificada
+   baixam o saldo uma vez, na devolução. Nunca se inventa CA nem validade: só aparece o que está cadastrado e o que falta. */
+const A07_DIAS_CA=30;                         /* "CA perto de vencer": quantos dias antes de vencer o programa lembra */
+const A07S={ca:false,caF:'',agrup:'',fer:'fer'};
+const a07Dias=(a,b)=>Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/864e5);
+const a07CaNum=v=>String(v==null?'':v).trim();
+/* "CA 12345", "C.A. 12.345" e "nº 12345" viram 12345; o que não for número fica como foi digitado (e a tela avisa) */
+function a07CaNorm(v){const t=a07CaNum(v);if(!t)return '';const d=t.replace(/^(c\.?\s*a\.?|n[º°o]\.?)\s*/i,'').replace(/[\s.\-]/g,'');return /^\d{1,6}$/.test(d)?d:t}
+const a07CaOk=v=>{const t=a07CaNum(v);return !t||/^\d{1,6}$/.test(a07CaNorm(t))};
+/* situação do CA de um EPI cadastrado: sem (não tem número), vencido, vence (até A07_DIAS_CA dias), semval (tem número, sem validade) ou ok */
+function a07SitCA(i,ref){ref=ref||hoje();const ca=a07CaNum(i&&i.ca),v=(i&&i.caValidade)||'';
+ if(v&&v<ref){const d=a07Dias(ref,v);return{k:'vencido',t:'CA vencido há '+(-d)+(d===-1?' dia':' dias'),cls:'pe',dias:d}}
+ if(!ca)return{k:'sem',t:'Sem CA',cls:'at',dias:null};
+ if(!v)return{k:'semval',t:'CA sem validade',cls:'in',dias:null};
+ const d=a07Dias(ref,v);
+ if(d<=A07_DIAS_CA)return{k:'vence',t:d===0?'CA vence hoje':'CA vence em '+d+(d===1?' dia':' dias'),cls:'at',dias:d};
+ return{k:'ok',t:'CA em dia',cls:'ok',dias:d}}
+const a07EntregasOk=()=>DATA.almEpis.filter(x=>x&&!x.cancelado);
+/* EPIs em uso: ativos, com saldo ou que já foram entregues (EPI parado e sem estoque não vira lembrete) */
+const a07EpiEmUso=i=>ativo(i)&&i.categoria==='EPI'&&!i.duplicadoDe&&(estI(i.id).saldo>0||a07EntregasOk().some(x=>x.itemId===i.id));
+function a07ResumoCA(){const U=DATA.almItens.filter(a07EpiEmUso);const g={sem:[],semval:[],vencido:[],vence:[],ok:[]};U.forEach(i=>{g[a07SitCA(i).k].push(i)});
+ const E=a07EntregasOk();return{total:U.length,...g,entregas:E.length,entregasSemCA:E.filter(x=>!a07CaNum(x.ca)).length,diasAvisoCA:A07_DIAS_CA}}
+function a07PessoaPessoal(id){const f=id&&typeof F==='function'?F(id):null;return f&&f.nome?{id:f.id,nome:f.nome,funcao:f.cargo||f.funcao||'',setor:f.setor||f.departamento||'',_pessoal:true}:null}
+const a07LinkPessoa=id=>{const n=nomeF(id)||'—';return (PESSOA(id)||a07PessoaPessoal(id))?`<a href="#/almFicha/${esc(id)}"><b>${esc(n)}</b></a>`:`<b>${esc(n)}</b>`};
+const a07Atrasado=r=>!!r&&!r.devData&&!!r.previsao&&r.previsao<hoje();
+const a07DiasAtraso=r=>a07Atrasado(r)?a07Dias(r.previsao,hoje()):0;
+const a07TagSit=s=>tag(s.t,s.cls);
+/* células das listas */
+function a07CelCA(r){const ca=a07CaNum(r.ca);if(ca)return esc(ca);const i=ITEM(r.itemId);return tag('sem CA','at')+(i&&a07CaNum(i.ca)?`<span class="alm07-s">no cadastro hoje: ${esc(i.ca)}</span>`:'')}
+function a07CelFer(r){const i=ITEM(r.itemId);const sub=i?[i.local,i.especificacao].filter(Boolean).join(' · '):'';return esc(rotItem(i))+(sub?`<span class="alm07-s">${esc(sub)}</span>`:'')}
+function a07CelEstado(r){return r.devData&&(r.devEstado==='Danificada'||r.devEstado==='Perdida')&&r.devObs?`<span class="alm07-s">${esc(r.devObs)}</span>`:''}
+/* aviso dentro do formulário de entrega de EPI */
+function a07HtmlCaForm(r){const i=ITEM(r.itemId);if(!i)return '<span class="ajuda">Escolha o EPI para ver a situação do CA.</span>';const s=a07SitCA(i);
+ const tx={sem:'Este EPI ainda não tem número de CA cadastrado. Pode entregar assim mesmo: a entrega fica sem CA. Se tiver o certificado em mãos, digite o número acima.',semval:'O CA está cadastrado, mas sem a data de validade.',vencido:'A validade do CA cadastrado já passou. O programa vai perguntar se você quer entregar assim mesmo.',vence:'O CA está perto de vencer.',ok:'O CA do cadastro está em dia.'}[s.k];
+ return `${a07TagSit(s)} <span class="ajuda">${esc(tx)}</span>`}
+/* no formulário do empréstimo: quem já está com a ferramenta escolhida */
+function a07HtmlQuemTem(r){const i=ITEM(r.itemId);if(!i)return '<span class="ajuda">Escolha a ferramenta para ver quem está com ela.</span>';
+ const ab=DATA.almEmprestimos.filter(x=>x.itemId===i.id&&!x.devData&&x.id!==r.id);const e=estI(i.id);
+ return (ab.length?ab.map(x=>`<b>${esc(nomeF(x.funcId)||'—')}</b> (${esc(fQtd(x.qtd))}${x.previsao?', até '+esc(fData(x.previsao)):', sem prazo'}${a07Atrasado(x)?', atrasada':''})`).join(' · '):'Ninguém está com ela agora.')+` <span class="ajuda">No estoque: ${esc(fQtd(e.saldo))} ${esc(un(i.unidade))}; disponível para emprestar: ${esc(fQtd(Math.max(0,e.disp)))}.</span>`}
+/* no cadastro do EPI: situação do CA e quantas entregas */
+function a07HtmlItemEpi(r){const i=ITEM(r.id)||r;const s=a07SitCA(i);const E=a07EntregasOk().filter(x=>x.itemId===i.id);const pes=new Set(E.map(x=>x.funcId));
+ return `<div class="alm07-lig"><div>${a07TagSit(s)}${a07CaNum(i.ca)?' CA '+esc(i.ca):''}${i.caValidade?' · validade '+esc(fData(i.caValidade)):''}</div>
+  <div>${E.length?`Entregue ${esc(String(E.length))} ${E.length===1?'vez':'vezes'} a ${esc(String(pes.size))} ${pes.size===1?'funcionário':'funcionários'} (${esc(fQtd(soma(E,x=>+x.qtd||0)))} ${esc(un(i.unidade))}). ${E.some(x=>!a07CaNum(x.ca))?E.filter(x=>!a07CaNum(x.ca)).length+' sem CA na entrega.':''}`:'Ainda não foi entregue a ninguém.'}</div>
+  ${E.length?`<div><a href="javascript:void 0" onclick="ALM07_V263.abrirQuemRecebeu('${esc(i.id)}')">Ver quem recebeu este EPI</a></div>`:''}</div>`}
+function a07HtmlItemFer(r){const i=ITEM(r.id)||r;const L=DATA.almEmprestimos.filter(x=>x.itemId===i.id);const ab=L.filter(x=>!x.devData);const pd=L.filter(x=>x.devData&&(x.devEstado==='Danificada'||x.devEstado==='Perdida'));
+ return `<div class="alm07-lig"><div>${ab.length?'Com alguém agora: '+ab.map(x=>`<b>${esc(nomeF(x.funcId)||'—')}</b> (${esc(fQtd(x.qtd))}${x.previsao?', até '+esc(fData(x.previsao)):', sem prazo'}${a07Atrasado(x)?', atrasada':''})`).join(' · '):L.length?'Nenhuma está emprestada agora.':'Nunca foi emprestada.'}</div>
+  ${L.length?`<div>${esc(String(L.length))} ${L.length===1?'empréstimo':'empréstimos'} no histórico${pd.length?' · '+pd.filter(x=>x.devEstado==='Perdida').length+' perdida(s), '+pd.filter(x=>x.devEstado==='Danificada').length+' danificada(s) na devolução (saíram do estoque)':''}.</div><div><a href="javascript:void 0" onclick="ALM07_V263.abrirHistoricoFerramenta('${esc(i.id)}')">Ver o histórico desta ferramenta</a></div>`:''}</div>`}
+/* agrupa entregas de EPI por funcionário ('func') ou por EPI ('item'), com a outra ponta listada */
+function a07Agrupa(rows,por){const m=new Map();
+ rows.filter(x=>x&&!x.cancelado).forEach(x=>{const k=por==='func'?x.funcId:x.itemId;let g=m.get(k);if(!g){g={id:k,qtd:0,n:0,prim:'',ult:'',cas:new Set(),sem:0,outros:new Map()};m.set(k,g)}
+  g.qtd=r3(g.qtd+(+x.qtd||0));g.n++;const d=String(x.data||'');if(!g.prim||d<g.prim)g.prim=d;if(d>g.ult)g.ult=d;
+  const ca=a07CaNum(x.ca);if(ca)g.cas.add(ca);else g.sem++;
+  const o=por==='func'?nomeItem(ITEM(x.itemId)):(nomeF(x.funcId)||'—');g.outros.set(o,r3((g.outros.get(o)||0)+(+x.qtd||0)))});
+ return [...m.values()].map(g=>({...g,nome:por==='func'?(nomeF(g.id)||'—'):rotItem(ITEM(g.id)),cas:[...g.cas],outrosTxt:[...g.outros.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,q])=>n+' ('+fQtd(q)+')').join('; ')+(g.outros.size>5?' e mais '+(g.outros.size-5):'')}))
+  .sort((a,b)=>b.ult.localeCompare(a.ult)||b.qtd-a.qtd)}
+function a07FiltraEntregas(o){o=o||{};return a07EntregasOk().filter(x=>(!o.itemId||x.itemId===o.itemId)&&(!o.funcId||x.funcId===o.funcId)&&(!o.de||String(x.data||'')>=o.de)&&(!o.ate||String(x.data||'')<=o.ate))}
+/* consultas prontas (também para o menu): quem recebeu este EPI / o que este funcionário recebeu */
+const a07QuemRecebeu=(itemId,o)=>a07Agrupa(a07FiltraEntregas({...o,itemId}),'func');
+const a07OQueRecebeu=(funcId,o)=>a07Agrupa(a07FiltraEntregas({...o,funcId}),'item');
+const a07CaTxt=g=>(g.cas.length?esc(g.cas.join(', ')):'')+(g.sem?`<span class="alm07-s">${g.sem===g.n?'sem CA em todas as entregas':'sem CA em '+g.sem+(g.sem===1?' entrega':' entregas')}</span>`:'');
+/* ----- tela EPIs: atalhos, situação do CA de cada EPI e quem recebeu ----- */
+function a07HtmlEpis(rows){const st=ui('almEpis');const R=a07ResumoCA();
+ const bc=(n,l,sub,acao,on,tt)=>`<div class="alm07-clic${on?' on':''}" role="button" tabindex="0" aria-pressed="${!!on}" data-a07="${esc(acao)}" title="${esc(tt||'')}"><b>${esc(String(n))}</b><span>${esc(l)}</span>${sub?`<small>${esc(sub)}</small>`:''}</div>`;
+ const caOn=k=>A07S.ca&&A07S.caF===k;const L=[];
+ L.push(bc(R.sem.length,'EPIs sem CA cadastrado','de '+R.total+(R.total===1?' EPI em uso':' EPIs em uso'),'ca|sem',caOn('sem'),'Tocar para ver quais EPIs estão sem o número do CA'));
+ if(R.vencido.length)L.push(bc(R.vencido.length,'CA vencido','','ca|vencido',caOn('vencido'),'Tocar para ver os EPIs com o CA vencido'));
+ if(R.vence.length)L.push(bc(R.vence.length,'CA perto de vencer','nos próximos '+A07_DIAS_CA+' dias','ca|vence',caOn('vence'),'Tocar para ver os EPIs com o CA perto de vencer'));
+ L.push(bc(R.entregasSemCA,'Entregas sem CA registrado','de '+R.entregas+(R.entregas===1?' entrega':' entregas'),'f|_ca|sem',st.f._ca==='sem','Tocar para ver só as entregas feitas sem número de CA'));
+ L.push(bc(R.total,'Todos os EPIs e o CA de cada um','','ca|',caOn(''),'Tocar para abrir a situação do CA de cada EPI'));
+ let html=`<div class="resumo alm07-ind" aria-label="Atalhos para consultar os EPIs">${L.join('')}</div>`;
+ /* situação do CA de cada EPI */
+ if(A07S.ca){const ord={vencido:0,sem:1,vence:2,semval:3,ok:4};
+  let U=DATA.almItens.filter(a07EpiEmUso).map(i=>({i,s:a07SitCA(i)}));if(A07S.caF)U=U.filter(x=>x.s.k===A07S.caF);
+  U.sort((a,b)=>ord[a.s.k]-ord[b.s.k]||String(a.i.nome).localeCompare(String(b.i.nome),'pt-BR'));
+  const ed=pode('almItens','e');
+  html+=`<div class="alm07-painel"><div class="alm07-ph"><b>${A07S.caF?esc({sem:'EPIs sem CA cadastrado',vencido:'EPIs com o CA vencido',vence:'EPIs com o CA perto de vencer'}[A07S.caF]||'EPIs'):'Situação do CA de cada EPI'}</b><button type="button" class="btn min" data-a07="ca|fechar">Fechar</button></div>
+   <p class="ajuda alm07-nota">Só aparecem EPIs que têm estoque ou que já foram entregues. O número e a validade vêm do cadastro do EPI; só digite o que está no certificado. Quem já recebeu o EPI antes de o CA ser informado continua como estava.</p>
+   ${U.length?`<div class="tabwrap"><table class="tbl cartao sem-cartoes alm07-tbl"><thead><tr><th>EPI</th><th>Nº do CA</th><th>Validade</th><th>Situação</th><th class="num">No estoque</th><th>Entregas</th><th></th></tr></thead><tbody>${U.map(({i,s})=>{const E=a07EntregasOk().filter(x=>x.itemId===i.id);const pes=new Set(E.map(x=>x.funcId));
+    return `<tr class="${s.k==='vencido'?'alm07-r-atr':''}">${td('EPI',`<b>${esc(rotItem(i))}</b>`)}${td('Nº do CA',a07CaNum(i.ca)?esc(i.ca):'—')}${td('Validade',i.caValidade?esc(fData(i.caValidade)):'—')}${td('Situação',a07TagSit(s))}${td('No estoque',esc(fQtd(estI(i.id).saldo)+' '+un(i.unidade)),1)}${td('Entregas',E.length?esc(E.length+(E.length===1?' entrega a ':' entregas a ')+pes.size+(pes.size===1?' pessoa':' pessoas')):'nenhuma')}
+     ${td('Ações',`<span class="alm07-ac">${ed?`<button type="button" class="btn min" data-a07="informar|${esc(i.id)}">${a07CaNum(i.ca)||i.caValidade?'Corrigir CA':'Informar CA'}</button>`:''}${E.length?`<button type="button" class="btn min" data-a07="quem|${esc(i.id)}">Quem recebeu</button>`:''}</span>`)}</tr>`}).join('')}</tbody></table></div>`:'<p class="ajuda">Nenhum EPI nesta situação.</p>'}</div>`}
+ /* quem recebeu */
+ const f=st.f;const modo=f.itemId?'func':f.funcId?'item':A07S.agrup==='epi'?'item':A07S.agrup==='func'?'func':'';
+ const ab=(k,l)=>`<button type="button" class="btn min${A07S.agrup===k&&!f.itemId&&!f.funcId?' pri':''}" data-a07="ag|${k}">${esc(l)}</button>`;
+ html+=`<div class="alm07-modos"><span class="ajuda">Consultar:</span>${ab('epi','Quem recebeu cada EPI')}${ab('func','O que cada funcionário recebeu')}<span class="ajuda">ou escolha um EPI, um funcionário e as datas nos filtros abaixo.</span></div>`;
+ if(modo){const g=a07Agrupa(rows,modo);const outros=!f.itemId&&!f.funcId;
+  const tit=f.itemId?'Quem recebeu '+nomeItem(ITEM(f.itemId)):f.funcId?'O que '+(nomeF(f.funcId)||'o funcionário')+' recebeu':modo==='item'?'Quem recebeu cada EPI':'O que cada funcionário recebeu';
+  const per=(f.data_de||f.data_ate)?' · período: '+(f.data_de?fData(f.data_de):'início')+' a '+(f.data_ate?fData(f.data_ate):'hoje'):'';
+  html+=`<div class="alm07-painel"><div class="alm07-ph"><b>${esc(tit)}</b><span class="ajuda">${g.length} ${modo==='func'?(g.length===1?'funcionário':'funcionários'):(g.length===1?'EPI':'EPIs')}${esc(per)}</span><button type="button" class="btn min" data-a07="exp|${modo}${outros?'|1':''}">${ic('baixar')}Exportar</button></div>
+   ${g.length?`<div class="tabwrap"><table class="tbl cartao sem-cartoes alm07-tbl"><thead><tr><th>${modo==='func'?'Funcionário':'EPI'}</th><th class="num">Quantidade</th><th class="num">Entregas</th><th>Primeira</th><th>Última</th><th>CA nas entregas</th>${outros?`<th>${modo==='func'?'O que recebeu':'Quem recebeu'}</th>`:''}</tr></thead><tbody>${g.map(x=>`<tr>${td(modo==='func'?'Funcionário':'EPI',modo==='func'?a07LinkPessoa(x.id):`<b>${esc(x.nome)}</b>`)}${td('Quantidade',esc(fQtd(x.qtd)),1)}${td('Entregas',esc(String(x.n)),1)}${td('Primeira',esc(fData(x.prim)))}${td('Última',esc(fData(x.ult)))}${td('CA nas entregas',a07CaTxt(x)||'—')}${outros?td(modo==='func'?'O que recebeu':'Quem recebeu',esc(x.outrosTxt)):''}</tr>`).join('')}</tbody></table></div>`:'<p class="ajuda">Nenhuma entrega com estes filtros.</p>'}</div>`;
+  A07S.ult={modo,g,tit,per}}
+ return html}
+/* ----- tela Ferramentas emprestadas ----- */
+function a07LinhaEmp(x,btn){const at=a07Atrasado(x);return `<div class="alm07-emp${at?' atr':''}">${a07LinkPessoa(x.funcId)} <span>${esc(fQtd(x.qtd))} un · desde ${esc(fData(x.data))} · ${x.previsao?'até '+esc(fData(x.previsao)):'sem prazo'}</span>${at?` <span class="tag pe">atrasada há ${a07DiasAtraso(x)} ${a07DiasAtraso(x)===1?'dia':'dias'}</span>`:''} <a href="#/almEmprestimos/${esc(x.id)}" class="alm07-ab">abrir</a>${btn&&pode('almEmprestimos','e')?` <button type="button" class="btn min" data-a07e="devolver|${esc(x.id)}">Devolver</button>`:''}</div>`}
+function a07HtmlEmp(rows){if(!DATA.almEmprestimos.length)return '';const st=ui('almEmprestimos');const all=DATA.almEmprestimos;const ab=all.filter(x=>!x.devData);const atr=ab.filter(a07Atrasado);
+ const dev=all.filter(x=>x.devData);const dan=dev.filter(x=>x.devEstado==='Danificada'),per=dev.filter(x=>x.devEstado==='Perdida');
+ const bc=(n,l,sub,v,tt)=>`<div class="alm07-clic${st.f._s===v?' on':''}" role="button" tabindex="0" aria-pressed="${st.f._s===v}" data-a07e="s|${esc(v)}" title="${esc(tt)}"><b>${esc(String(n))}</b><span>${esc(l)}</span>${sub?`<small>${esc(sub)}</small>`:''}</div>`;
+ const L=[bc(ab.length,'Com alguém agora',fQtd(soma(ab,x=>+x.qtd||0))+' un emprestadas','Com alguém agora','Tocar para ver só o que está emprestado agora')];
+ if(atr.length)L.push(bc(atr.length,'Devolução atrasada','passou do prazo','Atrasada','Tocar para ver só as atrasadas'));
+ L.push(bc(dev.length,'Já devolvidas','','Devolvida','Tocar para ver as devolvidas'));
+ if(dan.length)L.push(bc(dan.length,'Devolvidas danificadas','saíram do estoque','Danificada','Tocar para ver as devolvidas danificadas'));
+ if(per.length)L.push(bc(per.length,'Perdidas','saíram do estoque','Perdida','Tocar para ver as perdidas'));
+ let html=`<div class="resumo alm07-ind" aria-label="Atalhos para consultar as ferramentas emprestadas">${L.join('')}</div>`;
+ const mb=(k,l)=>`<button type="button" class="btn min${A07S.fer===k?' pri':''}" data-a07e="ver|${k}">${esc(l)}</button>`;
+ html+=`<div class="alm07-painel"><div class="alm07-ph"><b>Quem está com cada ferramenta agora</b><span>${mb('fer','Por ferramenta')}${mb('pes','Por pessoa')}</span></div>`;
+ if(!ab.length)html+='<p class="ajuda">Nenhuma ferramenta está emprestada agora.</p>';
+ else if(A07S.fer==='fer'){const m=new Map();ab.forEach(x=>{(m.get(x.itemId)||m.set(x.itemId,[]).get(x.itemId)).push(x)});
+  html+=`<div class="tabwrap"><table class="tbl cartao sem-cartoes alm07-tbl"><thead><tr><th>Ferramenta</th><th>Com quem</th><th class="num">Emprestadas</th><th class="num">Disponível</th></tr></thead><tbody>${[...m.entries()].sort((a,b)=>nomeItem(ITEM(a[0])).localeCompare(nomeItem(ITEM(b[0])),'pt-BR')).map(([id,xs])=>{const e=estI(id);return `<tr>${td('Ferramenta',`<b>${esc(rotItem(ITEM(id)))}</b>`)}${td('Com quem',xs.slice().sort((a,b)=>String(a.previsao||'9999').localeCompare(String(b.previsao||'9999'))).map(x=>a07LinhaEmp(x,1)).join(''))}${td('Emprestadas',esc(fQtd(soma(xs,x=>+x.qtd||0))),1)}${td('Disponível',esc(fQtd(Math.max(0,e.disp))+' de '+fQtd(e.saldo)),1)}</tr>`}).join('')}</tbody></table></div>`}
+ else{const m=new Map();ab.forEach(x=>{(m.get(x.funcId)||m.set(x.funcId,[]).get(x.funcId)).push(x)});
+  html+=`<div class="tabwrap"><table class="tbl cartao sem-cartoes alm07-tbl"><thead><tr><th>Pessoa</th><th>Ferramentas que estão com ela</th></tr></thead><tbody>${[...m.entries()].sort((a,b)=>(nomeF(a[0])||'').localeCompare(nomeF(b[0])||'','pt-BR')).map(([id,xs])=>`<tr>${td('Pessoa',a07LinkPessoa(id))}${td('Ferramentas',xs.map(x=>`<div class="alm07-emp${a07Atrasado(x)?' atr':''}"><b>${esc(nomeItem(ITEM(x.itemId)))}</b> <span>${esc(fQtd(x.qtd))} un · ${x.previsao?'até '+esc(fData(x.previsao)):'sem prazo'}</span>${a07Atrasado(x)?` <span class="tag pe">atrasada há ${a07DiasAtraso(x)} ${a07DiasAtraso(x)===1?'dia':'dias'}</span>`:''} <a href="#/almEmprestimos/${esc(x.id)}" class="alm07-ab">abrir</a>${pode('almEmprestimos','e')?` <button type="button" class="btn min" data-a07e="devolver|${esc(x.id)}">Devolver</button>`:''}</div>`).join(''))}</tr>`).join('')}</tbody></table></div>`}
+ html+='</div>';
+ const f=st.f;
+ if(f.itemId||f.funcId){const a=rows.filter(x=>!x.devData).length,b=rows.filter(x=>x.devData&&(x.devEstado==='Boa'||!x.devEstado)).length;
+  html+=`<p class="alm07-hist"><b>Histórico de ${esc(f.itemId?nomeItem(ITEM(f.itemId)):(nomeF(f.funcId)||'—'))}${f.itemId&&f.funcId?' com '+esc(nomeF(f.funcId)||'—'):''}:</b> ${rows.length} ${rows.length===1?'empréstimo':'empréstimos'} · ${a} com alguém agora · ${b} devolvidos em boa condição · ${rows.filter(x=>x.devEstado==='Danificada'&&x.devData).length} danificados · ${rows.filter(x=>x.devEstado==='Perdida'&&x.devData).length} perdidos.</p>`}
+ return html}
+/* ----- funcionários: quem recebeu EPI ou ferramenta mas só está no cadastro do Pessoal ----- */
+function a07HtmlFunc(rows){const ids=new Set([...DATA.almEpis.map(x=>x.funcId),...DATA.almEmprestimos.map(x=>x.funcId)].filter(Boolean));
+ const fora=[...ids].filter(id=>!PESSOA(id)&&a07PessoaPessoal(id));
+ const comFer=DATA.almFuncionarios.filter(x=>DATA.almEmprestimos.some(e=>e.funcId===x.id&&!e.devData)).length;
+ const b=(v,l)=>`<div><b>${v}</b><span>${l}</span></div>`;
+ return `<div class="resumo">${b(rows.length,'Funcionários no filtro')}${b(rows.filter(r=>epiDaPessoa(r).length).length,'Já receberam EPI')}${b(comFer,'Com ferramenta emprestada agora')}</div>`+
+  (fora.length?`<p class="ajuda alm07-nota">${fora.length} ${fora.length===1?'pessoa recebeu':'pessoas receberam'} EPI ou ferramenta pelo cadastro do Pessoal e não está${fora.length===1?'':'o'} nesta lista: ${fora.map(id=>`<a href="#/almFicha/${esc(id)}">${esc(nomeF(id))}</a>`).join(', ')}. A ficha abre normalmente.</p>`:'')}
+/* ----- gravar: informar o CA de um EPI, registrar devolução ----- */
+function a07ModalCA(id){const i=ITEM(id);if(!i||i.categoria!=='EPI')return;
+ if(!pode('almItens','e')){toast('Seu perfil não altera o cadastro dos produtos.','erro');return}
+ modalPr('CA de '+nomeItem(i),`<p class="ajuda" style="margin:0 0 10px">Digite só o que está no certificado de aprovação que acompanha o EPI. Os dois campos são opcionais, e nada é preenchido sozinho. As entregas já lançadas não mudam; as próximas já saem com este CA.</p>
+  ${H.campoM('a07ca','Nº do CA',`<input id="a07ca" inputmode="numeric" autocomplete="off" value="${esc(i.ca||'')}"><span class="ajuda">Só os números. Deixe em branco se ainda não tiver.</span>`)}
+  ${H.campoM('a07cv','Validade do CA',`<input id="a07cv" type="date" value="${esc(i.caValidade||'')}"><span class="ajuda">A data de validade do certificado. Deixe em branco se não souber.</span>`)}`,'Salvar CA',async v=>{
+  const caT=String(H.valM(v,'a07ca')||'').trim(),val=String(H.valM(v,'a07cv')||'').trim();
+  if(caT&&!a07CaOk(caT)){toast('Use só os números do CA (de 1 a 6 dígitos).','erro');return false}
+  const ca=a07CaNorm(caT);
+  if(ca===a07CaNum(i.ca)&&val===(i.caValidade||'')){toast('Nada mudou.','aviso');return}
+  if(val&&val<hoje()&&!await confirmar('Esse CA já venceu','A validade informada ('+fData(val)+') já passou. Salvar assim mesmo?',{ok:'Salvar assim mesmo'}))return false;
+  const ant=clone(i);try{await gravarRegistro('almItens',{...clone(i),ca,caValidade:val},ant,false)}catch(err){toast(err&&err.message||msgFalhaSalvar(err),'erro');return false}
+  toast(ca||val?'CA do EPI salvo.':'CA do EPI apagado.','ok')})}
+function a07ModalDevolver(id){const x=DATA.almEmprestimos.find(e=>e.id===id);if(!x||x.devData)return;
+ if(!pode('almEmprestimos','e')){toast('Seu perfil não registra devolução.','erro');return}
+ modalPr('Devolução de '+nomeItem(ITEM(x.itemId)),`<p class="ajuda" style="margin:0 0 10px">${esc(nomeF(x.funcId)||'—')} está com ${esc(fQtd(x.qtd))} desde ${esc(fData(x.data))}. Se voltar danificada ou se for dada como perdida, ela <b>sai do estoque</b>; boa, volta a ficar disponível.</p>
+  ${H.campoM('a07dd','Data da devolução<i> *</i>',`<input id="a07dd" type="date" min="${esc(x.data||'')}" max="${hoje()}" value="${hoje()}">`)}
+  ${H.campoM('a07de','Estado<i> *</i>',`<select id="a07de"><option value="Boa">Boa</option><option value="Danificada">Danificada</option><option value="Perdida">Perdida</option></select>`)}
+  ${H.campoM('a07do','Observação',`<input id="a07do" autocomplete="off"><span class="ajuda">Opcional. Ex.: o que aconteceu com a ferramenta.</span>`)}`,'Registrar devolução',async v=>{
+  const n={...clone(x),devData:String(H.valM(v,'a07dd')||''),devEstado:String(H.valM(v,'a07de')||''),devObs:String(H.valM(v,'a07do')||'').trim()};
+  const r=conferirRegistro('almEmprestimos',n);const er=Object.values(r.erros);if(er.length){toast(er[0],'erro');return false}
+  try{await gravarRegistro('almEmprestimos',n,clone(x),false)}catch(err){toast(err&&err.message||msgFalhaSalvar(err),'erro');return false}
+  toast(n.devEstado==='Boa'?'Devolução registrada.':'Devolução registrada: a ferramenta saiu do estoque.','ok')})}
+/* exportar a consulta "quem recebeu" */
+function a07Exportar(btn,modo,outros){const U=A07S.ult;if(!U||U.modo!==modo)return;
+ const cols=[{k:'nome',l:modo==='func'?'Funcionário':'EPI'},{k:'qtd',l:'Quantidade',t:'num'},{k:'n',l:'Entregas',t:'num'},{k:'prim',l:'Primeira entrega',t:'data'},{k:'ult',l:'Última entrega',t:'data'},{k:'ca',l:'CA nas entregas'}].concat(outros?[{k:'outros',l:modo==='func'?'O que recebeu':'Quem recebeu'}]:[]);
+ const dados=U.g.map(x=>({nome:x.nome,qtd:x.qtd,n:x.n,prim:x.prim,ult:x.ult,ca:(x.cas.join(', ')+(x.sem?(x.cas.length?' · ':'')+'sem CA em '+x.sem:'')),outros:x.outrosTxt}));
+ const fx=f=>exportar(f,'EPIs_'+(modo==='func'?'por_funcionario':'por_EPI')+'_'+hoje(),cols,dados,U.tit,U.per?{filtros:U.per.replace(/^ · /,'')}:undefined);
+ abrirMenuMais(btn,[{l:'Visualizar',sub:dados.length+' linha(s)',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha para conferir',fn:()=>fx('xlsx')}])}
+/* cliques dos atalhos (uma vez só; a tela é redesenhada pelo mesmo caminho dos outros atalhos) */
+if(!window.__alm07Cli){window.__alm07Cli=1;
+ document.addEventListener('click',ev=>{const t=ev.target&&ev.target.closest?ev.target.closest('[data-a07],[data-a07e]'):null;if(!t)return;
+  const e=t.hasAttribute('data-a07e');const p=String(t.getAttribute(e?'data-a07e':'data-a07')).split('|');const a=p[0];ev.preventDefault();
+  if(!e){const st=ui('almEpis');
+   if(a==='ca'){const k=p[1]||'';if(k==='fechar'){A07S.ca=false}else{A07S.ca=!(A07S.ca&&A07S.caF===k);A07S.caF=k}renderTela()}
+   else if(a==='f'){st.f[p[1]]=st.f[p[1]]===p[2]?'':p[2];st.pag=0;renderTela()}
+   else if(a==='ag'){A07S.agrup=A07S.agrup===p[1]?'':p[1];st.f.itemId='';st.f.funcId='';st.pag=0;renderTela()}
+   else if(a==='informar')a07ModalCA(p[1]);
+   else if(a==='quem')a07AbrirQuemRecebeu(p[1]);
+   else if(a==='exp')a07Exportar(t,p[1],p[2]==='1')}
+  else{const st=ui('almEmprestimos');
+   if(a==='s'){st.f._s=st.f._s===p[1]?'':p[1];st.pag=0;renderTela()}
+   else if(a==='ver'){A07S.fer=p[1];renderTela()}
+   else if(a==='devolver')a07ModalDevolver(p[1])}},true);
+ document.addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;const t=ev.target&&ev.target.closest?ev.target.closest('.alm07-clic[data-a07],.alm07-clic[data-a07e]'):null;if(t){ev.preventDefault();t.click()}},true)}
+/* atalhos para outras telas e para o menu (sempre pelo JBNAV) */
+function a07AbrirQuemRecebeu(itemId){const st=ui('almEpis');st.f={itemId,data_de:'',data_ate:''};st.q='';st.pag=0;A07S.ca=false;A07S.agrup='';{const r=lerRota();if(r.mod==='almEpis'&&!r.id)renderTela();else JBNAV.ir('#/almEpis')}}
+function a07AbrirEpisSemCA(){A07S.ca=true;A07S.caF='sem';{const r=lerRota();if(r.mod==='almEpis'&&!r.id)renderTela();else JBNAV.ir('#/almEpis')}}
+function a07AbrirHistoricoFerramenta(itemId){const st=ui('almEmprestimos');st.f={itemId};st.q='';st.pag=0;{const r=lerRota();if(r.mod==='almEmprestimos'&&!r.id)renderTela();else JBNAV.ir('#/almEmprestimos')}}
+function a07AbrirHistoricoFuncionario(funcId){const st=ui('almEmprestimos');st.f={funcId};st.q='';st.pag=0;{const r=lerRota();if(r.mod==='almEmprestimos'&&!r.id)renderTela();else JBNAV.ir('#/almEmprestimos')}}
+function a07ResumoFerramentas(){const all=DATA.almEmprestimos,ab=all.filter(x=>!x.devData),dev=all.filter(x=>x.devData);
+ return{comAlguem:ab,atrasadas:ab.filter(a07Atrasado),devolvidas:dev,danificadas:dev.filter(x=>x.devEstado==='Danificada'),perdidas:dev.filter(x=>x.devEstado==='Perdida'),semPrazo:ab.filter(x=>!x.previsao)}}
+window.ALM07_V263={diasAvisoCA:A07_DIAS_CA,rotas:{epis:'#/almEpis',emprestimos:'#/almEmprestimos',funcionarios:'#/almFuncionarios',itens:'#/almItens',ficha:id=>'#/almFicha/'+id},
+ situacaoCA:a07SitCA,resumoCA:a07ResumoCA,resumoFerramentas:a07ResumoFerramentas,normalizarCA:a07CaNorm,caValido:a07CaOk,
+ quemRecebeu:a07QuemRecebeu,oQueRecebeu:a07OQueRecebeu,entregas:a07FiltraEntregas,
+ historicoFerramenta:itemId=>DATA.almEmprestimos.filter(x=>x.itemId===itemId).sort((a,b)=>String(b.data).localeCompare(String(a.data))),
+ historicoFuncionario:funcId=>DATA.almEmprestimos.filter(x=>x.funcId===funcId).sort((a,b)=>String(b.data).localeCompare(String(a.data))),
+ atrasado:a07Atrasado,diasAtraso:a07DiasAtraso,informarCA:a07ModalCA,devolver:a07ModalDevolver,
+ abrirQuemRecebeu:a07AbrirQuemRecebeu,abrirEpisSemCA:a07AbrirEpisSemCA,abrirHistoricoFerramenta:a07AbrirHistoricoFerramenta,abrirHistoricoFuncionario:a07AbrirHistoricoFuncionario};
 
 /* ---------- entradas e saídas: listas no formato padrão; o lançamento tem tela própria ---------- */
 const formaTxt=r=>r.forma==='vista'?'À vista'+(r.pagoVia?' · '+r.pagoVia:''):'A prazo'+((r.parcelas||[]).length>1?' · '+r.parcelas.length+'x':'');
@@ -23338,18 +23543,19 @@ function eventosPessoa(x){
 function telaFichaFunc(el){
  const r=lerRota();
  shellS(el,'almox','almFicha',c=>{
-  const x=PESSOA(r.id);
+  const x=PESSOA(r.id)||a07PessoaPessoal(r.id);
   if(!x){c.innerHTML=noNada('Funcionário não encontrado',`<div class="vazio-acoes"><a class="btn" href="#/almFuncionarios">${ic('esquerda')}Voltar</a></div>`);return}
   const ev=eventosPessoa(x);const pecas=soma(ev.epis,e=>+e.qtd||0);const comFer=ev.fers.filter(e=>!e.devData);
   const tb=(head,linhas)=>`<div class="painel tabwrap"><table class="tbl cartao"><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`;
-  const epiL=ev.epis.map(e=>{const i=ITEM(e.itemId)||{};return `<tr class="clic" data-go="#/almEpis/${esc(e.id)}">${td('Data',esc(fData(e.data)))}${td('EPI',esc(rotItem(i)))}${td('Qtd.',esc(fQtd(e.qtd)+' '+un(i.unidade)))}${td('CA',esc(e.ca||i.ca||'—'))}${td('Motivo',esc(e.motivo||'—'))}${td('Lançado por',esc(quem(e)||e.entregador||'—'))}</tr>`});
-  const ferL=ev.fers.map(e=>`<tr class="clic" data-go="#/almEmprestimos/${esc(e.id)}">${td('Data',esc(fData(e.data)))}${td('Ferramenta',esc(rotItem(ITEM(e.itemId))))}${td('Qtd.',esc(fQtd(e.qtd)))}${td('Situação',esc(sitEmp(e)))}${td('Lançado por',esc(quem(e)||'—'))}</tr>`);
+  const epiL=ev.epis.map(e=>{const i=ITEM(e.itemId)||{};return `<tr class="clic" data-go="#/almEpis/${esc(e.id)}">${td('Data',esc(fData(e.data)))}${td('EPI',esc(rotItem(i)))}${td('Qtd.',esc(fQtd(e.qtd)+' '+un(i.unidade)))}${td('CA',a07CelCA(e))}${td('Validade do CA',e.caValidade?esc(fData(e.caValidade)):'—')}${td('Motivo',esc(e.motivo||'—'))}${td('Lançado por',esc(quem(e)||e.entregador||'—'))}</tr>`});
+  const ferL=ev.fers.map(e=>`<tr class="clic${a07Atrasado(e)?' alm07-r-atr':''}" data-go="#/almEmprestimos/${esc(e.id)}">${td('Data',esc(fData(e.data)))}${td('Ferramenta',a07CelFer(e))}${td('Qtd.',esc(fQtd(e.qtd)))}${td('Devolver até',e.previsao?esc(fData(e.previsao)):(e.devData?'—':'sem prazo'))}${td('Situação',tagEmp(e)+a07CelEstado(e))}${td('Devolvida em',e.devData?esc(fData(e.devData)):'—')}${td('Lançado por',esc(quem(e)||'—'))}</tr>`);
   const reqL=ev.reqs.map(q=>`<tr class="clic" data-go="#/almSaida/${esc(q.id)}">${td('Data',esc(fData(q.data)))}${td('Requisição',esc(fReq(q.numero)))}${td('Itens',esc((q.itens||[]).map(l=>fQtd(l.qtd)+' '+nomeItem(ITEM(l.itemId))).join('; ')||'—'))}${td('Setor',esc(q.setor||'—'))}${td('Lançado por',esc(quem(q)||'—'))}</tr>`);
   c.innerHTML=cab('pessoas',x.nome,esc([x.funcao,x.setor].filter(Boolean).join(' · ')||'Funcionário do almoxarifado')+(ativo(x)?'':' · inativo'),
-   `<a class="btn" href="#/almFuncionarios">${ic('esquerda')}Funcionários</a>${pode('almSaida','e')?`<button type="button" class="btn pri" id="fcEpi">${ic('escudo')}Entregar EPI</button>`:''}<button type="button" class="btn" id="fcDoc">${ic('doc')}Ficha de EPI (assinar)</button>${pode('almFuncionarios','e')?`<a class="btn" href="#/almFuncionarios/${esc(x.id)}">${ic('editar')}Editar cadastro</a>`:''}`)+
-   resumo([[String(ev.epis.length),'Entregas de EPI'],[fQtd(pecas),'Peças de EPI recebidas'],[ev.epis.length?fData(ev.epis[0].data):'—','Última entrega de EPI'],[String(comFer.length),'Ferramentas com ele agora'],[String(ev.reqs.length),'Requisições para ele']])+
-   `<div class="bloco"><h3>EPIs entregues</h3>${epiL.length?tb(['Data','EPI','Qtd.','CA','Motivo','Lançado por'],epiL):'<p class="ajuda">Nenhum EPI entregue a ele ainda. Toque em “Entregar EPI”.</p>'}</div>
-   ${ferL.length?`<div class="bloco"><h3>Ferramentas emprestadas</h3>${tb(['Data','Ferramenta','Qtd.','Situação','Lançado por'],ferL)}</div>`:''}
+   `<a class="btn" href="#/almFuncionarios">${ic('esquerda')}Funcionários</a>${pode('almSaida','e')&&!x._pessoal?`<button type="button" class="btn pri" id="fcEpi">${ic('escudo')}Entregar EPI</button>`:''}<button type="button" class="btn" id="fcDoc">${ic('doc')}Ficha de EPI (assinar)</button>${pode('almFuncionarios','e')&&!x._pessoal?`<a class="btn" href="#/almFuncionarios/${esc(x.id)}">${ic('editar')}Editar cadastro</a>`:''}`)+
+   (x._pessoal?`<p class="ajuda alm07-nota">Esta pessoa está no cadastro do Setor Pessoal e já recebeu material do almoxarifado. Aqui a ficha só mostra o que ela recebeu; para entregar um EPI novo, cadastre-a em Funcionários.</p>`:'')+
+   resumo([[String(ev.epis.length),'Entregas de EPI'],[fQtd(pecas),'Peças de EPI recebidas'],[ev.epis.length?fData(ev.epis[0].data):'—','Última entrega de EPI'],[String(ev.epis.filter(e=>!a07CaNum(e.ca)).length),'Entregas sem CA registrado'],[String(comFer.length),'Ferramentas com ele agora'],[String(comFer.filter(a07Atrasado).length),'Devoluções atrasadas'],[String(ev.reqs.length),'Requisições para ele']])+
+   `<div class="bloco"><h3>EPIs entregues</h3>${epiL.length?tb(['Data','EPI','Qtd.','CA','Validade do CA','Motivo','Lançado por'],epiL):'<p class="ajuda">Nenhum EPI entregue a ele ainda.'+(x._pessoal?'':' Toque em “Entregar EPI”.')+'</p>'}</div>
+   ${ferL.length?`<div class="bloco"><h3>Ferramentas emprestadas</h3>${tb(['Data','Ferramenta','Qtd.','Devolver até','Situação','Devolvida em','Lançado por'],ferL)}</div>`:''}
    ${reqL.length?`<div class="bloco"><h3>Material que ele retirou (requisições)</h3>${tb(['Data','Requisição','Itens','Setor','Lançado por'],reqL)}</div>`:''}
    <p class="ajuda" style="margin:10px 2px">“Lançado por” é quem fez o lançamento no sistema. A entrega fica na ficha de quem recebeu.</p>`;
   c.querySelectorAll('[data-go]').forEach(tr=>{tr.onclick=()=>JBNAV.ir(tr.dataset.go)});
@@ -23474,7 +23680,7 @@ function inicioAlm(c){
   </div>
   <div class="ex3">
    <div class="bloco"><h3>Contas a pagar em aberto<a href="#/almPagar">Contas a pagar</a></h3>${lstV(aberto.sort((a,b)=>String(a.f.venc).localeCompare(String(b.f.venc))).slice(0,6).map(x=>({href:'#/almEntrada/'+x.e.id,ic:'moeda',cls:x.f.st==='Vencido'?'a-pe':'a-at',t:nomeFornA(x.e.fornecedorId),s:(x.f.venc?'vence '+fData(x.f.venc):'')+' · '+x.f.st.toLowerCase(),v:fMoeda(x.f.saldo)})),'Nada em aberto.')}</div>
-   <div class="bloco"><h3>Ferramentas emprestadas<a href="#/almEmprestimos">Empréstimos</a></h3>${lstV(emp.slice().sort((a,b)=>String(a.previsao).localeCompare(String(b.previsao))).slice(0,6).map(x=>({href:'#/almEmprestimos/'+x.id,ic:'ferramenta',cls:x.previsao<h?'a-pe':'a-at',t:nomeItem(ITEM(x.itemId)),s:(nomeF(x.funcId)||'—')+' · devolver até '+fData(x.previsao),v:fQtd(x.qtd)})),'Nenhuma ferramenta emprestada.')}</div>
+   <div class="bloco"><h3>Ferramentas emprestadas<a href="#/almEmprestimos">Empréstimos</a></h3>${lstV(emp.slice().sort((a,b)=>String(a.previsao||'9999').localeCompare(String(b.previsao||'9999'))).slice(0,6).map(x=>({href:'#/almEmprestimos/'+x.id,ic:'ferramenta',cls:x.previsao&&x.previsao<h?'a-pe':'a-at',t:nomeItem(ITEM(x.itemId)),s:(nomeF(x.funcId)||'—')+(x.previsao?' · devolver até '+fData(x.previsao):' · sem prazo'),v:fQtd(x.qtd)})),'Nenhuma ferramenta emprestada.')}</div>
    <div class="bloco"><h3>Por categoria</h3>${lstV(CAT_NOMES.map(cn=>{const xs=at.filter(i=>i.categoria===cn);return{href:'#/almEstoque',ic:'livro',t:cn,s:xs.length+' item(ns) · '+xs.filter(i=>estI(i.id).saldo>0).length+' com saldo',v:fMoeda(soma(xs,i=>estI(i.id).valor)),n:xs.length}}).filter(x=>x.n),'Nenhum item cadastrado.')}</div>
   </div>`;
  JB_MES.ligar(c,'almox');
@@ -27135,6 +27341,39 @@ html.casca2 #conteudo.lc-pg:not(.lc-fab) .resumo.alm06-ind{display:grid}
  .alm06-filtros select,.alm06-filtros input[type=search]{flex:1 1 100%}
  .alm06-mini{min-width:0;width:100%;text-align:left}
  .alm06-ja{min-height:36px}
+}
+</style>
+<style id="alm07-estilos">
+/* ===== alm07 (15/12/2026): EPIs e ferramentas emprestadas · só aparência ===== */
+.alm07-ind .alm07-clic{cursor:default}
+.alm07-ind .alm07-clic[role=button]{cursor:pointer}
+.alm07-ind .alm07-clic[role=button]:hover{border-color:var(--brasa,#D3121C)}
+.alm07-ind .alm07-clic.on{border-color:var(--brasa,#D3121C);box-shadow:0 0 0 2px rgba(211,18,28,.14)}
+.alm07-ind .alm07-clic[role=button]:focus-visible{outline:2px solid var(--brasa,#D3121C);outline-offset:2px}
+.alm07-ind .alm07-clic small{display:block;font-size:11.6px;color:var(--suave,#5B5B63);margin-top:2px;line-height:1.35}
+html.casca2 #conteudo.lc-pg:not(.lc-fab) .resumo.alm07-ind{display:grid}
+.alm07-s{display:block;font-size:12px;color:var(--suave,#5B5B63);line-height:1.35;margin-top:1px}
+.alm07-nota{margin:0 0 10px;font-size:12.6px;line-height:1.45}
+.alm07-painel{margin:0 0 14px;padding:12px 14px;border:1px solid var(--linha,#E8E1DA);border-radius:var(--r1,8px);background:var(--branco,#fff)}
+.alm07-ph{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px}
+.alm07-ph>b{font-size:14.5px}
+.alm07-ph .btn{margin-left:auto}
+.alm07-ph span.ajuda+.btn,.alm07-ph>span:last-child{margin-left:auto}
+.alm07-modos{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 12px}
+.alm07-tbl td{vertical-align:top}
+.alm07-ac{display:flex;flex-wrap:wrap;gap:6px}
+.alm07-r-atr td{background:rgba(176,14,23,.05)}
+.alm07-emp{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:3px 0;font-size:13px;line-height:1.4}
+.alm07-emp.atr{color:#8d0b13}
+.alm07-emp .btn.min{min-height:30px;padding:2px 10px}
+.alm07-ab{font-size:12px}
+.alm07-hist{margin:0 0 12px;padding:8px 12px;border-radius:var(--r1,8px);background:var(--fundo2,#FAF8F5);font-size:13px;line-height:1.5}
+.alm07-lig{display:grid;gap:5px;font-size:13px;line-height:1.45;padding:2px 0}
+.alm07-lig a{color:var(--brasa,#A3461F);font-weight:600}
+@media (max-width:720px){
+ .alm07-ph .btn,.alm07-ph>span:last-child{margin-left:0}
+ .alm07-painel{padding:10px}
+ .alm07-emp .btn.min{min-height:36px}
 }
 </style>
 <style id="lanc-ia-estilos">
@@ -38336,6 +38575,10 @@ function lembretesSetores(){
   /* alm06: inventário em aberto (só lembrete de baixa prioridade; nada é fechado, apagado nem mudado sozinho) */
   try{const A6=window.ALM06_V263;if(A6&&pode('almInventarios')){const r=A6.resumoInventarios();const p=r.principal;
    if(p)add('inv-'+p.id+'-'+Math.floor(p.dias/7),'baixa','Inventário do almoxarifado em aberto há '+p.dias+' '+(p.dias===1?'dia':'dias'),'Aberto desde '+fData(p.desde)+': '+p.contados+' de '+p.total+' produtos contados ('+p.pct+'%). Quando a contagem terminar, toque em Fechar inventário; enquanto isso, nada muda no estoque. O que entra ou sai durante a contagem não vira diferença.','#/almInv/'+p.id,'almInventarios','Almoxarifado')}}catch(e){console.warn('alm06 pendências',e)}
+  /* alm07: EPIs em uso sem número de CA e CA perto de vencer (só lembretes de baixa prioridade; nada é preenchido nem mudado sozinho) */
+  try{const A7=window.ALM07_V263;if(A7&&pode('almEpis')){const r=A7.resumoCA();
+   if(r.sem.length)add('epi-sem-'+r.sem.map(i=>i.id).sort().join('.').slice(0,100),'baixa',r.sem.length+' '+pl(r.sem.length,'EPI em uso sem número de CA cadastrado','EPIs em uso sem número de CA cadastrado'),lista(r.sem,i=>rotItemV(i.id),4)+'. O CA está no certificado que acompanha o EPI. Em EPIs, toque em “EPIs sem CA” e depois em “Informar CA”, quando tiver o número. Nada é preenchido sozinho e a entrega continua livre.','#/almEpis','almEpis','Almoxarifado');
+   if(r.vence.length)add('epi-vence-'+r.vence.map(i=>i.id+i.caValidade).sort().join('.').slice(0,100),'baixa',r.vence.length+' '+pl(r.vence.length,'EPI com o CA perto de vencer','EPIs com o CA perto de vencer')+' (até '+A7.diasAvisoCA+' dias)',lista(r.vence,i=>rotItemV(i.id)+' (CA '+(i.ca||'—')+', vence '+fData(i.caValidade)+')',4)+'. Procure o CA novo com o fornecedor e atualize em EPIs › Informar CA.','#/almEpis','almEpis','Almoxarifado')}}catch(e){console.warn('alm07 pendências',e)}
   const ca=(DATA.almItens||[]).filter(i=>itemAtivo(i)&&i.categoria==='EPI'&&i.caValidade&&i.caValidade<h);
   if(ca.length)add('ca-'+ca.map(i=>i.id+i.caValidade).sort().join('.').slice(0,120),'media',ca.length+' EPI com CA vencido',lista(ca,i=>rotItemV(i.id)+' (CA '+(i.ca||'—')+', venceu '+fData(i.caValidade)+')'),'#/almItens','almItens','Almoxarifado')});
  tenta('ferramentas',()=>{if(!pode('almEmprestimos'))return;
@@ -38404,7 +38647,7 @@ function docFichaEpi(f){
  D.quadros=[quadroFuncDoc(f,'EMPREGADO(A)',[['Admissão',f.admissao?fData(f.admissao):'—']])];D.parteNome=f.nome;
  D.arquivo='Ficha_de_EPI_'+nomeArq(f.nome)+'_'+hoje();D.rodape='Ficha de entrega de EPI · '+f.nome;
  D.blocos.push({tipo:'secao',n:'1',titulo:'EPIs entregues',...(ents.length?{tabela:{head:['Data','EPI','Qtd.','Nº do CA','Validade do CA','Motivo','Entregue por','Visto'],
-  body:ents.map(e=>{const i=itemV(e.itemId)||{};return[fData(e.data),rotItemV(e.itemId),fQtd(e.qtd),String(e.ca||i.ca||'—'),i.caValidade?fData(i.caValidade):'—',String(e.motivo||'—'),String(e.entregador||'—'),'']})}}:{vazio:'Nenhum EPI entregue a este funcionário ainda.'})});
+  body:ents.map(e=>{const i=itemV(e.itemId)||{};return[fData(e.data),rotItemV(e.itemId),fQtd(e.qtd),String(e.ca||i.ca||'—'),(e.caValidade||i.caValidade)?fData(e.caValidade||i.caValidade):'—',String(e.motivo||'—'),String(e.entregador||'—'),'']})}}:{vazio:'Nenhum EPI entregue a este funcionário ainda.'})});
  D.blocos.push({tipo:'secao',n:'2',titulo:'Declaração do(a) empregado(a)',paras:['Declaro que recebi gratuitamente os equipamentos de proteção individual relacionados acima, em perfeito estado de uso, e que fui orientado(a) sobre o uso correto, a guarda e a conservação de cada um. Comprometo-me a:',
   'a) usar o EPI fornecido apenas para a finalidade a que se destina;','b) responsabilizar-me pela limpeza, guarda e conservação;','c) comunicar à empresa quando o EPI for extraviado, danificado ou apresentar qualquer alteração que o torne impróprio para uso;','d) cumprir as determinações da empresa sobre o uso adequado.',
   'Estou ciente de que a recusa injustificada ao uso do EPI fornecido constitui ato faltoso (CLT, art. 158, parágrafo único, alínea b).']});
