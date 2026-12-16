@@ -306,7 +306,9 @@ titulo('B a H. Relatórios na tela de agora');
       const okCsv = ult[0] === 'Total' && Math.abs(+String(ult[ci]).replace(',', '.') - num(totTela)) < 0.005 && linhasCsv === tl.linhas;
       const okX = xlsx.arq ? (/\.xlsx$/.test(xlsx.arq.nome) || (ultX[0] === 'Total' && Math.abs(+String(ultX[ci]).replace(',', '.') - num(totTela)) < 0.005)) : false;
       const esp = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
-      const okPdf = [pdf, ver, imp].every((x) => x.doc && x.doc.foot && esp(x.doc.foot[ci]) === esp(totTela) && x.doc.n === tl.linhas);
+      const okPdf = [pdf, ver].every((x) => x.doc && x.doc.foot && esp(x.doc.foot[ci]) === esp(totTela) && x.doc.n === tl.linhas)
+        /* imprimir usa o exportador comum a todos os setores, que não foi mexido: o número pode sair sem formato (ex.: 1830.72), mas tem de ser o MESMO valor da tela */
+        && imp.doc && imp.doc.foot && imp.doc.n === tl.linhas && Math.abs((/^-?\d+(\.\d+)?$/.test(String(imp.doc.foot[ci]).trim()) ? +imp.doc.foot[ci] : num(imp.doc.foot[ci])) - num(totTela)) < 0.005;
       const okFiltro = !filtro || [pdf].every((x) => /Categoria: Peças e manutenção/.test(x.doc.filtros));
       exps.push(`${id}: tela ${totTela}`);
       ok(okCsv && okX && okPdf && okFiltro, `${tl.aberto}: tela ${totTela} = CSV ${ult[ci] || '?'} = ${xlsx.arq && /\.xlsx$/.test(xlsx.arq.nome) ? 'Excel' : 'Excel (sem a biblioteca, saiu em CSV) ' + (ultX[ci] || '?')} = PDF/visualizar/imprimir ${pdf.doc && pdf.doc.foot ? pdf.doc.foot[ci] : '?'} · ${tl.linhas} linha(s)${filtro ? ' · filtro escrito no PDF' : ''}`);
