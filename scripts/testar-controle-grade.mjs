@@ -133,12 +133,14 @@ try {
   ok(vis.href === '#/pgrade' && /Controle por grade/.test(vis.txt) && /cadastrar os trabalhadores/.test(vis.txt), 'o painel da Produção mostra o cartão "Controle por grade" no "No mês" (sem trabalhador, convida a cadastrar)');
   ok(vis.ordem.join() === 'mes,mes,mes,grade,perdas' && vis.larg, 'o cartão entra depois dos 3 números do mês, antes de Perdas, sem rolar para o lado: ' + vis.ordem.join());
   const iC = vis.tiles.indexOf('Controle por grade');
-  ok(iC > 0 && vis.tiles[iC + 1] === 'Relatórios' && vis.tiles.filter((x) => x !== 'Controle por grade').join() === 'Lançar,Movimentações,Maromba,Secador,Fornos,Tijolo pronto,Relatórios,Configurações', 'em Módulos o controle fica antes de Relatórios, e os de sempre na mesma ordem: ' + vis.tiles.join(', '));
+  /* V265 (15/12/2026): o dono reorganizou os módulos pelo fluxo da fábrica; o Controle por grade fica logo depois da Maromba */
+  ok(iC > 0 && vis.tiles[iC - 1] === 'Maromba' && vis.tiles.join() === 'Lançar,Maromba,Controle por grade,Secador,Queima,Tijolo pronto,Máquinas,Movimentações,Consultas,Relatórios,Configurações', 'em Módulos o controle fica depois da Maromba, na ordem do fluxo: ' + vis.tiles.join(', '));
   await page.evaluate(() => document.querySelector('.pp-ind2 .pg-pk').click()); await page.waitForTimeout(700);
   ok(await avaliar(() => location.hash === '#/pgrade' && !!document.querySelector('.pg-passos')), 'tocar no cartão abre o Controle por grade');
   await ir('#/plancar', '.hero.pm-lanc');
   const lc = await avaliar(() => [...document.querySelectorAll('.hero.pm-lanc .kpi .v')].map((e) => e.textContent.trim()));
-  ok(lc.slice(-2).join() === 'Grades por trabalhador,Empreita do forno' && lc.slice(0, -2).join() === 'Produção da maromba,Entrada no secador,Saída do secador,Enforna,Desenforna,Parada da maromba,Perda na secagem,Tijolo pronto', 'a tela Lançar da Produção tem "Grades por trabalhador" e "Empreita do forno" no fim, com os lançamentos de sempre na mesma ordem');
+  /* V202 pôs a Manutenção de máquina no fim da tela Lançar, depois do controle por grade */
+  ok(lc.slice(-3, -1).join() === 'Grades por trabalhador,Empreita do forno' && lc[lc.length - 1] === 'Manutenção de máquina' && lc.slice(0, -3).join() === 'Produção da maromba,Entrada no secador,Saída do secador,Enforna,Desenforna,Parada da maromba,Perda na secagem,Tijolo pronto', 'a tela Lançar da Produção tem "Grades por trabalhador" e "Empreita do forno" no fim, com os lançamentos de sempre na mesma ordem');
   await page.evaluate(() => [...document.querySelectorAll('.hero.pm-lanc .kpi')].find((k) => /Grades por trabalhador/.test(k.textContent)).click()); await page.waitForTimeout(700);
   ok(await avaliar(() => location.hash === '#/pgDia'), '"Grades por trabalhador" abre o Lançar o dia do controle');
 

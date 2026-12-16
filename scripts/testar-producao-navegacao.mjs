@@ -127,7 +127,7 @@ try {
 
     /* caminho no alto */
     const cam = await page.evaluate(() => (document.querySelector('#svCorpo>.pm-cam') || {}).textContent || '');
-    ok(/Setores.*Setor de Produção.*Fornos.*Desenforna/.test(cam), `caminho no alto: ${cam.replace(/\s+/g, ' ')}`);
+    ok(/Setores.*Setor de Produção.*Queima.*Desenforna/.test(cam), `caminho no alto: ${cam.replace(/\s+/g, ' ')}`);
 
     /* Movimentações: o mesmo resumo */
     await ir(page, '#/movProducao');
