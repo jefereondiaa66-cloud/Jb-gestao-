@@ -362,7 +362,7 @@ titulo('F, G, H, I e J. Lista, documento, repetir, número repetido, janela ráp
     ok(await page.evaluate(() => ALM04_V263.avisoNumero(DATA.almSaidas.find((s) => s.id === 'sOld'))) === '', 'requisição com número só dela não gera aviso');
     await ir('#/almSaidas', '#corpoLista tbody tr');
     await page.locator('.alm04-clic', { hasText: 'Números repetidos' }).click(); await page.waitForTimeout(400);
-    ok(await nLin() === 2 && await page.locator('#corpoLista .tag.pe', { hasText: 'número repetido' }).count() === 2, 'na lista, "Números repetidos" mostra as duas com a marca "número repetido"');
+    ok(await nLin() === 2 && await page.locator('#corpoLista td .tag.pe', { hasText: 'número repetido' }).count() === 2 /* alm11: conta as linhas pela coluna "Situação" (o cartão novo repete a etiqueta à vista) */, 'na lista, "Números repetidos" mostra as duas com a marca "número repetido"');
     await page.locator('.alm04-clic', { hasText: 'Números repetidos' }).click(); await page.waitForTimeout(300);
     ok(await page.evaluate(() => { const n = DATA.almSaidas.map((s) => +s.numero); return Math.max(...n) === 9; }), 'a regra de numeração não foi mudada: só avisa (a próxima requisição seria a de maior número + 1)');
 

@@ -402,10 +402,11 @@ const CB = cenarioB(); const nItensB = Object.values(CB.alm).filter((r) => r.jbt
     /* ---- 4. Movimentações ---- */
     await ir('#/almMov', '#mvI');
     const t0 = await page.innerText('[data-a05cont]'); const nTot = (await page.evaluate(() => JB_MOV.linhas('almox').length));
-    ok(new RegExp('^Mostrando 120 de ' + nTot + ' ').test(t0) && nTot > 500, `a lista mostra 120 de ${nTot} movimentações e diz que Exportar leva todas`);
+    /* alm11 (16/12/2026, pedido do dono: Histórico mais leve): no Almoxarifado a lista mostra 30 por vez (antes 120); o resto da conferência é o mesmo */
+    ok(new RegExp('^Mostrando 30 de ' + nTot + ' ').test(t0) && nTot > 500, `a lista mostra 30 de ${nTot} movimentações e diz que Exportar leva todas`);
     ok(await page.locator('button', { hasText: /^Mostrar mais/ }).count() === 1 && await page.locator('[data-mvmais]').count() === 1, 'um único botão "Mostrar mais" (sem a divisão dupla do programa)');
     await page.click('[data-mvmais]'); await page.waitForTimeout(400);
-    ok(/^Mostrando 240 de /.test(await page.innerText('[data-a05cont]')) && (await page.locator('tr.mv-ln').count()) === 240, '"Mostrar mais" acrescenta 120 e o contador acompanha (240)');
+    ok(/^Mostrando 60 de /.test(await page.innerText('[data-a05cont]')) && (await page.locator('tr.mv-ln').count()) === 60, '"Mostrar mais" acrescenta 30 e o contador acompanha (60)');   /* alm11: era 120 → 240 */
     ok(await page.evaluate(() => /Movimentações|movimenta/i.test(document.querySelector('h1').textContent)), 'o título da tela é o de Movimentações');
     /* filtro por produto: modo extrato */
     const oleoId = await page.evaluate(() => DATA.almItens.find((x) => x.codigo === 'TIP-001').id);
@@ -468,12 +469,13 @@ const CB = cenarioB(); const nItensB = Object.values(CB.alm).filter((r) => r.jbt
     ok(nChip === nNegEsperado && nChip >= 1, `o botão conta ${nChip} movimentos que deixaram o saldo abaixo de zero (conferido pelo extrato: ${nNegEsperado})`);
     await chip.click(); await page.waitForTimeout(500);
     const negRows = await page.evaluate(() => [...document.querySelectorAll('tr.mv-ln')].map((tr) => tr.querySelector('.alm05-sd') ? tr.querySelector('.alm05-sd').textContent : ''));
-    ok(negRows.length === Math.min(120, nChip) && negRows.every((t) => /→ −/.test(t)), 'o botão mostra só esses movimentos, com "saldo X → −Y" (o sinal de menos aparece)');
+    ok(negRows.length === Math.min(30, nChip) &&   /* alm11: 30 por vez (era 120) */ negRows.every((t) => /→ −/.test(t)), 'o botão mostra só esses movimentos, com "saldo X → −Y" (o sinal de menos aparece)');
     await P.foto('03-saldo-negativo');
     await page.click('[data-mvgr=""]'); await page.waitForTimeout(400);
     const sub = await page.evaluate(() => { const R = JB_MOV.estado('almox').rows; const l = [...document.querySelectorAll('tr.mv-ln')].map((tr) => ({ tr, r: R.find((x) => x.uid === tr.dataset.mv), sd: tr.querySelector('.alm05-sd') }));
       return { n: l.length, c: l.filter((x) => x.sd).length, faltam: l.filter((x) => x.r.est && x.r.sDepois != null && !x.sd).length, falsos: l.filter((x) => !x.r.est && x.sd).length, t: (l.find((x) => x.sd) || { sd: { textContent: '' } }).sd.textContent }; });
-    ok(sub.c >= 60 && sub.faltam === 0 && sub.falsos === 0 && /^saldo .+ → .+$/.test(sub.t), `sem produto escolhido, cada movimento de estoque mostra "saldo antes → depois" embaixo da quantidade (${sub.c} de ${sub.n} linhas; empréstimo, que não mexe no estoque, fica sem saldo): ${sub.t}`);
+    /* alm11 (16/12/2026): a lista do Almoxarifado mostra 30 por vez (era 120), então na tela há menos de 60 movimentos; a regra conferida é a mesma */
+    ok(sub.c >= 20 && sub.faltam === 0 && sub.falsos === 0 && /^saldo .+ → .+$/.test(sub.t), `sem produto escolhido, cada movimento de estoque mostra "saldo antes → depois" embaixo da quantidade (${sub.c} de ${sub.n} linhas; empréstimo, que não mexe no estoque, fica sem saldo): ${sub.t}`);
     /* exportação: TODAS as linhas */
     const dx = await page.evaluate(() => { const D = JB_MOV.dadosExport('almox'); const V = JB_MOV.linhas('almox'); return { n: D.rows.length, tot: V.length, cols: D.cols.map((c) => c.l), tipos: [...new Set(D.rows.map((r) => r.tipo))], antes: D.rows.filter((r) => typeof r.antes === 'number').length, nums: D.rows.every((r) => r.qtd === '' || typeof r.qtd === 'number'), filtros: D.filtros, nome: D.nome }; });
     ok(dx.n === dx.tot && dx.n > 500, `a exportação leva TODAS as ${dx.n} linhas (a tela mostra 120 por vez; não há corte em 500)`);
@@ -507,6 +509,8 @@ const CB = cenarioB(); const nItensB = Object.values(CB.alm).filter((r) => r.jbt
     ok(await P.larg() <= 392, 'Saldo em tabela cabe na tela do celular');
     await ir('#/almMov', '#mvI'); await page.waitForTimeout(300); await P.foto('06-celular-mov');
     ok(await P.larg() <= 392, 'Movimentações cabe na tela do celular');
+    /* alm11 (16/12/2026): no celular os filtros das Movimentações recolhem atrás do botão de filtros, como nas outras abas do Histórico: abre antes de escolher */
+    if (await page.locator('.lc-fbt').count()) { await page.click('.lc-fbt'); await page.waitForTimeout(300); }
     await page.selectOption('#mvI', oleoId); await page.waitForTimeout(500);
     ok(await P.larg() <= 392, 'o extrato de um produto cabe na tela do celular');
   } catch (e) { ok(false, 'erro no roteiro B: ' + (e && e.message)); await P.foto('zz-erro-b').catch(() => {}); }

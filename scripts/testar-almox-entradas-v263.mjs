@@ -283,7 +283,10 @@ titulo('B a E e G. Lista de Entradas, ficha, Contas a pagar e PENDÊNCIAS (uma e
 
     /* ---- B. lista ---- */
     await ir('#/almEntradas', '#corpoLista tbody tr');
-    const lin = (id) => page.evaluate((id) => { const tr = document.querySelector(`#corpoLista tr[data-id="${id}"]`); return tr ? tr.innerText.replace(/\s+/g, ' ') : ''; }, id);
+    /* alm11 (16/12/2026): o cartão novo mostra no máximo 2 etiquetas (a conta a pagar e o achado mais importante; "+N" avisa que há mais) e a
+       coluna "Conferência" completa continua na linha, escondida por baixo do cartão, e na ficha. Por isso aqui se lê o texto da linha toda
+       (textContent) e não só o que está à vista (innerText). O que a linha diz é o mesmo de antes. */
+    const lin = (id) => page.evaluate((id) => { const tr = document.querySelector(`#corpoLista tr[data-id="${id}"]`); return tr ? tr.textContent.replace(/\s+/g, ' ') : ''; }, id);
     const nLin = () => page.locator('#corpoLista tbody tr').count();
     ok(await nLin() === 13 && /Conferência/.test(await page.innerText('#corpoLista thead')), 'a lista mostra as 13 entradas, com a coluna nova "Conferência"');
     ok(/em ordem/.test(await lin('eOk')) && /sem conta a pagar/.test(await lin('eSemConta')) && /conta não encontrada/.test(await lin('eSumiu')) && /valor no Financeiro/.test(await lin('eValorFin')) && /parcelas antigas/.test(await lin('eParc')) && /sem vínculo no Financeiro/.test(await lin('eSemVinc'))
