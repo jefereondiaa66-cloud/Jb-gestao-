@@ -22874,20 +22874,32 @@ const saldoSem=(itemId,mod,id)=>{/* saldo do item como se este lançamento não 
 const htmlSaldoLanc=mod=>r=>{const i=ITEM(r.itemId);if(!i)return '<span class="ajuda">Escolha o item para ver o saldo.</span>';const x=saldoSem(r.itemId,mod,r.id);
  return `Saldo sem este lançamento: <b>${esc(fQtd(x.s)+' '+un(i.unidade))}</b>${x.d!==x.s?' · disponível (fora os emprestados): <b>'+esc(fQtd(x.d))+'</b>':''} · custo médio ${esc(fMoeda(estI(i.id).cm))}`};
 MODS.almAjustes={titulo:'Ajustes de estoque',sing:'ajuste',ic:'engrenagem',
- desc:'Correções de estoque com motivo: contagem física, perda, avaria, vencimento. O inventário gera ajustes sozinho.',
+ desc:'Tudo o que entrou ou saiu do estoque sem compra nem requisição: saldo inicial, sobra, perda, conciliação, acerto de contagem. Mostra o motivo, quem lançou, o saldo do produto antes e depois e o que está sem preço. Esta tela só consulta: nada aqui muda os ajustes antigos.',
  fields:[
   {k:'data',l:'Data',t:'data',req:1,s:'Ajuste'},
   {k:'itemId',l:'Item',t:'sel',req:1,op:()=>optsItens(),w2:1,s:'Ajuste'},
   {k:'tipo',l:'Tipo',t:'sel',req:1,op:[['entrada','Entrada (soma ao estoque)'],['saida','Saída (tira do estoque)']],s:'Ajuste'},
   {k:'qtd',l:'Quantidade',t:'num',req:1,s:'Ajuste'},
-  {k:'motivo',l:'Motivo',t:'txt',req:1,w2:1,aj:'Obrigatório. Ex.: contagem física, avaria, vencido, sobra encontrada.',s:'Ajuste'},
+  {k:'motivo',l:'Motivo',t:'lista',req:1,w2:1,op:()=>A06_SUGESTOES,aj:'Obrigatório. Escolha um da lista ou escreva o seu. Ex.: contagem física, avaria, vencido, sobra encontrada.',s:'Ajuste'},
+  {k:'_cls',l:'Tipo de motivo',t:'calc',calc:r=>a06Motivos(r).join(' · '),sh:r=>salvo(r),s:'Ajuste'},
   {k:'_inv',l:'Inventário',t:'calc',calc:r=>{const v=DATA.almInventarios.find(x=>x.id===r.inventarioId);return v?'Inventário de '+fData(v.data):'—'},sh:r=>!!r.inventarioId,s:'Ajuste'},
-  {k:'_sal',l:'Saldo',t:'html',vivo:1,w2:1,calc:htmlSaldoLanc('almAjustes'),s:'Ajuste'},campoQuem,campoQuando],
- cols:[{k:'data',l:'Data',t:'data'},{k:'_i',l:'Item',v:r=>esc(rotItem(ITEM(r.itemId))),o:r=>nomeItem(ITEM(r.itemId))},
+  {k:'_sal',l:'Saldo',t:'html',vivo:1,w2:1,calc:r=>a06SaldoAj(r),s:'Ajuste'},
+  {k:'_lig',l:'Rastro e ligações',t:'html',w2:1,calc:r=>a06LigHtml(r),sh:r=>salvo(r)&&!!a06Liga(r).length,s:'Ajuste'},campoQuem,campoQuando],
+ rotulos:{precoUnit:'Preço unitário',responsavel:'Quem trouxe ou retirou',embalagem:'Embalagem',lote:'Lote do lançamento',origem:'Origem',qtdOriginal:'Quantidade original',corrigidoPorMov:'Corrigido por outro lançamento',inventarioId:'Inventário',obs:'Observações'},
+ cols:[{k:'data',l:'Data',t:'data'},{k:'_i',l:'Item',v:r=>a06CelItem(r),o:r=>nomeItem(ITEM(r.itemId))},
   {k:'tipo',l:'Tipo',v:r=>r.tipo==='saida'?tag('Saída','at'):tag('Entrada','ok'),o:r=>r.tipo},
-  {k:'_q',l:'Quantidade',t:'num',v:r=>esc((r.tipo==='saida'?'−':'+')+fQtd(r.qtd)+' '+un((ITEM(r.itemId)||{}).unidade)),o:r=>(r.tipo==='saida'?-1:1)*(+r.qtd||0)},
-  {k:'motivo',l:'Motivo'}],
- filtros:[{k:'data',l:'Data',t:'periodo',campo:'data'},{k:'itemId',l:'Item',op:()=>optsItens()},{k:'tipo',l:'Tipo',op:[['entrada','Entrada'],['saida','Saída']]}],
+  {k:'_q',l:'Quantidade',t:'num',v:r=>esc((r.tipo==='saida'?'−':'+')+fQtd(r.qtd)+' '+un((ITEM(r.itemId)||{}).unidade)),o:r=>(r.tipo==='saida'?-1:1)*(+r.qtd||0),xExp:r=>(r.tipo==='saida'?-1:1)*(+r.qtd||0)},
+  {k:'_s',l:'Saldo do item',t:'num',v:r=>a06CelSaldo(r),o:r=>{const k=a06KdxMapa().get('a'+r.id);return k?k.depois:0},xExp:r=>{const k=a06KdxMapa().get('a'+r.id);return k?fQtd(k.antes)+' → '+fQtd(k.depois):''}},
+  {k:'motivo',l:'Motivo',v:r=>a06CelMotivo(r),o:r=>r.motivo||'',xExp:r=>r.motivo||''},
+  {k:'_p',l:'Preço',t:'num',v:r=>a06CelPreco(r),o:r=>+r.precoUnit||0,xExp:r=>+r.precoUnit>0?fMoeda(+r.precoUnit):'sem preço'},
+  {k:'_u',l:'Quem lançou',v:r=>a06CelQuem(r),o:r=>quem(r)||'',xExp:r=>quem(r)||''}],
+ /* alm06: consultar por motivo, por preço e por quem lançou (os filtros e os contadores só escolhem o que mostrar; nada é alterado) */
+ filtros:[{k:'data',l:'Data',t:'periodo',campo:'data'},{k:'itemId',l:'Item',op:()=>optsItens()},{k:'tipo',l:'Tipo',op:[['entrada','Entrada'],['saida','Saída']]},
+  {k:'_mot',l:'Motivo',op:()=>a06OpMotivos(),fn:(r,v)=>a06Motivos(r).includes(v)},
+  {k:'_preco',l:'Preço',op:()=>A06_F_PRECO,fn:(r,v)=>a06FnPreco(r,v)},
+  {k:'_quem',l:'Quem lançou',op:()=>a06OpQuem(),fn:(r,v)=>(quem(r)||'')===v}],
+ buscaExtra:r=>[r.motivo,r.responsavel,r.obs,r.embalagem,r.lote,r.origem,quem(r),a06Motivos(r).join(' '),(a06SemPreco(r)?'sem preço':''),(()=>{const i=ITEM(r.itemId);return i?[i.codigo,i.nome,i.marca].filter(Boolean).join(' '):''})()].filter(Boolean).join(' '),
+ resumo(rows){return a06Resumo(rows)},
  ordem:['data','desc'],excluirLanc:true,
  padrao:()=>({data:hoje(),tipo:'saida',qtd:'',motivo:''}),
  validar(st){const e={};if(!(+st.qtd>0))e.qtd='Informe uma quantidade maior que zero.';if(st.data&&st.data>hoje())e.data='A data não pode ser futura.';
@@ -22896,6 +22908,97 @@ MODS.almAjustes={titulo:'Ajustes de estoque',sing:'ajuste',ic:'engrenagem',
   if(!String(st.motivo||'').trim())e.motivo='Informe o motivo.';return e},
  preparar(rec){rec.qtd=r3(rec.qtd);rec.motivo=String(rec.motivo||'').trim();if(!rec.inventarioId)rec.inventarioId=''}};
 
+/* ===== alm06 (15/12/2026): ajustes de estoque mais claros. SÓ CONSULTA: nada aqui muda saldo, preço, quantidade ou data de nenhum ajuste, antigo ou novo.
+   O motivo é lido do texto que já está gravado (o texto não é mexido); o saldo antes e depois vem do extrato do produto (kardexAlm);
+   "sem preço" é o ajuste sem preço unitário. Os contadores e filtros só escolhem o que mostrar. ===== */
+const A06_SUGESTOES=['Saldo inicial','Sobra encontrada','Devolução ao estoque','Doação','Material recuperado','Contagem física','Acerto de contagem','Perda','Avaria ou quebra','Vencido','Uso sem requisição'];
+const A06_MOTIVOS=[
+ ['Saldo inicial por cadastro com foto',a=>/saldo inicial/i.test(a.motivo||'')&&/cadastro por foto/i.test(a.motivo||'')],
+ ['Saldo inicial (outros)',a=>/saldo inicial/i.test(a.motivo||'')&&!/cadastro por foto/i.test(a.motivo||'')],
+ ['Conciliação',a=>/concilia/i.test(a.motivo||''),a=>{const m=/(\d{2}\/\d{2}\/\d{4})/.exec(a.motivo||'');return 'Conciliação'+(m?' de '+m[1]:'')}],
+ ['Contagem ou inventário',a=>!!a.inventarioId||/contagem|contad[oa]s?\b|invent[aá]rio/i.test(a.motivo||'')],
+ ['Correção ou cadastro duplicado',a=>(a.corrigidoPorMov!=null&&a.corrigidoPorMov!=='')||(a.qtdOriginal!=null&&a.qtdOriginal!=='')||/corrigid|cadastro duplicado|contado duas vezes/i.test(a.motivo||'')],
+ ['Entrada pelo cadastro por foto',a=>/entrada pelo cadastro por foto/i.test(a.motivo||'')]];
+const A06_OUTROS='Outros motivos';
+function a06Motivos(a){const l=[];if(a)A06_MOTIVOS.forEach(([rot,fn,rot2])=>{try{if(fn(a))l.push(rot2?rot2(a):rot)}catch(e){}});if(!l.length)l.push(A06_OUTROS);return l}
+function a06OpMotivos(){const n=new Map();DATA.almAjustes.forEach(a=>a06Motivos(a).forEach(m=>n.set(m,(n.get(m)||0)+1)));
+ const ordem=A06_MOTIVOS.map(x=>x[0]).concat([A06_OUTROS]);const rank=m=>{const i=ordem.findIndex(o=>m===o||m.indexOf(o+' de ')===0);return i<0?99:i};
+ return [...n.entries()].sort((a,b)=>rank(a[0])-rank(b[0])||a[0].localeCompare(b[0],'pt-BR')).map(([m,q])=>[m,m+' · '+q])}
+const A06_F_PRECO=['Sem preço','Entradas sem preço','Saídas sem preço','Com preço'];
+const a06SemPreco=a=>!!a&&!(+a.precoUnit>0);
+const a06FnPreco=(r,v)=>v===A06_F_PRECO[0]?a06SemPreco(r):v===A06_F_PRECO[1]?a06SemPreco(r)&&r.tipo!=='saida':v===A06_F_PRECO[2]?a06SemPreco(r)&&r.tipo==='saida':!a06SemPreco(r);
+const a06OpQuem=()=>[...new Set(DATA.almAjustes.map(a=>quem(a)||'').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+const A06_ORIGENS={'estoque-produtos':'Estoque / Produtos'};
+/* saldo do produto antes e depois de cada ajuste, na ordem das datas (as mesmas contas do extrato de Movimentações). Montado uma vez por mudança nos dados. */
+let A06K={b:null,c:null,m:null,v:null};
+function a06KdxMapa(){if(A06K.v&&A06K.b===DATA[CA]&&A06K.c===DATA.clCtrl&&A06K.m===DATA.estoqueMov)return A06K.v;
+ const v=new Map();try{kardexAlm().forEach(l=>l.forEach(m=>{if(m.k&&m.k.charAt(0)==='a')v.set(m.k,{antes:m.antes,depois:m.depois})}))}catch(e){console.warn('alm06: extrato dos ajustes',e)}
+ A06K={b:DATA[CA],c:DATA.clCtrl,m:DATA.estoqueMov,v};return v}
+/* o que liga este ajuste a outro registro (inventário, lote, correção, embalagem) */
+function a06Liga(a,tudo){const l=[];if(a.inventarioId){const v=DATA.almInventarios.find(x=>x.id===a.inventarioId);l.push(v?'Inventário de '+fData(v.data):'Inventário que já não existe')}
+ if(a.qtdOriginal!=null&&a.qtdOriginal!=='')l.push('quantidade original: '+fQtd(+a.qtdOriginal||0));
+ if(a.corrigidoPorMov)l.push('quantidade corrigida por outro lançamento');
+ if(a.lote)l.push('lote de '+ajLote(a).length+' item(ns)');if(a.embalagem)l.push('embalagem: '+a.embalagem);
+ if(tudo&&a.origem)l.push('origem: '+(A06_ORIGENS[a.origem]||a.origem));return l}
+function a06CelItem(r){const i=ITEM(r.itemId);return esc(rotItem(i))+(r.embalagem?` <span class="alm06-s">${esc(r.embalagem)}</span>`:'')}
+function a06CelSaldo(r){if(ajFora(r))return '<span class="alm06-s">foi para o estoque do Combustível</span>';const k=a06KdxMapa().get('a'+r.id);if(!k)return '—';
+ return `<span class="alm06-sd" title="Saldo do produto antes e depois deste ajuste, na ordem das datas">${esc(fQtd(k.antes))} → <b>${esc(fQtd(k.depois))}</b> ${esc(un((ITEM(r.itemId)||{}).unidade))}</span>`}
+function a06CelMotivo(r){const cl=a06Motivos(r)[0];const lig=a06Liga(r);
+ return `<span class="alm06-mot">${esc(r.motivo||'—')}</span>${cl!==A06_OUTROS?` <span class="alm06-s">${tag(cl,'in')}</span>`:''}${lig.length?` <span class="alm06-s">${esc(lig.join(' · '))}</span>`:''}`}
+function a06CelPreco(r){return +r.precoUnit>0?esc(fMoeda(+r.precoUnit))+` <span class="alm06-s">por ${esc(un((ITEM(r.itemId)||{}).unidade))}</span>`:tag('sem preço','at')}
+function a06CelQuem(r){const q=quem(r),em=r.criadoEm?fDataHora(r.criadoEm):'',pr=r.responsavel?(r.tipo==='saida'?'retirado por ':'trazido por ')+r.responsavel:'';
+ return esc(q||'—')+(em?` <span class="alm06-s">${esc(em)}</span>`:'')+(pr?` <span class="alm06-s">${esc(pr)}</span>`:'')}
+/* no formulário e no comprovante: saldo do produto sem este ajuste, com ele e (se já foi gravado) o saldo antes e depois na ordem das datas */
+function a06SaldoAj(r){const i=ITEM(r.itemId);if(!i)return '<span class="ajuda">Escolha o item para ver o saldo.</span>';const x=saldoSem(r.itemId,'almAjustes',r.id);const q=+r.qtd||0;
+ const dep=r3(x.s+(r.tipo==='saida'?-q:q));const k=salvo(r)?a06KdxMapa().get('a'+r.id):null;const u=' '+un(i.unidade);
+ return `Saldo sem este lançamento: <b>${esc(fQtd(x.s)+u)}</b>${q>0?' · com este lançamento: <b>'+esc(fQtd(dep)+u)+'</b>':''}${k?' · na ordem das datas, o saldo era '+esc(fQtd(k.antes))+' antes e ficou '+esc(fQtd(k.depois))+' depois':''} · custo médio ${esc(fMoeda(estI(i.id).cm))}`}
+function a06LigHtml(r){const L=[];const v=r.inventarioId&&DATA.almInventarios.find(x=>x.id===r.inventarioId);
+ L.push(+r.precoUnit>0?'Preço informado: <b>'+esc(fMoeda(+r.precoUnit))+'</b> por '+esc(un((ITEM(r.itemId)||{}).unidade)):'<b>Sem preço informado.</b> '+(r.tipo==='saida'?'A baixa sai pelo custo médio do produto.':'O produto fica “sem valor” até alguém informar o preço.'));
+ if(r.responsavel)L.push((r.tipo==='saida'?'Retirado por: ':'Trazido por: ')+esc(r.responsavel));
+ if(v)L.push('Inventário: <a href="#/almInv/'+esc(v.id)+'">Inventário de '+esc(fData(v.data))+'</a>'+(v.contagens&&v.contagens[r.itemId]!=null?' · contado '+esc(fQtd(+v.contagens[r.itemId])):''));
+ else if(r.inventarioId)L.push('Inventário: já não existe');
+ if(r.qtdOriginal!=null&&r.qtdOriginal!=='')L.push('Quantidade original: '+esc(fQtd(+r.qtdOriginal||0))+' · quantidade de hoje: '+esc(fQtd(+r.qtd||0)));
+ if(r.corrigidoPorMov)L.push('A quantidade foi corrigida por outro lançamento ('+esc(String(r.corrigidoPorMov).slice(-6).toUpperCase())+').');
+ if(r.lote)L.push('Lote: '+esc(String(r.lote).slice(-6).toUpperCase())+' · '+ajLote(r).length+' item(ns) lançados juntos');
+ if(r.embalagem)L.push('Embalagem: '+esc(r.embalagem));
+ if(r.origem)L.push('Origem: '+esc(A06_ORIGENS[r.origem]||r.origem));
+ const fim=s=>/[.!?]\s*$/.test(s.replace(/<[^>]*>/g,''))?s:s+'.';   /* cada linha termina com ponto e espaço: no comprovante (que lê só o texto) as linhas não grudam */
+ return `<div class="alm06-lig">${L.map(x=>'<div>'+fim(x)+' </div>').join('')}</div>`}
+/* contadores clicáveis (tocar liga o filtro, tocar de novo tira) */
+function a06Ind(){const st=ui('almAjustes').f;const todas=DATA.almAjustes.filter(a=>!a.cancelado);
+ const bc=(n,l,sub,k,q,tt)=>{const on=st[k]===q;return `<div class="alm06-clic${on?' on':''}" role="button" tabindex="0" aria-pressed="${on}" data-a06f="${k}|${esc(q)}" title="${esc(on?'Tocar de novo tira o filtro':tt)}"><b>${esc(String(n))}</b><span>${esc(l)}</span>${sub?`<small>${esc(sub)}</small>`:''}</div>`};
+ const cnt=lab=>todas.filter(a=>a06Motivos(a).includes(lab));const L=[];
+ const sp=todas.filter(a06SemPreco);
+ if(sp.length)L.push(bc(sp.length,'Sem preço',sp.filter(a=>a.tipo!=='saida').length+' entradas · '+sp.filter(a=>a.tipo==='saida').length+' baixas','_preco',A06_F_PRECO[0],'Tocar para ver só os ajustes sem preço'));
+ const sf=cnt('Saldo inicial por cadastro com foto');
+ if(sf.length)L.push(bc(sf.length,'Saldo inicial por cadastro com foto',sf.filter(a06SemPreco).length+' sem preço','_mot','Saldo inicial por cadastro com foto','Tocar para ver só os saldos iniciais lançados pelo cadastro com foto'));
+ a06OpMotivos().map(x=>x[0]).filter(m=>/^Conciliação/.test(m)).slice(0,3).forEach(m=>{const l=cnt(m);L.push(bc(l.length,m,l.filter(a=>a.tipo==='saida').length+' baixas · '+l.filter(a=>a.tipo!=='saida').length+' entradas','_mot',m,'Tocar para ver só os ajustes desta conciliação'))});
+ const ct=cnt('Contagem ou inventário');
+ if(ct.length)L.push(bc(ct.length,'Ligados a contagem ou inventário',todas.filter(a=>a.inventarioId).length+' de inventário','_mot','Contagem ou inventário','Tocar para ver só os ajustes de contagem ou de inventário'));
+ const cr=cnt('Correção ou cadastro duplicado');
+ if(cr.length)L.push(bc(cr.length,'Correções e cadastros duplicados','','_mot','Correção ou cadastro duplicado','Tocar para ver só as correções de quantidade e os cadastros juntados'));
+ return L.length?`<div class="resumo alm06-ind" aria-label="Atalhos para consultar os ajustes">${L.join('')}</div><p class="ajuda alm06-nota">Os atalhos acima só escolhem o que aparece na lista. Baixa (saída) sai pelo custo médio e não precisa de preço; o preço faz falta nas entradas, porque sem ele o produto fica “sem valor”. Nada é preenchido nem mudado sozinho.</p>`:''}
+function a06Resumo(rows){try{resolverNomes(DATA.almAjustes.map(a=>a.criadoPor))}catch(e){}
+ const b=(v,l)=>`<div><b>${v}</b><span>${l}</span></div>`;const en=rows.filter(r=>r.tipo!=='saida').length;
+ return `<div class="resumo">${b(rows.length,'Ajustes no filtro')}${b(en,'Entradas')}${b(rows.length-en,'Saídas (baixas)')}</div>${a06Ind()}`}
+if(!window.__alm06Cli){window.__alm06Cli=1;
+ document.addEventListener('click',ev=>{const t=ev.target&&ev.target.closest?ev.target.closest('[data-a06f]'):null;if(!t)return;ev.preventDefault();
+  const a=String(t.dataset.a06f),i=a.indexOf('|');const k=a.slice(0,i),v=a.slice(i+1);const st=ui('almAjustes');st.f[k]=st.f[k]===v?'':v;st.pag=0;renderTela()},true);
+ document.addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;const t=ev.target&&ev.target.closest?ev.target.closest('[data-a06f]'):null;if(t){ev.preventDefault();t.click()}},true)}
+/* exportação: as linhas do filtro da tela, com todas as colunas de rastro (o que se vê é o que sai) */
+function a06ExportarAj(btn){const rows=linhasFiltradas('almAjustes');const K=a06KdxMapa();const st=ui('almAjustes');
+ const cols=[{k:'data',l:'Data',t:'data'},{k:'cod',l:'Código'},{k:'item',l:'Item'},{k:'tipo',l:'Tipo'},{k:'qtd',l:'Quantidade',t:'num'},{k:'un',l:'Unidade'},{k:'antes',l:'Saldo antes',t:'num'},{k:'depois',l:'Saldo depois',t:'num'},
+  {k:'preco',l:'Preço unitário',t:'moeda'},{k:'sp',l:'Situação do preço'},{k:'motivo',l:'Motivo'},{k:'classe',l:'Tipo de motivo'},{k:'quem',l:'Quem lançou'},{k:'em',l:'Lançado em'},{k:'resp',l:'Trazido ou retirado por'},
+  {k:'emb',l:'Embalagem'},{k:'lote',l:'Lote'},{k:'inv',l:'Inventário'},{k:'orig',l:'Origem'},{k:'qo',l:'Quantidade original',t:'num'},{k:'corr',l:'Corrigido por outro lançamento'},{k:'obs',l:'Observação'}];
+ const dados=()=>rows.map(a=>{const i=ITEM(a.itemId)||{};const k=K.get('a'+a.id)||{};const v=a.inventarioId&&DATA.almInventarios.find(x=>x.id===a.inventarioId);
+  return{data:a.data,cod:i.codigo||'',item:nomeItem(i),tipo:a.tipo==='saida'?'Saída':'Entrada',qtd:(a.tipo==='saida'?-1:1)*(+a.qtd||0),un:un(i.unidade),antes:k.antes!=null?k.antes:'',depois:k.depois!=null?k.depois:'',
+   preco:+a.precoUnit>0?+a.precoUnit:'',sp:a06SemPreco(a)?'sem preço':'com preço',motivo:a.motivo||'',classe:a06Motivos(a).join(' · '),quem:quem(a)||'',em:a.criadoEm?fDataHora(a.criadoEm):'',resp:a.responsavel||'',emb:a.embalagem||'',lote:a.lote||'',
+   inv:a.inventarioId?(v?'Inventário de '+fData(v.data):'(já não existe)'):'',orig:A06_ORIGENS[a.origem]||a.origem||'',qo:a.qtdOriginal!=null&&a.qtdOriginal!==''?+a.qtdOriginal:'',corr:a.corrigidoPorMov?'sim':'',obs:a.obs||''}});
+ const fl=[];['_mot','_preco','_quem'].forEach(k=>{if(st.f[k])fl.push(({_mot:'Motivo',_preco:'Preço',_quem:'Quem lançou'})[k]+': '+st.f[k])});if(st.f.tipo)fl.push('Tipo: '+(st.f.tipo==='saida'?'Saída':'Entrada'));if(st.f.itemId)fl.push('Item: '+rotItem(ITEM(st.f.itemId)));if(st.f.data_de||st.f.data_ate)fl.push('Período: '+(st.f.data_de?fData(st.f.data_de):'início')+' a '+(st.f.data_ate?fData(st.f.data_ate):'hoje'));if(st.q)fl.push('Pesquisa: '+st.q);
+ const fx=f=>exportar(f,'Ajustes de estoque_'+hoje(),cols,dados(),'Ajustes de estoque',fl.length?{filtros:fl.join(' · ')}:undefined);
+ abrirMenuMais(btn,[{l:'Visualizar',sub:rows.length+' ajuste(s), com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha com todo o rastro de cada ajuste',fn:()=>fx('xlsx')}])}
+/* depois de a lista genérica desenhar a tela, o botão Exportar passa a levar as colunas do rastro */
+function a06LigaAj(c){const b=c&&c.querySelector?c.querySelector('#bCsv'):null;if(b)b.onclick=()=>a06ExportarAj(b)}
 /* ---------- entrega de EPI ---------- */
 const optsEpi=m=>optsItens(i=>i.categoria==='EPI',m);
 /* ---------- V229 (09/12/2026, pedido do Jeferson): funcionários do almoxarifado ----------
@@ -24268,58 +24371,124 @@ function telaMovAlm(c){
 }
 
 /* ================= almoxarifado: inventário (contagem física) ================= */
+/* alm06 (15/12/2026): contagem mais fácil de conduzir. Um inventário NOVO guarda o saldo de cada produto na hora em que foi aberto e a hora em que cada
+   produto foi contado; assim o que entra ou sai do estoque DURANTE a contagem aparece à vista ("movimentou") e não vira diferença errada.
+   Inventário antigo (sem o saldo de abertura) abre e fecha exatamente como antes. */
 function telaInventarios(c){
  const L=DATA.almInventarios.slice().sort((a,b)=>String(b.data).localeCompare(String(a.data))||String(b.criadoEm||'').localeCompare(String(a.criadoEm||'')));const ed=pode('almInventarios','e');
- c.innerHTML=cab('planilha','Inventários','Contagem física do almoxarifado (todos os itens ou uma categoria). Ao fechar, as diferenças viram ajustes com o motivo “Inventário de DD/MM/AAAA”.',ed?`<button type="button" class="btn pri" id="ivNovo">${ic('mais')}Novo inventário</button>`:'')+
-  (L.length?tabela(['Data','Categoria','Responsável','Situação',['Itens contados',0],['Diferenças',0],['Valor da diferença',1]],L.map(v=>{const res=v.resultado||{};const n=nContados(v);
+ const andam=v=>{const f=v.status==='fechado';const tot=itensDaContagem(v,v.contagens||{}).length;const n=nContados(v);const p=tot?Math.round(n/tot*100):0;
+  return f?`<span class="alm06-nc">fechado em ${esc(fData(String(v.fechadoEm||'').slice(0,10)))}</span>`:`<div class="alm06-mini" title="${esc(n+' de '+tot+' produtos contados')}"><span><b>${n}</b> de ${tot} (${p}%)</span><div class="alm06-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><i style="width:${p}%"></i></div></div>`};
+ c.innerHTML=cab('planilha','Inventários','Contagem física do almoxarifado (todos os itens ou uma categoria). Ao fechar, as diferenças viram ajustes com o motivo “Inventário de DD/MM/AAAA”. O que entra ou sai do estoque enquanto você conta não vira diferença.',ed?`<button type="button" class="btn pri" id="ivNovo">${ic('mais')}Novo inventário</button>`:'')+
+  (L.length?tabela(['Data','Categoria','Responsável','Situação',['Itens contados',0],['Diferenças',0],['Valor da diferença',1],'Andamento'],L.map(v=>{const res=v.resultado||{};const n=nContados(v);
    return `<tr class="clic" data-go="#/almInv/${esc(v.id)}">${td('Data',esc(fData(v.data)))}${td('Categoria',esc(v.categoria||'Todos os itens'))}${td('Responsável',esc(v.responsavel||'—'))}${td('Situação',v.status==='fechado'?tag('Fechado','ok'):tag('Em aberto','at'))}
-    ${td('Itens contados',String(n))}${td('Diferenças',v.status==='fechado'?String(res.ajustes||0):'—')}${td('Valor da diferença',v.status==='fechado'?esc(fMoeda(res.valor||0)):'—',1)}</tr>`})):noNada('Nenhum inventário ainda','Use “Novo inventário” para contar o estoque.'));
+    ${td('Itens contados',String(n))}${td('Diferenças',v.status==='fechado'?String(res.ajustes||0):'—')}${td('Valor da diferença',v.status==='fechado'?esc(fMoeda(res.valor||0)):'—',1)}${td('Andamento',andam(v))}</tr>`}),'alm06-tbl'):noNada('Nenhum inventário ainda','Use “Novo inventário” para contar o estoque.'));
  $$('tr[data-go]',c).forEach(tr=>tr.onclick=()=>JBNAV.ir(tr.dataset.go));
- if($('#ivNovo',c))$('#ivNovo',c).onclick=()=>H.modalF('Novo inventário',`<div class="duas">${H.campoM('ivD','Data da contagem<i> *</i>',`<input id="ivD" type="date" max="${hoje()}" value="${hoje()}">`)}${H.campoM('ivR','Responsável<i> *</i>',`<input id="ivR" value="${esc(respP(ABA_ALM)||APP.nome||'')}">`)}</div>
-  ${H.campoM('ivC','Categoria',`<select id="ivC"><option value="">Todos os itens</option>${optH(CAT_NOMES,'')}</select>`,'Conte uma categoria por vez se o almoxarifado for grande.')}`,'Começar a contagem',async v=>{
+ if($('#ivNovo',c))$('#ivNovo',c).onclick=()=>{const ab=DATA.almInventarios.filter(x=>x.status!=='fechado');
+  H.modalF('Novo inventário',`<div class="duas">${H.campoM('ivD','Data da contagem<i> *</i>',`<input id="ivD" type="date" max="${hoje()}" value="${hoje()}">`)}${H.campoM('ivR','Responsável<i> *</i>',`<input id="ivR" value="${esc(respP(ABA_ALM)||APP.nome||'')}">`)}</div>
+  ${H.campoM('ivC','Categoria',`<select id="ivC"><option value="">Todos os itens</option>${optH(CAT_NOMES,'')}</select>`,'Conte uma categoria por vez se o almoxarifado for grande.')}
+  <p class="ajuda">Ao começar, o programa anota o saldo de cada produto. Se entrar ou sair material enquanto vocês contam, isso aparece como “movimentou” e não vira diferença.</p>
+  ${ab.length?`<p class="alm06-aviso">Já existe ${ab.length===1?'um inventário em aberto':ab.length+' inventários em aberto'} (${esc(ab.slice(0,2).map(x=>fData(x.data)+' · '+nContados(x)+' contado(s)').join('; '))}). Para continuar uma contagem que já começou, abra-a na lista em vez de criar outra.</p>`:''}`,'Começar a contagem',async v=>{
   const data=H.valM(v,'ivD'),resp=H.valM(v,'ivR').trim();if(!data||data>hoje()){toast('Informe uma data até hoje.','erro');return false}if(!resp){toast('Informe o responsável.','erro');return false}
-  const rec={id:novoId(),data,responsavel:resp,categoria:H.valM(v,'ivC'),status:'aberto',contagens:{},resultado:null,fechadoEm:'',criadoEm:agoraIso(),criadoPor:eu()};
-  await gravar('almInventarios',rec,null);await registrarLog('almInventarios',rec.id,'criou',null,rec,rotulosDe(MODS.almInventarios));JBNAV.ir('#/almInv/'+rec.id)});
+  const rec=novoInventarioAlm({data,responsavel:resp,categoria:H.valM(v,'ivC')});
+  await gravar('almInventarios',rec,null);await registrarLog('almInventarios',rec.id,'criou',null,rec,rotulosDe(MODS.almInventarios));JBNAV.ir('#/almInv/'+rec.id)})};
 }
 const RASC_INV={};
+const UINV={},PEND_INV={};
 function telaInv(el){
  const r=lerRota();
  shellS(el,'almox','almInv',c=>{
   const v=DATA.almInventarios.find(x=>x.id===r.id);if(!v){c.innerHTML=noNada('Inventário não encontrado',`<div class="vazio-acoes"><a class="btn" href="#/almInventarios">${ic('esquerda')}Voltar</a></div>`);return}
-  const ed=pode('almInventarios','e')&&v.status!=='fechado';const its=DATA.almItens.filter(i=>(ativo(i)||(v.contagens||{})[i.id]!=null)&&(!v.categoria||i.categoria===v.categoria)).sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
-  const cont=v.status==='fechado'?(v.contagens||{}):(RASC_INV[v.id]||(RASC_INV[v.id]={...(v.contagens||{})}));   /* fechado: vale o que ficou gravado, não o rascunho desta tela */
-  const linha=i=>{const s=v.status==='fechado'&&v.resultado&&v.resultado.saldos?+(v.resultado.saldos[i.id]||0):estI(i.id).saldo;const q=cont[i.id];const tem=q!==''&&q!=null&&!isNaN(+q);const dif=tem?r3(+q-s):null;
-   return `<tr>${td('Código',esc(i.codigo||''))}${td('Item',esc(i.nome))}${td('Un.',esc(un(i.unidade)))}${td('Saldo do sistema',esc(fQtd(s)),1)}
-    <td class="num" data-l="Contagem">${ed?`<input type="number" step="any" min="0" data-ivq="${esc(i.id)}" value="${tem?esc(q):''}" style="width:100px;text-align:right" aria-label="Contagem de ${esc(i.nome)}">`:esc(tem?fQtd(q):'—')}</td>
-    ${td('Diferença',dif==null?'—':`<b style="color:var(${dif<0?'--pe':dif>0?'--ok':'--suave'})">${esc((dif>0?'+':dif<0?'−':'')+fQtd(Math.abs(dif)))}</b>`,1)}${td('Valor da diferença',dif==null?'—':esc(fMoeda(dif*estI(i.id).cm)),1)}</tr>`};
-  const res=v.resultado||{};
-  c.innerHTML=cab('planilha','Inventário de '+fData(v.data),esc(v.categoria||'Todos os itens')+' · responsável '+esc(v.responsavel||'—')+' · '+(v.status==='fechado'?'fechado em '+esc(fDataHora(v.fechadoEm)):'em aberto'),
-   `<a class="btn" href="#/almInventarios">${ic('esquerda')}Inventários</a><button type="button" class="btn" id="ivFolha">${ic('baixar')}Folha de contagem ▾</button>${ed?`<button type="button" class="btn" id="ivSalvar">Salvar contagem</button><button type="button" class="btn pri" id="ivFechar">${ic('escudo')}Fechar inventário</button><button type="button" class="btn perigo" id="ivExc">${ic('lixo')}Excluir</button>`:''}`)+
-   (v.status==='fechado'?resumo([[String(nContados(v)),'Itens contados'],[String(res.ajustes||0),'Ajustes gerados'],[fMoeda(res.valor||0),'Valor da diferença']]):
-    `<p class="fi-nota">Conte e digite a quantidade de cada item. Item sem contagem fica como está. “Salvar contagem” guarda o que foi digitado; “Fechar inventário” gera os ajustes das diferenças e trava a contagem.</p>`)+
-   tabela(['Código','Item','Un.',['Saldo do sistema',1],['Contagem',1],['Diferença',1],['Valor da diferença',1]],its.map(linha),'tbl-inv');
-  $$('[data-ivq]',c).forEach(i=>i.oninput=()=>{cont[i.dataset.ivq]=i.value===''?'':+i.value});
-  /* folha para contar no papel: sem o saldo do sistema, na ordem do local de guarda */
-  $('#ivFolha',c).onclick=()=>exportarMenu($('#ivFolha',c),'Folha_de_contagem','Folha de contagem · inventário de '+fData(v.data)+' · '+(v.categoria||'Todos os itens'),
+  const fechado=v.status==='fechado';const ed=pode('almInventarios','e')&&!fechado;const ref=temRefInv(v);
+  const U=UINV[v.id]||(UINV[v.id]={q:'',cat:'',grp:'',loc:'',modo:'todos',n:1000});
+  const cont=fechado?(v.contagens||{}):(RASC_INV[v.id]||(RASC_INV[v.id]={...(v.contagens||{})}));   /* fechado: vale o que ficou gravado, não o rascunho desta tela */
+  const P=PEND_INV[v.id]||(PEND_INV[v.id]={});   /* o que foi digitado e ainda não chegou ao banco */
+  const res=v.resultado||{};const sg=n=>(n>0?'+':n<0?'−':'')+fQtd(Math.abs(n));
+  const todas=a06Linhas(v,cont);
+  const cats=CAT_NOMES.filter(x=>todas.some(l=>l.i.categoria===x));
+  const gids=[...new Set(todas.map(l=>l.i.grupoId).filter(g=>g&&GRUPO(g)))].sort((a,b)=>String(nomeGrupo(a)).localeCompare(String(nomeGrupo(b)),'pt-BR'));
+  const locs=[...new Set(todas.map(l=>String(l.i.local||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+  const lista=()=>{const toks=semAcento(U.q).split(/\s+/).filter(Boolean);
+   return todas.filter(l=>{const i=l.i;if(U.cat&&i.categoria!==U.cat)return false;
+    if(U.grp&&(U.grp==='__sem'?(i.grupoId&&GRUPO(i.grupoId)):i.grupoId!==U.grp))return false;
+    if(U.loc&&(U.loc==='__sem'?!!String(i.local||'').trim():String(i.local||'').trim()!==U.loc))return false;
+    if(toks.length){const t=semAcento([i.codigo,i.nome,i.marca,i.local,i.especificacao].filter(Boolean).join(' '));if(!toks.every(k=>t.includes(k)))return false}
+    if(U.modo==='falta')return !l.tem&&ativo(i);if(U.modo==='contados')return l.tem;if(U.modo==='dif')return l.tem&&Math.abs(l.dif)>1e-9;if(U.modo==='mov')return a06TemMov(l);return true})};
+  const celDif=l=>{if(!l.tem)return fechado?'<span class="alm06-nc">não contado</span>':(ativo(l.i)?'<span class="alm06-nc">falta contar</span>':'—');if(Math.abs(l.dif)<=1e-9)return tag('Confere','ok');
+   return `<b class="${l.dif<0?'alm06-neg':'alm06-pos'}">${esc(sg(l.dif))}</b>`};
+  const celMov=l=>{if(!a06TemMov(l))return '—';const o=l.o;
+   const ent=o?r3(soma(o.movs.filter(m=>m.q>0),m=>m.q)):0,sai=o?r3(soma(o.movs.filter(m=>m.q<0),m=>m.q)):0;
+   const txt=o?[ent?'entrou '+sg(ent):'',sai?'saiu '+sg(sai):''].filter(Boolean).join(' · ')||('saldo mudou '+sg(l.mov)):'saldo mudou '+sg(l.mov);
+   const tip=o?o.movs.slice(0,8).map(m=>fData(m.data)+' · '+m.rot+' · '+sg(m.q)).join('\n'):'';
+   let h=`<span class="tag at"${tip?` title="${esc(tip)}"`:''}>${esc(txt)}</span><small class="alm06-dep">desde a abertura</small>`;
+   if(l.tem&&(l.depois.length||Math.abs(l.movDepois)>1e-9)){h+=`<small class="alm06-dep alm06-dep2">depois de contar: ${esc(sg(l.movDepois))} · continua no estoque, não é diferença</small>`;
+    if(ed&&l.depois.length)h+=`<button type="button" class="btn min alm06-ja" data-ivja="${esc(l.i.id)}" title="Use se esse lançamento foi feito depois, mas o material já estava na prateleira quando você contou">Já estava contado</button>`}
+   if(l.o&&Math.abs(l.o.outros)>1e-9)h+=`<small class="alm06-dep">${esc(sg(l.o.outros))} por correção de lançamento antigo</small>`;
+   return h};
+  const linha=l=>{const i=l.i;const dv=l.tem&&Math.abs(l.dif)>1e-9;const mv=a06TemMov(l);
+   return `<tr class="${dv?(l.dif<0?'alm06-r-neg':'alm06-r-pos'):''}${l.tem?'':' alm06-r-falta'}${mv?' alm06-r-mov':''}" data-ivl="${esc(i.id)}">${td('Código',esc(i.codigo||''))}${td('Item',`<b>${esc(i.nome)}</b>${i.marca||i.local||(i.grupoId&&GRUPO(i.grupoId))?`<span class="sub">${esc([i.marca,nomeGrupo(i.grupoId)||'',i.local].filter(Boolean).join(' · '))}</span>`:''}`)}${td('Un.',esc(un(i.unidade)))}
+    ${td(fechado?'Saldo na contagem':'Saldo do sistema',esc(fQtd(fechado?l.esp:l.s))+(!fechado&&l.tem&&Math.abs(l.esp-l.s)>1e-9?`<small class="alm06-dep">na hora de contar: ${esc(fQtd(l.esp))}</small>`:''),1)}
+    <td class="num" data-l="Contagem">${ed?`<input type="number" step="any" min="0" inputmode="decimal" data-ivq="${esc(i.id)}" value="${l.tem?esc(l.q):''}" class="alm06-in" aria-label="Contagem de ${esc(i.nome)}">`:esc(l.tem?fQtd(l.q):'—')}</td>
+    ${td('Diferença',celDif(l),1)}${td('Movimentou',celMov(l))}${td('Valor da diferença',l.tem?esc(fMoeda(l.dif*l.cm)):'—',1)}</tr>`};
+  const kp=(n,l,sub,modo,tt)=>`<div class="alm06-clic${modo&&U.modo===modo?' on':''}"${modo?` role="button" tabindex="0" aria-pressed="${U.modo===modo}" data-ivm="${modo}" title="${esc(tt||'')}"`:''}><b>${n}</b><span>${esc(l)}</span>${sub?`<small>${esc(sub)}</small>`:''}</div>`;
+  const resumoH=()=>{const S2=a06Resumo2(v,a06Linhas(v,cont));
+   return `<div class="alm06-prog"><div class="alm06-prog-t"><b>${S2.contados} de ${S2.total}</b> produtos contados (${S2.pct}%)${fechado?' · inventário fechado':''}</div><div class="alm06-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${S2.pct}"><i style="width:${S2.pct}%"></i></div></div>
+   <div class="resumo alm06-ind" id="ivKp">${fechado?kp(S2.contados,'Itens contados')+kp(res.ajustes||0,'Ajustes gerados')+kp(esc(fMoeda(res.valor||0)),'Valor da diferença')+(S2.falta?kp(S2.falta,'Ficaram sem contagem'):''):
+    kp(S2.falta,'Faltam contar','','falta','Tocar para ver só os produtos que faltam contar')+kp(S2.nd,'Com diferença',esc(fMoeda(S2.valor))+' no total','dif','Tocar para ver só os produtos com diferença')}${a06TemRef(v)&&S2.nmov?kp(S2.nmov,'Movimentaram durante a contagem',S2.ndep?S2.ndep+' depois de contados':'','mov','Tocar para ver só os produtos que tiveram entrada ou saída desde a abertura'):''}</div>`};
+  c.innerHTML=cab('planilha','Inventário de '+fData(v.data),esc(v.categoria||'Todos os itens')+' · responsável '+esc(v.responsavel||'—')+' · '+(fechado?'fechado em '+esc(fDataHora(v.fechadoEm)):'em aberto'+(ref?' desde '+esc(fDataHora(v.abertoEm)):'')),
+   `<a class="btn" href="#/almInventarios">${ic('esquerda')}Inventários</a><button type="button" class="btn" id="ivRel">${ic('doc')}${fechado?'Relatório final':'Relatório'}</button><button type="button" class="btn" id="ivFolha">${ic('baixar')}Folha de contagem ▾</button>${ed?`<button type="button" class="btn" id="ivSalvar">Salvar contagem</button><button type="button" class="btn pri" id="ivFechar">${ic('escudo')}Fechar inventário</button><button type="button" class="btn perigo" id="ivExc">${ic('lixo')}Excluir</button>`:''}`)+
+   `<div id="ivResumo">${resumoH()}</div>`+
+   (fechado?'':`<p class="fi-nota">Conte e digite a quantidade de cada item. O que você digita é guardado sozinho; “Salvar contagem” confirma. Item sem contagem fica como está. “Fechar inventário” gera os ajustes das diferenças e trava a contagem. <span id="ivEstado" role="status"></span></p>`)+
+   `<details class="alm06-como"><summary>Como esta contagem trata o que entra e sai enquanto se conta</summary><p>${ref?'Ao abrir este inventário o programa anotou o saldo de cada produto. A contagem de um produto vale para o saldo que ele tinha <b>na hora em que foi contado</b>. Se depois disso entrou ou saiu material (compra, requisição, devolução…), isso continua no estoque e <b>não vira diferença</b>: aparece na coluna “Movimentou”. Se o lançamento foi feito depois, mas o material já estava na prateleira quando você contou, toque em “Já estava contado” naquela linha.':'Este inventário foi aberto antes de o programa anotar o saldo de abertura. A diferença é calculada contra o saldo de agora: se entrar ou sair material durante a contagem, confira antes de fechar. Um inventário novo já trata isso sozinho.'}</p><p>Ao fechar, cada diferença vira um ajuste de entrada (sobrou) ou de saída (faltou) com o motivo “Inventário de ${esc(fData(v.data))}” e a data da contagem. Produto sem contagem não gera ajuste.</p></details>`+
+   `<div class="alm06-filtros"><input type="search" id="ivQ" placeholder="Buscar por nome, código, marca ou local" value="${esc(U.q)}" aria-label="Buscar produto na contagem">
+    ${cats.length>1?`<select id="ivCat" aria-label="Categoria"><option value="">Categoria: todas</option>${optH(cats,U.cat)}</select>`:''}
+    ${gids.length?`<select id="ivGrp" aria-label="Grupo"><option value="">Grupo: todos</option>${gids.map(g=>`<option value="${esc(g)}"${U.grp===g?' selected':''}>${esc(nomeGrupo(g))}</option>`).join('')}${todas.some(l=>!(l.i.grupoId&&GRUPO(l.i.grupoId)))?`<option value="__sem"${U.grp==='__sem'?' selected':''}>(sem grupo)</option>`:''}</select>`:''}
+    ${locs.length?`<select id="ivLoc" aria-label="Local"><option value="">Local: todos</option>${locs.map(g=>`<option value="${esc(g)}"${U.loc===g?' selected':''}>${esc(g)}</option>`).join('')}${todas.some(l=>!String(l.i.local||'').trim())?`<option value="__sem"${U.loc==='__sem'?' selected':''}>(sem local)</option>`:''}</select>`:''}</div>
+    <div class="alm06-modos" role="group" aria-label="Mostrar">${[['todos','Todos'],...(fechado?[]:[['falta','Faltam contar']]),['contados','Já contados'],['dif','Com diferença'],...(ref||fechado&&res.mov?[['mov','Movimentaram']]:[])].map(([k,t])=>`<button type="button" data-ivm="${k}" class="${U.modo===k?'on':''}" aria-pressed="${U.modo===k}">${t}</button>`).join('')}</div>
+   <div id="ivCorpo"></div>`;
+  const estado=t=>{const e=$('#ivEstado',c);if(e)e.textContent=t};
+  const pinta=()=>{const L=lista();const cp=$('#ivCorpo',c);if(!cp)return;
+   cp.innerHTML=L.length?tabela(['Código','Item','Un.',[fechado?'Saldo na contagem':'Saldo do sistema',1],['Contagem',1],['Diferença',1],'Movimentou',['Valor da diferença',1]],L.slice(0,U.n).map(linha),'alm06-tbl alm06-tbl-inv')+(L.length>U.n?`<button type="button" class="btn alm06-mais" id="ivMais">Mostrar mais ${Math.min(1000,L.length-U.n)} de ${L.length-U.n} que faltam na lista</button>`:'')+`<p class="ajuda alm06-cont">${L.length} produto(s) na lista de ${todas.length}.</p>`
+    :noNada('Nada nesta lista',U.modo==='falta'?'Todos os produtos já foram contados.':'Ajuste a busca ou os filtros.');
+   if($('#ivMais',c))$('#ivMais',c).onclick=()=>{U.n+=1000;pinta()}};
+  const atualizaLinha=k=>{const l=todas.find(x=>x.i.id===k);if(!l)return;const n=a06Linhas1(v,cont,l.i);Object.assign(l,n);const tr=c.querySelector(`tr[data-ivl="${CSS.escape(k)}"]`);if(!tr)return;
+   const nova=document.createElement('tbody');nova.innerHTML=linha(l);const t2=nova.firstElementChild;if(!t2)return;
+   /* só troca as células de diferença, movimentação e valor: a caixa onde se digita fica como está (mantém o foco) */
+   const ci=tr.cells,cn=t2.cells;[3,5,6,7].forEach(j=>{if(ci[j]&&cn[j])ci[j].innerHTML=cn[j].innerHTML});tr.className=t2.className};
+  const atualizaResumo=()=>{const e=$('#ivResumo',c);if(e)e.innerHTML=resumoH();ligaModos()};
+  /* ---- guardar sozinho o que foi digitado (a cada pausa) ---- */
+  let tAuto=null;
+  const guardar=async()=>{clearTimeout(tAuto);tAuto=null;const ks=Object.keys(P);if(!ks.length)return true;const mapa={};ks.forEach(k=>{mapa[k]=P[k]});
+   try{await salvarContagemAlm(v,mapa);ks.forEach(k=>{if(P[k]===mapa[k])delete P[k];else cont[k]=P[k]});estado(Object.keys(P).length?'Guardando o que foi digitado…':'Contagem guardada às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.');return true}
+   catch(e){estado('Ainda não foi guardado. O que você digitou continua na tela.');toast(msgFalhaSalvar(e),'erro');return false}};
+  if(ed){const cp=$('#ivCorpo',c);
+   c.addEventListener('input',e=>{const t=e.target&&e.target.closest?e.target.closest('[data-ivq]'):null;if(!t)return;const k=t.dataset.ivq;const val=t.value===''?'':+t.value;cont[k]=val;P[k]=val;
+    (HORA_DIG[v.id]||(HORA_DIG[v.id]={}))[k]=agoraIso();atualizaLinha(k);atualizaResumo();estado('Guardando o que foi digitado…');clearTimeout(tAuto);tAuto=setTimeout(guardar,1500)});
+   if(Object.keys(P).length)tAuto=setTimeout(guardar,600)}
+  const ligaModos=()=>{$$('[data-ivm]',c).forEach(b=>{b.onclick=()=>{U.modo=U.modo===b.dataset.ivm&&b.dataset.ivm!=='todos'?'todos':b.dataset.ivm;U.n=1000;$$('.alm06-modos [data-ivm]',c).forEach(x=>{const on=x.dataset.ivm===U.modo;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});atualizaResumo();pinta()};
+    b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();b.click()}}})};
+  ligaModos();
+  let tQ=null;$('#ivQ',c).oninput=e=>{U.q=e.target.value;U.n=1000;clearTimeout(tQ);tQ=setTimeout(pinta,120)};
+  [['#ivCat','cat'],['#ivGrp','grp'],['#ivLoc','loc']].forEach(([s,k])=>{const x=$(s,c);if(x)x.onchange=()=>{U[k]=x.value;U.n=1000;pinta()}});
+  /* "Já estava contado": a contagem vale para o saldo de agora (só muda a hora anotada, nada mais) */
+  c.addEventListener('click',async e=>{const b=e.target&&e.target.closest?e.target.closest('[data-ivja]'):null;if(!b)return;e.preventDefault();
+   try{if(!await guardar())return;await redatarContagemAlm(v,b.dataset.ivja);toast('Pronto: a contagem deste produto agora vale para o saldo de agora.','ok');renderTela()}catch(er){toast(msgFalhaSalvar(er),'erro')}});
+  pinta();
+  /* relatório (parcial, enquanto aberto; final, depois de fechado) */
+  $('#ivRel',c).onclick=()=>verDoc(docInventarioAlm(DATA.almInventarios.find(x=>x.id===v.id)||v,fechado?null:cont));
+  /* folha para contar no papel: sem o saldo do sistema, na ordem do local de guarda (vale o que está na lista: categoria, grupo, local ou busca escolhidos) */
+  $('#ivFolha',c).onclick=()=>{const L=lista().map(l=>l.i);exportarMenu($('#ivFolha',c),'Folha_de_contagem','Folha de contagem · inventário de '+fData(v.data)+' · '+(v.categoria||'Todos os itens')+(L.length<todas.length?' · '+L.length+' de '+todas.length+' itens':''),
    [{k:'local',l:'Local'},{k:'codigo',l:'Código'},{k:'nome',l:'Item'},{k:'un',l:'Unidade'},{k:'cont',l:'Contagem'},{k:'obs',l:'Observação'}],
-   its.slice().sort((a,b)=>String(a.local||'~').localeCompare(String(b.local||'~'),'pt-BR',{numeric:true})||String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true})).map(i=>({local:i.local||'',codigo:i.codigo||'',nome:i.nome+(i.marca?' · '+i.marca:''),un:un(i.unidade),cont:'',obs:''})));
-  /* a gravação junta campo a campo: contagem apagada precisa ir como null, senão o número antigo volta */
-  const gravarCont=async()=>{const n={...clone(v),contagens:{...Object.fromEntries(Object.keys(v.contagens||{}).filter(k=>!temCont(cont[k])).map(k=>[k,null])),...Object.fromEntries(Object.entries(cont).filter(([,q])=>temCont(q)).map(([k,q])=>[k,r3(q)]))},alteradoEm:agoraIso(),alteradoPor:eu()};
-   await gravar('almInventarios',n,v);return n};
-  if($('#ivSalvar',c))$('#ivSalvar',c).onclick=async()=>{try{await gravarCont();toast('Contagem salva.','ok')}catch(e){toast(msgFalhaSalvar(e),'erro')}};
-  if($('#ivExc',c))$('#ivExc',c).onclick=async()=>{if(!await confirmar('Excluir este inventário?','A contagem em aberto é descartada. Nenhum ajuste foi gerado ainda.',{ok:'Sim, excluir',perigo:true}))return;
-   try{await apagar('almInventarios',v);await registrarLog('almInventarios',v.id,'excluiu');delete RASC_INV[v.id];JBNAV.ir('#/almInventarios')}catch(e){toast(msgFalhaSalvar(e),'erro')}};
+   L.slice().sort((a,b)=>String(a.local||'~').localeCompare(String(b.local||'~'),'pt-BR',{numeric:true})||String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true})).map(i=>({local:i.local||'',codigo:i.codigo||'',nome:i.nome+(i.marca?' · '+i.marca:''),un:un(i.unidade),cont:'',obs:''})))};
+  if($('#ivSalvar',c))$('#ivSalvar',c).onclick=async()=>{if(!Object.keys(P).length){toast('Contagem salva.','ok');return}if(await guardar())toast('Contagem salva.','ok')};
+  if($('#ivExc',c))$('#ivExc',c).onclick=async()=>{const nAj=DATA.almAjustes.filter(a=>a.inventarioId===v.id).length;if(nAj){toast('Este inventário já lançou '+nAj+' ajuste(s) num fechamento que não terminou. Toque em “Fechar inventário” para concluir.','erro');return}
+   if(!await confirmar('Excluir este inventário?','A contagem em aberto é descartada. Nenhum ajuste foi gerado ainda.',{ok:'Sim, excluir',perigo:true}))return;
+   try{await apagar('almInventarios',v);await registrarLog('almInventarios',v.id,'excluiu');delete RASC_INV[v.id];delete PEND_INV[v.id];delete UINV[v.id];delete HORA_DIG[v.id];JBNAV.ir('#/almInventarios')}catch(e){toast(msgFalhaSalvar(e),'erro')}};
   if($('#ivFechar',c))$('#ivFechar',c).onclick=async()=>{
-   const difs=its.map(i=>{const q=cont[i.id];if(q===''||q==null||isNaN(+q))return null;const d=r3(+q-estI(i.id).saldo);return Math.abs(d)>1e-9?{i,d}:null}).filter(Boolean);
-   if(difs.some(x=>+cont[x.i.id]<0)){toast('Contagem negativa não vale.','erro');return}
-   const val=r2(soma(difs,x=>x.d*estI(x.i.id).cm));const semC=its.filter(i=>ativo(i)).filter(i=>{const q=cont[i.id];return q===''||q==null||isNaN(+q)}).length;
-   if(!await confirmar('Fechar o inventário?',(semC?'ATENÇÃO: '+semC+' item(ns) ficaram sem contagem e continuam com o saldo do sistema. ':'')+(difs.length?difs.length+' item(ns) com diferença ('+fMoeda(val)+'). Cada diferença vira um ajuste com o motivo “Inventário de '+fData(v.data)+'”. Depois de fechado, a contagem não muda.':'Nenhuma diferença entre a contagem e o sistema. O inventário fica registrado como fechado.'),{ok:'Fechar inventário'}))return;
-   try{const atual=await gravarCont();const saldos={};its.forEach(i=>{saldos[i.id]=estI(i.id).saldo});
-    for(const x of difs){const aj={id:novoId(),itemId:x.i.id,data:v.data,tipo:x.d>0?'entrada':'saida',qtd:r3(Math.abs(x.d)),motivo:'Inventário de '+fData(v.data),inventarioId:v.id,criadoEm:agoraIso(),criadoPor:eu()};
-     await gravar('almAjustes',aj,null);await registrarLog('almAjustes',aj.id,'criou',null,aj,rotulosDe(MODS.almAjustes))}
-    const n={...clone(atual),status:'fechado',fechadoEm:agoraIso(),resultado:{ajustes:difs.length,valor:val,saldos,itens:nContados(atual)}};
-    await gravar('almInventarios',n,atual);await logV('almInventarios',v.id,'fechou o inventário',[{c:'Ajustes',de:'',para:String(difs.length)},{c:'Valor',de:'',para:fMoeda(val)}]);
-    delete RASC_INV[v.id];toast(difs.length?'Inventário fechado: '+difs.length+' ajuste(s) gerado(s).':'Inventário fechado sem diferenças.','ok')}catch(e){toast(msgFalhaSalvar(e),'erro')}};
+   if(Object.values(cont).some(q=>temCont(q)&&+q<0)){toast('Contagem negativa não vale.','erro');return}
+   const atual=DATA.almInventarios.find(x=>x.id===v.id)||v;const L2=a06Linhas(atual,cont);const S3=a06Resumo2(atual,L2);
+   const dep=L2.filter(l=>l.tem&&(l.depois.length||Math.abs(l.movDepois)>1e-9)).length;
+   if(!await confirmar('Fechar o inventário?',(S3.falta?'ATENÇÃO: '+S3.falta+' item(ns) ficaram sem contagem e continuam com o saldo do sistema. ':'')+(S3.nd?S3.nd+' item(ns) com diferença ('+fMoeda(S3.valor)+'). Cada diferença vira um ajuste com o motivo “Inventário de '+fData(atual.data)+'” e a data da contagem. ':'Nenhuma diferença entre a contagem e o sistema. O inventário fica registrado como fechado. ')+(dep?dep+' produto(s) tiveram entrada ou saída depois de contados: isso continua no estoque e não vira diferença. ':'')+'Depois de fechado, a contagem não muda.',{ok:'Fechar inventário'}))return;
+   try{const n=await fecharContagemAlm(atual,{...cont});delete PEND_INV[v.id];const nj=(n.resultado||{}).ajustes||0;toast(nj?'Inventário fechado: '+nj+' ajuste(s) gerado(s).':'Inventário fechado sem diferenças.','ok');renderTela()}catch(e){toast(msgFalhaSalvar(e),'erro')}};
  })}
 
 /* ================= almoxarifado: contas a pagar ================= */
@@ -24803,7 +24972,7 @@ Object.assign(TELAS_V,{
  'setor-almox':naA('setor-almox',inicioAlm),almEntrada:telaEntrada,almSaida:telaSaida,almLancSaida:naA('almLancSaida',telaLancSaida),
  almEntradas:paraTela('almEntradas','almEntrada',naA('almEntradas',c=>telaLista(c,'almEntradas'))),almSaidas:paraTela('almSaidas','almSaida',naA('almSaidas',c=>telaLista(c,'almSaidas'))),
  almItens:naA('almItens',c=>telaLista(c,'almItens')),almFornecedores:naA('almFornecedores',c=>telaLista(c,'almFornecedores')),
- almAjustes:naA('almAjustes',c=>telaLista(c,'almAjustes')),almEpis:naA('almEpis',c=>telaLista(c,'almEpis')),almEmprestimos:naA('almEmprestimos',c=>telaLista(c,'almEmprestimos')),
+ almAjustes:naA('almAjustes',c=>{telaLista(c,'almAjustes');a06LigaAj(c)}),almEpis:naA('almEpis',c=>telaLista(c,'almEpis')),almEmprestimos:naA('almEmprestimos',c=>telaLista(c,'almEmprestimos')),
  almInventarios:el=>{const r=lerRota();if(r.id&&r.id!=='novo'){JBNAV.subst('#/almInv/'+r.id);return}naA('almInventarios',telaInventarios)(el)},almInv:telaInv,almEstoque:naA('almEstoque',telaEstoqueAlm),almMov:naA('almMov',telaMovAlm),
  almPagar:naA('almPagar',telaPagarAlm),almRel:naA('almRel',telaRelAlm),
  almGrupos:naA('almGrupos',c=>telaLista(c,'almGrupos')),almFuncionarios:naA('almFuncionarios',c=>telaLista(c,'almFuncionarios')),almFicha:telaFichaFunc,almProdutos:naA('almProdutos',telaProdutos),almCozinha:naA('almCozinha',telaCozinha),almLimpeza:naA('almLimpeza',telaLimpeza),almReqSemana:naA('almReqSemana',telaReqSemana),
@@ -24940,8 +25109,52 @@ async function saidaLenhaAlm(d){
 const temCont=q=>q!==''&&q!=null&&!isNaN(+q);
 const nContados=v=>Object.values((v&&v.contagens)||{}).filter(temCont).length;
 function itensDaContagem(v,cont){const c=cont||v.contagens||{};return DATA.almItens.filter(i=>(ativo(i)||temCont(c[i.id]))&&(!v.categoria||i.categoria===v.categoria)).sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}))}
+/* ===== alm06 (15/12/2026): inventário com saldo de referência =====
+   Inventário NOVO guarda: abertoEm (hora da abertura), saldosAbertura (saldo de cada produto com saldo naquela hora), regraRef ("saldo-abertura") e,
+   a cada contagem digitada, contagensEm (a hora em que o produto foi contado). Todos opcionais: inventário antigo não tem nenhum e continua igual.
+   Regra: a diferença de um produto é  contado − (saldo que ele tinha NA HORA da contagem) = contado − (saldo de agora − o que foi LANÇADO depois da contagem).
+   Onde nada foi lançado depois de contar, é exatamente a conta de antes (contado − saldo de agora). Entrada ou saída lançada depois de contar
+   continua no estoque e aparece como "movimentou"; não vira diferença. Correção de lançamento antigo (feito antes da contagem) também não conta como movimento. */
+const temRefInv=v=>!!(v&&v.regraRef==='saldo-abertura'&&v.abertoEm);
+const a06TemRef=temRefInv;
+const HORA_DIG={};   /* a hora em que cada contagem foi DIGITADA nesta tela (por inventário e produto); salvarContagemAlm usa e esvazia */
+const horaDig=(vid,k)=>{const h=HORA_DIG[vid];return h&&h[k]||''};
+const a06Ms=s=>{const n=Date.parse(s||'');return isNaN(n)?0:n};
+const sinalAj=a=>(a.tipo==='saida'?-1:1)*(+a.qtd||0);
+/* o que foi lançado depois da abertura do inventário (menos os ajustes do próprio inventário), por produto; só reconta quando os dados mudam */
+let A06V={b:null,c:null,m:null,id:'',ab:'',v:null};
+function a06MovsDesde(v){if(A06V.v&&A06V.b===DATA[CA]&&A06V.c===DATA.clCtrl&&A06V.m===DATA.estoqueMov&&A06V.id===v.id&&A06V.ab===v.abertoEm)return A06V.v;
+ const t0=a06Ms(v.abertoEm);const por=new Map();
+ movsAlm().forEach(m=>{if(!m.itemId||!m.q)return;if(m.rec&&m.rec.inventarioId===v.id)return;const t=a06Ms(m.ord);if(!(t>t0))return;
+  let a=por.get(m.itemId);if(!a)por.set(m.itemId,a=[]);a.push({k:m.k,data:m.data,ord:m.ord,t,q:m.q,rot:m.rot||m.tipo,doc:m.doc||''})});
+ A06V={b:DATA[CA],c:DATA.clCtrl,m:DATA.estoqueMov,id:v.id,ab:v.abertoEm,v:por};return por}
+let A06O={b:null,id:'',m:null};
+const a06Proprios=(v,id)=>{if(!A06O.m||A06O.b!==DATA.almAjustes||A06O.id!==v.id){const m=new Map();DATA.almAjustes.forEach(a=>{if(a.inventarioId===v.id&&a.itemId)m.set(a.itemId,r3((m.get(a.itemId)||0)+sinalAj(a)))});A06O={b:DATA.almAjustes,id:v.id,m}}return A06O.m.get(id)||0};
+/* a análise de UM produto: saldo de agora, saldo na abertura, o que movimentou, o que foi lançado depois de contado e o saldo que se esperava NA HORA da contagem */
+function a06Item(v,id,q){const s=estI(id).saldo;const o={saldo:s,ref:false,ab:null,movs:[],mov:0,depois:[],movDepois:0,esperado:s,semHora:false,outros:0,propr:0};
+ if(!temRefInv(v))return o;
+ o.ref=true;o.ab=+((v.saldosAbertura||{})[id])||0;o.propr=a06Proprios(v,id);o.movs=a06MovsDesde(v).get(id)||[];
+ o.mov=r3(s-o.propr-o.ab);o.outros=r3(o.mov-soma(o.movs,m=>m.q));
+ if(temCont(q)){const hc=horaDig(v.id,id)||((v.contagensEm||{})[id]||'');
+  if(hc){const tc=a06Ms(hc);o.depois=o.movs.filter(m=>m.t>tc);o.movDepois=r3(soma(o.depois,m=>m.q));o.esperado=r3(s-o.movDepois)}else o.semHora=true}
+ return o}
+const a06Esp=(v,id,q)=>temRefInv(v)?a06Item(v,id,q).esperado:estI(id).saldo;
+function a06Linhas1(v,cont,i){const fechado=v.status==='fechado';const res=v.resultado||{};const cm=estI(i.id).cm;
+ if(fechado){const ct=(v.contagens||{})[i.id],tem=temCont(ct);const sd=res.esperados&&res.esperados[i.id]!=null?+res.esperados[i.id]:+((res.saldos||{})[i.id]||0);
+  return{i,cm,tem,q:tem?+ct:null,s:sd,esp:sd,dif:tem?r3(+ct-sd):null,mov:+((res.mov||{})[i.id]||0),depois:[],movDepois:+((res.movDepois||{})[i.id]||0),o:null}}
+ const q=cont[i.id],tem=temCont(q);const o=a06Item(v,i.id,tem?q:undefined);
+ return{i,cm,tem,q:tem?+q:null,s:o.saldo,esp:o.esperado,dif:tem?r3(+q-o.esperado):null,mov:o.mov,depois:o.depois,movDepois:o.movDepois,o}}
+const a06Linhas=(v,contV)=>{const cont=v.status==='fechado'?(v.contagens||{}):(contV||v.contagens||{});return itensDaContagem(v,cont).map(i=>a06Linhas1(v,cont,i))};
+const a06TemMov=l=>!!(l&&(Math.abs(l.mov)>1e-9||(l.o&&l.o.movs.length)||Math.abs(l.movDepois)>1e-9));
+function a06Resumo2(v,L){let contados=0,falta=0,nd=0,valor=0,nmov=0,ndep=0;
+ L.forEach(l=>{if(l.tem){contados++;if(Math.abs(l.dif)>1e-9){nd++;valor+=l.dif*l.cm}if(l.depois.length||Math.abs(l.movDepois)>1e-9)ndep++}else if(ativo(l.i))falta++;if(a06TemMov(l))nmov++});
+ const total=L.length;return{total,contados,falta,nd,valor:r2(valor),nmov,ndep,pct:total?Math.round(contados/total*100):0}}
+/* inventário novo: guarda o saldo de cada produto na hora da abertura (só os que têm saldo; quem não aparece tinha zero) */
+function novoInventarioAlm(d){const agora=agoraIso();const cat=String(d.categoria||'');
+ const rec={id:novoId(),data:d.data,responsavel:String(d.responsavel||'').trim(),categoria:cat,status:'aberto',contagens:{},resultado:null,fechadoEm:'',criadoEm:agora,criadoPor:eu(),regraRef:'saldo-abertura',abertoEm:agora,saldosAbertura:{}};
+ DATA.almItens.filter(i=>ativo(i)&&(!cat||i.categoria===cat)).forEach(i=>{const s=estI(i.id).saldo;if(s)rec.saldosAbertura[i.id]=r3(s)});return rec}
 function difsContagem(v,cont){const its=itensDaContagem(v,cont);
- const difs=its.map(i=>{const q=cont[i.id];if(!temCont(q))return null;const d=r3(+q-estI(i.id).saldo);return Math.abs(d)>1e-9?{i,d}:null}).filter(Boolean);
+ const difs=its.map(i=>{const q=cont[i.id];if(!temCont(q))return null;const d=r3(+q-a06Esp(v,i.id,q));return Math.abs(d)>1e-9?{i,d}:null}).filter(Boolean);
  return{its,difs,contados:its.filter(i=>temCont(cont[i.id])).length,sem:its.filter(i=>ativo(i)&&!temCont(cont[i.id])).length,valor:r2(soma(difs,x=>x.d*estI(x.i.id).cm))}}
 /* guarda contagens. "mapa" pode trazer só o que mudou: número = contado; '' ou null = contagem apagada.
    A gravação junta campo a campo (o que não vai no mapa continua como está no banco): por isso o que
@@ -24949,14 +25162,28 @@ function difsContagem(v,cont){const its=itensDaContagem(v,cont);
 async function salvarContagemAlm(v,mapa){
  if(!pode('almInventarios','e'))throw new Error('Seu perfil não faz contagem do estoque.');
  const atual=DATA.almInventarios.find(x=>x.id===v.id)||v;if(atual.status==='fechado')throw new Error('Esta contagem já foi fechada.');
+ /* alm06: inventário novo anota a hora de cada contagem que mudou (a hora em que foi digitada) */
+ const ct0=atual.contagens||{};const cEm={};
+ if(temRefInv(atual))Object.entries(mapa||{}).forEach(([k,q])=>{if(temCont(q)){if(!temCont(ct0[k])||+ct0[k]!==r3(q))cEm[k]=horaDig(v.id,k)||agoraIso()}else if(temCont(ct0[k]))cEm[k]=null});
  const ct={...(atual.contagens||{})};Object.entries(mapa||{}).forEach(([k,q])=>{if(temCont(q))ct[k]=r3(q);else if(k in ct)ct[k]=null});
- const n={...clone(atual),contagens:ct,alteradoEm:agoraIso(),alteradoPor:eu()};
+ const n={...clone(atual),contagens:ct,...(Object.keys(cEm).length?{contagensEm:{...(atual.contagensEm||{}),...cEm}}:{}),alteradoEm:agoraIso(),alteradoPor:eu()};
  await gravar('almInventarios',n,atual);
+ if(HORA_DIG[v.id])Object.keys(mapa||{}).forEach(k=>{delete HORA_DIG[v.id][k]});
  const rs=RASC_INV[v.id];if(rs)Object.keys(mapa||{}).forEach(k=>{rs[k]=temCont(ct[k])?ct[k]:''});   /* a tela de inventário do almoxarifado, se estiver com esta contagem aberta, acompanha */
  return n}
+/* "Já estava contado": o produto foi contado DEPOIS de um lançamento recente (o material já estava na prateleira). Só muda a hora anotada da contagem; o número contado fica como está. */
+async function redatarContagemAlm(v,itemId){
+ if(!pode('almInventarios','e'))throw new Error('Seu perfil não faz contagem do estoque.');
+ const atual=DATA.almInventarios.find(x=>x.id===v.id)||v;if(atual.status==='fechado')throw new Error('Esta contagem já foi fechada.');
+ if(!temRefInv(atual)||!temCont((atual.contagens||{})[itemId]))throw new Error('Este produto ainda não foi contado.');
+ const agora=agoraIso();const n={...clone(atual),contagensEm:{...(atual.contagensEm||{}),[itemId]:agora},alteradoEm:agora,alteradoPor:eu()};
+ await gravar('almInventarios',n,atual);if(HORA_DIG[v.id])delete HORA_DIG[v.id][itemId];
+ await logV('almInventarios',v.id,'marcou como já contado, depois de lançamentos recentes',[{c:'Produto',de:'',para:rotItem(ITEM(itemId))}]);return n}
 /* fecha a contagem: cada diferença (contado − saldo de agora) vira um ajuste. Vale o que está gravado
    na contagem, inclusive o que foi contado em outro aparelho. Se uma tentativa anterior caiu no meio,
-   os ajustes dela já estão no saldo de agora: nada se repete e só o que faltou é lançado. */
+   os ajustes dela já estão no saldo de agora: nada se repete e só o que faltou é lançado.
+   alm06: no inventário novo a diferença é contra o saldo que o produto tinha NA HORA da contagem (ver acima); no antigo, contra o saldo de agora, como sempre.
+   O ajuste continua levando a DATA DO INVENTÁRIO (mudar isso pode alterar o custo médio de datas passadas: decisão do dono, ainda não tomada). */
 async function fecharContagemAlm(v,mapa){
  if(Object.values(mapa||{}).some(q=>temCont(q)&&+q<0))throw new Error('Contagem negativa não vale.');
  const atual=await salvarContagemAlm(v,mapa);
@@ -24965,14 +25192,55 @@ async function fecharContagemAlm(v,mapa){
  const its=itensDaContagem(atual,ef);const ja=DATA.almAjustes.filter(a=>a.inventarioId===atual.id);
  const sinal=a=>(a.tipo==='saida'?-1:1)*(+a.qtd||0);
  const saldos={};its.forEach(i=>{saldos[i.id]=r3(estI(i.id).saldo-soma(ja.filter(a=>a.itemId===i.id),sinal))});   /* o saldo de antes dos ajustes desta contagem */
+ const ref=temRefInv(atual);const an={};if(ref)its.forEach(i=>{an[i.id]=a06Item(atual,i.id,temCont(ef[i.id])?ef[i.id]:undefined)});   /* a análise de cada produto ANTES de lançar qualquer ajuste */
  const motivo='Inventário de '+fData(atual.data);const novos=[];
- for(const i of its){if(!temCont(ef[i.id]))continue;const d=r3(ef[i.id]-estI(i.id).saldo);if(Math.abs(d)<=1e-9)continue;
+ for(const i of its){if(!temCont(ef[i.id]))continue;const d=r3(ef[i.id]-(ref?an[i.id].esperado:estI(i.id).saldo));if(Math.abs(d)<=1e-9)continue;
   const aj={id:novoId(),itemId:i.id,data:atual.data,tipo:d>0?'entrada':'saida',qtd:r3(Math.abs(d)),motivo,inventarioId:atual.id,criadoEm:agoraIso(),criadoPor:eu()};
   await gravar('almAjustes',aj,null);await registrarLog('almAjustes',aj.id,'criou',null,aj,rotulosDe(MODS.almAjustes));novos.push(aj)}
  const todos=ja.concat(novos);const valor=r2(soma(todos,a=>sinal(a)*estI(a.itemId).cm));
- const n={...clone(atual),status:'fechado',fechadoEm:agoraIso(),resultado:{ajustes:todos.length,valor,saldos,itens:Object.keys(ef).length}};
+ const resultado={ajustes:todos.length,valor,saldos,itens:Object.keys(ef).length};
+ if(ref){resultado.regra='saldo-abertura';resultado.esperados={};resultado.mov={};resultado.movDepois={};
+  its.forEach(i=>{const o=an[i.id];if(!o)return;if(temCont(ef[i.id]))resultado.esperados[i.id]=r3(o.esperado-soma(ja.filter(a=>a.itemId===i.id),sinal));if(Math.abs(o.mov)>1e-9)resultado.mov[i.id]=o.mov;if(Math.abs(o.movDepois)>1e-9)resultado.movDepois[i.id]=o.movDepois})}
+ const n={...clone(atual),status:'fechado',fechadoEm:agoraIso(),resultado};
  await gravar('almInventarios',n,atual);await logV('almInventarios',v.id,'fechou o inventário',[{c:'Ajustes',de:'',para:String(todos.length)},{c:'Valor',de:'',para:fMoeda(valor)}]);
  delete RASC_INV[v.id];return n}
+/* relatório do inventário (parcial enquanto aberto, final depois de fechado): o que foi contado, as diferenças, o que ficou sem contar e o que movimentou durante a contagem */
+function docInventarioAlm(v,contV){
+ const fechado=v.status==='fechado';const res=v.resultado||{};const ref=temRefInv(v);const L=a06Linhas(v,fechado?null:(contV||RASC_INV[v.id]||v.contagens||{}));const S=a06Resumo2(v,L);
+ const sg=n=>(n>0?'+':n<0?'−':'')+fQtd(Math.abs(n));const D=baseRel('RELATÓRIO DE INVENTÁRIO','Almoxarifado · inventário de '+fData(v.data)+(fechado?'':' · parcial'),[]);
+ D.numero='IN-'+String(v.id||'').slice(-6).toUpperCase();
+ D.meta=[['Data da contagem',fData(v.data)],['Responsável',v.responsavel||'—'],['Escopo',v.categoria||'Todos os itens'],['Situação',fechado?'Fechado em '+fDataHora(v.fechadoEm):'Em aberto: relatório parcial']];
+ if(ref)D.meta.push(['Aberto em',fDataHora(v.abertoEm)]);
+ const sobra=L.filter(l=>l.tem&&l.dif>1e-9),falta=L.filter(l=>l.tem&&l.dif<-1e-9);
+ D.blocos.push({tipo:'indicadores',itens:[['Produtos no inventário',String(S.total)],['Contados',S.contados+' ('+S.pct+'%)'],['Sem contagem',String(S.falta)],['Com diferença',String(S.nd)],['Valor das diferenças',fMoeda(fechado?(res.valor||0):S.valor)],...(ref?[['Movimentaram durante a contagem',String(S.nmov)]]:[])]});
+ D.blocos.push({tipo:'p',texto:(fechado?'Inventário fechado: cada diferença virou um ajuste de entrada (sobrou) ou de saída (faltou) com o motivo “Inventário de '+fData(v.data)+'”, na data da contagem. Produto sem contagem não gerou ajuste. ':'Relatório parcial: o inventário ainda está em aberto e nada foi ajustado no estoque. ')+(sobra.length||falta.length?sobra.length+' produto(s) com sobra e '+falta.length+' com falta.':'Nenhuma diferença entre a contagem e o sistema.')});
+ const dif=L.filter(l=>l.tem&&Math.abs(l.dif)>1e-9).sort((a,b)=>Math.abs(b.dif*b.cm)-Math.abs(a.dif*a.cm));let sec=0;const nomeP=i=>i.nome+(i.marca?' · '+i.marca:'');
+ if(dif.length)D.blocos.push({tipo:'secao',n:String(++sec),titulo:'Diferenças encontradas',campos:[],tabela:{head:['Código','Produto','Un.',fechado?'Saldo na contagem':'Saldo do sistema','Contado','Diferença','Valor'],dir:[3,4,5,6],
+  body:dif.map(l=>[l.i.codigo||'',nomeP(l.i),un(l.i.unidade),fQtd(l.esp),fQtd(l.q),sg(l.dif),fMoeda(r2(l.dif*l.cm))]),foot:['Total','','','','','',fMoeda(r2(soma(dif,l=>l.dif*l.cm)))]}});
+ const mv=L.filter(a06TemMov);
+ if(mv.length)D.blocos.push({tipo:'secao',n:String(++sec),titulo:'Movimentaram durante a contagem: continuam no estoque e não são diferença',campos:[],tabela:{head:['Código','Produto','Un.','Saldo na abertura','Movimentou','Depois de contar','Saldo de agora'],dir:[3,4,5,6],
+  body:mv.slice(0,200).map(l=>[l.i.codigo||'',nomeP(l.i),un(l.i.unidade),l.o?fQtd(l.o.ab):'—',sg(l.mov),l.tem?sg(l.movDepois):'não contado',fQtd(estI(l.i.id).saldo)])}});
+ const nc=L.filter(l=>!l.tem&&ativo(l.i));
+ if(nc.length)D.blocos.push({tipo:'secao',n:String(++sec),titulo:'Produtos sem contagem ('+nc.length+')',campos:[],tabela:{head:['Código','Produto','Un.','Saldo do sistema'],dir:[3],body:nc.slice(0,300).map(l=>[l.i.codigo||'',nomeP(l.i),un(l.i.unidade),fQtd(estI(l.i.id).saldo)])}});
+ D.blocos.push({tipo:'aviso',texto:ref?'Saldo na contagem = saldo que o produto tinha na hora em que foi contado (saldo de abertura + o que foi lançado até a contagem). O que entrou ou saiu depois de contado continua no estoque e não é diferença.':'Este inventário foi aberto antes de o programa anotar o saldo de abertura: a diferença é contra o saldo do sistema no fechamento.'});
+ D.assinaturas=[{nome:v.responsavel||'',sub:'Responsável pela contagem'},{nome:'',sub:'Conferido por'}];D.arquivo='Inventario_'+String(v.data||'')+(fechado?'_final':'_parcial');D.rodape='Inventário de '+fData(v.data)+' · '+(fechado?'fechado':'parcial');
+ D.notaFinal='Emitido em '+fDataHora(agoraIso())+' pelo '+SPOT_NOME+'.';return D}
+/* resumo do inventário para a página inicial, o botão PENDÊNCIAS e o menu (o texto já vem pronto): "aberto desde …, N produtos contados de M" */
+function a06ResumoInventarios(){
+ const L=DATA.almInventarios.slice().sort((a,b)=>String(b.data).localeCompare(String(a.data))||String(b.criadoEm||'').localeCompare(String(a.criadoEm||'')));
+ const info=v=>{const c=v.contagens||{};const its=itensDaContagem(v,c);const total=its.length,contados=its.filter(i=>temCont(c[i.id])).length;
+  const desde=String(v.abertoEm||v.criadoEm||'').slice(0,10)||String(v.data||'');const dias=desde?Math.max(0,Math.round((a06Ms(hoje()+'T12:00:00')-a06Ms(desde+'T12:00:00'))/86400000)):0;
+  return{id:v.id,data:v.data,desde,dias,responsavel:v.responsavel||'',categoria:v.categoria||'',total,contados,faltam:total-contados,pct:total?Math.round(contados/total*100):0,comReferencia:temRefInv(v),href:'#/almInv/'+v.id}};
+ const abertos=L.filter(v=>v.status!=='fechado').map(info);const p=abertos[0]||null;
+ const txt=p?'Inventário: aberto desde '+fData(p.desde)+', '+p.contados+' '+(p.contados===1?'produto contado':'produtos contados')+' de '+p.total+(abertos.length>1?' (mais '+(abertos.length-1)+' em aberto)':''):'Nenhum inventário em aberto';
+ return{abertos,principal:p,fechados:L.filter(v=>v.status==='fechado').length,texto:txt,href:p?p.href:'#/almInventarios',rotaLista:'#/almInventarios'}}
+/* resumo dos ajustes (só leitura) para quem quiser mostrar um contador */
+function a06ResumoAjustes(){const t=DATA.almAjustes.filter(a=>!a.cancelado);const sp=t.filter(a06SemPreco);
+ return{total:t.length,semPreco:sp.length,entradasSemPreco:sp.filter(a=>a.tipo!=='saida').length,baixasSemPreco:sp.filter(a=>a.tipo==='saida').length,
+  saldoInicialFoto:t.filter(a=>a06Motivos(a).includes('Saldo inicial por cadastro com foto')).length,conciliacao:t.filter(a=>a06Motivos(a).some(m=>/^Conciliação/.test(m))).length,contagem:t.filter(a=>a06Motivos(a).includes('Contagem ou inventário')).length,href:'#/almAjustes'}}
+/* para o botão PENDÊNCIAS, os testes e o Agente de design/navegação: o que este bloco sabe fazer */
+window.ALM06_V263={rotaLista:'#/almInventarios',rotaInv:id=>'#/almInv/'+id,resumoInventarios:a06ResumoInventarios,resumoAjustes:a06ResumoAjustes,novoInventario:novoInventarioAlm,temReferencia:temRefInv,item:a06Item,esperado:a06Esp,linhas:a06Linhas,resumoLinhas:a06Resumo2,redatar:redatarContagemAlm,doc:docInventarioAlm,
+ motivos:a06Motivos,semPreco:a06SemPreco,extratoAjustes:a06KdxMapa,liga:a06Liga,docAjuste:docAjusteAlm};
 
 /* ================= Estoque / Produtos (V140, 19/11/2026, pedido do Jeferson) =================
    O antigo botão "Grupos de materiais" vira o estoque do almoxarifado: a lista de tudo o que tem, com a
@@ -25020,10 +25288,16 @@ function docAjusteAlm(a){
  const L=ajLote(a);const ent=a.tipo!=='saida';const cont=!!a.inventarioId;
  const D=baseRel(ent?'COMPROVANTE DE ENTRADA NO ESTOQUE':'COMPROVANTE DE SAÍDA DO ESTOQUE','Almoxarifado / Cozinha · '+fData(a.data),[]);D.numero=codAj(a);
  D.meta=[['Data',fData(a.data)],['Tipo',cont?'Acerto de contagem':ent?'Entrada sem compra':'Saída por ajuste'],['Motivo',a.motivo||'—']];
+ /* alm06: o rastro do lançamento (quando, de que tipo de motivo, ligado a qual inventário, de onde veio) */
+ try{if(a.criadoEm)D.meta.push(['Lançado em',fDataHora(a.criadoEm)]);const cl=a06Motivos(a)[0];if(cl&&cl!==A06_OUTROS)D.meta.push(['Tipo de motivo',cl]);
+  const iv=a.inventarioId&&DATA.almInventarios.find(x=>x.id===a.inventarioId);if(iv)D.meta.push(['Inventário','Inventário de '+fData(iv.data)]);else if(a.inventarioId)D.meta.push(['Inventário','já não existe']);
+  if(a.origem)D.meta.push(['Origem',A06_ORIGENS[a.origem]||a.origem])}catch(e){console.warn('alm06 comprovante',e)}
  D.quadros=[{rot:ent?'ORIGEM':'DESTINO',campos:[['Motivo',a.motivo||'—',1],[ent?'Quem trouxe':'Quem retirou',a.responsavel||'—'],['Lançado por',quem(a)||'—']]},quadroEmpresaDoc('ALMOXARIFADO / COZINHA')];
  D.parteNome=a.responsavel||'';D.arquivo=(ent?'Entrada_estoque_':'Saida_estoque_')+String(a.data||'')+'_'+nomeArq(codAj(a));D.rodape=(ent?'Entrada':'Saída')+' no estoque · '+codAj(a)+' · '+fData(a.data);
  const tot=r2(soma(L,x=>(+x.qtd||0)*custoAj(x)));
- D.blocos.push({tipo:'tabela',head:['Item','Quantidade','Unidade','Custo unitário','Valor'],dir:[1,3,4],body:L.map(x=>{const i=ITEM(x.itemId)||{};return[rotItem(i),fQtd(x.qtd),un(i.unidade),fMoeda(custoAj(x)),fMoeda(r2((+x.qtd||0)*custoAj(x)))]}),foot:['Total','','','',fMoeda(tot)]});
+ let kd=null;try{kd=a06KdxMapa()}catch(e){}
+ D.blocos.push({tipo:'tabela',head:['Item','Quantidade','Unidade','Custo unitário','Valor','Saldo antes → depois'],dir:[1,3,4,5],body:L.map(x=>{const i=ITEM(x.itemId)||{};const k=kd&&kd.get('a'+x.id);return[rotItem(i),fQtd(x.qtd),un(i.unidade),fMoeda(custoAj(x))+(+x.precoUnit>0?'':' (custo médio)'),fMoeda(r2((+x.qtd||0)*custoAj(x))),k?fQtd(k.antes)+' → '+fQtd(k.depois):'—']}),foot:['Total','','','',fMoeda(tot),'']});
+ if(a.qtdOriginal!=null&&a.qtdOriginal!=='')D.blocos.push({tipo:'p',texto:'Quantidade original deste lançamento: '+fQtd(+a.qtdOriginal||0)+'. Quantidade de hoje: '+fQtd(+a.qtd||0)+'.'+(a.corrigidoPorMov?' Foi corrigida por outro lançamento.':'')});
  if(a.obs)D.blocos.push({tipo:'p',texto:'Observações: '+a.obs});
  D.blocos.push({tipo:'aviso',texto:'Valores pelo preço informado ou pelo custo médio. Documento de controle interno do almoxarifado.'});
  const emp=CFG.empresa||{};D.local=(emp.cidade?emp.cidade+', ':'')+dataExtenso(a.data)+'.';
@@ -26803,6 +27077,65 @@ html.casca2 .vv-grade.alm04-grade>section.bloco+section.bloco{margin-top:0}
 .alm04-replist .btn{justify-content:flex-start;text-align:left;white-space:normal;height:auto;min-height:38px}
 .alm04-sec #sSolH{margin-top:6px}
 #sThead [hidden],#sPed[hidden]{display:none}
+</style>
+<style id="alm06-estilos">
+/* ===== alm06 (15/12/2026): ajustes e inventário · só aparência ===== */
+.alm06-ind .alm06-clic{cursor:default}
+.alm06-ind .alm06-clic[role=button]{cursor:pointer}
+.alm06-ind .alm06-clic[role=button]:hover{border-color:var(--brasa,#D3121C)}
+.alm06-ind .alm06-clic.on{border-color:var(--brasa,#D3121C);box-shadow:0 0 0 2px rgba(211,18,28,.14)}
+.alm06-ind .alm06-clic[role=button]:focus-visible{outline:2px solid var(--brasa,#D3121C);outline-offset:2px}
+.alm06-ind .alm06-clic small{display:block;font-size:11.6px;color:var(--suave,#5B5B63);margin-top:2px;line-height:1.35}
+.alm06-nota{margin:-4px 0 12px;font-size:12.6px;line-height:1.45}
+.alm06-sd{white-space:nowrap;font-variant-numeric:tabular-nums}
+.alm06-s{display:block;font-size:12px;color:var(--suave,#5B5B63);line-height:1.35;margin-top:1px}
+.alm06-s .tag{white-space:normal}
+/* no celular a lista de ajustes vira cartões e esconde os contadores do topo; os atalhos continuam à vista (mesmo recurso da lenha, V182) */
+html.casca2 #conteudo.lc-pg:not(.lc-fab) .resumo.alm06-ind{display:grid}
+.alm06-mot{display:inline}
+.alm06-lig{display:grid;gap:5px;font-size:13px;line-height:1.45;padding:2px 0}
+.alm06-lig a{color:var(--brasa,#A3461F);font-weight:600}
+.alm06-prog{margin:0 0 12px}
+.alm06-prog-t{font-size:13.4px;margin-bottom:5px;color:var(--tinta,#1a1a1a)}
+.alm06-barra{height:8px;border-radius:999px;background:var(--linha,#E8E1DA);overflow:hidden}
+.alm06-barra>i{display:block;height:100%;border-radius:999px;background:var(--brasa,#A3461F);min-width:0;transition:width .25s}
+.alm06-mini{display:grid;gap:4px;min-width:130px;font-size:12.6px}
+.alm06-mini .alm06-barra{height:6px}
+.alm06-nc{font-size:12.6px;color:var(--suave,#5B5B63)}
+.alm06-neg{color:#B00E17;font-variant-numeric:tabular-nums}
+.alm06-pos{color:#16784A;font-variant-numeric:tabular-nums}
+.alm06-dep{display:block;font-size:11.8px;color:var(--suave,#5B5B63);line-height:1.35;margin-top:2px}
+.alm06-dep2{color:#8a5a00}
+.alm06-ja{margin-top:4px;min-height:30px;font-size:12px;padding:3px 9px;white-space:normal}
+.alm06-r-neg td{background:rgba(176,14,23,.05)}
+.alm06-r-pos td{background:rgba(22,120,74,.06)}
+.alm06-r-falta .alm06-nc{font-style:italic}
+.alm06-r-mov td:nth-child(7){background:rgba(255,184,0,.10)}
+.alm06-in{width:112px;max-width:100%;min-height:36px;text-align:right;font-variant-numeric:tabular-nums}
+.alm06-tbl td{vertical-align:top}
+.alm06-tbl .sub{display:block;font-size:12px;color:var(--suave,#5B5B63);line-height:1.35}
+.alm06-mais{margin:10px 0 4px}
+.alm06-cont{margin:6px 0 0}
+.alm06-filtros{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px;align-items:center}
+.alm06-filtros input[type=search]{flex:1 1 240px;min-width:0;min-height:38px}
+.alm06-filtros select{flex:0 1 180px;min-width:0;min-height:38px}
+.alm06-modos{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.alm06-modos button{border:1px solid var(--linha,#E8E1DA);background:var(--branco,#fff);border-radius:999px;padding:5px 12px;min-height:34px;font:inherit;font-size:13px;cursor:pointer;color:var(--tinta,#1a1a1a)}
+.alm06-modos button:hover{border-color:var(--brasa,#D3121C)}
+.alm06-modos button.on{background:var(--brasa,#A3461F);border-color:var(--brasa,#A3461F);color:#fff}
+.alm06-modos button:focus-visible{outline:2px solid var(--brasa,#D3121C);outline-offset:2px}
+.alm06-como{margin:0 0 12px;padding:8px 14px;border:1px solid var(--linha,#E8E1DA);border-radius:var(--r1,8px);background:var(--fundo2,#FAF8F5);font-size:13px;line-height:1.5}
+.alm06-como summary{cursor:pointer;font-weight:600;min-height:28px;display:flex;align-items:center}
+.alm06-como p{margin:6px 0}
+.alm06-aviso{margin:8px 0 0;padding:10px 14px;border-radius:var(--r1,8px);background:var(--at-bg,#FFF4D6);color:#8a5a00;font-size:13.2px;line-height:1.5}
+@media (max-width:720px){
+ .alm06-tbl td{align-items:flex-start}
+ .alm06-tbl td>*{max-width:100%}
+ .alm06-in{width:132px}
+ .alm06-filtros select,.alm06-filtros input[type=search]{flex:1 1 100%}
+ .alm06-mini{min-width:0;width:100%;text-align:left}
+ .alm06-ja{min-height:36px}
+}
 </style>
 <style id="lanc-ia-estilos">
 /* ===== Lançamento Inteligente por Foto (V65) · só aparência das telas novas ===== */
@@ -38000,6 +38333,9 @@ function lembretesSetores(){
   try{const A4=window.ALM04_V263;if(A4&&pode('almSaidas')){const q=A4.pend();const rq=s=>'Req. '+String(+s.numero||0).padStart(4,'0')+' · '+fData(s.data)+' · '+(s.setor||s.solicitante||'sem destino');
    if(q.faltam.length)add('req-falta-'+q.faltam.length+'-'+q.faltam[0].id,'baixa',q.faltam.length+' '+pl(q.faltam.length,'requisição do almoxarifado com dados para completar','requisições do almoxarifado com dados para completar'),[q.nPessoa?q.nPessoa+' sem funcionário do cadastro':'',q.nSetor?q.nSetor+' sem setor':'',q.nFin?q.nFin+' sem finalidade':''].filter(Boolean).join(' · ')+' (últimos 90 dias). Tudo isso é opcional: só ajuda a saber para onde foi o material. '+lista(q.faltam,rq,3)+'. Abra a requisição e toque em Editar para completar; o estoque não muda.','#/almSaidas','almSaidas','Almoxarifado');
    if(q.repetidos.length)add('req-rep-'+q.repetidos.map(x=>x[0]).join('.').slice(0,80),'baixa',q.repetidos.length+' '+pl(q.repetidos.length,'número de requisição repetido','números de requisição repetidos'),'Número usado por mais de uma requisição: '+q.repetidos.slice(0,4).map(([n,l])=>'Req. '+String(n).padStart(4,'0')+' ('+l.length+' requisições)').join('; ')+'. Acontece quando duas pessoas lançam ao mesmo tempo. As duas valem e o estoque está certo; avise o responsável para conferir. Para ver, filtre a lista por Situação › Número repetido.','#/almSaidas','almSaidas','Almoxarifado')}}catch(e){console.warn('alm04 pendências',e)}
+  /* alm06: inventário em aberto (só lembrete de baixa prioridade; nada é fechado, apagado nem mudado sozinho) */
+  try{const A6=window.ALM06_V263;if(A6&&pode('almInventarios')){const r=A6.resumoInventarios();const p=r.principal;
+   if(p)add('inv-'+p.id+'-'+Math.floor(p.dias/7),'baixa','Inventário do almoxarifado em aberto há '+p.dias+' '+(p.dias===1?'dia':'dias'),'Aberto desde '+fData(p.desde)+': '+p.contados+' de '+p.total+' produtos contados ('+p.pct+'%). Quando a contagem terminar, toque em Fechar inventário; enquanto isso, nada muda no estoque. O que entra ou sai durante a contagem não vira diferença.','#/almInv/'+p.id,'almInventarios','Almoxarifado')}}catch(e){console.warn('alm06 pendências',e)}
   const ca=(DATA.almItens||[]).filter(i=>itemAtivo(i)&&i.categoria==='EPI'&&i.caValidade&&i.caValidade<h);
   if(ca.length)add('ca-'+ca.map(i=>i.id+i.caValidade).sort().join('.').slice(0,120),'media',ca.length+' EPI com CA vencido',lista(ca,i=>rotItemV(i.id)+' (CA '+(i.ca||'—')+', venceu '+fData(i.caValidade)+')'),'#/almItens','almItens','Almoxarifado')});
  tenta('ferramentas',()=>{if(!pode('almEmprestimos'))return;
@@ -49588,7 +49924,8 @@ function estNovaContagem(){
    const d=lerForm(v,fs);if(!d)return false;if(d.data>hoje()){toast('A data não pode ser futura.','erro');return false}
    const cat=eVazio(d.categoria);const ab=DATA.almInventarios.find(x=>x.status!=='fechado'&&(x.categoria||'')===cat);
    if(ab){toast('Já existe uma contagem em aberto para '+(cat||'todos os materiais')+'. Continue nela.','erro');return false}
-   const rec={id:novoId(),data:d.data,responsavel:d.responsavel,categoria:cat,status:'aberto',contagens:{},resultado:null,fechadoEm:'',criadoEm:eAgora(),criadoPor:eEu()};
+   /* alm06: a contagem nova anota o saldo de cada produto na abertura (se o bloco do almoxarifado estiver carregado); sem ele, grava como sempre */
+   const A6=window.ALM06_V263;const rec=A6&&A6.novoInventario?A6.novoInventario({data:d.data,responsavel:d.responsavel,categoria:cat}):{id:novoId(),data:d.data,responsavel:d.responsavel,categoria:cat,status:'aberto',contagens:{},resultado:null,fechadoEm:'',criadoEm:eAgora(),criadoPor:eEu()};
    await gravar('almInventarios',rec,null);await registrarLog('almInventarios',rec.id,'criou',null,rec,rotulosDe(MODS.almInventarios));ir(R('estoque/contagem/'+rec.id))});
 }
 function estContagem(c,id){
@@ -49602,6 +49939,10 @@ function estContagem(c,id){
  const M=INV.rasc.m,cont={};
  const sinc=()=>{const s=(V()||{}).contagens||{};Object.keys(cont).forEach(k=>delete cont[k]);Object.keys(s).forEach(k=>{if(tem(s[k]))cont[k]=+s[k]});Object.keys(M).forEach(k=>{if(tem(M[k]))cont[k]=+M[k];else delete cont[k]})};
  const pendente=()=>Object.keys(M).length>0;
+ /* alm06: saldo que se espera na hora da contagem (contagem nova: descontado o que foi lançado depois de contar; contagem antiga: o saldo de agora, como sempre) */
+ const esp=id=>{const A6=window.ALM06_V263,v=V();return A6&&A6.esperado&&v?A6.esperado(v,id,cont[id]):A.estI(id).saldo};
+ /* contagem já fechada: o saldo que se esperava na hora da contagem (contagem nova) ou o saldo guardado no fechamento (contagem antiga) */
+ const sdF=(v,id)=>{const r=v.resultado||{};return +((r.esperados&&r.esperados[id]!=null?r.esperados[id]:(r.saldos||{})[id])||0)};
  let q='',modo='todos',n=60,ref=null,tSalvar=null,gravando=null,eraFechado=null,falhas=0;
  const estado=t=>{const s=c.querySelector('#cSt');if(s)s.textContent=t};
  /* guarda sozinho o que foi digitado. Sem conexão: avisa uma vez, espera cada vez mais e desiste depois de algumas tentativas (o digitado continua na tela) */
@@ -49615,17 +49956,17 @@ function estContagem(c,id){
     estado(semPerm?'Não foi guardado: '+msg(e):'Sem conexão: o que foi digitado continua nesta tela e é guardado quando a conexão voltar.');if(semPerm)falhas=99})
    .then(()=>{gravando=null;if(pendente()&&falhas<8){clearTimeout(tSalvar);tSalvar=setTimeout(guardar,falhas?Math.min(60000,4000*Math.pow(2,falhas-1)):600)}});
   return gravando};
- const difTxt=i=>{const x=cont[i.id];if(!tem(x))return '<span class="ajuda">falta contar</span>';const d=Math.round((+x-A.estI(i.id).saldo)*1000)/1000;return Math.abs(d)<1e-9?tag('Confere','ok'):`<b style="color:${d<0?'#B00E17':'#16784A'}">${esc((d>0?'+':'−')+fQtd(Math.abs(d)))}</b><small>${esc(fMoeda(d*A.estI(i.id).cm))}</small>`};
+ const difTxt=i=>{const x=cont[i.id];if(!tem(x))return '<span class="ajuda">falta contar</span>';const d=Math.round((+x-esp(i.id))*1000)/1000;return Math.abs(d)<1e-9?tag('Confere','ok'):`<b style="color:${d<0?'#B00E17':'#16784A'}">${esc((d>0?'+':'−')+fQtd(Math.abs(d)))}</b><small>${esc(fMoeda(d*A.estI(i.id).cm))}</small>`};
  const resumo=()=>{const v=V();if(!v)return;const f=v.status==='fechado',res=v.resultado||{};const kp=(l,x,cl)=>`<div class="inv-kpi ${cl||''}"><div><small>${esc(l)}</small><b>${x}</b></div></div>`;const el=c.querySelector('#ckp');if(!el)return;
   if(f){el.innerHTML=kp('Materiais contados',fNum(Object.values(v.contagens||{}).filter(tem).length),'dest')+kp('Ajustes lançados',fNum(res.ajustes||0))+kp('Valor das diferenças',esc(fMoeda(res.valor||0)));return}
   const R0=K.difs(v,cont);el.innerHTML=kp('Contados',fNum(R0.contados)+' de '+fNum(R0.its.length),'dest')+kp('Faltam contar',fNum(R0.sem))+kp('Com diferença',fNum(R0.difs.length))+kp('Valor das diferenças',esc(fMoeda(R0.valor)))};
  const linhas=()=>{const v=V();const f=v.status==='fechado';const qq=semAcento(q);
   return K.itens(v,f?v.contagens||{}:cont).filter(i=>{if(qq&&!semAcento([i.codigo,i.nome,i.local,i.marca].filter(Boolean).join(' ')).includes(qq))return false;
-   if(f)return modo!=='dif'||(tem((v.contagens||{})[i.id])&&Math.abs(+(v.contagens||{})[i.id]-+(((v.resultado||{}).saldos||{})[i.id]||0))>1e-9);
-   if(modo==='falta')return !tem(cont[i.id]);if(modo==='dif')return tem(cont[i.id])&&Math.abs(+cont[i.id]-A.estI(i.id).saldo)>1e-9;return true}).sort((a,b)=>String(a.local||'~').localeCompare(String(b.local||'~'),'pt-BR',{numeric:true})||eOrd(a,b))};
+   if(f)return modo!=='dif'||(tem((v.contagens||{})[i.id])&&Math.abs(+(v.contagens||{})[i.id]-sdF(v,i.id))>1e-9);
+   if(modo==='falta')return !tem(cont[i.id]);if(modo==='dif')return tem(cont[i.id])&&Math.abs(+cont[i.id]-esp(i.id))>1e-9;return true}).sort((a,b)=>String(a.local||'~').localeCompare(String(b.local||'~'),'pt-BR',{numeric:true})||eOrd(a,b))};
  const pinta=()=>{const v=V();const el=c.querySelector('#clst');if(!v||!el)return;const f=v.status==='fechado',pode2=ed&&!f;const l=linhas();
   el.innerHTML=l.length?l.slice(0,n).map(i=>{const u=eUn(i);
-   if(f){const ct=(v.contagens||{})[i.id],sd=+(((v.resultado||{}).saldos||{})[i.id]||0),d=tem(ct)?Math.round((+ct-sd)*1000)/1000:null;
+   if(f){const ct=(v.contagens||{})[i.id],sd=sdF(v,i.id),d=tem(ct)?Math.round((+ct-sd)*1000)/1000:null;
     return `<div class="inv-c"><div class="tx"><b>${esc(i.nome)}</b><small>${esc([i.codigo,i.local].filter(Boolean).join(' · '))} · no sistema: ${esc(fQtd(sd)+' '+u)}</small></div><div class="vl">${tem(ct)?esc(fQtd(ct)+' '+u):'—'}<small>contado</small></div>${d==null?tag('Não contado'):Math.abs(d)<1e-9?tag('Confere','ok'):tag((d>0?'+':'−')+fQtd(Math.abs(d)),d<0?'er':'at')}</div>`}
    return `<div class="inv-c inv-cnt"><div class="tx"><b>${esc(i.nome)}</b><small>${esc([i.codigo,i.local].filter(Boolean).join(' · '))} · no sistema: ${esc(fQtd(A.estI(i.id).saldo)+' '+u)}</small></div><input type="number" inputmode="decimal" step="any" min="0" data-cq="${esc(i.id)}" value="${tem(cont[i.id])?esc(cont[i.id]):''}" placeholder="Contagem" aria-label="Contagem de ${esc(i.nome)}" ${pode2?'':'disabled'}><div class="vl" data-cd="${esc(i.id)}">${difTxt(i)}</div></div>`}).join('')
    :vazio('Nada nesta lista',modo==='falta'?'Todos os materiais já foram contados.':'');
