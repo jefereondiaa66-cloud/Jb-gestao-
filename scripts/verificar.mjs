@@ -3156,6 +3156,19 @@ teste('bomba-barro', 'V267: o totalizador da bomba de diesel conta também o aba
   if (ci) assert.ok(ci.includes('node scripts/testar-bomba-barro-v267.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('combustivel-extracao', 'V269: o combustível do barro lançado no Setor de Combustível (ou no Abastecer máquina) entra sozinho no custo da extração, pela data, sem contar duas vezes com a máquina da Extração do dia e sem gravar nada', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('function combSolto(de,ate)'), f = app.indexOf('const extsPeriodo=', i);
+  assert.ok(i > 0 && f > i, 'combSolto e custoPer existem');
+  const b = app.slice(i, f);
+  assert.ok(/puxa\.has\(k\)\)return/.test(b) && /dig\.has\(k\)/.test(b), 'máquina que já está na Extração da mesma data não conta de novo');
+  assert.ok(/c\.cancelado/.test(b) && /Veículo de terceiro/.test(b) && /abastAtivos\(\)/.test(b), 'cancelado, anulado e terceiro ficam de fora');
+  assert.ok(!/gravar\(|aplicar\(|DATA\.\w+\s*=[^=]/.test(b), 'só lê');
+  assert.ok(app.includes("const km=custoPer(m+'-01',fimM(m))"), 'o painel da extração usa o custo do período');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  if (ci) assert.ok(ci.includes('node scripts/testar-combustivel-extracao-v269.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
