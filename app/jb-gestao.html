@@ -29034,7 +29034,7 @@ const mesmaChave=(a,b)=>a&&b&&a.length===b.length&&a.every((x,i)=>x===b[i]);
 const G_FCC='Folha com carteira (com encargos)',G_FSC='Folha sem carteira';
 function setoresMes(m){
  const k=chaveDados();if(!mesmaChave(MEMO_S.k,k))MEMO_S={k,v:{}};if(MEMO_S.v[m])return MEMO_S.v[m];
- const v={},det={},fora=[];
+ const v={},det={},fora=[];const avisos=[];   /* V270: avisos da ligação com os setores (lenha negativa, abastecimento sem custo, veículo sem setor) */
  const add=(c,val,o,t,g)=>{val=+val||0;if(Math.abs(val)<1e-9)return;v[c]=(v[c]||0)+val;(det[c]||(det[c]=[])).push(g?{o,t,v:val,g}:{o,t,v:val})};   /* V179: g = subgrupo para abrir a conta na DRE (não muda valor nenhum) */
  const setQ=(c,val,o,t)=>{v[c]=(v[c]||0)+(+val||0);(det[c]||(det[c]=[])).push({o,t,v:+val||0})};
  /* Setor de Produção: só lançamentos confirmados; tijolos ÷ 1.000 = milheiros */
@@ -29061,7 +29061,7 @@ function setoresMes(m){
  try{if(window.LENHA_V50&&LENHA_V50.calcLenha){const L=LENHA_V50.calcLenha();const R=L.rows.find(x=>x.m===m);
   if(R){const o='Setor da Lenha';
    if(R.qq>0)add('lenha',r2(R.custo),o,fNum(R.qq,2)+' m³ queimados × custo médio do momento (média de '+fMoeda(R.cmq||0)+' por m³)');
-   const tem=R.n>0||R.qq>0||R.aj||L.rows.some(x=>x.m<m&&(x.n>0||x.qq>0));if(tem)setQ('estLenha',r2(Math.max(0,R.vf)),o,fNum(Math.max(0,R.fim),2)+' m³ no fim do mês × '+fMoeda(R.cm));
+   const tem=R.n>0||R.qq>0||R.aj||L.rows.some(x=>x.m<m&&(x.n>0||x.qq>0));if(tem&&R.fim<-1e-6)avisos.push({k:'lenhaNeg',t:fNum(R.fim,2)+' m³ ('+fMoeda(R.vf)+')'});if(tem)setQ('estLenha',r2(Math.max(0,R.vf)),o,fNum(Math.max(0,R.fim),2)+' m³ no fim do mês × '+fMoeda(R.cm));
    if(R.qq>0)setQ('lenhaUsadaSt',Math.round(R.qq*1000)/1000,o,'Lenha queimada no mês: '+fNum(R.qq,2)+' m³');
    const perd=(+R.perdaM3||0)+(+R.perdaExtra||0);if(R.n>0||perd>0)setQ('lenhaPerdaSt',Math.round(perd*1000)/1000,o,'Perda padrão das compras: '+fNum(+R.perdaM3||0,2)+' m³'+(R.perdaExtra>0?' + perda extra da medição do pátio: '+fNum(R.perdaExtra,2)+' m³':''))}}}catch(e){console.warn('ctl lenha',e)}
  /* Setor do Barro: consumo da maromba × R$/t vigente (só o que foi consumido) */
@@ -29072,7 +29072,7 @@ function setoresMes(m){
   if(c.pagLenha||c.combLenha){if(val)fora.push({o:'Setor de Combustível',t:nm+(c.combLenha?' para o fornecedor de lenha '+(c.combLenha.fornecedorNome||''):' pago a fornecedor de lenha')+' ('+fData(c.data)+')',v:val,porque:'combustível dado ao fornecedor de lenha como forma de pagamento: quita a compra (contas a pagar) e não é custo de combustível; o custo da lenha entra pela queima'});return} /* V62 e V117 */
   if(c.abastecidoEm==='Veículo de terceiro'){if(val)fora.push({o:'Setor de Combustível',t:nm+' em veículo de terceiro ('+fData(c.data)+')',v:val,porque:'fora da produção'});return}
   const mq=maqDe(c.localId);const oleo=['Óleo lubrificante','Graxa'].includes(p.tipoItem);const o='Setor de Combustível';const t=nm+' · '+(mq.nome||'máquina não informada')+' · '+fData(c.data);
-  if(!val){fora.push({o,t,v:0,porque:'abastecimento sem custo gravado'});return}
+  if(!val){fora.push({o,t,v:0,porque:'abastecimento sem custo gravado'});avisos.push({k:'semCusto',t});return}
   const gc=oleo?'Óleo lubrificante e graxa':'Combustível';
   /* 08/12/2026: veículo do dono — Trabalho entra no custo de produção; Passeio fica fora da DRE */
   if(c.abastecidoEm==='Veículo do dono'){if(c.usoDono==='Trabalho')add(oleo?'manut':'combustivel',val,o,t+' · trabalho (veículo do dono)',gc);
@@ -29081,7 +29081,7 @@ function setoresMes(m){
   else if(mq.st==='Administrativo')add('adm',val,o,t,gc);
   else if(oleo)add('manut',val,o,t,gc);
   /* 29/11/2026: diesel das máquinas do barro fica na linha Combustível (pedido do Jeferson) */
-  else if(c.abastecidoEm==='Veículo da empresa (entrega e administrativo)')add('adm',val,o,t,gc);
+  else if(c.abastecidoEm==='Veículo da empresa (entrega e administrativo)'){add('adm',val,o,t,gc);avisos.push({k:'veicSemSetor',t:t+' · '+fMoeda(val)})} /* V270: veículo sem "Setor onde trabalha" (Entrega ou Administrativo): fica em Administrativo e avisa */
   else add('combustivel',val,o,t,gc)})}catch(e){console.warn('ctl combustível',e)}
  /* Almoxarifado, Cozinha e Limpeza: só as requisições (o que saiu do estoque), pelo custo médio. Competência: data da saída */
  try{if(window.ALMOX_V52&&DATA.almItens){const IT=id=>DATA.almItens.find(x=>x.id===id)||{};const cm=id=>ALMOX_V52.estI(id).cm||0;const o='Almoxarifado / Cozinha';
@@ -29130,7 +29130,7 @@ function setoresMes(m){
   encs((DATA.fTitulos||[]).filter(t=>!t.cancelado),t=>(t.numero?'nº '+t.numero+' · ':'')+(t.descricao||t.categoria||'compromisso'));
   encs((DATA.compras||[]).filter(c=>c.tipoOp==='compra'&&!cancV(c)),c=>'compra nº '+fNumV(c.numero)+' · '+nomeSetorV(c.setor))}catch(e){console.warn('ctl multa e juros',e)}
  Object.keys(v).forEach(c=>{v[c]=ehQtd(c)?Math.round(v[c]*1000)/1000:r2(v[c])});
- const res={v,det,fora};MEMO_S.v[m]=res;return res;
+ const res={v,det,fora,avisos};MEMO_S.v[m]=res;return res;
 }
 const ORIGENS_TXT={manual:'lançado à mão',setores:'dos setores',anterior:'do mês anterior',aliquota:'pela alíquota do DAS',config:'da configuração',imob:'do imobilizado'};
 
@@ -29354,6 +29354,11 @@ function alertasMes(m){
  if(!C.prazosConfirmados)out.push({n:'in',t:'Prazos não confirmados',x:'O capital de giro usa prazos padrão (clientes, fornecedores, produção e pátio) que ainda não foram confirmados. Confira em Premissas.',href:'#/ctlPrem'});
  if(R.div!=null&&R.div<=0)out.push({n:'pe',t:'Não existe preço que cubra tudo em '+fMes(m),x:'Deduções, despesas e o lucro desejado somam '+fPct(1-R.div)+' da receita.',href:'#/ctlPreco'});
  if(R.estFim!=null&&R.estFim<-1e-6)out.push({n:'pe',t:'Estoque final negativo em '+fMes(m),x:'Estoque inicial + milheiros bons − vendidos = '+fMil(R.estFim)+' milheiros. Confira os lançamentos.',href:'#/ctlLanc'});
+ /* V270: avisos da ligação dos setores (só mês aberto; o fechado guarda o que foi congelado) */
+ if(!R.fechado&&!(R.doc&&R.doc.semSetores)){const A=(setoresMes(m).avisos)||[];const g=k=>A.filter(x=>x.k===k);const lst=xs=>xs.slice(0,5).map(x=>x.t).join('; ')+(xs.length>5?' e mais '+(xs.length-5):'');
+  const ln=g('lenhaNeg');if(ln.length)out.push({n:'pe',t:'Estoque de lenha negativo em '+fMes(m),x:'O saldo do fim do mês ficou em '+ln[0].t+'. A Controladoria usa R$ 0,00 no estoque de lenha: confira as compras e as queimas lançadas no Setor da Lenha.',href:'#/setor-control'});
+  const sc=g('semCusto');if(sc.length)out.push({n:'at',t:sc.length+' abastecimento(s) sem custo em '+fMes(m),x:'Ficaram fora da DRE com R$ 0,00 porque não têm custo gravado: '+lst(sc)+'. Abra o abastecimento no Setor de Combustível e confira o produto e o valor.',href:'#/setor-control'});
+  const vs=g('veicSemSetor');if(vs.length)out.push({n:'at',t:vs.length+' abastecimento(s) de veículo sem setor em '+fMes(m),x:'O veículo não tem "Setor onde trabalha" (Entrega ou Administrativo) no cadastro, então o combustível foi para Administrativo: '+lst(vs)+'. Se for caminhão de entrega, marque Entrega no cadastro do veículo para ir para Fretes.',href:'#/locais'})}
  if(R.b&&R.b.tem&&!R.b.bate)out.push({n:'at',t:'O balanço não fecha',x:'Ativo − (passivo + PL) = '+fMoeda(R.b.dif)+'.',href:'#/ctlInd'});
  return out;
 }
