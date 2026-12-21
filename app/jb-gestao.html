@@ -47072,7 +47072,9 @@ const ROTA='pontoFacial',ROTA_G='pontoGestao',ROTA_CAD='cadastrarRosto',PAPEL='c
 const COL='rostos',DOC_SENHA='_senha',COL_M='pontoMarcacoes',COL_E='pontoEventos',CH_TRAVA='jb-ponto-travada-v126';
 /* a trava guardada pela versão antiga não vale na nova: o aparelho que ficou travado lá entra normalmente aqui */
 try{localStorage.removeItem('jb-ponto-facial-travada')}catch(e){}
-const FONTE={lib:'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js',modelos:'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/',versao:'face-api 1.7.15'};
+const FONTE={lib:'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js',modelos:'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/',versao:'face-api 1.7.15',wasm:'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/'};
+/* V275 (21/12/2026): na nuvem, a biblioteca, os modelos e o motor vêm do próprio site (pasta rosto-1.7.15); o jsDelivr fica de reserva */
+const BASES=()=>[...(window.JB_NUVEM?[(u=>({lib:u+'face-api.js',mod:u,wasm:u}))(new URL('rosto-1.7.15/',location.href.split('#')[0]).href)]:[]),{lib:FONTE.lib,mod:FONTE.modelos,wasm:FONTE.wasm}];
 const ORDEM=['entrada','saidaIntervalo','retornoIntervalo','saida'];
 const CURTO={entrada:'Entrada',saidaIntervalo:'Intervalo',retornoIntervalo:'Volta',saida:'Saída'};
 const NOME_K=k=>NOME_MARC[k]||k;
@@ -47467,65 +47469,118 @@ const medir=(k,t0)=>{const a=MED[k];a.push(Math.round(performance.now()-t0));if(
 const OPP=new Map();
 const COD_OPERARIO=`
 let fa=null;
-const opc=n=>new fa.TinyFaceDetectorOptions({inputSize:n,scoreThreshold:.5});
+const opc=(n,q)=>new fa.TinyFaceDetectorOptions({inputSize:n,scoreThreshold:q||.5});
+/* não achou rosto na olhada comum: clareia a imagem escura e procura de novo em outros tamanhos (rosto perto demais, longe,
+   escuro ou tremido). Só ajuda a ACHAR o rosto; dizer de quem ele é continua com os mesmos limites de antes. */
+const OUTRAS=[[160,.3],[416,.35],[288,.3],[128,.3]];let vez=0;
+async function achados(x,n){
+ const ds=await fa.detectAllFaces(x,opc(n));if(ds.length)return{x,o:opc(n),ds};
+ const y=fa.tf.tidy(()=>{const f=x.toFloat(),m=f.mean().dataSync()[0];return f.mul(m<115&&m>4?Math.min(3.2,120/m):1).clipByValue(0,255).toInt()});
+ for(let i=0;i<2;i++){const k=OUTRAS[vez++%OUTRAS.length],o=opc(k[0],k[1]),d=await fa.detectAllFaces(y,o);if(d.length)return{x:y,o,ds:d,y}}
+ return{x,o:null,ds:[],y};
+}
 const dd=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const olho=p=>(dd(p[1],p[5])+dd(p[2],p[4]))/(2*dd(p[0],p[3])||1);
-async function ini(lib,mod){
- importScripts(lib);fa=self.faceapi;
- try{fa.env.getEnv()}catch(e){fa.env.setEnv({Canvas:OffscreenCanvas,CanvasRenderingContext2D:OffscreenCanvasRenderingContext2D,Image:class{},ImageData:ImageData,Video:class{},
-  createCanvasElement:()=>new OffscreenCanvas(1,1),createImageElement:()=>{throw new Error('sem imagem')},createVideoElement:()=>{throw new Error('sem video')},
-  fetch:(u,o)=>fetch(u,o),readFile:()=>{throw new Error('sem arquivo')}})}
- await fa.tf.setBackend('webgl');await fa.tf.ready();
- if(fa.tf.getBackend()!=='webgl')throw new Error('sem placa de video no operario');
+let fase='começo';
+const passo=(t,p)=>{fase=t;postMessage({passo:t,p:p})};
+/* baixa contando os bytes, para a tela mostrar que está andando */
+let baixado=0;const TOTAL=6850000;
+async function baixar(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error('download '+r.status);
+ if(!r.body||!r.body.getReader)return r;
+ const g=r.body.getReader(),ps=[];let n=0;for(;;){const {done,value}=await g.read();if(done)break;ps.push(value);n+=value.length;baixado+=value.length;passo('baixando',Math.min(99,Math.round(baixado/TOTAL*100)))}
+ const a=new Uint8Array(n);let i=0;for(const p of ps){a.set(p,i);i+=p.length}
+ return new Response(a,{status:200,headers:{'content-type':r.headers.get('content-type')||'application/octet-stream'}})}
+async function ini(b,motor){
+ const Tela=typeof OffscreenCanvas==='function'?OffscreenCanvas:class{};
+ passo('biblioteca');importScripts(b.lib);fa=self.faceapi;
+ fa.env.setEnv({Canvas:Tela,CanvasRenderingContext2D:typeof OffscreenCanvasRenderingContext2D==='function'?OffscreenCanvasRenderingContext2D:class{},Image:class{},ImageData:ImageData,Video:class{},
+  createCanvasElement:()=>new Tela(1,1),createImageElement:()=>{throw new Error('sem imagem')},createVideoElement:()=>{throw new Error('sem video')},
+  fetch:baixar,readFile:()=>{throw new Error('sem arquivo')}});
+ passo('motor');
+ if(motor==='wasm')fa.tf.setWasmPaths(b.wasm);
+ if(!await fa.tf.setBackend(motor))throw new Error('motor '+motor+' indisponivel');
+ await fa.tf.ready();
+ if(fa.tf.getBackend()!==motor)throw new Error(motor==='webgl'?'sem placa de video no operario':'motor wasm indisponivel');
  try{fa.tf.enableProdMode()}catch(e){}
- await Promise.all([fa.nets.tinyFaceDetector.loadFromUri(mod),fa.nets.faceLandmark68Net.loadFromUri(mod),fa.nets.faceRecognitionNet.loadFromUri(mod)]);
+ passo('baixando',0);
+ await Promise.all([fa.nets.tinyFaceDetector.loadFromUri(b.mod),fa.nets.faceLandmark68Net.loadFromUri(b.mod),fa.nets.faceRecognitionNet.loadFromUri(b.mod)]);
+ passo('aquecendo');
  const z=fa.tf.zeros([160,160,3],'int32');
- try{await fa.detectAllFaces(z,opc(224));await fa.detectAllFaces(z,opc(320));await fa.nets.faceLandmark68Net.detectLandmarks(z);await fa.nets.faceRecognitionNet.computeFaceDescriptor(z)}catch(e){}
+ try{await fa.detectAllFaces(z,opc(224));await fa.detectAllFaces(z,opc(320));await fa.nets.faceLandmark68Net.detectLandmarks(z);await fa.nets.faceRecognitionNet.computeFaceDescriptor(z)}
+ catch(e){if(motor==='wasm')throw e}
  z.dispose();
 }
-self.onmessage=async e=>{const m=e.data;let x=null;
+self.onmessage=async e=>{const m=e.data;let x=null,Y=null;
  try{
-  if(m.t==='ini'){await ini(m.lib,m.mod);postMessage({id:m.id,ok:true});return}
-  x=fa.tf.browser.fromPixels(m.img);const w=x.shape[1],h=x.shape[0];try{m.img.close()}catch(z){}
+  if(m.t==='ini'){await ini(m.base,m.motor);postMessage({id:m.id,ok:true});return}
+  x=fa.tf.browser.fromPixels(m.pix?{data:new Uint8Array(m.pix),width:m.w,height:m.h}:m.img);const w=x.shape[1],h=x.shape[0];if(m.img)try{m.img.close()}catch(z){}
   let out;
-  if(m.t==='achar'){const ds=await fa.detectAllFaces(x,opc(224));out=ds.map(d=>({b:{x:d.box.x,y:d.box.y,width:d.box.width,height:d.box.height},nota:d.score}))}
-  else{const ds=await fa.detectAllFaces(x,opc(320)).withFaceLandmarks().withFaceDescriptors();
+  const a=await achados(x,m.t==='achar'?224:320);Y=a.y||null;
+  if(!a.ds.length)out=[];
+  else if(m.t==='achar'){const ds=a.ds;out=ds.map(d=>({b:{x:d.box.x,y:d.box.y,width:d.box.width,height:d.box.height},nota:d.score}))}
+  else{const ds=await fa.detectAllFaces(a.x,a.o).withFaceLandmarks().withFaceDescriptors();
    out=ds.map(d=>{let o=null;try{o=(olho(d.landmarks.getLeftEye())+olho(d.landmarks.getRightEye()))/2}catch(z){}
     return{b:{x:d.detection.box.x,y:d.detection.box.y,width:d.detection.box.width,height:d.detection.box.height},nota:d.detection.score,desc:d.descriptor,olho:o}})}
   postMessage({id:m.id,ok:true,out,w,h});
- }catch(err){postMessage({id:m.id,ok:false,erro:String(err&&err.message||err)})}
- finally{if(x)try{x.dispose()}catch(z){}if(m.img)try{m.img.close()}catch(z){}}
+ }catch(err){postMessage({id:m.id,ok:false,erro:(m.t==='ini'?fase+': ':'')+String(err&&err.message||err)})}
+ finally{if(x)try{x.dispose()}catch(z){}if(Y)try{Y.dispose()}catch(z){}if(m.img)try{m.img.close()}catch(z){}}
 };`;
 const erroFatal=t=>{const e=new Error(t);e.fatal=true;return e};
 function chamarOper(m,transf,ms){
  return new Promise((ok,no)=>{if(!OPER){no(erroFatal('operário parado'));return}
-  const id=++OPN,tm=setTimeout(()=>{OPP.delete(id);no(new Error('operário demorou'))},ms||10000);
+  const id=++OPN;let tm=0;const armar=()=>{clearTimeout(tm);tm=setTimeout(()=>{OPP.delete(id);no(new Error('operário demorou'+(m.t==='ini'?' ('+PREPARO.fase+')':'')))},ms||10000)};armar();
+  if(m.t==='ini')ANDOU=armar;
   OPP.set(id,r=>{clearTimeout(tm);if(r.ok)ok(r);else no(r.fatal?erroFatal(r.erro):new Error(r.erro||'operário'))});
   m.id=id;try{OPER.postMessage(m,transf||[])}catch(e){clearTimeout(tm);OPP.delete(id);no(e)}});
 }
 function pararOper(){try{if(OPER)OPER.terminate()}catch(e){}OPER=null;const fs=Array.from(OPP.values());OPP.clear();for(const f of fs)try{f({ok:false,fatal:true,erro:'operário parado'})}catch(e){}}
-async function ligarOper(){
- const u=URL.createObjectURL(new Blob([COD_OPERARIO],{type:'text/javascript'}));
- OPER=new Worker(u);
- OPER.onmessage=e=>{const f=OPP.get(e.data&&e.data.id);if(f){OPP.delete(e.data.id);f(e.data)}};
- OPER.onerror=e=>{console.warn('ponto facial: operário caiu',e&&e.message);MED.quedas++;pararOper()};
- try{await chamarOper({t:'ini',lib:FONTE.lib,mod:FONTE.modelos},null,30000)}finally{try{URL.revokeObjectURL(u)}catch(e){}}
+/* o que a preparação está fazendo agora (a tela mostra, e o erro diz onde parou) */
+const PREPARO={fase:'',p:null};let ANDOU=null;
+function andou(f,p){PREPARO.fase=f;PREPARO.p=p==null?null:p;if(ANDOU)ANDOU();
+ const t=textoPreparo();if(!IA_PRONTA){if(K.vivo&&!K.painel&&el('#pzSt')&&el('#pzSt').textContent==='Preparando o reconhecimento…')status('Preparando o reconhecimento…',t)}}
+const textoPreparo=()=>PREPARO.fase==='baixando'&&PREPARO.p!=null?'Baixando… '+PREPARO.p+'%':PREPARO.fase==='aquecendo'?'Quase pronto…':'Na primeira vez pode levar alguns segundos.';
+async function ligarOper(motor){
+ let ult=null;
+ for(const base of BASES()){
+  const u=URL.createObjectURL(new Blob([COD_OPERARIO],{type:'text/javascript'}));
+  const w=OPER=new Worker(u);
+  w.onmessage=e=>{if(OPER!==w)return;if(e.data&&e.data.passo){andou(e.data.passo,e.data.p);return}
+   const f=OPP.get(e.data&&e.data.id);if(f){OPP.delete(e.data.id);f(e.data)}};
+  w.onerror=e=>{if(OPER!==w)return;console.warn('ponto facial: operário caiu',e&&e.message);MED.quedas++;pararOper()};
+  /* prazo SEM ANDAR (não ao todo): internet lenta continua baixando, aparelho travado desiste */
+  try{await chamarOper({t:'ini',base,motor},null,motor==='wasm'?15000:30000);MOTOR=motor;return}
+  catch(e){ult=e;console.warn('ponto facial: '+motor+' não abriu',e&&e.message);pararOper();
+   if(!/biblioteca|download|baixando|motor\)|fetch|load|network/i.test(String(e&&e.message)))break}   // o defeito não é de download: a outra origem daria no mesmo
+  finally{ANDOU=null;try{URL.revokeObjectURL(u)}catch(e){}}}
+ throw ult||new Error('operário');
 }
+const prazoIA=(p,ms,t)=>{let tm;return Promise.race([p,new Promise((_,no)=>{tm=setTimeout(()=>no(new Error('demorou: '+t)),ms)})]).finally(()=>clearTimeout(tm))};
 const olhoTela=p=>{const dd=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);return (dd(p[1],p[5])+dd(p[2],p[4]))/(2*dd(p[0],p[3])||1)};
-async function ligarNaTela(){
- if(!window.faceapi)await new Promise((ok,no)=>{const s=document.createElement('script');s.src=FONTE.lib;s.async=true;s.onload=ok;s.onerror=()=>no(new Error('biblioteca'));document.head.appendChild(s)});
- const fa=window.faceapi;if(!fa||!fa.nets)throw new Error('biblioteca');
- try{if(fa.tf&&fa.tf.getBackend&&fa.tf.getBackend()!=='webgl'){await fa.tf.setBackend('webgl')}if(fa.tf&&fa.tf.ready)await fa.tf.ready();if(fa.tf&&fa.tf.enableProdMode)fa.tf.enableProdMode()}catch(e){console.warn('ponto facial: placa de vídeo',e)}
- await Promise.all([fa.nets.tinyFaceDetector.loadFromUri(FONTE.modelos),fa.nets.faceLandmark68Net.loadFromUri(FONTE.modelos),fa.nets.faceRecognitionNet.loadFromUri(FONTE.modelos)]);
- try{const c=document.createElement('canvas');c.width=160;c.height=160;const x=c.getContext('2d');x.fillStyle='#888';x.fillRect(0,0,160,160);
-  await fa.detectAllFaces(c,new fa.TinyFaceDetectorOptions({inputSize:224,scoreThreshold:.5}));
-  await fa.detectAllFaces(c,new fa.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.5}));
-  await fa.nets.faceLandmark68Net.detectLandmarks(c);await fa.nets.faceRecognitionNet.computeFaceDescriptor(c)}catch(e){console.warn('ponto facial: aquecimento',e)}
+async function ligarNaTela(motor){
+ let ult=null;
+ for(const base of BASES()){try{await prazoIA(ligarNaTelaDe(base,motor),motor===(EH_IOS?'wasm':'webgl')?25000:15000,motor+' na tela');MOTOR=motor;return}catch(e){ult=e;console.warn('ponto facial: '+motor+' na tela não abriu',e&&e.message);if(!/biblioteca/.test(String(e&&e.message))&&!/fetch|load|network/i.test(String(e&&e.message)))break}}
+ throw ult;
 }
-/* V-ponto 21/12/2026: no iPhone/iPad (Safari, e todo navegador do iOS usa o motor do Safari) a placa de vídeo dentro do operário
-   trava ou demora muito e a tela ficava parada em "Preparando o reconhecimento…". Lá o reconhecimento roda direto na tela. */
+async function ligarNaTelaDe(base,motor){
+ if(!window.faceapi)await new Promise((ok,no)=>{const s=document.createElement('script');s.src=base.lib;s.async=true;s.onload=ok;s.onerror=()=>no(new Error('biblioteca'));document.head.appendChild(s)});
+ const fa=window.faceapi;if(!fa||!fa.nets)throw new Error('biblioteca');
+ try{if(motor==='wasm')try{fa.tf.setWasmPaths(base.wasm)}catch(e){}
+  if(fa.tf.getBackend()!==motor&&!await fa.tf.setBackend(motor))throw new Error('motor '+motor);await fa.tf.ready();fa.tf.enableProdMode()}
+ catch(e){if(motor==='wasm')throw e;console.warn('ponto facial: placa de vídeo',e)}
+ await Promise.all([fa.nets.tinyFaceDetector,fa.nets.faceLandmark68Net,fa.nets.faceRecognitionNet].map(n=>n.isLoaded?null:n.loadFromUri(base.mod)));
+ try{const c=document.createElement('canvas');c.width=160;c.height=160;const x=c.getContext('2d');x.fillStyle='#888';x.fillRect(0,0,160,160);
+  await fa.detectAllFaces(c,opcTela(224));await fa.detectAllFaces(c,opcTela(320));
+  await fa.nets.faceLandmark68Net.detectLandmarks(c);await fa.nets.faceRecognitionNet.computeFaceDescriptor(c)}catch(e){if(motor==='wasm')throw e;console.warn('ponto facial: aquecimento',e)}
+}
+const NOTA_MIN=.5,opcTela=n=>new window.faceapi.TinyFaceDetectorOptions({inputSize:n,scoreThreshold:NOTA_MIN});
+/* V275 (21/12/2026): no iPhone e no iPad (todo navegador do iOS usa o motor do Safari) a placa de vídeo pode travar e a tela
+   ficava parada em "Preparando o reconhecimento…". Lá a conta é feita pelo processador (WebAssembly), fora da tela; nos
+   outros aparelhos a placa de vídeo continua sendo a primeira opção e o processador é a reserva. Cada tentativa tem prazo. */
+let MOTOR='';
 const EH_IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const temOperario=()=>!EH_IOS&&!SEM_OPERARIO&&typeof Worker==='function'&&typeof OffscreenCanvas==='function'&&typeof createImageBitmap==='function';
+const temOperario=()=>!SEM_OPERARIO&&typeof Worker==='function';
+const motoresOper=()=>[...(!EH_IOS&&typeof OffscreenCanvas==='function'&&typeof createImageBitmap==='function'?['webgl']:[]),'wasm'];
+async function ligarOperario(){let ult=null;for(const m of motoresOper()){try{await ligarOper(m);return}catch(e){ult=e}}throw ult}
 const VOLTA={em:0,n:0,ligando:false},VOLTA_MS=600000;
 const passageiro=e=>!/placa de video|webgl|backend|offscreen|security/i.test(String((e&&(e.message||e.name))||e));
 function carregarIA(soOperario){
@@ -47535,9 +47590,10 @@ function carregarIA(soOperario){
  CARGA=(async()=>{
   let semOp=null;
   if(temOperario()){
-   try{await ligarOper();MODO='operario';IA_PRONTA=true;OP_FALHAS.achar=OP_FALHAS.ver=OP_FALHAS.quadro=0;return true}
+   try{await ligarOperario();MODO='operario';IA_PRONTA=true;OP_FALHAS.achar=OP_FALHAS.ver=OP_FALHAS.quadro=0;return true}
    catch(e){console.warn('ponto facial: sem operário'+(soOperario?' (pré-carga)':', tenta na tela'),e);pararOper();semOp=e;if(soOperario)throw e}}
-  try{await ligarNaTela()}catch(e){if(semOp)SEM_OPERARIO=false;throw e}
+  try{try{await ligarNaTela(EH_IOS?'wasm':'webgl')}catch(e){await ligarNaTela(EH_IOS?'webgl':'wasm')}}
+  catch(e){if(semOp)SEM_OPERARIO=false;throw new Error([semOp&&semOp.message,e&&e.message].filter(Boolean).join(' | '))}
   if(semOp){SEM_OPERARIO=true;VOLTA.n=0;VOLTA.em=passageiro(semOp)?performance.now()+VOLTA_MS:0}
   MODO='tela';IA_PRONTA=true;return true})();
  CARGA.catch(()=>{CARGA=null});
@@ -47546,7 +47602,7 @@ function carregarIA(soOperario){
 function talvezVoltar(){
  if(MODO!=='tela'||!VOLTA.em||VOLTA.ligando||performance.now()<VOLTA.em||typeof Worker!=='function')return;
  VOLTA.ligando=true;VOLTA.n++;
- ligarOper().then(()=>{if(MODO!=='tela'){pararOper();return}
+ ligarOperario().then(()=>{if(MODO!=='tela'){pararOper();return}
    MODO='operario';SEM_OPERARIO=false;VOLTA.em=0;OP_FALHAS.achar=OP_FALHAS.ver=OP_FALHAS.quadro=0})
   .catch(e=>{pararOper();VOLTA.em=VOLTA.n<3&&passageiro(e)?performance.now()+VOLTA_MS*2**VOLTA.n:0})
   .finally(()=>{VOLTA.ligando=false});
@@ -47556,7 +47612,16 @@ const dimDe=f=>({w:f.videoWidth||f.naturalWidth||f.width,h:f.videoHeight||f.natu
 /* o quadro que vai para a conta: reduzido para no máximo 800 pontos no lado maior (a câmera abre em alta para a tela
    ficar nítida; a conta não precisa de tanto e fica mais rápida) */
 let SEM_REDUZIR=false;
+/* motor do processador: manda os pontos da imagem já prontos (o bitmap de vídeo do Safari não é confiável) */
+let PIX=null;
+function pontos(fonte){
+ const {w,h}=dimDe(fonte),f=Math.min(1,640/Math.max(w,h)),W=Math.round(w*f),H=Math.round(h*f);
+ if(!PIX)PIX=document.createElement('canvas');if(PIX.width!==W||PIX.height!==H){PIX.width=W;PIX.height=H}
+ const x=PIX.getContext('2d',{willReadFrequently:true});x.drawImage(fonte,0,0,W,H);
+ return{pix:x.getImageData(0,0,W,H).data.buffer,w:W,h:H};
+}
 async function quadro(fonte){
+ if(MOTOR==='wasm')return pontos(fonte);
  const {w,h}=dimDe(fonte),M=Math.max(w,h);
  if(!SEM_REDUZIR&&M>800){const f=800/M;
   try{const b=await createImageBitmap(fonte,{resizeWidth:Math.round(w*f),resizeHeight:Math.round(h*f),resizeQuality:'low'});if(b.width<M)return b;try{b.close()}catch(e){}SEM_REDUZIR=true}
@@ -47574,14 +47639,14 @@ async function olhar(fonte,completo){
   try{img=await quadro(fonte);OP_FALHAS.quadro=0}
   catch(e){erro=e;console.warn('ponto facial: quadro da câmera indisponível',e&&e.name);if(++OP_FALHAS.quadro<3)return vazio}
   if(img){
-   try{const r=await chamarOper({t,img},[img]);OP_FALHAS[t]=0;return{cs:r.out||[],w:r.w||1,h:r.h||1}}
+   try{const r=await chamarOper(img.pix?{t,...img}:{t,img},[img.pix||img]);OP_FALHAS[t]=0;return{cs:r.out||[],w:r.w||1,h:r.h||1}}
    catch(e){erro=e;try{img.close()}catch(x){}
     if(!e.fatal&&++OP_FALHAS[t]<2){console.warn('ponto facial: olhada falhou; tentando de novo',e&&e.message);return vazio}}}
   if(MODO==='operario'){console.warn('ponto facial: operário falhou, roda na tela',erro);pararOper();SEM_OPERARIO=true;MODO='';IA_PRONTA=false;CARGA=null}
   await carregarIA();if(MODO!=='tela')return vazio}
  const fa=window.faceapi,{w,h}=dimDe(fonte);
- if(!completo)return{cs:(await fa.detectAllFaces(fonte,new fa.TinyFaceDetectorOptions({inputSize:224,scoreThreshold:.5}))).map(d=>({b:d.box,nota:d.score})),w,h};
- return{cs:(await fa.detectAllFaces(fonte,new fa.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.5})).withFaceLandmarks().withFaceDescriptors()).map(d=>{let o=null;try{o=(olhoTela(d.landmarks.getLeftEye())+olhoTela(d.landmarks.getRightEye()))/2}catch(e){}
+ if(!completo)return{cs:(await fa.detectAllFaces(fonte,opcTela(224))).map(d=>({b:d.box,nota:d.score})),w,h};
+ return{cs:(await fa.detectAllFaces(fonte,opcTela(320)).withFaceLandmarks().withFaceDescriptors()).map(d=>{let o=null;try{o=(olhoTela(d.landmarks.getLeftEye())+olhoTela(d.landmarks.getRightEye()))/2}catch(e){}
   return{b:d.detection.box,nota:d.detection.score,desc:d.descriptor,olho:o}}),w,h};
 }
 const motivoIA=()=>'Não foi possível carregar o reconhecimento facial. Confira a internet e tente de novo.'+(window.JB_NUVEM?'':' Use a versão da nuvem (jb-gestao-ceramica.netlify.app).');
@@ -47930,7 +47995,7 @@ async function passo(){
   if(!APP.carregado||!R.pronto){status('Carregando os funcionários…','');prox=400;return}
   if(K.pronto&&K.pronto.manual){prox=500;return}
   let v;const t0=performance.now();
-  try{if(!IA_PRONTA){status('Preparando o reconhecimento…','Na primeira vez pode levar alguns segundos.');await carregarIA();if(!vivo())return}
+  try{if(!IA_PRONTA){status('Preparando o reconhecimento…',textoPreparo());await carregarIA();if(!vivo())return}
    /* primeiro a olhada leve; o código do rosto só é calculado com alguém perto e no meio. Se a última olhada já viu
       um rosto assim, vai direto ao código (a olhada leve seria repetida à toa). */
    if(K.direto&&indice().length)v=await ver(vid);
@@ -48095,7 +48160,7 @@ async function passoCad(c){
   catch(e){if(!c.vivo)return;
    if(e&&e.name==='AbortError'&&(c.abortos=(c.abortos||0)+1)<=3){prox=50;return}
    const mt=motivoCamera(e);instr(c,'A câmera não abriu.',mt.charAt(0).toUpperCase()+mt.slice(1)+'.'+(window.JB_NUVEM?'':' O cadastro facial funciona na versão da nuvem.'));prox=3000;return}
-  if(!IA_PRONTA){instr(c,'Preparando o reconhecimento…','Na primeira vez pode levar alguns segundos.');try{await carregarIA()}catch(e){instr(c,'Reconhecimento indisponível.',motivoIA());prox=5000;return}if(!c.vivo||c.salvando)return}
+  if(!IA_PRONTA){instr(c,'Preparando o reconhecimento…',textoPreparo());try{await carregarIA()}catch(e){instr(c,'Reconhecimento indisponível.',motivoIA());prox=5000;return}if(!c.vivo||c.salvando)return}
   const t0=performance.now();
   let r;try{r=await achar(vid)}catch(e){console.warn('ponto facial: cadastro',e);instr(c,'Reconhecimento indisponível.',motivoIA());prox=5000;return}
   if(!c.vivo||c.salvando)return;
@@ -48649,7 +48714,7 @@ porNoMenu(ROTA_G,'Gestão do ponto',ROTA,'relogio','controle de ponto pontos do 
 
 window.JB_PONTO={aberto:()=>K.vivo||!!CAD,travada:()=>K.vivo?K.travada:!!lerTrava(),modo:()=>K.modo,estado:()=>({vivo:K.vivo,cand:K.cand,n:K.n,sem:K.sem,falhas:K.falhas,pronto:K.pronto?{fid:K.pronto.fid,resta:Math.round(K.pronto.ate-seg()),op:K.pronto.op.map(x=>x.k),ki:K.pronto.ki,manual:!!K.pronto.manual}:null,ocupado:K.ocupado,travada:K.travada,rostos:R.pronto}),
  cfg:cfgP,oficial,estadoDia,conferir,alvo,opcoes,registrarMarcacao,lancarNoDiario,foraDoDiario,agora,relogio:REL,diaCalc,prestador:fid=>prest(F(fid)),termo:fid=>textoTermo(F(fid)),
- comparar,codificar,decodificar,dist,ver,achar,carregarIA,pronta:()=>IA_PRONTA,modoIA:()=>MODO,limites:()=>({LIMITE:limite(),FIRME,MARGEM,PARECIDO,TAM_MIN}),
+ comparar,codificar,decodificar,dist,ver,achar,carregarIA,pronta:()=>IA_PRONTA,modoIA:()=>MODO,motorIA:()=>MOTOR,limites:()=>({LIMITE:limite(),FIRME,MARGEM,PARECIDO,TAM_MIN}),
  camera:()=>({ligada:camViva(),abrindo:!!CAM.p,lado:CAM.lado,cameras:CAM.n,medidas:CAM.med.slice()}),medidas:()=>({modo:MODO,achar:MED.achar.slice(),ver:MED.ver.slice(),identificar:MED.identificar.slice(),quedasOperario:MED.quedas}),
  abrir:abrirQuiosque,fechar:fecharQuiosque,abrirCadastro,rostos:()=>R.docs.map(d=>({id:d.id,capturas:d.cods.length,ativo:rostoAtivo(d),termo:!!d.termo})),senha:()=>!!R.senha,relatorio:(k,mes,fid)=>{const a={rel:UIG.rel,mes:UIG.mes,func:UIG.func};Object.assign(UIG,{rel:k,mes:mes||'',func:fid||''});try{return relAtual()}finally{Object.assign(UIG,a)}},
  _derrubar:()=>{MED.quedas++;pararOper()}};

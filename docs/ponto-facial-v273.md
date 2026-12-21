@@ -169,3 +169,11 @@ Medição no mesmo computador de teste (sem placa de vídeo, câmera simulada), 
 
 `verificar.mjs` 184 de 184; `testar-ponto-facial.mjs` 116 conferências sem falha. Continua valendo: tempos do aparelho real
 só medindo nele (aba Implantação › "Desempenho neste aparelho").
+
+## V275 (21/12/2026): leitura no iPhone
+
+- No iPhone/iPad o reconhecimento usa o processador (WebAssembly) fora da tela, não a placa de vídeo. Nos outros aparelhos, a placa de vídeo continua primeiro e o processador é a reserva.
+- Biblioteca, modelos e motor saem do próprio site (`nuvem/rosto` → `/rosto-1.7.15/`); o jsDelivr é a reserva.
+- Cada tentativa de preparo tem prazo; a tela mostra o andamento e, se nada abrir, avisa.
+- Rosto não achado na olhada comum: clareia a imagem e procura em outros tamanhos. Os limites que dizem de quem é o rosto não mudaram.
+- Teste: `node scripts/testar-ponto-iphone.mjs` (Chromium imitando iPhone sem placa de vídeo; não é um iPhone de verdade).

@@ -6,7 +6,7 @@
 // e o Claude só recebe o envelope padrão de artifact.
 //
 // Uso: node scripts/construir.mjs [pasta-de-saida]   (padrão: a raiz do repositório)
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, cpSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
@@ -89,6 +89,8 @@ export function construir(saida = RAIZ) {
     if (!pg.includes('<head>\n')) throw new Error('nuvem/' + f + ': não achei o <head>');
     writeFileSync(join(dist, f), pg.replace('<head>\n', '<head>\n' + metaSite(site)));
   }
+  // V275: biblioteca, modelos e motor do Ponto facial, servidos pelo próprio site (a versão está no nome da pasta)
+  cpSync(join(RAIZ, 'nuvem', 'rosto'), join(dist, 'rosto-1.7.15'), { recursive: true });
   const claude = montarClaude(app);
   writeFileSync(join(sai, 'claude.html'), claude);
 
