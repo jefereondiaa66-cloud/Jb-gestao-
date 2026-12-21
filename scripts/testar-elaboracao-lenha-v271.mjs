@@ -92,25 +92,42 @@ try {
     const C = window.CONTROLADORIA;
     (DATA.locais || (DATA.locais = [])).push({ id: 'fV271', nome: 'Forno teste', setor: 'lenha', tipo: 'Forno' });
     (DATA.produtos || (DATA.produtos = [])).push({ id: 'pV271', nome: 'Lenha teste', setor: 'lenha', unidade: 'm³' });
-    DATA.pfornadas = DATA.pfornadas || []; DATA.pdesenf = DATA.pdesenf || [];
+    const PF = { push: (...x) => DATA.prodFab.push(...x.map((r) => ({ tipo: 'fornada', situacao: 'Confirmado', confirmacao: 'Confirmada', ...r }))) }, PD = { push: (...x) => DATA.prodFab.push(...x.map((r) => ({ tipo: 'desenforna', ...r }))) };
+    DATA.prodFab = (DATA.prodFab || []).slice();
     /* carga A: queimou e saiu em novembro; carga B: queimou em 30/11 e só saiu em 02/12 */
-    DATA.pfornadas.push({ id: 'eA', fornoId: 'fV271', data: '2026-11-10', quantidade: 58000, numero: 1 });
+    PF.push({ id: 'eA', fornoId: 'fV271', data: '2026-11-10', quantidade: 58000, numero: 1 });
     DATA.consumos.push({ id: 'lA', setor: 'lenha', produtoId: 'pV271', localId: 'fV271', data: '2026-11-10', quantidade: 60, custoTotal: 4000, enfornaId: 'eA' });
-    DATA.pdesenf.push({ id: 'dA', fornadaId: 'eA', data: '2026-11-14', situacao: 'Confirmado', primeira: 50000, segunda: 5000 });
-    DATA.pfornadas.push({ id: 'eB', fornoId: 'fV271', data: '2026-11-30', quantidade: 58000, numero: 2 });
+    PD.push({ id: 'dA', fornadaId: 'eA', data: '2026-11-14', situacao: 'Confirmado', primeira: 50000, segunda: 5000 });
+    PF.push({ id: 'eB', fornoId: 'fV271', data: '2026-11-30', quantidade: 58000, numero: 2 });
     DATA.consumos.push({ id: 'lB', setor: 'lenha', produtoId: 'pV271', localId: 'fV271', data: '2026-11-30', quantidade: 60, custoTotal: 4200, enfornaId: 'eB' });
-    DATA.pdesenf.push({ id: 'dB', fornadaId: 'eB', data: '2026-12-02', situacao: 'Confirmado', primeira: 52000, segunda: 3000 });
-    ['locais','produtos','pfornadas','pdesenf','consumos'].forEach((k) => { DATA[k] = DATA[k].slice(); });
+    PD.push({ id: 'dB', fornadaId: 'eB', data: '2026-12-02', situacao: 'Confirmado', fimDes: 'sim', primeira: 52000, segunda: 3000 });
+    DATA.prodFab.push(...[
+      { id: 's1', mov: 'Entrada no secador', data: '2026-11-25', grades: 100, porGrade: 300 },
+      { id: 's2', mov: 'Saída do secador', data: '2026-11-28', grades: 40, porGrade: 300 },
+      { id: 's3', mov: 'Entrada no secador', data: '2026-12-03', grades: 10, porGrade: 300 }].map((r) => ({ tipo: 'secagem', ...r })));
+    ['locais','produtos','prodFab','consumos'].forEach((k) => { DATA[k] = DATA[k].slice(); });
     C.limparMemo && C.limparMemo();
     const n = C.elabLenhaFim('2026-11'), d = C.elabLenhaFim('2026-12'), o = C.elabLenhaFim('2026-10');
     const R = C.calcMes('2026-10'); /* mês lançado à mão: não usa elaboração */
-    return { n, d, o, manual: R.elabFim, cpv: R.CPV, cpm: R.cpm, cp: R.custoProd, bons: R.bons };
+    const E = C.elabEtapas('2026-11'), E12 = C.elabEtapas('2026-12');
+    return { E, E12, n, d, o, manual: R.elabFim, cpv: R.CPV, cpm: R.cpm, cp: R.custoProd, bons: R.bons };
   });
   console.log(JSON.stringify(r));
   ok(r.n === 4200, 'carga queimada em 30/11 e desenfornada em 02/12 fica em elaboração no fim de novembro (R$ 4.200)');
   ok(r.d === 0, 'no fim de dezembro a carga já saiu: nada em elaboração');
   ok(r.o === 0, 'outubro sem carga no forno');
   ok(r.manual === 0 && Math.abs(r.cpm - r.cp / r.bons) < 1e-6, 'mês com lenha lançada à mão não muda (custo por milheiro igual ao de antes)');
+  ok(r.E.sec === 18000, 'em secagem no fim de novembro: 30.000 entraram − 12.000 saíram = 18.000');
+  ok(r.E.forno === 58000 && r.E.cargas === 1, 'no forno no fim de novembro: a carga de 30/11 (58.000)');
+  ok(r.E12.forno === 0 && r.E12.sec === 21000, 'em dezembro a carga saiu e o secador soma a entrada de 03/12');
+  for (const vp of [{ width: 1366, height: 900 }, { width: 390, height: 844 }]) {
+    await A.page.setViewportSize(vp);
+    await A.ir('ctlCustos'); await A.mesTela('2026-11');
+    const t = await A.page.evaluate(() => { const h = [...document.querySelectorAll('h3')].find((x) => /em elabora/.test(x.textContent)); return { tem: !!h, larg: document.documentElement.scrollWidth, vw: innerWidth }; });
+    if (t.tem) await A.page.evaluate(() => [...document.querySelectorAll('h3')].find((x) => /em elabora/.test(x.textContent)).scrollIntoView());
+    await A.page.screenshot({ path: '/tmp/elab-' + vp.width + '.png' });
+    ok(t.tem && t.larg <= t.vw + 1, 'tela Custos (' + vp.width + ' px): seção "Tijolo em elaboração" aparece e não passa da largura');
+  }
   ok(!A.erros.length, 'sem erro de página');
 } finally { await browser.close(); http.close(); }
 process.exit(falhas ? 1 : 0);

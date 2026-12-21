@@ -29189,6 +29189,36 @@ function elabLenhaFim(m){
    c.L.forEach(x=>{const d=String(x.data||'');if(!d||d>fim)return;const ct=+x.custoTotal;
     t+=ct>0?ct:(+x.quantidade||0)*(LENHA_V50.custoMomento?LENHA_V50.custoMomento(d):0)})});
   return Math.round(t*100)/100}catch(e){console.warn('V271 elaboração',e);return 0}}
+/* V272 · tijolo em elaboração no fim do mês, por etapa (pedido do Jefferson em 21/12/2026): quanto saiu da maromba e
+   ainda não entrou no secador, quanto está secando e quanto está no forno. Só informa: o CPV continua mexendo só na
+   lenha das cargas no forno (V271). Valor de referência: tijolo cru pelo custo do mês sem a lenha; no forno, o mesmo
+   custo mais a lenha real das cargas. Forno contínuo fica de fora (enforna e desenforna todo dia). */
+function elabEtapas(m){
+ const P=window.PRODUCAO_SETOR,V=window.PROD_V114;const fim=m+'-31',ini=m+'-01';const n=x=>+x||0;const o={mar:null,sec:null,forno:null};
+ try{if(P&&P.calcMar){const conf=P.conf||(r=>r&&r.situacao==='Confirmado');
+  const mar=n((DATA.pmaromba||[]).filter(r=>conf(r)&&r.data>=ini&&r.data<=fim).reduce((a,r)=>a+n(P.calcMar(r).liquida),0));
+  const ent=(DATA.psecmov||[]).filter(x=>x.mov==='Entrada no secador'&&x.data>=ini&&x.data<=fim).reduce((a,x)=>a+n(x.grades)*n(x.porGrade),0);
+  if(mar>0||ent>0)o.mar=Math.max(0,mar-ent)}}catch(e){console.warn('V272 maromba',e)}
+ try{const ci=P&&P.contagemIni?P.contagemIni():null;const d0=ci?ci.data:'';
+  const ms=(DATA.psecmov||[]).filter(x=>x.mov!=='Contagem inicial'&&(!d0||x.data>=d0)&&x.data<=fim);
+  if(ms.length||(ci&&ci.data<=fim)){const q=x=>n(x.grades)*n(x.porGrade);
+   o.sec=Math.max(0,(ci&&ci.data<=fim?n(ci.contado):0)+ms.filter(x=>x.mov==='Entrada no secador').reduce((a,x)=>a+q(x),0)-ms.filter(x=>x.mov==='Saída do secador').reduce((a,x)=>a+q(x),0)
+    -ms.filter(x=>x.mov==='Perda').reduce((a,x)=>a+n(x.quantidade),0)+ms.filter(x=>x.mov==='Ajuste').reduce((a,x)=>a+n(x.delta),0))}}catch(e){console.warn('V272 secagem',e)}
+ try{if(V&&V.cargas){let t=0,k=0;V.cargas().lista.forEach(c=>{if(!c.ini||c.ini>fim)return;if(c.fechada&&c.fechadaEm&&c.fechadaEm<=fim)return;
+   const e=c.partes.filter(f=>String(f.data||'')<=fim).reduce((a,f)=>a+n(f.quantidade),0),r=c.des.filter(d=>String(d.data||'')<=fim).reduce((a,d)=>a+n(P&&P.qDes?P.qDes(d):0),0);
+   const s=Math.max(0,e-r);if(s>0){t+=s;k++}});o.forno=t;o.cargas=k}}catch(e){console.warn('V272 forno',e)}
+ return o}
+function htmlElaboracao(m,R){
+ const E=elabEtapas(m);if(E.mar==null&&E.sec==null&&!E.forno&&!R.elabFim)return '';
+ const sl=R.bons>0?(R.custoProd-(+R.v.lenha||0))/R.bons:null;const vl=q=>sl==null||q==null?null:q/1000*sl;
+ const L=[['Saiu da maromba e não entrou no secador','Diferença do mês: produção líquida da maromba − entradas no secador',E.mar,vl(E.mar)],
+  ['Em secagem','Saldo do secador no último dia do mês',E.sec,vl(E.sec)],
+  ['No forno (fornos abóbada)',(E.cargas||0)+' carga(s) sem desenforna completa até o último dia',E.forno,E.forno==null?null:(vl(E.forno)||0)+(R.elabFim||0)]];
+ const tq=L.reduce((a,x)=>a+(x[2]||0),0),tv=L.reduce((a,x)=>a+(x[3]||0),0);
+ return `<h3 class="grupo-t">Tijolo em elaboração no fim do mês</h3>
+  ${tabC(['Etapa',['Milheiros',1],['Valor de referência',1],'Como foi contado'],[...L.map(([l,c,q,v])=>`<tr>${tdC('Etapa',esc(l))}${tdC('Milheiros',esc(q==null?'—':fMil(q/1000)),1)}${tdC('Valor de referência',esc(v==null?'—':fMoeda(v)),1)}${tdC('Como foi contado',esc(c))}</tr>`),
+   `<tr class="ctl-sub">${tdC('Etapa','<b>Total em elaboração</b>')}${tdC('Milheiros','<b>'+esc(fMil(tq/1000))+'</b>',1)}${tdC('Valor de referência','<b>'+esc(fMoeda(tv))+'</b>',1)}${tdC('Como foi contado','')}</tr>`])}
+  <p class="ajuda" style="margin:6px 2px">Valor de referência: tijolo cru pelo custo do mês sem a lenha (${esc(sl==null?'sai quando o mês tiver os milheiros bons':fR(sl)+' por milheiro')}); no forno, esse custo mais a lenha real das cargas (${esc(fMoeda(R.elabFim||0))}). No CPV só a lenha das cargas no forno passa para o mês da desenforna. O forno contínuo fica de fora.</p>`}
 function calcMes(m){
  const M=memo();if(M.res[m])return M.res[m];
  const L=listaMeses();const i=L.indexOf(m);const prev=i>0?calcMes(L[i-1]):null;
@@ -30050,6 +30080,7 @@ function telaCustosC(c){
   <h3 class="grupo-t">Custo por produto (1ª e 2ª qualidade)</h3>
   ${htmlQualidade(m)}
   ${htmlLenhaForno(m)}
+  ${htmlElaboracao(m,R)}
   <h3 class="grupo-t">Indicadores de custo e da operação</h3>
   ${tabC(['Indicador',[mesLongo(m),1],'Fórmula'],['custoTransf','custoPrim','estFim','estFimValor','CPV','lenhaMil','modMil','arrendMil','milQueima','prodFunc','idxPerdas'].map(id=>linhaInd(R,id)))}
   <h3 class="grupo-t">Despesas do mês (vão direto ao resultado)</h3>
@@ -30772,7 +30803,7 @@ telaSetores=function(el){tsC.apply(this,arguments);
   if(!podeVer()){b.innerHTML='Acesso restrito '+ic('direita');b.classList.remove('pri')}
   b.onclick=()=>{if(typeof marcarSetor==='function')marcarSetor('control');JBNAV.ir(podeVer()?'#/setor-control':'#/ctlRestrito')}}catch(e){console.warn('controladoria: cartão',e)}};
 
-window.CONTROLADORIA={elabLenhaFim,linhasDRE,linhasDREDet,gruposDetC,CAMPOS,GRUPOS,PADRAO,IND,cfgC,docMes,listaMeses,setoresMes,resolver,calcMes,alvo3,esquecidos,alertasMes,simDesc,ncgCom,interpretar,montarBackup,deprMes,valorContabil,valInd,mesSel,fechado,   /* V242: o Guia do controller lê por aqui */
+window.CONTROLADORIA={elabLenhaFim,elabEtapas,linhasDRE,linhasDREDet,gruposDetC,CAMPOS,GRUPOS,PADRAO,IND,cfgC,docMes,listaMeses,setoresMes,resolver,calcMes,alvo3,esquecidos,alertasMes,simDesc,ncgCom,interpretar,montarBackup,deprMes,valorContabil,valInd,mesSel,fechado,   /* V242: o Guia do controller lê por aqui */
  limparMemo:()=>{MEMO_C={k:null,res:{},lista:null};MEMO_S={k:null,v:{}}}};
 })();
 </script>
