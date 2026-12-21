@@ -13807,11 +13807,14 @@ const COND_CLI=['À vista','7 dias','14 dias','21 dias','28 dias','30 dias','30/
 const enderecoCli=c=>!c?'':[[c.logradouro,c.numero].filter(Boolean).join(', '),c.complemento,c.bairro].filter(Boolean).join(' · ')||c.endereco||'';
 const codigoCli=c=>c&&c.codigo?c.codigo:'';
 /* quem vende: os usuários com perfil de vendas liberado; o próprio usuário sempre aparece */
-function normNomeV(n){return String(n||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function normNomeV(n){const k=String(n||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return k==='luis'?'luiz':k}
 /* lista de vendedores para a Nova venda: acessos de vendedor + nomes já usados nas vendas, sem repetir o mesmo nome */
-function listaVendedoresV(){const l=[],vis=new Set();const add=(id,n)=>{const k=normNomeV(n);if(!id||!k||k==='usuario'||vis.has(k))return;vis.add(k);l.push([id,String(n).trim()])};
- vendedoresV().forEach(([a,b])=>add(a,b));(DATA.vendas||[]).forEach(v=>add(v.vendedor,v.vendedorNome));
- return l.sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'))}
+const VENDEDORES_FIXOS_V=['Lennon','Osvaldo','Abner','Maycon','Luiz'];
+/* lista da Nova venda: só os vendedores da cerâmica; o id vem do acesso ou das vendas já lançadas com o mesmo nome */
+function listaVendedoresV(){const acs=typeof ACESSOS!=='undefined'?ACESSOS:[];
+ return VENDEDORES_FIXOS_V.map(n=>{const k=normNomeV(n);const vs=(DATA.vendas||[]).filter(v=>v.vendedor&&normNomeV(v.vendedorNome)===k).sort((x,y)=>String(y.data).localeCompare(String(x.data)));
+  const ac=acs.find(a=>a.ativo!==false&&normNomeV(String(a.nome||'').split(' ')[0])===k);
+  return[vs[0]?vs[0].vendedor:ac?ac.id:'vendedor-'+k,n]})}
 function vendedoresV(){const l=[];const add=(id,n)=>{if(id&&!l.some(x=>x[0]===id))l.push([id,n])};
  if(APP.uid&&['admin','gerente','vendedor'].includes(APP.papel))add(APP.uid,APP.nome||nomeUsuario(APP.uid)||'Você');
  (typeof ACESSOS!=='undefined'?ACESSOS:[]).filter(a=>a.ativo!==false&&['admin','gerente','vendedor'].includes(a.papel)).forEach(a=>add(a.id,a.nome||nomeUsuario(a.id)));
@@ -14521,7 +14524,7 @@ function formOpV(c,O,s){
     <div class="cmp" data-vis="prazo" ${d.condicao==='A prazo'?'':'hidden'}><label for="vdVenc">Vencimento<i> *</i></label><input id="vdVenc" data-v="vencimento" type="date" value="${esc(d.vencimento)}"></div>
     <div class="cmp" data-vis="prazo" ${d.condicao==='A prazo'?'':'hidden'}><label for="vdEnt">Entrada ${venda?'recebida':'paga'} agora</label><input id="vdEnt" data-v="entrada" data-masc="moeda" inputmode="decimal" placeholder="0,00" value="${esc(d.entrada===''?'':fMoedaCampo(d.entrada))}"><span class="ajuda">Em branco: nada ${venda?'recebido':'pago'} agora.</span></div>
     ${venda?'':`<div class="cmp"><label for="vdNf">Nota ou documento do fornecedor</label><input id="vdNf" data-v="nf" inputmode="numeric" placeholder="Número da nota" value="${esc(d.nf||'')}"><span class="ajuda">A chave de acesso você completa depois, na tela da compra.</span></div><div class="cmp"><label for="vdNfArq">Nota fiscal ou foto que comprova (opcional)</label>${APP.assets?`<input id="vdNfArq" type="file" accept="application/pdf,image/*,.xml,text/xml,application/xml">`:''}<span class="ajuda" id="vdNfArqN">${APP.assets?(ARQ_NOTA_V?'Arquivo escolhido: '+esc(ARQ_NOTA_V.name)+'. Será guardado junto com a compra.':'PDF, XML ou foto da nota, do cupom ou do recibo. Fica guardado na compra.'):'Nesta sessão não é possível enviar arquivos.'}</span></div><div class="cmp"><label for="vdRecPor">Recebido por</label><input id="vdRecPor" data-v="recebidoPor" value="${esc(d.recebidoPor||'')}"><span class="ajuda">Quem recebeu a mercadoria na cerâmica.</span></div>`}
-    ${venda?(()=>{const lv=listaVendedoresV();if(d.vendedor==null){const eu=lv.find(x=>x[0]===APP.uid)||lv.find(x=>normNomeV(x[1])===normNomeV(APP.nome));d.vendedor=eu?eu[0]:''}return `<div class="cmp"><label for="vdVend">Vendedor<i> *</i></label><select id="vdVend" data-v="vendedor"><option value="">Selecione quem vendeu…</option>${lv.map(([a,b])=>`<option value="${esc(a)}" ${d.vendedor===a?'selected':''}>${esc(b)}</option>`).join('')}</select><span class="ajuda">Quem fez esta venda.</span></div>`})():''}
+    ${venda?(()=>{const lv=listaVendedoresV();if(d.vendedor==null){const eu=lv.find(x=>x[0]===APP.uid)||lv.find(x=>normNomeV(x[1])===normNomeV(String(APP.nome||'').split(' ')[0]));d.vendedor=eu?eu[0]:''}return `<div class="cmp"><label for="vdVend">Vendedor<i> *</i></label><select id="vdVend" data-v="vendedor"><option value="">Selecione quem vendeu…</option>${lv.map(([a,b])=>`<option value="${esc(a)}" ${d.vendedor===a?'selected':''}>${esc(b)}</option>`).join('')}</select><span class="ajuda">Quem fez esta venda.</span></div>`})():''}
     <div class="cmp"><label for="vdData">Data da ${O.sing}<i> *</i></label><input id="vdData" data-v="data" type="date" max="${hoje()}" value="${esc(d.data)}"></div>
     <div class="cmp"><label for="vdHora">Hora</label><input id="vdHora" data-v="hora" type="time" value="${esc(d.hora)}"></div>
     <div class="cmp w2"><label for="vdObs">Observações</label><textarea id="vdObs" data-v="obs">${esc(d.obs)}</textarea></div></div></fieldset>
@@ -16927,7 +16930,7 @@ function relVendedores(U){const xs=vendasFatV(U);const peds=pedidosV().filter(v=
  const mes=U.ini&&U.fim&&U.ini.slice(0,7)===U.fim.slice(0,7)?U.ini.slice(0,7):null;
  return{cols:[{k:'nome',l:'Vendedor'},{k:'ger',l:'Pedidos gerados',t:'num'},{k:'apr',l:'Pedidos aprovados',t:'num'},{k:'conc',l:'Vendas faturadas',t:'num'},{k:'fat',l:'Faturamento',t:'moeda'},{k:'mil',l:'Milheiros',t:'num'},{k:'desc',l:'Descontos concedidos',t:'moeda'},{k:'ticket',l:'Ticket médio',t:'moeda',semTotal:1},{k:'meta',l:'Meta do mês'},{k:'res',l:'Resultado da meta'}],
   rows:ids.map(ch=>{const a=xs.filter(x=>x.vendChave===ch),p=peds.filter(v=>chP(v)===ch);const fat=round2(soma(a,x=>x.total));const uids=new Set([...a.map(x=>x.vendedor),...p.map(v=>v.vendedor||v.criadoPor)]);const mt=mes?DATA.metas.find(m=>m.mes===mes&&uids.has(m.vendedorId)&&!m.produtoId&&m.tipo==='Faturamento (R$)'):null;
-   const nm=(a[0]&&a[0].vendNome)||(p[0]&&(p[0].vendedorNome||nomeUsuario(p[0].vendedor||p[0].criadoPor)))||'Sem vendedor';
+   const nm=VENDEDORES_FIXOS_V.find(n=>normNomeV(n)===ch)||(a[0]&&a[0].vendNome)||(p[0]&&(p[0].vendedorNome||nomeUsuario(p[0].vendedor||p[0].criadoPor)))||'Sem vendedor';
    return{nome:nm,ger:p.length,apr:p.filter(v=>v.aprovacao&&v.aprovacao.aprovadaEm).length,conc:a.length,fat,mil:milheirosV(a),desc:round2(soma(a,x=>x.desc)),ticket:a.length?round2(fat/a.length):0,meta:mt?fMoeda(mt.valor):'—',res:mt?fNum(realizadoMetaV(mt)/mt.valor*100,1)+'%':'—'}}).sort((a,b)=>b.fat-a.fat),total:true,nota:'Metas aparecem quando o período é um mês só e há meta de faturamento para o vendedor. A mesma pessoa com dois acessos conta como um vendedor só. '+periodoTxtV(U)+'.'}}
 function titulosRelV(U){return titulosReceberV().filter(x=>(!U.cliente||x.clienteId===U.cliente)&&(!U.ini||String(x.venc)>=U.ini)&&(!U.fim||String(x.venc)<=U.fim)&&(!U.stfin||x.status===U.stfin||(U.stfin==='Pendente'&&x.status==='Aberto')))}
 function relReceber(U){const xs=titulosRelV(U).sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));const h=hoje();const ab=xs.filter(x=>x.saldo>0&&x.status!=='Cancelado');
