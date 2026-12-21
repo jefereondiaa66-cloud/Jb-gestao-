@@ -13807,6 +13807,14 @@ const COND_CLI=['À vista','7 dias','14 dias','21 dias','28 dias','30 dias','30/
 const enderecoCli=c=>!c?'':[[c.logradouro,c.numero].filter(Boolean).join(', '),c.complemento,c.bairro].filter(Boolean).join(' · ')||c.endereco||'';
 const codigoCli=c=>c&&c.codigo?c.codigo:'';
 /* quem vende: os usuários com perfil de vendas liberado; o próprio usuário sempre aparece */
+function normNomeV(n){const k=String(n||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return k==='luis'?'luiz':k}
+/* lista de vendedores para a Nova venda: acessos de vendedor + nomes já usados nas vendas, sem repetir o mesmo nome */
+const VENDEDORES_FIXOS_V=['Lennon','Osvaldo','Abner','Maycon','Luiz'];
+/* lista da Nova venda: só os vendedores da cerâmica; o id vem do acesso ou das vendas já lançadas com o mesmo nome */
+function listaVendedoresV(){const acs=typeof ACESSOS!=='undefined'?ACESSOS:[];
+ return VENDEDORES_FIXOS_V.map(n=>{const k=normNomeV(n);const vs=(DATA.vendas||[]).filter(v=>v.vendedor&&normNomeV(v.vendedorNome)===k).sort((x,y)=>String(y.data).localeCompare(String(x.data)));
+  const ac=acs.find(a=>a.ativo!==false&&normNomeV(String(a.nome||'').split(' ')[0])===k);
+  return[vs[0]?vs[0].vendedor:ac?ac.id:'vendedor-'+k,n]})}
 function vendedoresV(){const l=[];const add=(id,n)=>{if(id&&!l.some(x=>x[0]===id))l.push([id,n])};
  if(APP.uid&&['admin','gerente','vendedor'].includes(APP.papel))add(APP.uid,APP.nome||nomeUsuario(APP.uid)||'Você');
  (typeof ACESSOS!=='undefined'?ACESSOS:[]).filter(a=>a.ativo!==false&&['admin','gerente','vendedor'].includes(a.papel)).forEach(a=>add(a.id,a.nome||nomeUsuario(a.id)));
@@ -14516,6 +14524,7 @@ function formOpV(c,O,s){
     <div class="cmp" data-vis="prazo" ${d.condicao==='A prazo'?'':'hidden'}><label for="vdVenc">Vencimento<i> *</i></label><input id="vdVenc" data-v="vencimento" type="date" value="${esc(d.vencimento)}"></div>
     <div class="cmp" data-vis="prazo" ${d.condicao==='A prazo'?'':'hidden'}><label for="vdEnt">Entrada ${venda?'recebida':'paga'} agora</label><input id="vdEnt" data-v="entrada" data-masc="moeda" inputmode="decimal" placeholder="0,00" value="${esc(d.entrada===''?'':fMoedaCampo(d.entrada))}"><span class="ajuda">Em branco: nada ${venda?'recebido':'pago'} agora.</span></div>
     ${venda?'':`<div class="cmp"><label for="vdNf">Nota ou documento do fornecedor</label><input id="vdNf" data-v="nf" inputmode="numeric" placeholder="Número da nota" value="${esc(d.nf||'')}"><span class="ajuda">A chave de acesso você completa depois, na tela da compra.</span></div><div class="cmp"><label for="vdNfArq">Nota fiscal ou foto que comprova (opcional)</label>${APP.assets?`<input id="vdNfArq" type="file" accept="application/pdf,image/*,.xml,text/xml,application/xml">`:''}<span class="ajuda" id="vdNfArqN">${APP.assets?(ARQ_NOTA_V?'Arquivo escolhido: '+esc(ARQ_NOTA_V.name)+'. Será guardado junto com a compra.':'PDF, XML ou foto da nota, do cupom ou do recibo. Fica guardado na compra.'):'Nesta sessão não é possível enviar arquivos.'}</span></div><div class="cmp"><label for="vdRecPor">Recebido por</label><input id="vdRecPor" data-v="recebidoPor" value="${esc(d.recebidoPor||'')}"><span class="ajuda">Quem recebeu a mercadoria na cerâmica.</span></div>`}
+    ${venda?(()=>{const lv=listaVendedoresV();if(d.vendedor==null){const eu=lv.find(x=>x[0]===APP.uid)||lv.find(x=>normNomeV(x[1])===normNomeV(String(APP.nome||'').split(' ')[0]));d.vendedor=eu?eu[0]:''}return `<div class="cmp"><label for="vdVend">Vendedor<i> *</i></label><select id="vdVend" data-v="vendedor"><option value="">Selecione quem vendeu…</option>${lv.map(([a,b])=>`<option value="${esc(a)}" ${d.vendedor===a?'selected':''}>${esc(b)}</option>`).join('')}</select><span class="ajuda">Quem fez esta venda.</span></div>`})():''}
     <div class="cmp"><label for="vdData">Data da ${O.sing}<i> *</i></label><input id="vdData" data-v="data" type="date" max="${hoje()}" value="${esc(d.data)}"></div>
     <div class="cmp"><label for="vdHora">Hora</label><input id="vdHora" data-v="hora" type="time" value="${esc(d.hora)}"></div>
     <div class="cmp w2"><label for="vdObs">Observações</label><textarea id="vdObs" data-v="obs">${esc(d.obs)}</textarea></div></div></fieldset>
@@ -14552,6 +14561,7 @@ function formOpV(c,O,s){
 }
 async function confirmarOpV(O,btn){
  const d=RASC_V[O.K];if(!d)return;const r=conferirOpV(O,d);const venda=O.K==='venda';
+ if(venda&&!d.vendedor){d.tentou=true;toast('Escolha o vendedor que fez a venda.','erro');const sv=$('#vdVend');if(sv)sv.focus();return}
  if(r.erros.length){d.tentou=true;const rs=$('#vdResumo');if(rs)rs.innerHTML=resumoOpV(O,d);toast(r.erros[0],'erro');return}
  const c=r.c;const nomeP=r.par?O.nomeP(r.par):'Consumidor final';
  const txt=nomeP+' · '+c.itens.length+' item(ns) · total '+fMoeda(c.total)+' · '+d.forma+', '+d.condicao.toLowerCase()+(d.condicao==='A prazo'?' (vence em '+fData(d.vencimento)+')':'')+'.'+
@@ -14580,7 +14590,7 @@ async function confirmarOpV(O,btn){
   pagamentos:r2.c.pagoAgora>0?[{id:novoId(),data:d.data,valor:r2.c.pagoAgora,forma:d.forma,...(d.contaId?{contaId:d.contaId}:{}),obs:d.condicao==='À vista'?(venda?'Recebido na venda':'Pago na compra'):'Entrada',por:APP.uid||'local',em:agora}]:[],
   ...(acresOpV(d)?{acrescimoLitro:Math.round(+d.acresLitro*10000)/10000}:{}),
   ...(!venda&&!(r2.c.total>0)?{semPreco:true}:{}),status:'Concluída',fiscal:venda?{status:'Pendente'}:{status:d.nf?'Recebida':'Pendente',...(d.nf?{numero:String(d.nf).trim()}:{}),...(anxNota?{[anxNota.k]:anxNota.a}:{})},obs:String(d.obs||'').trim(),...(venda||!String(d.recebidoPor||'').trim()?{}:{recebidoPor:String(d.recebidoPor).trim()}),
-  responsavel:APP.uid||'local',responsavelNome:APP.nome||nomeUsuario(APP.uid)||'Usuário',...(venda?{vendedor:APP.uid||'local',vendedorNome:APP.nome||nomeUsuario(APP.uid)||'Usuário'}:{}),
+  responsavel:APP.uid||'local',responsavelNome:APP.nome||nomeUsuario(APP.uid)||'Usuário',...(venda?(()=>{const sv=listaVendedoresV().find(x=>x[0]===d.vendedor);return sv?{vendedor:sv[0],vendedorNome:sv[1]}:{vendedor:APP.uid||'local',vendedorNome:APP.nome||nomeUsuario(APP.uid)||'Usuário'}})():{}),
   criadoEm:agora,criadoPor:APP.uid||'local',alteradoEm:agora,alteradoPor:APP.uid||'local'};
  try{await gravar(O.col,v,null)}catch(err){btn.disabled=false;toast(msgFalhaSalvar(err),'erro');return}
  await registrarLog(O.col,v.id,'criou',null,v,ROT_OP);
@@ -16837,7 +16847,7 @@ function vendasFatV(U,o){o=o||{};U=U||{};const out=[];
   const bruto=round2(soma(itens,i=>i.total));const tab=round2(soma(itens,i=>(+i.precoTabela||+i.preco||0)*(+i.qtd||0)));
   const descGeral=round2((+v.desconto||0)*(v.subtotal?bruto/v.subtotal:1));
   out.push({v,id:v.id,ped,numero:v.numero,tipo:ped?'Pedido':'Venda rápida',data,clienteId:v.clienteId,cli:(ped?(v.cliente||{}).nome:parteSnap(v).nome)||'Consumidor final',
-   vendedor:vend,vendNome:v.vendedorNome||nomeUsuario(vend),itens,bruto,tab,descTab:round2(Math.max(0,tab-bruto)),descGeral,desc:round2(Math.max(0,tab-bruto)+descGeral),
+   vendedor:vend,vendNome:v.vendedorNome||nomeUsuario(vend),vendChave:normNomeV(v.vendedorNome||nomeUsuario(vend))||vend,itens,bruto,tab,descTab:round2(Math.max(0,tab-bruto)),descGeral,desc:round2(Math.max(0,tab-bruto)+descGeral),
    frete:round2((+v.frete||0)*fr),outros:round2((+v.outros||0)*fr),total:round2(bruto-descGeral+((+v.frete||0)+(+v.outros||0))*fr),devolvido:dev,
    recebido:round2((f.recebido!=null?f.recebido:f.pago)*fr),saldo:round2(f.saldo*fr),fin:f,canc,aPrazo:v.condicao==='A prazo'})});
  return out;
@@ -16914,11 +16924,28 @@ function relProdutos(U){const xs=vendasFatV(U);const its=[];xs.forEach(x=>x.iten
  return{cols:[{k:'nome',l:'Produto'},{k:'qtd',l:'Quantidade',t:'num',semTotal:1},{k:'un',l:'Unidade'},{k:'pecas',l:'Peças',t:'num'},{k:'medio',l:'Preço médio',t:'moeda',semTotal:1},{k:'tab',l:'Preço médio de tabela',t:'moeda',semTotal:1},{k:'desc',l:'Descontos sobre a tabela',t:'moeda'},{k:'rec',l:'Receita',t:'moeda'},{k:'part',l:'Participação'}],
   rows:g.map(x=>{const q=round3(soma(x._,y=>y.i.qtd)),r=round2(soma(x._,y=>y.i.total)),tb=round2(soma(x._,y=>(+y.i.precoTabela||+y.i.preco)*y.i.qtd));const p=PROD(x.id);
    return{nome:x.nome,qtd:q,un:x.un,pecas:p&&p.pecasMilheiro&&UN_MILHEIRO(x.un)?round3(q*p.pecasMilheiro):'',medio:q?round2(r/q):0,tab:q?round2(tb/q):0,desc:round2(Math.max(0,tb-r)),rec:r,part:tot?fNum(r/tot*100,1)+'%':'—'}}).sort((a,b)=>b.rec-a.rec),total:true,nota:'Receita = quantidade × preço negociado (antes do desconto geral do pedido). Quantidades somadas só na mesma unidade. '+periodoTxtV(U)+'.'}}
-function relVendedores(U){const xs=vendasFatV(U);const peds=pedidosV().filter(v=>noPeriodoV(v.data,U)&&(!U.cliente||v.clienteId===U.cliente));const ids=[...new Set([...xs.map(x=>x.vendedor),...peds.map(v=>v.vendedor||v.criadoPor)].filter(Boolean))];
+/* clique na linha do relatório por vendedor: as vendas dele, uma por uma; tocar numa venda abre a venda */
+function modalVendasVendedorV(nome,a,U){const xs=[...a].sort((x,y)=>String(y.data).localeCompare(String(x.data))||(+y.numero||0)-(+x.numero||0));
+ const tot=round2(soma(xs,x=>x.total)),mil=milheirosV(xs);
+ const lin=xs.map(x=>`<button type="button" class="vv-it" data-vvid="${esc(x.id)}" style="display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:10px 12px;margin:0 0 6px;border:1px solid var(--borda,#ddd);border-radius:10px;background:var(--cartao,#fff);cursor:pointer;font:inherit;color:inherit">
+  <span style="min-width:0"><b>Nº ${esc(fNumV(x.numero))}</b> · ${esc(fData(x.data))}<br><span class="ajuda" style="display:block;overflow:hidden;text-overflow:ellipsis">${esc(x.cli)} · ${esc(fQtd(milheirosV([x])))} milheiro(s)${x.v&&x.v.forma?' · '+esc(x.v.forma):''}</span></span>
+  <b style="white-space:nowrap">${esc(fMoeda(x.total))}</b></button>`).join('');
+ modalV('Vendas de '+nome,`<p class="ajuda" style="margin:0 0 10px">${esc(periodoTxtV(U))} · <b>${xs.length} venda(s)</b> · ${esc(fMoeda(tot))} · ${esc(fQtd(mil))} milheiros. Toque numa venda para abrir.</p>
+  <div style="max-height:60vh;overflow:auto">${lin||'<p class="ajuda">Nenhuma venda faturada no período.</p>'}</div>`,'Fechar',()=>true,{depois:v=>{const ok=v.querySelector('[data-ok]');if(ok)ok.remove();const vt=v.querySelector('[data-r]');if(vt)vt.textContent='Fechar';v.addEventListener('click',e=>{const b=e.target.closest('[data-vvid]');if(!b)return;v.remove();JBNAV.ir('#/venda/'+b.dataset.vvid)})}});
+}
+/* clique na linha (tabela continua tabela): acha o vendedor pelo nome da 1ª coluna */
+const REL_VEND_ABRE={};
+document.addEventListener('click',e=>{if(typeof UIRV==='undefined'||UIRV.id!=='rv_vendedores')return;const tr=e.target.closest&&e.target.closest('#conteudo tr');if(!tr||e.target.closest('a,button,input,select'))return;
+ const c=tr.querySelector('td');if(!c)return;const f=REL_VEND_ABRE[normNomeV(c.innerText.replace(/\s+/g,' '))];if(f){e.preventDefault();e.stopPropagation();f()}},true);
+function relVendedores(U){for(const k in REL_VEND_ABRE)delete REL_VEND_ABRE[k];const xs=vendasFatV(U);const peds=pedidosV().filter(v=>noPeriodoV(v.data,U)&&(!U.cliente||v.clienteId===U.cliente));
+ const chP=v=>normNomeV(v.vendedorNome||nomeUsuario(v.vendedor||v.criadoPor))||(v.vendedor||v.criadoPor);
+ const ids=[...new Set([...xs.map(x=>x.vendChave),...peds.map(chP)].filter(Boolean))];
  const mes=U.ini&&U.fim&&U.ini.slice(0,7)===U.fim.slice(0,7)?U.ini.slice(0,7):null;
- return{cols:[{k:'nome',l:'Vendedor'},{k:'ger',l:'Pedidos gerados',t:'num'},{k:'apr',l:'Pedidos aprovados',t:'num'},{k:'conc',l:'Vendas faturadas',t:'num'},{k:'fat',l:'Faturamento',t:'moeda'},{k:'desc',l:'Descontos concedidos',t:'moeda'},{k:'ticket',l:'Ticket médio',t:'moeda',semTotal:1},{k:'meta',l:'Meta do mês'},{k:'res',l:'Resultado da meta'}],
-  rows:ids.map(id=>{const a=xs.filter(x=>x.vendedor===id),p=peds.filter(v=>(v.vendedor||v.criadoPor)===id);const fat=round2(soma(a,x=>x.total));const mt=mes?DATA.metas.find(m=>m.mes===mes&&m.vendedorId===id&&!m.produtoId&&m.tipo==='Faturamento (R$)'):null;
-   return{nome:nomeUsuario(id)||(a[0]||{}).vendNome||'',ger:p.length,apr:p.filter(v=>v.aprovacao&&v.aprovacao.aprovadaEm).length,conc:a.length,fat,desc:round2(soma(a,x=>x.desc)),ticket:a.length?round2(fat/a.length):0,meta:mt?fMoeda(mt.valor):'—',res:mt?fNum(realizadoMetaV(mt)/mt.valor*100,1)+'%':'—'}}).sort((a,b)=>b.fat-a.fat),total:true,nota:'Metas aparecem quando o período é um mês só e há meta de faturamento para o vendedor. '+periodoTxtV(U)+'.'}}
+ return{cols:[{k:'nome',l:'Vendedor'},{k:'ger',l:'Pedidos gerados',t:'num'},{k:'apr',l:'Pedidos aprovados',t:'num'},{k:'conc',l:'Vendas faturadas',t:'num'},{k:'fat',l:'Faturamento',t:'moeda'},{k:'mil',l:'Milheiros',t:'num'},{k:'desc',l:'Descontos concedidos',t:'moeda'},{k:'ticket',l:'Ticket médio',t:'moeda',semTotal:1},{k:'meta',l:'Meta do mês'},{k:'res',l:'Resultado da meta'}],
+  rows:ids.map(ch=>{const a=xs.filter(x=>x.vendChave===ch),p=peds.filter(v=>chP(v)===ch);const fat=round2(soma(a,x=>x.total));const uids=new Set([...a.map(x=>x.vendedor),...p.map(v=>v.vendedor||v.criadoPor)]);const mt=mes?DATA.metas.find(m=>m.mes===mes&&uids.has(m.vendedorId)&&!m.produtoId&&m.tipo==='Faturamento (R$)'):null;
+   const nm=VENDEDORES_FIXOS_V.find(n=>normNomeV(n)===ch)||(a[0]&&a[0].vendNome)||(p[0]&&(p[0].vendedorNome||nomeUsuario(p[0].vendedor||p[0].criadoPor)))||'Sem vendedor';
+   REL_VEND_ABRE[normNomeV(nm)]=()=>modalVendasVendedorV(nm,a,U);
+   return{nome:nm,ger:p.length,apr:p.filter(v=>v.aprovacao&&v.aprovacao.aprovadaEm).length,conc:a.length,fat,mil:milheirosV(a),desc:round2(soma(a,x=>x.desc)),ticket:a.length?round2(fat/a.length):0,meta:mt?fMoeda(mt.valor):'—',res:mt?fNum(realizadoMetaV(mt)/mt.valor*100,1)+'%':'—'}}).sort((a,b)=>b.fat-a.fat),total:true,nota:'Metas aparecem quando o período é um mês só e há meta de faturamento para o vendedor. Clique no vendedor para ver as vendas dele, uma por uma. A mesma pessoa com dois acessos conta como um vendedor só. '+periodoTxtV(U)+'.'}}
 function titulosRelV(U){return titulosReceberV().filter(x=>(!U.cliente||x.clienteId===U.cliente)&&(!U.ini||String(x.venc)>=U.ini)&&(!U.fim||String(x.venc)<=U.fim)&&(!U.stfin||x.status===U.stfin||(U.stfin==='Pendente'&&x.status==='Aberto')))}
 function relReceber(U){const xs=titulosRelV(U).sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));const h=hoje();const ab=xs.filter(x=>x.saldo>0&&x.status!=='Cancelado');
  const fx=FAIXAS_ATRASO.map(f=>f[1]+': '+fMoeda(soma(ab.filter(x=>x.atraso>=f[2]&&x.atraso<=f[3]),x=>x.saldo))).join(' · ');
