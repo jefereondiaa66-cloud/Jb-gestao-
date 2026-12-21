@@ -145,3 +145,27 @@ sempre na tomada e com a tela travada.
 - **Depois de publicado:** GitHub › Actions › "Reverter publicação" (procedimento do JB CORE).
 - Não há nada a desfazer no banco: nenhuma migração e nenhum dado alterado. As duas configurações novas (`volume` e
   `visual`) só passam a existir se alguém as alterar na tela.
+
+## 8. Correções de câmera e de demora (V274 · 21/12/2026)
+
+Reclamação do dono depois da entrega: "fica trocando de câmera e demora muito". Causas achadas no código:
+
+| Causa | Correção |
+|---|---|
+| O aparelho só lembrava a câmera escolhida por 12 horas; no dia seguinte abria de novo a traseira (o padrão) e era preciso trocar toda vez. No banco, 6 das 7 marcações foram pela câmera da frente | Cada aparelho passa a lembrar a câmera escolhida até alguém trocar de novo |
+| Quando a câmera estava ocupada por um instante, o aparelho esquecia qual era a câmera certa e, em celular com várias lentes, podia abrir outra | Nesse caso espera 0,3 s e tenta a mesma câmera de novo; só esquece se ela não existir mais |
+| Entre uma olhada e outra do reconhecimento havia uma pausa do tamanho da própria conta (cerca de 0,5 s), mesmo com a conta rodando fora da tela | Com o reconhecimento fora da tela, a olhada seguinte vem logo (0,07 s). Continuam sendo 2 ou 3 olhadas seguidas, com os mesmos limites |
+| O reconhecimento só começava a carregar depois do toque em "Abrir a câmera" | Começa a carregar já na tela de entrada do ponto |
+| Quem entrou por "Testar o reconhecimento" ficava preso no modo de teste (nada é registrado) | Menu da tela › "Sair do teste e marcar o ponto" |
+
+Medição no mesmo computador de teste (sem placa de vídeo, câmera simulada), 100 leituras:
+
+| Indicador | V273 | V274 |
+|---|---|---|
+| Do rosto na tela até o nome (medida do próprio programa) | 1,16 s | 0,67 s |
+| Identificação medida de fora, média / pior caso | 1,65 s / 2,57 s | 1,32 s / 2,44 s |
+| Troca de funcionário | 4,2 s | 4,1 s |
+| Pessoa trocada, marcação repetida ou perdida | 0 | 0 |
+
+`verificar.mjs` 184 de 184; `testar-ponto-facial.mjs` 116 conferências sem falha. Continua valendo: tempos do aparelho real
+só medindo nele (aba Implantação › "Desempenho neste aparelho").

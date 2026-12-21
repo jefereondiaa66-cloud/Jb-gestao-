@@ -47280,7 +47280,7 @@ function motivoGravacao(e){const c=e&&e.code;
 /* ---------- câmera: traseira por padrão, frente como alternativa ----------
    ger: número da "vez" da câmera. Cada desligar aumenta o número; uma abertura que termina depois de um desligar
    desliga a própria câmera e não é entregue a ninguém: nunca sobra câmera ligada sem dono nem tela preta. */
-const CH_CAM='jb-ponto-camera',CH_IDS='jb-ponto-camera-ids',LEMBRA_MS=12*3600*1000;
+const CH_CAM='jb-ponto-camera',CH_IDS='jb-ponto-camera-ids';
 const CAM={st:null,tm:null,p:null,pg:0,ger:0,ouvintes:new Set(),med:[],lado:'environment',n:0};
 const medirCam=(o,t0)=>{CAM.med.push({o,ms:Math.round(performance.now()-t0)});if(CAM.med.length>20)CAM.med.shift()};
 const gUM=c=>navigator.mediaDevices.getUserMedia(c);
@@ -47290,14 +47290,18 @@ const idCam=st=>{try{return st.getVideoTracks()[0].getSettings().deviceId||''}ca
 const IDS=(()=>{try{const o=JSON.parse(localStorage.getItem(CH_IDS)||'{}');return o&&typeof o==='object'?o:{}}catch(e){return {}}})();
 function lembrarCam(st,lado){try{const id=idCam(st),real=ladoReal(st)||lado;if(id&&(real==='user'||real==='environment')&&IDS[real]!==id){IDS[real]=id;localStorage.setItem(CH_IDS,JSON.stringify(IDS))}}catch(e){}}
 function esquecerCam(lado){delete IDS[lado];try{localStorage.setItem(CH_IDS,JSON.stringify(IDS))}catch(e){}}
-/* o aparelho lembra a câmera escolhida durante o dia de trabalho (12 h); depois volta para o padrão das configurações */
-function ladoInicial(){try{const o=JSON.parse(localStorage.getItem(CH_CAM)||'null');if(o&&(o.lado==='user'||o.lado==='environment')&&Date.now()-o.em<LEMBRA_MS)return o.lado}catch(e){}return cfgP().camera==='user'?'user':'environment'}
+/* V274 · o aparelho lembra a câmera escolhida até alguém trocar de novo (antes esquecia em 12 h e voltava para o
+   padrão: no dia seguinte abria a câmera errada e era preciso trocar toda vez) */
+function ladoInicial(){try{const o=JSON.parse(localStorage.getItem(CH_CAM)||'null');if(o&&(o.lado==='user'||o.lado==='environment'))return o.lado}catch(e){}return cfgP().camera==='user'?'user':'environment'}
 const guardarLado=()=>{try{localStorage.setItem(CH_CAM,JSON.stringify({lado:CAM.lado,em:Date.now()}))}catch(e){}};
 const espelhada=()=>{const r=CAM.st?ladoReal(CAM.st):'';return (r||CAM.lado)==='user'};
 async function abrirLado(lado,evitar){
  const negou=e=>e&&(e.name==='NotAllowedError'||e.name==='SecurityError');
  let st=null;
- if(IDS[lado]&&IDS[lado]!==evitar){try{st=await gUM({video:{deviceId:{exact:IDS[lado]},...TAM_CAM},audio:false})}catch(e){if(negou(e))throw e;esquecerCam(lado)}}
+ if(IDS[lado]&&IDS[lado]!==evitar){const porId=()=>gUM({video:{deviceId:{exact:IDS[lado]},...TAM_CAM},audio:false});
+  try{st=await porId()}catch(e){if(negou(e))throw e;
+   if(e&&(e.name==='NotReadableError'||e.name==='AbortError')){await new Promise(r=>setTimeout(r,300));try{st=await porId()}catch(x){if(negou(x))throw x}}
+   else esquecerCam(lado)}}
  if(!st){try{st=await gUM({video:{facingMode:{exact:lado},...TAM_CAM},audio:false})}catch(e){if(negou(e))throw e}}
  if(st&&evitar&&idCam(st)===evitar){pararStream(st);st=null}
  if(!st){try{
@@ -47827,6 +47831,7 @@ function abrirMenu(){
  const it=(a,i,t)=>`<button type="button" class="pz-it" data-m="${a}">${i}<span>${esc(t)}</span></button>`;
  m.innerHTML=`<div class="pz-folha-c"><h3>Menu</h3>
   ${CAM.n!==1?it('cam',SETAS,CAM.lado==='environment'?'Usar a câmera da frente':'Usar a câmera traseira'):''}
+  ${K.modo==='teste'?it('ponto',ic('relogio'),'Sair do teste e marcar o ponto'):''}
   ${it('reiniciar',ic('camera'),'Reiniciar a câmera')}
   ${document.documentElement.requestFullscreen?it('cheia',ic('painel'),document.fullscreenElement?'Sair da tela cheia':'Tela cheia'):''}
   ${K.travada?it('destravar',CADEADO,'Destravar a tela'):it('travar',CADEADO,'Travar a tela (só sai com a senha)')}
@@ -47837,6 +47842,7 @@ function abrirMenu(){
  tm=setTimeout(fechar,20000);
  m.addEventListener('click',async e=>{if(e.target===m){fechar();return}const b=e.target.closest('[data-m]');if(!b)return;const a=b.dataset.m;fechar();
   if(a==='cam')alternarCamera();
+  else if(a==='ponto'){fecharQuiosque();PEDIDO=Date.now();JBNAV.subst('#/'+ROTA)}
   else if(a==='reiniciar'){esconderCard();K.direto=false;K.erroCam=0;status('Abrindo a câmera…','');reiniciarCamera();acordar(200)}
   else if(a==='cheia'){try{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen({navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(x){}}
   else if(a==='travar')travar();
@@ -47922,7 +47928,7 @@ async function passo(){
    if(K.cand===r.fid)K.n++;else{K.cand=r.fid;K.n=1;K.olhos=null}
    K.sem=0;
    /* precisa ver a mesma pessoa em olhadas seguidas: 2 quando a semelhança é firme, 3 quando está perto do limite */
-   if(K.n<(r.d>FIRME?3:2)){if(!K.pronto)status('Analisando…',v.tam>.9?'Afaste-se um pouco da câmera.':'Fique parado por um instante.','achou','analisando');prox=folga(t0,120);return}
+   if(K.n<(r.d>FIRME?3:2)){if(!K.pronto)status('Analisando…',v.tam>.9?'Afaste-se um pouco da câmera.':'Fique parado por um instante.','achou','analisando');prox=MODO==='operario'?70:folga(t0,120);return}
    let vv=null;
    if(cfgP().provaVida){
     if(v.olho==null)vv={ok:false,tipo:'indisponível neste aparelho'};
@@ -47977,6 +47983,7 @@ function telaFacial(el0){
    <button type="button" class="btn pri pz-entrada-bt" id="pzReabrir">${ic('camera')}Abrir a câmera</button>
    ${trav?`<p class="pz-entrada-trava">${CADEADO}<span>Este aparelho está com a tela do ponto travada: só sai daqui com a senha do ponto.</span></p><button type="button" class="btn" id="pzDestravarFora">Destravar com a senha</button>`:podeGerir()?`<a class="btn" href="#/${ROTA_G}">${ic('relogio')}Gestão do ponto</a>`:''}</div>`;
   el0.querySelector('#pzReabrir').onclick=()=>abrirQuiosque(modo);
+  if(window.JB_NUVEM&&!CARGA&&!IA_PRONTA)setTimeout(()=>{if(lerRota().mod===ROTA&&!CARGA&&!IA_PRONTA)carregarIA().catch(e=>console.warn('ponto facial: pré-carga',e))},400);
   const d=el0.querySelector('#pzDestravarFora');
   if(d)d.onclick=async()=>{if(await pedirSenha('Destravar a tela','Só a responsável destrava. Digite a senha do ponto.',25000)){guardarTrava(null);toast('Tela destravada.','ok');renderTela()}};
  }
@@ -48457,7 +48464,7 @@ function abaConfig(){
  <div class="pg-sec"><h2>Funcionamento</h2>
   ${op('Fase','Testes e acompanhamento ou registro definitivo. A troca é feita na aba Implantação.',`<a class="btn min" href="#/${ROTA_G}/implantacao">${oficial()?'Registro definitivo':'Fase de testes'}</a>`)}
   ${op('Lançar as marcações no Diário do DP durante os testes','Desligado: as marcações de teste ficam só no ponto. Ligado: entram também no Diário, no espelho e na folha. No registro definitivo isso é sempre ligado. As dos prestadores de serviços (MEI) nunca entram no Diário.',sel('lancarDiario',[['false','Desligado'],['true','Ligado']]).replace('<select','<select '+(oficial()?'disabled ':'')))}
-  ${op('Câmera padrão','A que abre primeiro. O botão de alternar continua na tela; o aparelho lembra a escolha por 12 horas.',sel('camera',[['environment','Traseira'],['user','Da frente']]))}
+  ${op('Câmera padrão','A que abre primeiro. O botão de alternar continua na tela; cada aparelho lembra a câmera escolhida até alguém trocar.',sel('camera',[['environment','Traseira'],['user','Da frente']]))}
   ${op('Intervalo mínimo entre duas marcações da mesma pessoa','Evita marcação repetida por engano.',sel('minIntervalo',[[1,'1 minuto'],[2,'2 minutos'],[5,'5 minutos'],[10,'10 minutos']]))}
   ${op('Volume dos sons do ponto','Som curto ao confirmar a marcação, som discreto de atenção e som diferente para erro. O de confirmado só toca depois que a marcação foi gravada.',sel('volume',[[0,'Sem som'],[40,'Baixo'],[70,'Médio'],[100,'Alto']]))}
   ${op('Visual da tela do ponto','Novo: tela em azul-petróleo, com o aro que mostra cada etapa da leitura. Anterior: a tela como era antes. Só muda a aparência; o reconhecimento e as marcações são os mesmos.',sel('visual',[['novo','Novo'],['anterior','Anterior']]))}</div>
