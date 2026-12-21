@@ -192,7 +192,15 @@ try {
   ok(/EXTRATO DO FORNECEDOR DE LENHA/i.test(ext) && /Fornecedor Exemplo A/.test(ext), 'o extrato abre com o nome do fornecedor');
   ok(/R\$\s?200,00/.test(ext) && /R\$\s?5\.000,00/.test(ext) && /R\$\s?2\.000,00/.test(ext), 'extrato de A com falta pagar 200, entregas 5.000 e Pix 2.000');
   ok(/ENTREGAS E QUANTO FOI PAGO, DE QUE FORMA/i.test(ext) && /Combust[íi]vel[^\n]*\n?[^\n]*R\$\s?800,00/.test(ext) && /EPIs e botas[^\n]*\n?[^\n]*R\$\s?500,00/.test(ext), 'o extrato mostra de que forma foi pago (Pix, dinheiro, cheque, combustível, EPIs e botas, ajustes)');
-  ok(/TODOS OS PAGAMENTOS E FORNECIMENTOS/i.test(ext) && /Bomba da cerâmica/.test(ext) && /Bota de teste/.test(ext), 'o extrato traz cada pagamento (combustível, bota…)');
+  ok(/TODAS AS ENTREGAS E PAGAMENTOS/i.test(ext) && /100 L · bomba/i.test(ext) && /Bota de teste/.test(ext), 'o extrato traz cada entrega e cada pagamento (combustível, bota…)');
+  /* V276: item 2 como o controle da planilha: data, m³, valor da entrega, descrição, pagamento e saldo depois de cada linha */
+  const ctl = await page.evaluate(() => ['f_a', 'f_b', 'f_c'].map((f) => { const x = controleLenhaFornV(f); const cta = window.CPL_LENHA.conta(f); return { f, rows: x.rows, pe: x.pe.saldo, cols: x.cols.map((c) => c.l), ent: round2(soma(x.rows, (r) => +r.ent || 0)), pago: round2(soma(x.rows, (r) => +r.pago || 0)), fecha: round2(cta.saldo - cta.credito) }; }));
+  ok(ctl[0].cols.join('|') === 'Data|M³|Entrega|Descrição|Pagamento|Saldo', `colunas da planilha (${ctl[0].cols.join(', ')})`);
+  ok(ctl.every((x) => Math.abs(x.pe - x.fecha) < 0.005 && Math.abs(x.ent - x.pago - x.pe) < 0.005 && x.rows[x.rows.length - 1].saldo === x.pe), `o saldo da última linha é o que falta pagar no Financeiro (${ctl.map((x) => x.pe).join(', ')})`);
+  ok(ctl[0].rows[0].m3 === 100 && ctl[0].rows[0].ent === 5000 && ctl[0].rows[0].saldo === 5000 && ctl[0].rows.length === 7 && ctl[1].rows[0].data === '2026-10-15' && ctl[1].rows[1].saldo === 3000, 'cada entrega com m³ e valor, em ordem de data, com o saldo acumulado; estorno e compra cancelada ficam fora');
+  const cabe = await page.evaluate(() => { const t = document.querySelector('.fvd-ctl'); if (!t) return null; const r = [...t.querySelectorAll('td')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect().right); return { dir: Math.max(...r), janela: innerWidth, n: t.querySelectorAll('.c5').length }; });
+  ok(cabe && cabe.n === 8 && cabe.dir <= cabe.janela, `no celular o pagamento e o saldo de cada linha cabem na tela (${JSON.stringify(cabe)})`);
+  ok(/100,000/.test(ext) && /R\$\s?4\.800,00/.test(ext), 'm³ com três casas e o total pago no rodapé');
   ok(!/Fornecedor Exemplo B|Fornecedor Exemplo C/.test(ext), 'o extrato é só do fornecedor tocado');
   if (FOTOS) await page.screenshot({ path: join(FOTOS, 'saldo-fornecedores-extrato.png'), fullPage: true });
 
