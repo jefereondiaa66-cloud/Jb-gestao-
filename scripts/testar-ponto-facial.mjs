@@ -231,12 +231,12 @@ try {
   ok(r3.cobre && !r3.dlg, 'AUDITORIA 1 · a câmera abre direto ao entrar, ocupando a tela inteira, sem senha e sem lista de nomes');
   ok(r3.lado === 'environment' && r3.ped === 'environment' && !r3.esp, 'AUDITORIA 1 · a câmera traseira é a padrão (imagem sem espelho)');
   ok(/Fase de testes/.test(r3.fase) && r3.graf === 0 && /JB GESTÃO/.test(r3.marca), 'a tela do funcionário só tem a câmera, a hora e o aviso de fase de testes (sem tabela nem gráfico)');
-  await page.waitForFunction(() => /Procurando rosto/.test(document.getElementById('pzSt').textContent), null, { timeout: 60000 });
-  ok(/Posicione seu rosto diante da câmera/.test(await page.textContent('#pzSub')), 'sem ninguém: "Procurando rosto…" e "Posicione seu rosto diante da câmera para identificação."');
+  await page.waitForFunction(() => /Posicione seu rosto/.test(document.getElementById("pzSt").textContent), null, { timeout: 60000 });
+  ok(/Olhe para a câmera, com o rosto dentro da marca/.test(await page.textContent("#pzSub")), 'sem ninguém: "Posicione seu rosto" e "Olhe para a câmera, com o rosto dentro da marca."');
   await rosto('escuro');
-  await page.waitForFunction(() => /Iluminação insuficiente/.test(document.getElementById('pzSt').textContent), null, { timeout: 30000 });
-  ok(true, 'imagem escura: "Iluminação insuficiente."');
-  await page.screenshot({ path: join(TELAS, 'ponto-1-procurando.png') });
+  await page.waitForFunction(() => /Melhore a iluminação/.test(document.getElementById('pzSt').textContent), null, { timeout: 30000 });
+  ok(true, 'imagem escura: "Melhore a iluminação"');
+  await page.waitForTimeout(800); await page.screenshot({ path: join(TELAS, 'ponto-1-procurando.png') });
 
   /* ---------- 4. identifica, mostra e espera: nada é gravado antes do toque ---------- */
   // o relógio do teste anda: em máquina lenta o cadastro facial leva mais de um minuto e 07:02 virava 07:03
@@ -247,7 +247,7 @@ try {
   ok(/Funcionário identificado!/.test(r4.txt) && /Matrícula 101/.test(r4.txt) && /CONFIRMAR MARCAÇÃO/.test(r4.txt), 'AUDITORIA 4 · funcionário cadastrado é identificado sozinho: "Funcionário identificado!", nome e matrícula');
   ok(r4.tipo === 'Entrada' && r4.hora === '07:02' && /Confirme sua marcação/.test(r4.st) && r4.aro === 'achou', `mostra o horário (${r4.hora}), o tipo (${r4.tipo}) e "Rosto identificado. Confirme sua marcação."`);
   ok(r4.botao, 'o botão CONFIRMAR MARCAÇÃO cabe na tela do celular');
-  await page.screenshot({ path: join(TELAS, 'ponto-2-identificado-celular.png') });
+  await page.waitForTimeout(800); await page.screenshot({ path: join(TELAS, 'ponto-2-identificado-celular.png') });
   await page.waitForTimeout(1500);
   ok((await marcs()).length === 0, 'AUDITORIA 6 · identificar não registra: sem o toque, nenhuma marcação é gravada');
   await page.click('#pzCard [data-c="nao"]');
@@ -257,8 +257,8 @@ try {
   /* ---------- 5. confirmar grava uma vez só ---------- */
   await relogio('07:02');
   await page.evaluate(() => { const b = document.getElementById('pzConf'); b.click(); b.click(); b.click(); });   // três toques seguidos
-  await page.waitForFunction(() => /Marcação registrada com sucesso!/.test(document.getElementById('pzRes').textContent) && !document.getElementById('pzRes').hidden, null, { timeout: 20000 });
-  await page.screenshot({ path: join(TELAS, 'ponto-3-registrada.png') });
+  await page.waitForFunction(() => /Ponto registrado com sucesso/.test(document.getElementById('pzRes').textContent) && !document.getElementById('pzRes').hidden, null, { timeout: 20000 });
+  await page.waitForTimeout(800); await page.screenshot({ path: join(TELAS, 'ponto-3-registrada.png') });
   let ms = await marcs();
   ok(ms.length === 1 && ms[0].funcionarioId === 'f1' && ms[0].k === 'entrada' && ms[0].origem === 'facial', 'AUDITORIA 6 · a confirmação grava a marcação: entrada da Ana, origem facial');
   ok(ms.length === 1, 'AUDITORIA 10 · três toques seguidos no botão geram uma marcação só');
@@ -281,7 +281,7 @@ try {
   ok(await page.evaluate(() => window.__cam.pedidos.includes('user') && window.__cam.vivas.size === 1), 'AUDITORIA 2 e 3 · o botão discreto alterna para a câmera da frente (imagem espelhada) e solta a traseira');
   await rosto(0);
   await page.evaluate(() => { JB_PONTO.relogio.dif += 0; });
-  await page.waitForFunction(() => /Já existe uma marcação|Marcação registrada/.test(document.getElementById('pzRes').textContent + document.getElementById('pzSt').textContent), null, { timeout: 90000 });
+  await page.waitForFunction(() => /Já existe uma marcação|Ponto registrado/.test(document.getElementById('pzRes').textContent + document.getElementById('pzSt').textContent), null, { timeout: 90000 });
   ok(true, 'AUDITORIA 2 · a câmera da frente também identifica o funcionário');
   await rosto('vazio'); await semPainel();
   await page.click('#pzCam');
@@ -293,9 +293,9 @@ try {
 
   /* ---------- 7. pessoa sem cadastro é rejeitada ---------- */
   await rosto(2);
-  await page.waitForFunction(() => /Funcionário não identificado/.test(document.getElementById('pzSt').textContent), null, { timeout: 120000 });
+  await page.waitForFunction(() => /Leitura não concluída/.test(document.getElementById('pzSt').textContent), null, { timeout: 120000 });
   const r7 = await page.evaluate(() => ({ sub: document.getElementById('pzSub').textContent, card: document.getElementById('pzCard').hidden }));
-  ok(r7.card && /Não conseguimos identificar seu rosto. Tente novamente/.test(r7.sub) && (await marcs()).length === 1, 'AUDITORIA 5 · pessoa sem cadastro: "Funcionário não identificado.", sem nome na tela e sem marcação');
+  ok(r7.card && /Não conseguimos identificar seu rosto. Tente novamente/.test(r7.sub) && (await marcs()).length === 1, 'AUDITORIA 5 · pessoa sem cadastro: "Leitura não concluída", sem nome na tela e sem marcação');
   await page.waitForFunction(() => Array.from(window.__srv.estado.docs.values()).some((d) => d.colecao === 'pontoEventos' && Object.values(d.dados.items || {}).some((e) => e.tipo === 'falha' && e.motivo === 'nao_identificado')), null, { timeout: 10000 });
   ok(true, 'a falha de identificação fica registrada para o relatório de falhas');
 
@@ -307,7 +307,7 @@ try {
   ok((await page.textContent('#pzTipo')) === 'Saída para intervalo' && /Trocar/.test(await page.textContent('#pzCard')), 'AUDITORIA 7 · depois da entrada, às 12:01 da jornada dela (07:00 às 17:00), sugere "Saída para intervalo" e deixa trocar');
   await relogio('12:01');
   await page.click('#pzConf');
-  await page.waitForFunction(() => /Marcação registrada com sucesso!/.test(document.getElementById('pzRes').textContent) && !document.getElementById('pzRes').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => /Ponto registrado com sucesso/.test(document.getElementById('pzRes').textContent) && !document.getElementById('pzRes').hidden, null, { timeout: 20000 });
   // retorno pelo registro sem reconhecimento (alternativa), autorizado por quem está logado como responsável
   await rosto('vazio'); await relogio('13:00'); await semPainel();
   await page.click('#pzManual');
@@ -320,7 +320,7 @@ try {
   ok(/Registro sem reconhecimento/.test(await page.textContent('#pzCard')) && (await page.textContent('#pzTipo')) === 'Retorno do intervalo', 'AUDITORIA 7 · em seguida sugere "Retorno do intervalo"; o registro manual também pede a confirmação');
   await relogio('13:00');
   await page.click('#pzConf');
-  await page.waitForFunction(() => /Marcação registrada com sucesso!/.test(document.getElementById('pzRes').textContent) && /responsável vai conferir/.test(document.getElementById('pzRes').textContent), null, { timeout: 20000 });
+  await page.waitForFunction(() => /Ponto registrado com sucesso/.test(document.getElementById('pzRes').textContent) && /responsável vai conferir/.test(document.getElementById('pzRes').textContent), null, { timeout: 20000 });
   await relogio('17:05'); await semPainel();
   await page.waitForTimeout(13000);
   await rosto(0);
@@ -328,7 +328,7 @@ try {
   ok((await page.textContent('#pzTipo')) === 'Saída', 'AUDITORIA 7 · por último, "Saída"');
   await relogio('17:05');
   await page.click('#pzConf');
-  await page.waitForFunction(() => /Marcação registrada com sucesso!/.test(document.getElementById('pzRes').textContent) && /17:05/.test(document.getElementById('pzRes').textContent), null, { timeout: 20000 });
+  await page.waitForFunction(() => /Ponto registrado com sucesso/.test(document.getElementById('pzRes').textContent) && /17:05/.test(document.getElementById('pzRes').textContent), null, { timeout: 20000 });
   ms = await marcs();
   ok(ms.map((m) => m.k + ' ' + m.hora + ' ' + m.origem).join(' | ') === 'entrada 07:02 facial | saidaIntervalo 12:01 facial | retornoIntervalo 13:00 manual | saida 17:05 facial', `as quatro marcações na ordem, cada uma com a hora do toque (${ms.map((m) => m.hora).join(', ')})`);
   ok(new Set(ms.map((m) => m.id)).size === 4 && ms[2].motivo === 'camera', 'cada marcação é um registro próprio; a manual guarda o motivo');
@@ -474,7 +474,7 @@ try {
   await cartao('Bruna Teste Lima');
   await relogio('08:10');
   await page.click('#pzConf');
-  await page.waitForFunction(() => /Marcação registrada com sucesso!/.test(document.getElementById('pzRes').textContent) && !document.getElementById('pzRes').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => /Ponto registrado com sucesso/.test(document.getElementById('pzRes').textContent) && !document.getElementById('pzRes').hidden, null, { timeout: 20000 });
   await page.waitForFunction(() => Array.from(window.__srv.estado.docs.values()).some((d) => d.colecao === 'diario'), null, { timeout: 8000 });
   const d16 = await diario(), m16 = (await marcs()).filter((m) => m.funcionarioId === 'f2');
   ok(d16.length === 1 && d16[0].funcionarioId === 'f2' && d16[0].entrada === '08:10' && d16[0].tipo === 'Presença normal' && d16[0].pontoIds.entrada === m16[0].id && m16[0].fase === 'oficial', 'registro definitivo: a entrada da Bruna entra no Diário do DP ligada à marcação original (integração com espelho e folha preservada)');
@@ -506,7 +506,7 @@ try {
   ok(/Prestador identificado!/.test(await page.textContent('#pzCard')) && /Matrícula 104/.test(await page.textContent('#pzCard')) && (await page.textContent('#pzTipo')) === 'Entrada', 'V163 · a câmera identifica o MEI sozinha: "Prestador identificado!", nome, matrícula e "Entrada"');
   await relogio('08:20');
   await page.click('#pzConf');
-  await page.waitForFunction(() => /Marcação registrada com sucesso!/.test(document.getElementById('pzRes').textContent) && /Diego/.test(document.getElementById('pzRes').textContent) && !document.getElementById('pzRes').hidden, null, { timeout: 20000 });
+  await page.waitForFunction(() => /Ponto registrado com sucesso/.test(document.getElementById('pzRes').textContent) && /Diego/.test(document.getElementById('pzRes').textContent) && !document.getElementById('pzRes').hidden, null, { timeout: 20000 });
   await rosto('vazio'); await semPainel();
   const m16b = (await marcs()).filter((m) => m.funcionarioId === 'f4');
   ok(m16b.length === 1 && m16b[0].k === 'entrada' && m16b[0].hora === '08:20' && m16b[0].origem === 'facial' && m16b[0].fase === 'oficial', 'V163 · o MEI bate o ponto facial: a entrada é gravada como marcação original, igual à dos empregados');
@@ -613,7 +613,7 @@ try {
     await cartao('Ana Teste Souza');
     const g = await page.evaluate(() => { const c = document.querySelector('#pzCard .pz-conf').getBoundingClientRect(), n = document.querySelector('#pzCard .pz-nome').getBoundingClientRect(), v = document.querySelector('.pz video').getBoundingClientRect(), t = document.querySelector('.pz-topo').getBoundingClientRect(); return { cabe: c.top >= t.bottom - 4 && c.bottom <= innerHeight && c.right <= innerWidth && n.top >= 0, cobre: v.width >= innerWidth && v.height >= innerHeight, rola: document.documentElement.scrollWidth > innerWidth }; });
     ok(g.cabe && g.cobre && !g.rola, `AUDITORIA 14 · ${nome} (${w} × ${h}): câmera na tela inteira e o cartão com o botão cabem sem rolar`);
-    await page.screenshot({ path: join(TELAS, `ponto-4-${nome}.png`) });
+    await page.waitForTimeout(800); await page.screenshot({ path: join(TELAS, `ponto-4-${nome}.png`) });
     await page.evaluate(() => { location.hash = '#/pontoGestao'; });
     await page.waitForSelector('#pgTabHoje');
     if (nome === 'computador') await page.screenshot({ path: join(TELAS, 'gestao-2-controle-computador.png') });
