@@ -29029,7 +29029,7 @@ const compFin=t=>String(t.competencia||t.competenciaDas||t.data||'').slice(0,7);
 function maqDe(id){const l=id&&typeof LOCAL==='function'?LOCAL(id):null;return l?{nome:typeof nomeLocal==='function'?nomeLocal(l):l.nome,st:l.setorTrabalho||''}:{nome:'',st:''}}
 
 let MEMO_S={k:null,v:{}};
-function chaveDados(){return [DATA[COLC],DATA.compras,DATA.consumos,DATA.vendas,DATA.prodFab,DATA.fin,DATA.alm,DATA.pal,DATA.folhas,DATA.desligamentos,DATA.funcionarios,DATA.estoqueMov,DATA.produtos,DATA.locais,CFG,DATA.despEnt]}
+function chaveDados(){return [DATA[COLC],DATA.pfornadas,DATA.pdesenf,DATA.compras,DATA.consumos,DATA.vendas,DATA.prodFab,DATA.fin,DATA.alm,DATA.pal,DATA.folhas,DATA.desligamentos,DATA.funcionarios,DATA.estoqueMov,DATA.produtos,DATA.locais,CFG,DATA.despEnt]}
 const mesmaChave=(a,b)=>a&&b&&a.length===b.length&&a.every((x,i)=>x===b[i]);
 const G_FCC='Folha com carteira (com encargos)',G_FSC='Folha sem carteira';
 function setoresMes(m){
@@ -29181,6 +29181,14 @@ function resolver(m,prev){
 /* ================= as contas (seções 7, 9 e 10) ================= */
 const MOTIVO={produzidos:'faltam os milheiros produzidos',perdas:'faltam as perdas após o forno (0 se não houve)',vendidos:'faltam os milheiros vendidos',receita:'falta a receita do mês',
  estIni:'falta o estoque inicial em milheiros (0 se não havia)',estIniValor:'falta o estoque inicial em R$',entregues:'faltam os milheiros entregues',kmFrota:'faltam os km rodados'};
+/* V271 · lenha das cargas que estão no forno no fim do mês (fornos abóbada): enfornadas/queimadas até o último dia
+   e sem nenhuma desenforna confirmada até esse dia. Valor = custo de cada queima (custo gravado, ou m³ × custo médio do dia). */
+function elabLenhaFim(m){
+ try{if(!(window.LENHA_V50&&LENHA_V50.cargasLenha))return 0;const fim=m+'-31';let t=0;
+  LENHA_V50.cargasLenha().cargas.forEach(c=>{if(!c.ini||c.ini>fim)return;if(c.D.some(d=>String(d.data||'')<=fim))return;
+   c.L.forEach(x=>{const d=String(x.data||'');if(!d||d>fim)return;const ct=+x.custoTotal;
+    t+=ct>0?ct:(+x.quantidade||0)*(LENHA_V50.custoMomento?LENHA_V50.custoMomento(d):0)})});
+  return Math.round(t*100)/100}catch(e){console.warn('V271 elaboração',e);return 0}}
 function calcMes(m){
  const M=memo();if(M.res[m])return M.res[m];
  const L=listaMeses();const i=L.indexOf(m);const prev=i>0?calcMes(L[i-1]):null;
@@ -29193,13 +29201,19 @@ function calcMes(m){
  R.CVprod=sm(c('lenha'),c('barro'),c('energia'),c('combustivel'),c('insumos'));
  R.CFprod=sm(c('arrend'),c('mod'),c('manut'),c('deprec'),c('cifOutros'));
  R.custoProd=R.CVprod+R.CFprod;
- R.cpm=dv(R.custoProd,R.bons);R.cvpm=dv(R.CVprod,R.bons);R.cfpm=dv(R.CFprod,R.bons);
+ /* V271 · produto em elaboração (pedido do Jefferson em 21/12/2026): a lenha é custo do mês da queima, mas a carga
+    que ainda está no forno no fim do mês fica em elaboração e só vira custo do tijolo bom no mês da desenforna.
+    Só quando a lenha do mês vem do Setor da Lenha (mês lançado à mão já traz a lenha fechada). */
+ const lenhaAuto=R.orig&&R.orig.lenha&&R.orig.lenha!=='manual';
+ const fx=Rv.fechado&&Rv.doc&&Rv.doc.fix;R.elabFim=!lenhaAuto?0:fx&&fx.elabFim!=null?+fx.elabFim||0:elabLenhaFim(m);   /* mês fechado guarda o valor do fechamento */R.elabIni=prev&&prev.elabFim?prev.elabFim:0;
+ R.custoBons=R.custoProd+R.elabIni-R.elabFim;R.CVbons=R.CVprod+R.elabIni-R.elabFim;
+ R.cpm=dv(R.custoBons,R.bons);R.cvpm=dv(R.CVbons,R.bons);R.cfpm=dv(R.CFprod,R.bons);
  if(R.bons!=null&&R.bons<=0)R.falta.cpm='os milheiros bons do mês são zero';else if(R.bons==null)R.falta.cpm=R.falta.bons;
  R.custoTransf=R.custoProd-c('barro');R.custoPrim=c('barro')+c('mod');
  R.estFim=(R.bons==null||q('estIni')==null||q('vendidos')==null)?null:q('estIni')+R.bons-q('vendidos');
  if(R.estFim==null)R.falta.estFim=R.falta.bons||(q('estIni')==null?MOTIVO.estIni:MOTIVO.vendidos);
  R.estFimValor=R.estFim==null||R.cpm==null?null:R.estFim*R.cpm;
- R.CPV=R.estFimValor==null||v.estIniValor==null?null:c('estIniValor')+R.custoProd-R.estFimValor;
+ R.CPV=R.estFimValor==null||v.estIniValor==null?null:c('estIniValor')+R.custoBons-R.estFimValor;
  if(R.CPV==null)R.falta.CPV=R.falta.estFim||R.falta.cpm||MOTIVO.estIniValor;
  /* deduções e despesas */
  R.ded=sm(c('devolucoes'),c('das'),c('outrosTrib'));
@@ -29382,14 +29396,14 @@ const IND={
  custoProd:{n:'Custo de produção',fmt:fR,f:'custos variáveis + custos fixos de produção',x:'Tudo o que a fábrica gastou para produzir no mês (custeio por absorção, NBC TG 16).',c:R=>fR(R.CVprod)+' + '+fR(R.CFprod)+' = '+fR(R.custoProd)},
  CVprod:{n:'Custos variáveis de produção',fmt:fR,f:'lenha + barro + energia + combustível + insumos',x:'Custos que sobem e descem com a produção.',c:R=>['lenha','barro','energia','combustivel','insumos'].map(k=>fR(+V(R,k)||0)).join(' + ')+' = '+fR(R.CVprod)},
  CFprod:{n:'Custos fixos de produção',fmt:fR,f:'arrendamento + mão de obra + manutenção + depreciação + outros',x:'Custos da fábrica que existem mesmo com pouca produção.',c:R=>['arrend','mod','manut','deprec','cifOutros'].map(k=>fR(+V(R,k)||0)).join(' + ')+' = '+fR(R.CFprod)},
- cpm:{n:'Custo por milheiro bom',fmt:fR,f:'custo de produção ÷ milheiros bons',x:'Quanto custou, em média, cada milheiro bom produzido no mês.',c:R=>fR(R.custoProd)+' ÷ '+fMil(R.bons)+' = '+fR(R.cpm)},
+ cpm:{n:'Custo por milheiro bom',fmt:fR,f:'(custo de produção + lenha em elaboração do início − do fim) ÷ milheiros bons',x:'Quanto custou, em média, cada milheiro bom produzido no mês. A lenha da carga que ficou no forno no fim do mês passa para o mês da desenforna.',c:R=>fR(R.custoBons)+' ÷ '+fMil(R.bons)+' = '+fR(R.cpm)},
  cvpm:{n:'Custo variável por milheiro',fmt:fR,f:'custos variáveis de produção ÷ milheiros bons',x:'A parte do custo que acompanha a produção.',c:R=>fR(R.CVprod)+' ÷ '+fMil(R.bons)+' = '+fR(R.cvpm)},
  cfpm:{n:'Custo fixo por milheiro',fmt:fR,f:'custos fixos de produção ÷ milheiros bons',x:'Cai quando a produção sobe, porque o fixo se divide por mais milheiros.',c:R=>fR(R.CFprod)+' ÷ '+fMil(R.bons)+' = '+fR(R.cfpm)},
  custoTransf:{n:'Custo de transformação',fmt:fR,f:'custo de produção − barro',x:'O que a fábrica gasta para transformar o barro em tijolo.',c:R=>fR(R.custoProd)+' − '+fR(+V(R,'barro')||0)+' = '+fR(R.custoTransf)},
  custoPrim:{n:'Custo primário',fmt:fR,f:'barro + mão de obra',x:'Matéria-prima mais mão de obra direta.',c:R=>fR(+V(R,'barro')||0)+' + '+fR(+V(R,'mod')||0)+' = '+fR(R.custoPrim)},
  estFim:{n:'Estoque final (milheiros)',fmt:fMil,f:'estoque inicial + bons − vendidos',x:'Milheiros que ficaram no pátio no fim do mês.',c:R=>fMil(V(R,'estIni'))+' + '+fMil(R.bons)+' − '+fMil(V(R,'vendidos'))+' = '+fMil(R.estFim)},
  estFimValor:{n:'Estoque final (R$)',fmt:fR,f:'estoque final × custo por milheiro do mês',x:'Valor do estoque de tijolos pelo custo do mês.',c:R=>fMil(R.estFim)+' × '+fR(R.cpm)+' = '+fR(R.estFimValor)},
- CPV:{n:'CPV — custo dos produtos vendidos',fmt:fR,f:'estoque inicial (R$) + custo de produção − estoque final (R$)',x:'O custo do que foi vendido no mês: o que entra na DRE.',c:R=>fR(V(R,'estIniValor'))+' + '+fR(R.custoProd)+' − '+fR(R.estFimValor)+' = '+fR(R.CPV)},
+ CPV:{n:'CPV — custo dos produtos vendidos',fmt:fR,f:'estoque inicial (R$) + custo de produção + lenha em elaboração do início − do fim − estoque final (R$)',x:'O custo do que foi vendido no mês: o que entra na DRE. A lenha da carga que ainda está no forno no fim do mês fica em elaboração e entra no mês da desenforna.',c:R=>fR(V(R,'estIniValor'))+' + '+fR(R.custoProd)+(R.elabIni||R.elabFim?' + '+fR(R.elabIni)+' − '+fR(R.elabFim):'')+' − '+fR(R.estFimValor)+' = '+fR(R.CPV)},
  ded:{n:'Deduções da receita',fmt:fR,f:'devoluções + DAS + outros tributos',x:'O que sai da receita antes de ela virar receita líquida.',c:R=>fR(+V(R,'devolucoes')||0)+' + '+fR(+V(R,'das')||0)+' + '+fR(+V(R,'outrosTrib')||0)+' = '+fR(R.ded)},
  RL:{n:'Receita líquida',fmt:fR,f:'receita bruta − deduções',x:'O que sobra das vendas depois de devoluções e tributos.',c:R=>fR(V(R,'receita'))+' − '+fR(R.ded)+' = '+fR(R.RL)},
  DV:{n:'Despesas variáveis',fmt:fR,f:'comissões + fretes',x:'Despesas que acompanham as vendas.',c:R=>fR(+V(R,'comissoes')||0)+' + '+fR(+V(R,'fretes')||0)+' = '+fR(R.DV)},
@@ -29908,7 +29922,7 @@ async function fecharMes(m){
  const txt='Os lançamentos de '+mesLongo(m)+' ficam travados, inclusive o que veio dos setores. Para mudar depois, será preciso reabrir com a senha.'+(e.length?' Atenção: '+e.length+' lançamento(s) esquecido(s): '+e.map(k=>ROT[k]).join(', ')+'.':'')+(al.length?' '+al.map(a=>a.t).join('; ')+'.':'')+(R.LL==null?' O lucro do mês não pôde ser calculado ('+(R.falta.LL||'faltam dados')+').':'');
  if(!await confirmar('Fechar '+mesLongo(m)+'?',txt,{ok:'Fechar o mês'}))return;
  const d=docMes(m);const n=d?clone(d):novoDocMes(m);const corta=o=>Object.fromEntries(Object.entries(o||{}).map(([k,xs])=>[k,(xs||[]).slice(0,60)]));
- n.fix={v:{...R.v},orig:{...R.orig},det:corta(R.det),fora:(R.fora||[]).slice(0,60),em:agoraIso()};n.fech=agoraIso();n.hist=[...(n.hist||[]),{acao:'fechou',em:n.fech,por:eu(),nome:APP.nome||''}];
+ n.fix={v:{...R.v},orig:{...R.orig},det:corta(R.det),fora:(R.fora||[]).slice(0,60),elabFim:R.elabFim||0,em:agoraIso()};n.fech=agoraIso();n.hist=[...(n.hist||[]),{acao:'fechou',em:n.fech,por:eu(),nome:APP.nome||''}];
  try{await salvarMes(n,d,'fechou');toast(mesLongo(m)+' fechado.','ok')}catch(err){toast(msgErro(err),'erro')}
 }
 function reabrirMes(m){
@@ -29970,7 +29984,7 @@ function porQualidade(m){
  try{if(window.PRODUCAO_SETOR&&PRODUCAO_SETOR.indicMes){const P=PRODUCAO_SETOR.indicMes(m);const b=(+P.p1||0)+(+P.p2||0);if(b>0){o.temDes=true;o.p2Lanc=(+P.p2||0)/1000;if(R.bons!=null)o.q2=R.bons*(+P.p2||0)/b}}}catch(e){}
  try{if(typeof vendasFatV==='function')vendasFatV({ini:m+'-01',fim:m+'-31'}).forEach(x=>(x.itens||[]).forEach(i=>{if(!eh2a(i))return;o.rec2+=+i.total||0;if(typeof UN_MILHEIRO!=='function'||UN_MILHEIRO(i.unidade))o.q2v+=+i.qtd||0}))}catch(e){}
  o.rec2=r2(o.rec2);o.abat=r2(o.rec2*(1-(R.pDed||0)));
- if(R.bons!=null&&R.custoProd!=null){o.q1=R.bons-o.q2;o.custo1=R.custoProd-o.abat;o.cpm1=dv(o.custo1,o.q1)}
+ if(R.bons!=null&&R.custoProd!=null){o.q1=R.bons-o.q2;o.custo1=R.custoBons-o.abat;o.cpm1=dv(o.custo1,o.q1)}
  return o;
 }
 function htmlQualidade(m){
@@ -29982,7 +29996,7 @@ function htmlQualidade(m){
  const L=(n,q,cu,pm,obs)=>`<tr>${tdC('Produto',n)}${tdC('Milheiros',esc(q),1)}${tdC('Custo',esc(cu),1)}${tdC('Por milheiro',esc(pm),1)}${tdC('Como foi calculado',esc(obs),0,'ctl-f')}</tr>`;
  return av.map(x=>`<div class="aviso at ctl-av"><span>${esc(x)}</span></div>`).join('')+
   tabC(['Produto',['Milheiros',1],['Custo',1],['Por milheiro',1],'Como foi calculado'],[
-   L('<b>Tijolo de 6 furos · 1ª qualidade</b>',fMil(Q.q1),fR(Q.custo1),fR(Q.cpm1),'('+fR(R.custoProd)+' − '+fR(Q.abat)+') ÷ '+fMil(Q.q1)+' milheiros de 1ª'),
+   L('<b>Tijolo de 6 furos · 1ª qualidade</b>',fMil(Q.q1),fR(Q.custo1),fR(Q.cpm1),'('+fR(R.custoBons)+' − '+fR(Q.abat)+') ÷ '+fMil(Q.q1)+' milheiros de 1ª'),
    L('Tijolo de 6 furos · 2ª qualidade (subproduto)',fMil(Q.q2),Q.abat>0?'− '+fR(Q.abat):'—','—',Q.rec2>0?'Receita da 2ª vendida no mês ('+fMil(Q.q2v)+' mil.): '+fR(Q.rec2)+' × (1 − '+fPct(R.pDed||0)+' de deduções) = '+fR(Q.abat)+', que abate o custo da 1ª':'Sem venda de 2ª no mês: nada a abater'),
    `<tr class="ctl-sub">${tdC('Produto','<b>Custo de produção do mês</b>')}${tdC('Milheiros','<b>'+esc(fMil(R.bons))+'</b>',1)}${tdC('Custo','<b>'+esc(fR(R.custoProd))+'</b>',1)}${tdC('Por milheiro','<b>'+esc(fR(R.cpm))+'</b>',1)}${tdC('Como foi calculado','custo de produção ÷ milheiros bons (o número oficial do mês)',0,'ctl-f')}</tr>`],'ctl-qual')+
   `<p class="ajuda" style="margin:6px 2px">A fábrica produz um só produto, então não há rateio entre produtos: todo o custo da fábrica é do tijolo de 6 furos. A 2ª qualidade sai do mesmo forno; como pesa pouco no faturamento, a receita dela abate o custo da 1ª. Este quadro é de apoio: o estoque, o CPV e a DRE continuam usando o custo por milheiro bom.</p>`;
@@ -30175,7 +30189,8 @@ function linhasDREDet(R,Q){const L=[];const n=x=>x==null?null:-x;const c=(X,k)=>
  [['lenha','Lenha'],['barro','Barro'],['energia','Energia'],['combustivel','Combustível'],['insumos','Insumos (paletes, embalagens, EPIs…)']].forEach(([k,l])=>conta(k,l,2));
  row('Custos fixos de produção',X=>n(X.CFprod),'g2',1);
  [['arrend','Arrendamento'],['mod','Folha da produção (mão de obra, encargos e rescisões)'],['manut','Manutenção'],['deprec','Depreciação da produção'],['cifOutros','Outros custos indiretos']].forEach(([k,l])=>conta(k,l,2));
- row('(±) Variação do estoque de tijolos (inicial − final)',X=>X.CPV==null?null:n(X.CPV-X.custoProd),'',1);
+ if([R,Q].some(X=>X&&(X.elabIni||X.elabFim)))row('(±) Lenha em elaboração (carga no forno: início − fim do mês)',X=>X?n(X.elabIni-X.elabFim):null,'',1);
+ row('(±) Variação do estoque de tijolos (inicial − final)',X=>X.CPV==null?null:n(X.CPV-X.custoBons),'',1);
  row('= Lucro bruto',X=>X.LB,'t',0);
  row('(−) Despesas variáveis',X=>n(X.DV),'g',0);conta('comissoes','Comissões',1);conta('fretes','Fretes',1);
  row('(−) Despesas fixas',X=>n(X.DFsf),'g',0);[['adm','Despesas administrativas'],['folhaAdm','Folha administrativa (salários, encargos e rescisões)'],['comerciais','Despesas comerciais'],['deprecAdm','Depreciação administrativa']].forEach(([k,l])=>conta(k,l,1));
@@ -30757,7 +30772,7 @@ telaSetores=function(el){tsC.apply(this,arguments);
   if(!podeVer()){b.innerHTML='Acesso restrito '+ic('direita');b.classList.remove('pri')}
   b.onclick=()=>{if(typeof marcarSetor==='function')marcarSetor('control');JBNAV.ir(podeVer()?'#/setor-control':'#/ctlRestrito')}}catch(e){console.warn('controladoria: cartão',e)}};
 
-window.CONTROLADORIA={linhasDRE,linhasDREDet,gruposDetC,CAMPOS,GRUPOS,PADRAO,IND,cfgC,docMes,listaMeses,setoresMes,resolver,calcMes,alvo3,esquecidos,alertasMes,simDesc,ncgCom,interpretar,montarBackup,deprMes,valorContabil,valInd,mesSel,fechado,   /* V242: o Guia do controller lê por aqui */
+window.CONTROLADORIA={elabLenhaFim,linhasDRE,linhasDREDet,gruposDetC,CAMPOS,GRUPOS,PADRAO,IND,cfgC,docMes,listaMeses,setoresMes,resolver,calcMes,alvo3,esquecidos,alertasMes,simDesc,ncgCom,interpretar,montarBackup,deprMes,valorContabil,valInd,mesSel,fechado,   /* V242: o Guia do controller lê por aqui */
  limparMemo:()=>{MEMO_C={k:null,res:{},lista:null};MEMO_S={k:null,v:{}}}};
 })();
 </script>
