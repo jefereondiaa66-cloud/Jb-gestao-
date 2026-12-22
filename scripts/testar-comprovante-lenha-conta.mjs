@@ -207,7 +207,7 @@ try {
   /* F. pago acima do saldo: crédito da cerâmica; a entrega seguinte já sai com o adiantamento descontado */
   const f = await page.evaluate(async () => {
     await T.abrirPagar('f_b'); T.preencher('2.500,00', { forma: 'Dinheiro', conta: '__caixa' }); await T.dorme(200);
-    T.marcar('#cpExcOk'); T.val('#cpJ', 'Adiantamento combinado para a próxima carga'); const fechou = await T.confirmar(); await T.sincronizado();
+    const fechou = await T.confirmar(); await T.sincronizado();
     const r3 = T.recibo(__ids.c3); const B1 = CPL_LENHA.conta('f_b');
     const c4 = await T.comprar('lenha', 'f_b', 'p_lenha', 10, 100); await T.sincronizado();
     return { fechou, r3, B1: { saldo: B1.saldo, credito: B1.credito }, r4: T.recibo(c4.id), B2: T.saldo('f_b') };

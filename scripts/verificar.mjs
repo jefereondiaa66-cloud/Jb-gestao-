@@ -733,7 +733,7 @@ teste('lenha', 'V159: Contas a pagar da Lenha com um cartão por fornecedor (mes
   for (const proibido of ['gravar(', 'apagar(', 'gravarRegistro(', 'bucketPut(', 'registrarLog(', 'salvarCfg(', 'localStorage', 'location.hash', 'location.replace(', 'history.back(']) assert.ok(!b.includes(proibido), 'a tela só lê e navega pelo JBNAV: não pode usar ' + proibido);
   assert.ok(b.includes("const porForn=!venda&&s==='lenha';"), 'só o Setor da Lenha junta por fornecedor');
   assert.ok(b.includes('const fin=base.map(v=>{const f=finVenda(v);') && b.includes('saldo:round2(soma(ok,x=>x.f.saldo))'), 'o total do fornecedor é a soma do finVenda das compras (o mesmo número de antes)');
-  assert.ok(b.includes('window.CPL_LENHA.abrirPagar(fid)') && b.includes("pode('fLenha','e')"), 'Pagar do cartão = PAGAR / DAR BAIXA do Financeiro, só para quem registra lá');
+  assert.ok(b.includes('window.CPL_LENHA.abrirPagar(fid)') && b.includes('window.CPL_LENHA.podePagar()'), 'Pagar do cartão = PAGAR / DAR BAIXA do Financeiro, só para quem registra lá');
   assert.ok(b.includes('modalPagamentoV(v)') && b.includes('totalPorParteRel(O,rows.map(x=>x.v))'), 'compras de um fornecedor (e Combustível/Vendas) continuam com o Pagar de cada compra e o total por fornecedor no Exportar');
   // agrupamento: função pura com dados de exemplo
   const r2 = (v) => Math.round((+v || 0) * 100) / 100;

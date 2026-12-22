@@ -14735,16 +14735,31 @@ function modalPagamentoV(v){
   <div class="cmp"><label for="mpObs">Observação</label><input id="mpObs"></div></div>`,venda?'Registrar recebimento':'Registrar pagamento',async m=>{
   const val=round2(lerMoeda($('#mpValor',m).value));const data=$('#mpData',m).value;const atual=atualOp(v);const fa=finVenda(atual);
   if(!(val>0)){toast('Informe o valor.','erro');return false}
-  if(val>fa.saldo+0.004){toast('O valor passa do saldo em aberto ('+fMoeda(fa.saldo)+').','erro');return false}
+  /* V284: pagamento de compra acima do saldo é aceito (pedido do Jeferson); recebimento de venda continua como era */
+  if(venda&&val>fa.saldo+0.004){toast('O valor passa do saldo em aberto ('+fMoeda(fa.saldo)+').','erro');return false}
   if(!data||data>hoje()){toast('Informe uma data até hoje.','erro');return false}
   if(data<atual.data){toast('A data não pode ser antes da '+O.sing+'.','erro');return false}
   const mul=venda?0:round2(lerMoeda(($('#mpMulta',m)||{}).value||'')||0),jur=venda?0:round2(lerMoeda(($('#mpJuros',m)||{}).value||'')||0);
   if(mul<0||jur<0||isNaN(mul)||isNaN(jur)){toast('Multa e juros: valores inválidos.','erro');return false}
   let ex48={};if(typeof window.lerPagV48==='function'){try{ex48=await window.lerPagV48(m,val)}catch(e){toast('Não foi possível enviar o comprovante. Nada foi gravado.','erro');return false}if(ex48===false)return false}
+  const passa=venda?0:round2(Math.max(0,val-fa.saldo));
+  /* V284 · lenha: o que passa quita as outras entregas do mesmo fornecedor e o resto fica de crédito dele (a mesma baixa do Financeiro) */
+  if(passa>0.004&&atual.setor==='lenha'&&atual.fornecedorId&&window.CPL_LENHA&&window.CPL_LENHA.podePagar()){
+   const {contaId,comprovante,semDinheiro,...resto}=ex48;let R;const forma=$('#mpForma',m).value;
+   try{R=await window.CPL_LENHA.registrar({fid:atual.fornecedorId,valor:val,data,forma,contaId,comprovante,semDinheiro:!!semDinheiro||(typeof window.formaSemDinheiroV62==='function'&&window.formaSemDinheiroV62(forma)),obs:$('#mpObs',m).value,primeiro:atual.id,
+     extra:{...resto,...(mul>0?{multa:mul}:{}),...(jur>0?{juros:jur}:{})}})}
+   catch(e){toast((e&&e.cplIncompleto?'O pagamento ficou com o registro incompleto: ':'Pagamento não registrado: ')+(e&&e.cplMsg||msgFalhaSalvar(e)),'erro');return !!(e&&e.cplIncompleto)}
+   const cx=window.CPL_LENHA.conta(atual.fornecedorId);
+   toast('Pagamento de '+fMoeda(val)+' registrado. '+(cx.saldo>0.004?'Falta pagar ao fornecedor: '+fMoeda(cx.saldo)+'.':'Conta do fornecedor quitada.')+(R.h.excedente>0.004?' Crédito para as próximas entregas: '+fMoeda(R.h.excedente)+'.':''),'ok');return true}
   const p={id:novoId(),data,valor:val,forma:$('#mpForma',m).value,obs:$('#mpObs',m).value.trim(),...ex48,...(mul>0?{multa:mul}:{}),...(jur>0?{juros:jur}:{}),por:APP.uid||'local',em:new Date().toISOString()};
-  const novoSaldo=round2(fa.saldo-val);
+  const novoSaldo=round2(Math.max(0,fa.saldo-val));
   await salvarOpV(atual,{pagamentos:[...(atual.pagamentos||[]),p]},venda?'registrou recebimento':'registrou pagamento',[{c:venda?'Recebimento':'Pagamento',de:'',para:fMoeda(val)+' · '+p.forma+' · '+fData(data)},...(mul>0||jur>0?[{c:'Multa e juros',de:'',para:'multa '+fMoeda(mul)+' · juros '+fMoeda(jur)+' · total pago '+fMoeda(round2(val+mul+jur))}]:[]),{c:venda?'Saldo a receber':'Saldo a pagar',de:fMoeda(fa.saldo),para:fMoeda(novoSaldo)}]);
-  toast((venda?'Recebimento':'Pagamento')+' de '+fMoeda(val)+' registrado'+(mul>0||jur>0?' (mais '+fMoeda(round2(mul+jur))+' de multa e juros)':'')+'. '+(novoSaldo>0?'Saldo: '+fMoeda(novoSaldo)+'.':'Conta quitada.'),'ok')},venda?undefined:{depois:m=>{
+  toast((venda?'Recebimento':'Pagamento')+' de '+fMoeda(val)+' registrado'+(mul>0||jur>0?' (mais '+fMoeda(round2(mul+jur))+' de multa e juros)':'')+'. '+(novoSaldo>0?'Saldo: '+fMoeda(novoSaldo)+'.':'Conta quitada.')+(passa>0.004?' Pago a mais: '+fMoeda(passa)+'.':''),'ok')},venda?undefined:{depois:m=>{
+  /* V284: avisa na hora o que acontece com o valor que passa do saldo, sem travar */
+  const cxP=$('#mpValor',m).closest('.cmp');cxP.insertAdjacentHTML('beforeend','<span class="ajuda" id="mpPassaV" role="status" hidden></span>');
+  const avP=()=>{const d=round2((lerMoeda($('#mpValor',m).value)||0)-finVenda(atualOp(v)).saldo);const w=$('#mpPassaV',m);w.hidden=!(d>0.004);
+   w.textContent=d>0.004?'Passa do saldo em '+fMoeda(d)+'. Pode registrar: '+(v.setor==='lenha'&&v.fornecedorId?'o que passar quita as outras entregas dele e o resto fica de crédito.':'fica anotado como pago a mais nesta compra.'):''};
+  $('#mpValor',m).addEventListener('input',avP);avP();
   const tot=()=>{const a=round2(lerMoeda($('#mpValor',m).value)||0),b=round2(lerMoeda($('#mpMulta',m).value)||0),c2=round2(lerMoeda($('#mpJuros',m).value)||0);const sp=$('#mpTotV',m);if(sp)sp.textContent=b>0||c2>0?'Total que sai: '+fMoeda(round2(a+b+c2))+' (original '+fMoeda(a)+' + multa '+fMoeda(b)+' + juros '+fMoeda(c2)+').':'Em branco: pagou só o valor original.'};
   ['mpValor','mpMulta','mpJuros'].forEach(id=>{const x=$('#'+id,m);if(x)x.addEventListener('input',tot)});
   const prev=()=>{const w=$('#mpPrevV',m);if(!w)return;const at=atualOp(v);const pv=previsaoEncV(round2(lerMoeda($('#mpValor',m).value)||0),at.vencimento,$('#mpData',m).value||hoje(),at.fornecedorId,at);
@@ -15124,7 +15139,7 @@ function blocoPagarFornV(N){
  const resto=G.slice(MAX_FORN_INI_V);
  if(resto.length)itens.push({href:'#/pagar',ic:'carteira',t:'Mais '+plFinV(resto.length,'fornecedor','fornecedores'),s:'toque para ver todos',v:fMoeda(round2(soma(resto,g=>g.saldo)))});
  const frase=falta>0.004?`Falta pagar <b>${esc(fMoeda(falta))}</b> a ${esc(plFinV(G.length,'fornecedor','fornecedores'))}${venc>0.004?` · <b style="color:var(--pe)">${esc(fMoeda(venc))} vencido</b>`:''}`:'';
- return `<div class="bloco cpf175"><h3>Contas a pagar${nVenc?`<span class="n" title="${esc(plFinV(nVenc,'fornecedor','fornecedores')+' com conta vencida')}">${nVenc}</span>`:''}<a href="#/pagar">Ver contas</a></h3>${frase?`<p class="ajuda" style="margin:0 0 8px;padding:0 18px">${frase}</p>`:''}${lstV(itens,'Nenhuma conta em aberto.')}${relSaldoLenhaV()}</div>`;
+ return `<div class="bloco cpf175"><h3>Contas a pagar${nVenc?`<span class="n" title="${esc(plFinV(nVenc,'fornecedor','fornecedores')+' com conta vencida')}">${nVenc}</span>`:''}<a href="#/pagar">Ver contas</a></h3>${frase?`<p class="ajuda" style="margin:0 0 8px;padding:0 18px">${frase}</p>`:''}${typeof pode==='function'&&pode('pagar','e')?`<div style="padding:2px 18px 10px"><a class="btn pri" style="min-height:44px" href="#/lenhaPagar">${ic('moeda')}Pagar fornecedor</a></div>`:''}${lstV(itens,'Nenhuma conta em aberto.')}${relSaldoLenhaV()}</div>`;
 }
 /* V203: atalho para o relatório de contas a pagar da lenha (saldo e pagamentos de cada fornecedor); sem acesso ao relatório, não aparece */
 /* V205: extrato de um fornecedor de lenha (toque na linha do relatório): o mesmo relatório filtrado nele, no modelo dos documentos.
@@ -15175,7 +15190,7 @@ function telaFinV(el,O){
   const venda=O.K==='venda';const ed=pode(O.modFin,'e');
   /* V159: no Setor da Lenha a lista é por fornecedor; com o fornecedor no endereço (#/pagar/<id>), só as compras dele */
   const porForn=!venda&&s==='lenha';const fSel=porForn?String(lerRota().id||''):'';const grupos=porForn&&!fSel;
-  const pagaCPL=porForn&&ed&&!!(window.CPL_LENHA&&typeof window.CPL_LENHA.abrirPagar==='function')&&pode('fLenha','e');
+  const pagaCPL=porForn&&ed&&!!(window.CPL_LENHA&&typeof window.CPL_LENHA.abrirPagar==='function')&&window.CPL_LENHA.podePagar();   /* V284 */
   const nomeSel=fSel?nomeFornGrupoV(fSel,listaOp(O).find(v=>v.setor===s&&chaveFornV(v)===fSel)):'';
   /* o período vale pela data da compra (ou venda) ou pelo vencimento, à escolha */
   const pv=UIRECV.por==='venc';const dRef=v=>String((pv?v.vencimento:v.data)||'');
@@ -20139,11 +20154,11 @@ function pagar(ref){
   if(!data||data>hoje()){toast('Informe uma data até hoje.','erro');return false}
   const mul=r2(lerMoeda(valM(v,'mpMu'))||0),jur=r2(lerMoeda(valM(v,'mpJu'))||0);if(mul<0||jur<0||isNaN(mul)||isNaN(jur)){toast('Multa e juros: valores inválidos.','erro');return false}
   const dif=!ig(val,sa.saldo);let quit=val>=sa.saldo-0.004;
-  if(dif){if(val<sa.saldo)quit=valM(v,'mpT')==='quit';if(quit&&!valM(v,'mpM')){toast('Informe o motivo da diferença.','erro');return false}}
+  if(dif){if(val<sa.saldo)quit=valM(v,'mpT')==='quit';if(quit&&val<sa.saldo&&!valM(v,'mpM')){toast('Informe o motivo da diferença.','erro');return false}}   /* V284: pago a mais não exige motivo */
   let arq=null;try{const f=$('#mpA',v)&&$('#mpA',v).files[0];if(f){toast('Enviando o comprovante…');arq=await subirComprovante(f)}}catch(e){toast(e&&e.code==='grande'?'Arquivo maior que 20 MB.':'Não foi possível enviar o comprovante. Nada foi gravado.','erro');return false}
   const perm48=valM(v,'mpF')===window.PERMUTA_V48;if(perm48&&!(+valM(v,'mpMil')>0&&lerMoeda(valM(v,'mpPm'))>0)){toast('Informe os milheiros e o preço do milheiro.','erro');return false}
   if(!perm48&&!valM(v,'mpC')){toast('Escolha a conta de saída (Caixa ou banco).','erro');return false}
-  const p={id:novoId(),data,valor:val,forma:valM(v,'mpF'),contaId:valM(v,'mpC'),...(perm48?{milheiros:+valM(v,'mpMil'),precoMilheiro:r2(lerMoeda(valM(v,'mpPm')))}:{}),quitacao:quit,motivoDif:quit&&dif?valM(v,'mpM'):'',obsDif:quit&&dif?valM(v,'mpO').trim():'',...(mul>0?{multa:mul}:{}),...(jur>0?{juros:jur}:{}),por:APP.uid||'local',em:new Date().toISOString()};
+  const p={id:novoId(),data,valor:val,forma:valM(v,'mpF'),contaId:valM(v,'mpC'),...(perm48?{milheiros:+valM(v,'mpMil'),precoMilheiro:r2(lerMoeda(valM(v,'mpPm')))}:{}),quitacao:quit,motivoDif:quit&&dif?(valM(v,'mpM')||'Pago acima do saldo'):'',obsDif:quit&&dif?valM(v,'mpO').trim():'',...(mul>0?{multa:mul}:{}),...(jur>0?{juros:jur}:{}),por:APP.uid||'local',em:new Date().toISOString()};
   const tAt=DATA.fTitulos.find(x=>x.id===t.id)||t;const n={...clone(tAt),pagamentos:[...(tAt.pagamentos||[]),p],alteradoEm:p.em,alteradoPor:p.por};
   await gravar('fTitulos',n,tAt);
   await logF('fTitulos',t.id,'registrou pagamento',[{c:'Pagamento',de:'',para:fMoeda(val)+' · '+p.forma+' · '+fData(data)+(p.contaId?' · '+nomeConta(p.contaId):'')},...(mul>0||jur>0?[{c:'Multa e juros',de:'',para:'multa '+fMoeda(mul)+' · juros '+fMoeda(jur)+' · total pago '+fMoeda(r2(val+mul+jur))}]:[]),{c:'Tipo',de:'',para:quit?(dif?'quitação com diferença: '+p.motivoDif:'quitação'):'parcial'},{c:'Saldo',de:fMoeda(sa.saldo),para:fMoeda(quit?0:r2(sa.saldo-val))}]);
@@ -41488,6 +41503,7 @@ function acoesCentral(s){const cb=ehCb(s);const A=[];const add=(ok,r,i,t,d,pri)=
   add(pode('clDesc','e'),'#/clDesc/novo','escudo','Pedir desconto','Desconto do fornecedor ligado a uma carga ou ao contrato.');
   add(pode('clComb','e'),'#/clComb/novo','bomba','Combustível do fornecedor','Lançar à mão o combustível que ele recebeu fora da bomba. Desconta sozinho do que a cerâmica deve.');
   add(pode('clProd','e'),'#/clProd/novo','caixa','Pagar fornecedor com produto','Bota, EPI, ferramenta ou outra coisa. Sai do almoxarifado e desconta do que a cerâmica deve.');
+  add(pode('pagar','e'),'#/lenhaPagar','moeda','Pagar fornecedor','PIX, dinheiro, transferência ou cheque: escolha o fornecedor e informe o valor.');   /* V284 */
   add(pode('clAcerto','e'),'#/clAcerto/novo','ctlBalanca','Fazer acerto','Valor bruto, descontos autorizados, pagamentos e líquido.');
   add(pode('movLenha'),'#/movLenha','lupa','Movimentações do setor','Tudo o que entrou e saiu, com o comprovante de cada lançamento.');
   add(pode('consumos'),'#/consumos','livro','Consumo nos fornos','Consumos lançados, com filtros.');
@@ -41934,7 +41950,7 @@ function gruposMenu(s){
    ['#/clFoto','camera','Lançar por fotografia',['clFoto'],'clFoto',1]]},
   {g:'Consultar e conferir',it:[['#/setor-lenha','painel','Início',['setor-lenha'],'setor-lenha'],['#/movLenha','lupa','Movimentações',['movLenha'],'movLenha'],['#/compras','carrinho','Compras',['compras','compra'],'compras'],['#/consumos','livro','Consumo nos fornos',['consumos'],'consumos'],
    ['#/estoque','caixa','Estoque de lenha',['estoque','estoqueMov'],'estoque'],['#/clProg','calendario','Programações',['clProg'],'clProg'],['#/clConf','check','Conferência de lançamentos',['clConf'],'clConf',0,nP]]},
-  {g:'Fornecedores e pagamentos',it:[['#/pagar','moeda','Contas a pagar',['pagar'],'pagar'],['#/clAPagar','carteira','Valores a pagar',['clAPagar'],'clAPagar'],['#/clPag','moeda','Pagamentos',['clPag'],'clPag'],['#/clAcerto','ctlBalanca','Acerto de lenha',['clAcerto'],'clAcerto'],
+  {g:'Fornecedores e pagamentos',it:[['#/lenhaPagar','moeda','Pagar fornecedor',['lenhaPagar'],'lenhaPagar',1],['#/pagar','moeda','Contas a pagar',['pagar'],'pagar'],['#/clAPagar','carteira','Valores a pagar',['clAPagar'],'clAPagar'],['#/clPag','moeda','Pagamentos',['clPag'],'clPag'],['#/clAcerto','ctlBalanca','Acerto de lenha',['clAcerto'],'clAcerto'],
    ['#/clComb','bomba','Combustível e produtos dos fornecedores',['clComb'],'clComb'],['#/clDesc','escudo','Descontos autorizados',['clDesc'],'clDesc']]},
   {g:'Relatórios · Compras e estoque',it:[['#/clRel/entradas','entrada','Entradas',[],'clRel'],['#/clRel/estoque','caixa','Estoque',[],'clRel'],['#/clRel/fornecedores','predio','Compras por fornecedor',[],'clFin'],['#/ldiag','lupa','Diagnóstico das compras',['ldiag'],'ldiag']]},
   {g:'Relatórios · Consumo nos fornos',it:[['#/clRel/consumo','chama','Consumo por período',[],'clRel'],['#/clRel/porForno','chama','Consumo por forno',[],'clRel'],['#/clRel/porFornada','chama','Consumo por fornada',[],'clRel'],['#/lcusto','grafico','Custo da lenha',['lcusto'],'lcusto']]},
@@ -41952,7 +41968,7 @@ function gruposMenu(s){
  return R;
 }
 const FIXOS={combustivel:['Início','Reabastecimento do barro','Compra de combustível do barro','Consumo de combustível do barro','Central de lançamentos','Despesas de entrega','Movimentações','Abastecimentos','Estoque','Estoque central de diesel','Programações','Revisões e manutenção','Pneus'],   /* V177: despesas de entrega */   /* V157: revisões da frota */
- lenha:['Início','Central de lançamentos','Movimentações','Consumo nos fornos','Estoque de lenha','Acerto de lenha','Contas a pagar','Pagar fornecedor com produto','Pagamentos por forma (PIX, cheque, combustível…)','Contas a pagar da lenha: saldos e pagamentos','Controle de pagamentos e quitação']};   /* V185 */   /* V151: Movimentações = o setor inteiro (#/movCombustivel, #/movLenha) */
+ lenha:['Início','Pagar fornecedor','Central de lançamentos','Movimentações','Consumo nos fornos','Estoque de lenha','Acerto de lenha','Contas a pagar','Pagar fornecedor com produto','Pagamentos por forma (PIX, cheque, combustível…)','Contas a pagar da lenha: saldos e pagamentos','Controle de pagamentos e quitação']};   /* V185 */   /* V151: Movimentações = o setor inteiro (#/movCombustivel, #/movLenha) */
 /* V185: atalhos do Setor da Lenha que abrem direto os dois relatórios dos fornecedores */
 try{Object.assign(PERM,{lenhaPagForma:PERM.relvendas,lenhaSaldoForn:PERM.relvendas,lenhaQuitacao:PERM.relvendas});['lenhaPagForma','lenhaSaldoForn','lenhaQuitacao'].forEach(r=>{if(!ROTAS_SETOR.includes(r))ROTAS_SETOR.push(r)})}catch(e){console.warn('V185 rotas',e)}
 [['lenhaPagForma','rc_lenha_pag','mes'],['lenhaSaldoForn','rc_lenha_saldo','tudo'],['lenhaQuitacao','rc_lenha_quit','mes']].forEach(([rt,id,rp])=>{TELAS_V[rt]=el=>{try{if(typeof marcarSetor==='function')marcarSetor('lenha')}catch(e){}
@@ -44914,10 +44930,11 @@ html.casca2 .filtros input[type=month]:invalid::-webkit-datetime-edit{color:#9a9
   if(!m){m=document.createElement('nav');m.id='c2mob';m.setAttribute('aria-label','Navegação do setor');document.body.appendChild(m)}
   const tem=!dp&&itens.length>0;document.body.classList.toggle('c2-tem-mob',tem);
   if(!tem){m.innerHTML='';return}
-  const ini=itens[0];const nv=itens.find(ehNovo);const outros=itens.filter(x=>x!==ini&&x!==nv&&!ehNovo(x)&&!/config|relat/i.test(x.l)).slice(0,nv?1:2);
+  /* V284: na Lenha, o botão do meio (“Pagar”) abre Pagar fornecedor; antes abria Pagar com produto */
+  const ini=itens[0];const nv=itens.find(x=>x.href==='#/lenhaPagar')||itens.find(ehNovo);const outros=itens.filter(x=>x!==ini&&x!==nv&&!ehNovo(x)&&!/config|relat/i.test(x.l)).slice(0,nv?1:2);
   m.innerHTML=`<a href="${esc(ini.href)}" class="${ini.on?'on':''}">${ic('c2casa')}<span>Início</span></a>
    ${outros[0]?`<a href="${esc(outros[0].href)}" class="${outros[0].on?'on':''}">${outros[0].svg}<span>${esc(curto(outros[0].l))}</span></a>`:''}
-   ${nv?`<a href="${esc(nv.href)}" class="c2-fab" aria-label="${esc(nv.l)}"><span>${ic('c2mais')}</span>${esc(String(nv.l).split(' ')[0])}</a>`:''}
+   ${nv?`<a href="${esc(nv.href)}" class="c2-fab" aria-label="${esc(nv.l)}"><span>${ic(nv.href==='#/lenhaPagar'?'moeda':'c2mais')}</span>${esc(String(nv.l).split(' ')[0])}</a>`:''}
    ${!nv&&outros[1]?`<a href="${esc(outros[1].href)}" class="${outros[1].on?'on':''}">${outros[1].svg}<span>${esc(curto(outros[1].l))}</span></a>`:''}
    <button type="button" data-c2mobf>${ic('c2grade')}<span>Funções</span></button>
    <a href="#/setores">${ic('c2listas')}<span>Setores</span></a>`;
@@ -53665,7 +53682,7 @@ depois('ldiag',c=>{if($('#lx111diag',c))return;c.insertAdjacentHTML('beforeend',
  return e}}
 {const ini0=window.inicioConsumoV;if(typeof ini0==='function')window.inicioConsumoV=function(c,s){ini0.apply(this,arguments);
  try{if(s!==LS||$('#lx111ini',c))return;const S=saldosLocais();
-  const h=`<div id="lx111ini" class="lx-c" style="margin-bottom:14px"><div class="inline" style="gap:8px;flex-wrap:wrap">${pode('compra','e')?`<a class="btn pri" href="#/lenhaLancar" style="min-height:44px">${ic('mais')}Lançar lenha</a>`:''}${pode(MV,'e')?`<a class="btn" href="#/lenhaLevar" style="min-height:44px">Levar lenha para a fábrica</a>`:''}<a class="btn min" href="#/lenhaLocais">Estoque por local</a>
+  const h=`<div id="lx111ini" class="lx-c" style="margin-bottom:14px"><div class="inline" style="gap:8px;flex-wrap:wrap">${pode('compra','e')?`<a class="btn pri" href="#/lenhaLancar" style="min-height:44px">${ic('mais')}Lançar lenha</a>`:''}${pode('pagar','e')?`<a class="btn pri" href="#/lenhaPagar" style="min-height:44px">${ic('moeda')}Pagar fornecedor</a>`:''}${pode(MV,'e')?`<a class="btn" href="#/lenhaLevar" style="min-height:44px">Levar lenha para a fábrica</a>`:''}<a class="btn min" href="#/lenhaLocais">Estoque por local</a>
    <span style="flex:1"></span><span style="font-size:13px;color:var(--suave)">Chão da fábrica: <b style="color:var(--tinta)">${esc(fM3(S.chao))}</b> · Estoque de fora: <b style="color:var(--tinta)">${esc(fM3((S.L[FORA]||{q:0}).q))}</b></span></div></div>`;
   const cab=$('.sec-cab',c);if(cab)cab.insertAdjacentHTML('afterend',h);else c.insertAdjacentHTML('afterbegin',h)}catch(e){console.warn('V111 início',e)}}}
 
@@ -54350,6 +54367,16 @@ window.JB_DOCL=Object.freeze({docRegistro,tituloDoc,codLanc,lancamentosSetor,rel
 .cpl-chk input{margin-top:3px}
 .cpl-nota{font-size:12px;color:var(--suave);margin:8px 2px 0;line-height:1.5}
 .cpl-btn-pagar{white-space:nowrap}
+.lpf{margin-bottom:14px}.lpf .lpf-t{float:right;font-variant-numeric:tabular-nums}
+.lpf ul{list-style:none;margin:0;padding:0 18px 8px}
+.lpf li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:12px 0;border-top:1px solid var(--linha,rgba(0,0,0,.08))}
+.lpf li:first-child{border-top:0}
+.lpf .lpf-n{flex:1 1 130px;min-width:0;color:inherit;text-decoration:none}.lpf .lpf-n b{display:block;font-size:15px;overflow-wrap:anywhere}
+.lpf .lpf-n small{color:var(--suave);font-size:12.5px}.lpf .cpl-atr{color:var(--pe,#B42318)}
+.lpf .lpf-v{font-weight:700;font-size:15.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lpf li>.btn{min-height:44px;min-width:92px;justify-content:center}
+.lpf .lpf-a{display:flex;gap:6px;flex-wrap:wrap}
+@media(max-width:560px){.lpf ul{padding:0 14px 6px}.lpf .lpf-a{flex-basis:100%}}
 /* filtros de situação: claros, o escolhido escuro (como o "Ordenar por") */
 html.casca2 .cpl-chips .btn{background:var(--pn-b,#fff);color:var(--pn-t,#17181B);border:1px solid var(--pn-l,#DDE0E3);box-shadow:none;height:34px}
 html.casca2 .cpl-chips .btn.pri{background:var(--c2-preto,#0B0B0D);color:#fff;border-color:var(--c2-preto,#0B0B0D)}
@@ -54379,7 +54406,7 @@ html.casca2 #conteudo.lc-pg:not(.lc-fab) .resumo.cpl-res{display:grid}
      da baixa, e por isso o Setor da Lenha, as Contas a pagar, o Caixa e a Conciliação veem o mesmo;
    · saldo por fornecedor: o pagamento quita primeiro as entregas mais antigas; parcial deixa o resto
      em aberto; vários pagamentos para a mesma conta; nada é apagado (estorno marca, com motivo);
-   · pagamento acima do saldo só com confirmação e justificativa: o que passa vira adiantamento
+   · pagamento acima do saldo é aceito direto (V284, 22/12/2026; antes pedia confirmação e justificativa): o que passa vira adiantamento
      (compromisso à vista no Financeiro, categoria Lenha) e desconta sozinho das próximas entregas;
    · cada pagamento tem um registro próprio (coleção fin, tipo "baixaLenha") gravado ANTES das parcelas,
      com o plano e códigos fixos: se a conexão cair no meio, "Concluir o registro" termina sem repetir;
@@ -54411,7 +54438,8 @@ const FV=['admin','financeiro','gerente'],FE=['admin','financeiro'];
 Object.assign(PERM,{[ROTA]:{v:FV,e:FE}});
 if(!ROTAS_SETOR.includes(ROTA))ROTAS_SETOR.push(ROTA);
 const podeVer=()=>pode(ROTA);
-const podePagar=()=>pode(ROTA,'e')&&pode('pagar','e');
+/* V284: quem já registra pagamento nas compras da lenha (ex.: gerente com o Setor da Lenha) também paga pela conta do fornecedor */
+const podePagar=()=>pode('pagar','e')&&(pode(ROTA,'e')||(typeof liberadoV==='function'&&liberadoV('lenha')));
 window.FIN_ABAS_EXTRA=window.FIN_ABAS_EXTRA||[];
 if(!window.FIN_ABAS_EXTRA.some(a=>a.m===ROTA))window.FIN_ABAS_EXTRA.unshift({depois:'fpagar',r:'#/'+ROTA,m:ROTA,ic:'chama',l:'Contas a pagar – Lenha',at:[ROTA]});
 
@@ -54573,8 +54601,10 @@ function abertasDe(fid){const cta=contaDe(fid);
  return [...cta.ents.filter(e=>e.saldo>0.004).map(e=>({tipo:'entrega',id:e.id,ref:e.ref,numero:e.numero,data:e.data,saldo:e.saldo})),
   ...cta.tits.filter(x=>x.saldo>0.004).map(x=>({tipo:'titulo',id:x.id,ref:x.ref,numero:x.numero,data:x.data,saldo:x.saldo,desc:x.desc}))]
   .sort((a,b)=>String(a.data).localeCompare(String(b.data))||(a.tipo==='entrega'?0:1)-(b.tipo==='entrega'?0:1)||(+a.numero||0)-(+b.numero||0))}
-function planejar(fid,valor){
- const ab=abertasDe(fid);let rest=r2(valor);const plano=[];
+function planejar(fid,valor,opc){
+ /* V284: opc.primeiro = a compra em que a pessoa tocou é paga antes das outras; opc.ate = entregas depois da data do pagamento ficam para o crédito */
+ let ab=abertasDe(fid);if(opc&&opc.ate)ab=ab.filter(x=>String(x.data)<=opc.ate);
+ if(opc&&opc.primeiro)ab=[...ab.filter(x=>x.id===opc.primeiro),...ab.filter(x=>x.id!==opc.primeiro)];let rest=r2(valor);const plano=[];
  for(const x of ab){if(rest<0.005)break;const q=r2(Math.min(rest,x.saldo));if(q<0.005)continue;plano.push({...x,valor:q,quita:q>=x.saldo-0.004});rest=r2(rest-q)}
  return{plano,excedente:rest>=0.005?rest:0,saldo:r2(soma(ab,x=>x.saldo)),abertas:ab};
 }
@@ -54585,12 +54615,16 @@ function parecidos(fid,valor,data){
   const igual=b.data===data&&Math.abs(r2(b.valor)-v)<0.01;const recente=ag-Date.parse(b.criadoEm||0)<5*60000;
   if(igual||recente)out.push(fMoeda(b.valor)+' em '+fData(b.data)+' · registrado por '+(b.porNome||nomeUsuario(b.criadoPor)||'—')+(b.criadoEm?' às '+fDataHora(b.criadoEm).slice(11):''))});
  const cta=contaDe(fid);
+ cta.pags.filter(g=>g.baixaId&&!g.hdr&&g.valor>0.004).forEach(g=>{if((g.data===data&&Math.abs(g.valor-v)<0.01)||ag-Date.parse(g.em||0)<5*60000)out.push(fMoeda(g.valor)+' em '+fData(g.data)+' · registrado por '+(nomeUsuario(g.por)||'—'))});
  cta.ents.forEach(e=>(e.c.pagamentos||[]).forEach(p=>{if(!p.estornado&&!p.baixaLenhaId&&!ehCombV62(p)&&p.data===data&&Math.abs(r2(p.valor)-v)<0.01)out.push(fMoeda(p.valor)+' em '+fData(p.data)+' na entrega nº '+fNumV(e.numero)+' · registrado por '+(nomeUsuario(p.por)||'—'))}));
  return out;
 }
 
 /* ---------- gravação: cabeçalho primeiro, depois as parcelas (códigos fixos: repetir não duplica) ---------- */
 const PAGANDO=new Set();
+/* V284: quem não tem o módulo Financeiro no servidor não grava o cabeçalho (coleção fin, tipo baixaLenha). O pagamento vai só para onde a
+   pessoa já grava: as compras da lenha e o adiantamento do setor. O código da baixa vai em cada parcela, então comprovante, extrato e estorno funcionam igual */
+const semCab=()=>typeof window.JB_MODULO_SRV==='function'&&!(window.JB_MODULO_SRV('financeiro','criar')&&window.JB_MODULO_SRV('financeiro','editar'));
 const obsPag=h=>[h.obs,'Pagamento pelo '+ORIG_PAG].filter(Boolean).join(' · ');
 const tituloAdt=h=>({id:h.tituloId,data:h.data,descricao:'Adiantamento a '+h.fornecedorNome+' (pago acima do saldo da lenha)',categoria:'Lenha',setorOrigem:'Setor da Lenha',
  beneficiarioTipo:'Fornecedor cadastrado',fornecedorId:h.fornecedorId,valor:r2(h.excedente),vencimento:h.data,condicaoT:'À vista (já pago)',formaPrevista:h.forma,contaId:h.contaId||'',
@@ -54606,7 +54640,7 @@ async function aplicarBaixa(h){
    const atual=atualOp(c);if((atual.pagamentos||[]).some(p=>p.id===x.pagId))continue;
    const s=r2(finVenda(atual).saldo);const q=r2(Math.min(x.valor,s));
    if(q<0.005){faltas.push({...x,motivo:'a entrega já estava paga'});continue}
-   const p={id:x.pagId,data:h.data,valor:q,forma:h.forma,...(h.contaId?{contaId:h.contaId}:{}),...(h.semDinheiro?{semDinheiro:true}:{}),obs:obsPag(h),baixaLenhaId:h.id,origemPag:ORIG_PAG,
+   const p={id:x.pagId,data:h.data,valor:q,forma:h.forma,...(h.contaId?{contaId:h.contaId}:{}),...(h.semDinheiro?{semDinheiro:true}:{}),...(h.extra&&x===h.plano[0]?h.extra:{}),obs:obsPag(h),baixaLenhaId:h.id,origemPag:ORIG_PAG,
     ...(h.comprovante?{comprovante:h.comprovante}:{}),por:h.criadoPor||eu(),em:h.criadoEm||agoraIso()};
    await salvarOpV(atual,{pagamentos:[...(atual.pagamentos||[]),p]},'registrou pagamento (Contas a pagar – Lenha)',
     [{c:'Pagamento',de:'',para:fMoeda(q)+' · '+h.forma+' · '+fData(h.data)+(h.contaId?' · '+nomeConta(h.contaId):'')},{c:'Saldo a pagar',de:fMoeda(s),para:fMoeda(r2(s-q))}]);
@@ -54631,20 +54665,27 @@ async function registrar(d){
  if(PAGANDO.has(d.fid))throw erroMsg('Já há um pagamento deste fornecedor sendo gravado. Aguarde terminar.');
  PAGANDO.add(d.fid);
  try{
-  const cta=contaDe(d.fid);const P=planejar(d.fid,d.valor);
-  if(P.excedente>0.004&&!(d.justificativa&&String(d.justificativa).trim().length>=5))throw erroMsg('O valor passa do saldo devido: confirme e escreva a justificativa.');
+  const cta=contaDe(d.fid);const P=planejar(d.fid,d.valor,d.primeiro?{primeiro:d.primeiro,ate:d.data}:null);
+  const just=String(d.justificativa||'').trim()||'o que passou do saldo ficou de crédito para as próximas entregas';
   const id='bl'+novoId();const em=agoraIso();
   const h={id,data:d.data,fornecedorId:d.fid,fornecedorNome:cta.nome,fornecedorDoc:cta.doc||'',valor:r2(d.valor),forma:d.forma,contaId:d.semDinheiro?'':(d.contaId||''),semDinheiro:!!d.semDinheiro,obs:String(d.obs||'').trim(),
    ...(d.comprovante?{comprovante:d.comprovante}:{}),...(d.linkDrive?{linkDrive:d.linkDrive}:{}),
    plano:P.plano.map(x=>({tipo:x.tipo,id:x.id,ref:x.ref,numero:x.numero||'',data:x.data,valor:x.valor,saldoAntes:x.saldo,quita:!!x.quita,pagId:id+'-'+x.id})),
-   excedente:r2(P.excedente),tituloId:P.excedente>0.004?'adl-'+id:'',...(P.excedente>0.004?{justificativa:{texto:String(d.justificativa).trim(),por:eu(),porNome:nomeEu(),em}}:{}),
-   ...(d.repeticao?{repeticaoConfirmada:d.repeticao}:{}),saldoAntes:P.saldo,saldoDepois:r2(Math.max(0,P.saldo-d.valor)),situacao:'Registrando',
+   excedente:r2(P.excedente),tituloId:P.excedente>0.004?'adl-'+id:'',...(P.excedente>0.004?{justificativa:{texto:just,por:eu(),porNome:nomeEu(),em}}:{}),
+   ...(d.extra&&Object.keys(d.extra).length?{extra:d.extra}:{}),
+   ...(d.repeticao?{repeticaoConfirmada:d.repeticao}:{}),saldoAntes:r2(cta.saldo),saldoDepois:r2(Math.max(0,cta.saldo-soma(P.plano,x=>x.valor))),situacao:'Registrando',
    porNome:nomeEu(),criadoEm:em,criadoPor:eu(),alteradoEm:em,alteradoPor:eu()};
-  await gravar('fBaixaLenha',h,null);   /* se falhar aqui, nada foi gravado */
   let faltas=[];
+  if(semCab()){
+   /* as parcelas têm código fixo: tentar de novo nunca repete */
+   for(let n=1;;n++){try{faltas=await aplicarBaixa(h);break}catch(e){if(n<3){await new Promise(z=>setTimeout(z,700*n));continue}
+    e.cplIncompleto=h;e.cplMsg='a conexão caiu no meio. Confira em Últimos pagamentos quanto entrou e lance só o que faltou';e.cplSemCab=true;throw e}}
+  }else{
+  await gravar('fBaixaLenha',h,null);   /* se falhar aqui, nada foi gravado */
   try{faltas=await aplicarBaixa(h)}catch(e){e.cplIncompleto=h;throw e}
   const at=BAIXA(id)||h;
   try{await gravar('fBaixaLenha',{...clone(at),situacao:'Registrado',concluidoEm:agoraIso(),...(faltas.length?{faltas}:{}),alteradoEm:agoraIso(),alteradoPor:eu()},at)}catch(e){e.cplIncompleto=h;throw e}
+  }
   await logV('fBaixaLenha',id,'registrou pagamento a fornecedor de lenha',[{c:'Fornecedor',de:'',para:cta.nome},{c:'Pagamento',de:'',para:fMoeda(h.valor)+' · '+h.forma+' · '+fData(h.data)+(h.contaId?' · '+nomeConta(h.contaId):'')},
    {c:'Saldo do fornecedor',de:fMoeda(h.saldoAntes),para:fMoeda(h.saldoDepois)},...(h.excedente>0.004?[{c:'Adiantamento (crédito)',de:'',para:fMoeda(h.excedente)+' · '+h.justificativa.texto}]:[])]);
   return {h,faltas};
@@ -54721,9 +54762,7 @@ function abrirPagar(fid){
   ${campoM('cpO','Observação (opcional)','<input id="cpO" maxlength="240" autocomplete="off">')}
   ${campoM('cpA','Comprovante (opcional)',APP.assets?'<input id="cpA" type="file" accept="application/pdf,image/*">':'<input id="cpL" placeholder="Link do comprovante no Google Drive">',APP.assets?'Foto ou PDF do comprovante.':'Nesta sessão não dá para enviar arquivo; cole o link, se houver.')}
   <div class="cpl-prev" id="cpPrev" aria-live="polite"></div>
-  <div class="aviso at" id="cpExc" hidden><div><b>O valor passa do saldo devido em <span id="cpExcV"></span>.</b> Esse valor fica como adiantamento (crédito) do fornecedor e desconta sozinho das próximas entregas dele.
-   <label class="cpl-chk"><input type="checkbox" id="cpExcOk"><span>Confirmo o pagamento acima do saldo devido.</span></label>
-   <div class="cmp" style="margin-top:8px"><label for="cpJ">Justificativa<i> *</i></label><textarea id="cpJ" rows="2" maxlength="300" placeholder="Ex.: adiantamento combinado para a próxima carga"></textarea></div></div></div>
+  <div class="aviso in" id="cpExc" hidden><div><b>O valor passa do saldo devido em <span id="cpExcV"></span>.</b> Esse valor fica como adiantamento (crédito) do fornecedor e desconta sozinho das próximas entregas dele. Pode confirmar.</div></div>
   <div class="aviso pe" id="cpDup" hidden><div><b>Atenção: pode ser pagamento repetido.</b><ul id="cpDupL" style="margin:6px 0 0;padding-left:18px"></ul>
    <label class="cpl-chk"><input type="checkbox" id="cpDupOk"><span>Confirmo que é outro pagamento (não é repetição).</span></label></div></div></div>`;
  const v=modalF(BTN_PAGAR+(cta?' · '+cta.nome:''),corpo,'Confirmar pagamento',async m=>{
@@ -54737,9 +54776,6 @@ function abrirPagar(fid){
   const sd=semDin(forma);const conta=sd?'':valM(m,'cpC');if(!sd&&!conta){toast('Escolha a conta de saída (Caixa ou banco).','erro');return false}
   const P=planejar(f2,val);
   const antes=P.plano.find(x=>data<x.data);if(antes){toast('A data do pagamento ('+fData(data)+') é anterior à '+(antes.tipo==='entrega'?'entrega nº '+fNumV(antes.numero):'conta')+' ('+fData(antes.data)+'). Confira a data.','erro');return false}
-  let just='';
-  if(P.excedente>0.004){if(!$('#cpExcOk',m).checked){toast('O valor passa do saldo devido: marque a confirmação ou corrija o valor.','erro');$('#cpExc',m).hidden=false;return false}
-   just=valM(m,'cpJ').trim();if(just.length<5){toast('Escreva a justificativa do pagamento acima do saldo.','erro');$('#cpJ',m).focus();return false}}
   const dup=parecidos(f2,val,data);let rep=null;
   if(dup.length){if(!$('#cpDupOk',m).checked){toast('Parece um pagamento repetido: confira e marque a confirmação, se for outro pagamento.','erro');mostrarDup(m,dup);return false}rep={por:eu(),porNome:nomeEu(),em:agoraIso(),iguais:dup}}
   let arq=null;const lk=String(valM(m,'cpL')||'').trim();
@@ -54747,9 +54783,9 @@ function abrirPagar(fid){
   catch(e){toast(e&&e.code==='grande'?'Arquivo maior que 20 MB.':'Não foi possível enviar o comprovante. Nada foi gravado.','erro');return false}
   ULT.forma=forma;ULT.conta=conta||ULT.conta;
   let r;
-  try{r=await registrar({fid:f2,valor:val,data,forma,contaId:conta,semDinheiro:sd,obs:valM(m,'cpO'),comprovante:arq,linkDrive:lk,justificativa:just,repeticao:rep})}
+  try{r=await registrar({fid:f2,valor:val,data,forma,contaId:conta,semDinheiro:sd,obs:valM(m,'cpO'),comprovante:arq,linkDrive:lk,repeticao:rep})}
   catch(e){
-   if(e&&e.cplIncompleto){toast('O pagamento ficou com o registro incompleto ('+msgDe(e)+'). Abra o fornecedor e toque em “Concluir o registro”: nada será repetido.','erro');renderTela();return true}
+   if(e&&e.cplIncompleto){toast(e.cplSemCab?'O pagamento pode não ter entrado inteiro: '+msgDe(e)+'.':'O pagamento ficou com o registro incompleto ('+msgDe(e)+'). Abra o fornecedor e toque em “Concluir o registro”: nada será repetido.','erro');renderTela();return true}
    toast('Pagamento não registrado: '+msgDe(e),'erro');return false}
   const cd=contaDe(f2);
   toast('Pagamento de '+fMoeda(val)+' registrado para '+cd.nome+'. '+(cd.saldo>0.004?'Saldo: '+fMoeda(cd.saldo)+' · '+cd.sit+'.':'Conta quitada.')+(r.h.excedente>0.004?' Adiantamento (crédito): '+fMoeda(r.h.excedente)+'.':''),'ok');
@@ -55057,6 +55093,33 @@ function docExtrato(fid){
  return D;
 }
 
+/* ================= V284 (22/12/2026) · Setor da Lenha › Pagar fornecedor =================
+   Pedido do Jeferson: no Setor da Lenha não havia um lugar fácil para pagar os fornecedores. Uma tela só para isso: cada
+   fornecedor com o que falta pagar e o botão Pagar (a mesma janela, a mesma baixa e os mesmos saldos do Financeiro). Quem está sem
+   saldo também aparece, para adiantar. Embaixo, os últimos pagamentos, com comprovante e estorno. */
+const R_PAG='lenhaPagar';
+PERM[R_PAG]={v:PERM.pagar.v,e:PERM.pagar.e};
+if(!ROTAS_SETOR.includes(R_PAG))ROTAS_SETOR.push(R_PAG);
+function telaPagarForn(c){
+ if(!pode(R_PAG)){c.innerHTML='<div class="vazio"><b>Sem acesso</b>Fale com o administrador.</div>';return}
+ const ed=podePagar();const T=contas().filter(x=>x.fid!==SEM);const dev=T.filter(x=>x.saldo>0.004);
+ const tem=new Set(dev.map(x=>x.fid));const sem=fornecedoresLenha().filter(f=>!tem.has(f.id)).map(f=>({fid:f.id,nome:nomeFornecedor(f),credito:(T.find(x=>x.fid===f.id)||{}).credito||0}));
+ const ults=T.flatMap(x=>x.pags.filter(g=>g.valor>0.004||g.situacao==='Registro incompleto').map(g=>({g,x}))).sort((a,b)=>String(b.g.data).localeCompare(String(a.g.data))||String(b.g.em).localeCompare(String(a.g.em))).slice(0,10);
+ const lin=(x,sub,val,bt)=>`<li><a class="lpf-n" href="#/pagar/${esc(x.fid)}"><b>${esc(x.nome)}</b><small>${sub}</small></a>${val?`<span class="lpf-v">${esc(val)}</span>`:''}${ed?bt:''}</li>`;
+ c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('moeda')}</span><div><h1>Pagar fornecedor</h1><p>Toque em Pagar, informe o valor e confirme. Pode ser menos ou mais do que falta: o que passar fica de crédito para as próximas entregas.</p></div></div></div>
+  <div class="bloco lpf"><h3>Falta pagar <span class="lpf-t">${esc(fMoeda(r2(soma(dev,x=>x.saldo))))}</span></h3>
+   ${dev.length?`<ul>${dev.map(x=>lin(x,esc(pl(x.abertas,'conta')+' em aberto')+(x.vencido?' · <span class="cpl-atr">vencido</span>':''),fMoeda(x.saldo),`<button type="button" class="btn pri" data-lpf="${esc(x.fid)}">${ic('moeda')}Pagar</button>`)).join('')}</ul>`:'<div class="vazio">Nenhum fornecedor com saldo em aberto.</div>'}</div>
+  ${sem.length?`<div class="bloco lpf"><h3>Sem saldo em aberto</h3><ul>${sem.map(x=>lin(x,x.credito>0.004?'crédito de '+esc(fMoeda(x.credito)):'nada a pagar agora','',`<button type="button" class="btn" data-lpf="${esc(x.fid)}">Adiantar</button>`)).join('')}</ul></div>`:''}
+  <div class="bloco lpf"><h3>Últimos pagamentos</h3>${ults.length?`<ul>${ults.map(({g,x})=>`<li><div class="lpf-n"><b>${esc(x.nome)}</b><small>${esc(fData(g.data)+(g.forma?' · '+g.forma:'')+(g.adiantamento>0.004?' · '+fMoeda(g.adiantamento)+' de crédito':''))}${g.situacao==='Registro incompleto'?' · <span class="cpl-atr">registro incompleto</span>':''}</small></div><span class="lpf-v">${esc(fMoeda(g.valor>0.004?g.valor:g.informado))}</span>
+    <span class="lpf-a">${ed&&g.situacao==='Registro incompleto'?`<button type="button" class="btn min pri" data-lpfok="${esc(g.baixaId)}">Concluir</button>`:''}<button type="button" class="btn min" data-lpfc="${esc(x.fid+'|'+g.key)}">Comprovante</button>${ed&&g.doModulo&&g.valor>0.004&&g.situacao!=='Registro incompleto'?`<button type="button" class="btn min" data-lpfe="${esc(x.fid+'|'+g.key)}">Estornar</button>`:''}</span></li>`).join('')}</ul>`:'<div class="vazio">Nenhum pagamento registrado ainda.</div>'}</div>`;
+ const par=v=>{const i=v.indexOf('|');return[v.slice(0,i),v.slice(i+1)]};
+ c.querySelectorAll('[data-lpf]').forEach(b=>b.onclick=()=>abrirPagar(b.dataset.lpf));
+ c.querySelectorAll('[data-lpfok]').forEach(b=>b.onclick=()=>{b.disabled=true;concluir(b.dataset.lpfok).finally(()=>{b.disabled=false})});
+ c.querySelectorAll('[data-lpfc]').forEach(b=>b.onclick=()=>{const [f,k]=par(b.dataset.lpfc);const g=contaDe(f).pags.find(y=>y.key===k);if(g)verDoc(docBaixa(g,f),{voltar:'#/'+R_PAG})});
+ c.querySelectorAll('[data-lpfe]').forEach(b=>b.onclick=()=>{const [f,k]=par(b.dataset.lpfe);abrirEstorno(f,k)});
+}
+TELAS_V[R_PAG]=el=>{if(typeof marcarSetor==='function')marcarSetor('lenha');SV='lenha';shellV(el,R_PAG,c=>{if(!APP.carregado){carregandoV(c);return}telaPagarForn(c)},{setor:'lenha'})};
+
 /* ================= ligações com o resto do sistema ================= */
 TELAS_V[ROTA]=el=>shellF(el,ROTA,telaRota);
 /* compra de lenha: mostra o adiantamento descontado (só leitura) */
@@ -55083,7 +55146,7 @@ try{if(FS.RELS_F&&!FS.RELS_F.some(r=>r.id==='rf_lenha'))FS.RELS_F.push({id:'rf_l
  rows:contas().map(x=>({nome:x.nome,n:x.ents.length,bruto:x.bruto,abat:x.abat,pago:x.pago,saldo:x.saldo,ult:x.ult,sit:x.sit})),total:true,
  nota:'Saldo de cada fornecedor de lenha: entregas − combustível e descontos − pagamentos. Compras pagas antes do sistema não entram.'})})}catch(e){console.warn('relatório da lenha',e)}
 
-window.CPL_LENHA={quadros,lancarComb,contas,conta:contaDe,planejar,parecidos,registrar,concluir,estornar,agendar,abrirPagar,abrirAgendar,docBaixa,docExtrato,alocAdt,tagSitU,COR_SIT_U,ROTA,BTN_PAGAR};
+window.CPL_LENHA={podePagar,quadros,lancarComb,contas,conta:contaDe,planejar,parecidos,registrar,concluir,estornar,agendar,abrirPagar,abrirAgendar,docBaixa,docExtrato,alocAdt,tagSitU,COR_SIT_U,ROTA,BTN_PAGAR};
 })();
 </script>
 <style id="central-pagamentos-css">

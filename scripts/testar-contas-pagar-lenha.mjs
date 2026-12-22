@@ -4,7 +4,7 @@
 // são de teste e só existem no banco simulado, em memória: nada toca o banco de verdade.
 // Confere o pedido do Jeferson: entregas do Setor da Lenha por fornecedor, abatimento de combustível,
 // PAGAR / DAR BAIXA inteiro e parcial (devido R$ 5.000, paga R$ 3.000 → parcial com R$ 2.000; paga
-// R$ 2.000 → pago), pagamento acima do saldo só com confirmação e justificativa (vira adiantamento que
+// R$ 2.000 → pago), pagamento acima do saldo aceito direto, V284 (vira adiantamento que
 // desconta da próxima entrega), clique duplo e repetição sem duplicar, estorno sem apagar, queda no meio
 // do registro e conclusão sem repetir, agendamento, histórico, filtros, comprovante e recarga da página.
 // Uso: node scripts/construir.mjs && node scripts/testar-contas-pagar-lenha.mjs   (FOTOS=<pasta> guarda capturas)
@@ -174,23 +174,22 @@ try {
   ok(p2.fechou2 && p2.n2 === 2 && p2.rep, 'confirmado que é outro pagamento: registrado (a confirmação fica guardada)' + (p2.fechou2 ? '' : ' [' + p2.t1 + ' / ' + p2.t2 + '] ' + JSON.stringify(p2.dbg)));
   ok(p2.A.saldo === 0 && p2.A.sit === 'Pago' && p2.A.pago === 5000, `conta quitada: ${p2.A.sit}, pago R$ ${p2.A.pago}`);
 
-  /* E. pagamento acima do saldo: só com confirmação e justificativa; vira adiantamento da próxima entrega */
+  /* E. pagamento acima do saldo: aceito direto (V284); vira adiantamento da próxima entrega */
   const p3 = await page.evaluate(async () => {
     await T.abrirPagar('f_b'); T.preencher('2.000,00', { forma: 'Dinheiro', conta: '__caixa' }); await T.dorme(150);
     const excVisivel = !document.querySelector('.veu .modal #cpExc').hidden;
-    const sem = await T.confirmar(); const n0 = DATA.fBaixaLenha.length;
-    T.marcar('#cpExcOk'); const semJust = await T.confirmar();
-    T.val('#cpJ', 'Adiantamento combinado para a próxima carga'); const com = await T.confirmar(); await T.sincronizado();
+    const pede = !!document.querySelector('.veu .modal #cpExcOk, .veu .modal #cpJ');
+    const com = await T.confirmar(); await T.sincronizado();
     const b = DATA.fBaixaLenha.find((x) => x.fornecedorId === 'f_b');
     const t = DATA.fTitulos.find((x) => x.adiantamentoLenha && x.adiantamentoLenha.baixaId === b.id);
     const B1 = T.conta('f_b');
     const c5 = await T.comprar('lenha', 'f_b', 'p_lenha', 12.5, 80); await T.sincronizado();
     const f5 = finVenda(DATA.compras.find((c) => c.id === c5.id));
     const o5 = FINANCEIRO_SETOR.obrigacoes().find((x) => x.ref === 'c:' + c5.id);
-    return { excVisivel, sem, semJust, n0, com, exc: b && b.excedente, tit: t ? { valor: t.valor, pago: (t.pagamentos || []).reduce((a, p) => a + p.valor, 0), cat: t.categoria, banco: T.banco('fin').some((x) => x.id === t.id) } : null, B1, c5: c5.id, f5: { saldo: f5.saldo, adt: f5.adt }, o5: o5 ? o5.valor : null, B2: T.conta('f_b') };
+    return { excVisivel, pede, com, exc: b && b.excedente, tit: t ? { valor: t.valor, pago: (t.pagamentos || []).reduce((a, p) => a + p.valor, 0), cat: t.categoria, banco: T.banco('fin').some((x) => x.id === t.id) } : null, B1, c5: c5.id, f5: { saldo: f5.saldo, adt: f5.adt }, o5: o5 ? o5.valor : null, B2: T.conta('f_b') };
   });
-  ok(p3.excVisivel && !p3.sem && !p3.semJust && p3.n0 === 2, 'acima do saldo: aparece o aviso e nada é gravado sem confirmação e sem justificativa');
-  ok(p3.com && p3.exc === 250 && p3.tit && p3.tit.valor === 250 && p3.tit.pago === 250 && p3.tit.cat === 'Lenha' && p3.tit.banco, 'com confirmação e justificativa: R$ 1.750 na entrega e R$ 250 de adiantamento (compromisso pago no Financeiro)');
+  ok(p3.excVisivel && !p3.pede, 'acima do saldo (V284): aparece o aviso, sem exigir marcação nem justificativa');
+  ok(p3.com && p3.exc === 250 && p3.tit && p3.tit.valor === 250 && p3.tit.pago === 250 && p3.tit.cat === 'Lenha' && p3.tit.banco, 'aceito direto: R$ 1.750 na entrega e R$ 250 de adiantamento (compromisso pago no Financeiro)');
   ok(p3.B1.saldo === 0 && p3.B1.credito === 250 && p3.B1.sit === 'Pago', `fornecedor B quitado com crédito de R$ ${p3.B1.credito}`);
   ok(p3.f5.saldo === 750 && p3.f5.adt === 250 && p3.o5 === 750 && p3.B2.saldo === 750 && p3.B2.credito === 0, 'nova entrega de R$ 1.000: o adiantamento desconta sozinho (falta R$ 750 no módulo, na compra e em Contas a pagar)');
 
