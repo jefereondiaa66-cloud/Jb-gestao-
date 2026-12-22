@@ -95,14 +95,19 @@ try {
     const R = RELS_V.find((x) => x.id === 'rc_lenha_saldo'); const U = { setor: 'lenha', fornecedor: '' };
     const res = R.b(U); const cta = window.CPL_LENHA.contas();
     const ordem = RELS_V.filter((x) => x.id === 'rc_lenha_saldo' || x.id === 'rc_pagar' || x.id === 'rc_lenha_pag' || x.id === 'rc_lenha_quit').map((x) => x.id);
-    return { cols: res.cols.map((c) => c.l), rows: res.rows, nota: res.nota, titulos: (res.extras || []).map((x) => x.titulo), razao: ((res.extras || [])[0] || {}).rows || [],
+    return { cols: res.cols.map((c) => c.l), rows: res.rows, nota: res.nota, titulos: (res.extras || []).map((x) => x.titulo), razao: ((res.extras || []).find((x) => /^Todos os pagamentos/.test(x.titulo)) || {}).rows || [], modal: ((res.extras || []).find((x) => /^Pagamentos de cada/.test(x.titulo)) || {}).cols.map((c) => c.l), nome: R.n,
+      out: R.b({ setor: 'lenha', fornecedor: '', ini: '', fim: '2026-10-31' }).rows, nov: R.b({ setor: 'lenha', fornecedor: '', ini: '2026-11-01', fim: '' }).rows,
+      cls: ['Cimento', 'Milheiros (tijolos)', 'PIX', 'Dinheiro', 'BOTA', 'Nota na loja', 'Baixa por ajuste de saldo', 'Outra', 'Cheque', 'Combustível da fábrica'].map((f) => modFormaSaldoL(f, false)).join(),
       saldoFin: round2(soma(cta, (x) => x.saldo)), soB: R.b({ ...U, fornecedor: 'f_b' }).rows.length, soC: R.b({ ...U, fornecedor: 'f_c' }).rows, ordem,
       comPeriodo: R.b({ setor: 'lenha', fornecedor: '', ini: '2026-12-01', fim: '2026-12-07' }).rows.length };
   });
   const L = (n) => r.rows.find((x) => x.forn === n);
   const a = L('Fornecedor Exemplo A'), b = L('Fornecedor Exemplo B'), c = L('Fornecedor Exemplo C');
   ok(r.rows.length === 3, `um fornecedor por linha (${r.rows.length}); a compra cancelada fica fora`);
-  ok(['Fornecedor', 'Falta pagar', 'Entregas', 'Total pago', 'Pix', 'Dinheiro', 'Cheque e outras', 'Combustível', 'EPIs e botas', 'Ajustes'].every((t, i) => r.cols[i] === t), `colunas por forma de pagamento (${r.cols.join(', ')})`);
+ok(r.nome === 'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES', 'nome exato pedido pelo dono');
+  ok(['Fornecedor', 'Falta pagar', 'Saldo inicial', 'Dívidas lançadas', 'Total pago'].every((t, i) => r.cols[i] === t) && ['Pix', 'Dinheiro', 'Cheque e outras', 'Cimento', 'Tijolos', 'Combustível', 'EPIs e botas', 'Ajustes'].every((t) => r.modal.includes(t)), `saldos e pagamentos por modalidade (${r.modal.join(', ')})`);
+  ok(r.cls === 'cim,tij,pix,din,epi,merc,out,cf,cf,comb', 'cada forma na modalidade certa; cimento e tijolos separados do dinheiro: ' + r.cls);
+  ok(r.nov.every((x) => { const o = r.out.find((y) => y.forn === x.forn); return Math.abs(x.ini - (o ? o.saldo - o.cred : 0)) < 0.005 && Math.abs(x.ini + x.bruto - x.quit - x.saldo + x.cred) < 0.005; }), 'por período: o saldo inicial é o saldo final do período anterior e a conta fecha');
   ok(a && a.bruto === 5000 && a.pix === 2000 && a.din === 1000 && a.cf === 500 && a.comb === 800 && a.epi === 500 && a.out === 0 && a.quit === 4800 && a.saldo === 200,
     `A: Pix 2.000, dinheiro 1.000, cheque 500, combustível 800, EPIs e botas 500; total pago 4.800; falta 200 (${JSON.stringify(a)})`);
   ok(b && b.bruto === 3000 && b.quit === 0 && b.saldo === 3000, `B: entrega do mês anterior entra (3.000 = 1.000 deste mês + 2.000 de outubro) (${JSON.stringify(b)})`);
@@ -110,9 +115,9 @@ try {
   ok(r.saldoFin === 4700 && Math.round((a.saldo + b.saldo + c.saldo) * 100) / 100 === 4700, `fecha com a conta dos fornecedores no Financeiro: ${r.saldoFin}`);
   ok(r.rows[0].forn === 'Fornecedor Exemplo B' && r.rows[1].forn === 'Fornecedor Exemplo C', 'ordem: quem mais falta pagar primeiro');
   ok(r.soB === 1 && r.soC.length === 1 && r.soC[0].forn === 'Fornecedor Exemplo C', 'filtro por fornecedor');
-  ok(r.comPeriodo === 3, 'sempre desde o início: o período da tela não corta nada');
-  ok(r.titulos[0] === 'Todos os pagamentos e fornecimentos, um a um' && r.razao.length >= 6 && r.razao.some((x) => /Pix|PIX/i.test(x.tipo)) && r.razao.some((x) => /Ajuste/i.test(x.tipo)) && r.razao.some((x) => /Combust/i.test(x.tipo)),
-    `lista de cada pagamento com data e forma (${r.razao.length} linhas): ${[...new Set(r.razao.map((x) => x.tipo))].join(' | ')}`);
+  ok(r.comPeriodo === 3, 'com período, ninguém com saldo some');
+  ok(r.titulos.join('|') === 'Controle de saldos|Pagamentos de cada fornecedor, por modalidade|Pagamentos por modalidade|Todos os pagamentos e dívidas, um a um' && r.razao.length >= 9 && ['Pix', 'Ajustes', 'Combustível'].every((m) => r.razao.some((x) => x.modal === m)) && r.razao.some((x) => x.tipo === 'Dívida'),
+    `histórico de dívidas e pagamentos (${r.razao.length} linhas)`);
   ok(/ATENÇÃO/.test(r.nota || '') === false, 'sem diferença a conferir nos dados de teste');
   ok(r.ordem[0] === 'rc_lenha_saldo' && r.ordem.indexOf('rc_lenha_saldo') < r.ordem.indexOf('rc_pagar'), `é o primeiro do grupo “Fornecedores e pagamentos” (${r.ordem.join(' > ')})`);
 
@@ -122,12 +127,12 @@ try {
   const tela = await page.evaluate(() => ({ aberto: (document.querySelector('.rel-itens a.on') || {}).textContent, ths: [...document.querySelectorAll('.relgrid table.tbl')[0].querySelectorAll('thead th')].map((x) => x.textContent),
     total: (document.querySelectorAll('.relgrid table.tbl')[0].querySelector('tfoot') || {}).textContent, botoes: [...document.querySelectorAll('[data-x]')].map((x) => x.dataset.x), menu: [...document.querySelectorAll('a[href="#/lenhaSaldoForn"]')].length,
     lista: [...document.querySelectorAll('.rel-itens a')].map((x) => x.textContent.trim()), periodo: (document.querySelector('.filtros [data-r="ini"]') || {}).value }));
-  ok(/^Saldo e extrato dos fornecedores/.test(tela.aberto || ''), 'o atalho abre o relatório');
-  ok(['Pix', 'Combustível', 'EPIs e botas', 'Falta pagar'].every((t) => tela.ths.includes(t)), `colunas na tela (${tela.ths.join(', ')})`);
+  ok(/^SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES$/.test(tela.aberto || ''), 'o atalho abre o relatório');
+  ok(['Saldo inicial', 'Dívidas lançadas', 'Total pago', 'Falta pagar'].every((t) => tela.ths.includes(t)), `colunas na tela (${tela.ths.join(', ')})`);
   ok(/11\.000,00|11.000/.test(tela.total || '') || /4\.700,00/.test(tela.total || ''), `linha de total (${(tela.total || '').replace(/\s+/g, ' ').slice(0, 160)})`);
   ok(tela.botoes.includes('pdf') && tela.botoes.includes('xlsx'), 'exporta PDF e Excel');
   ok(!tela.periodo, 'abre em todo o período (sem data de início)');
-  { const i1 = tela.lista.findIndex((t) => /^Saldo e extrato dos fornecedores/.test(t)), i2 = tela.lista.indexOf('Contas a pagar'); ok(i1 >= 0 && i2 >= 0 && i1 < i2, `na lista de relatórios vem antes do “Contas a pagar” genérico (${i1} < ${i2})`); }
+  { const i1 = tela.lista.findIndex((t) => /^SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES$/.test(t)), i2 = tela.lista.indexOf('Contas a pagar'); ok(i1 >= 0 && i2 >= 0 && i1 < i2, `na lista de relatórios vem antes do “Contas a pagar” genérico (${i1} < ${i2})`); }
   { const vis = await page.evaluate(() => { const th = [...document.querySelectorAll('.relgrid table.tbl')[0].querySelectorAll('thead th')].find((z) => /Falta pagar/.test(z.textContent)); const w = document.querySelector('.relgrid table.tbl').closest('.tabwrap, .relgrid') || document.body; const a = th.getBoundingClientRect(), b = w.getBoundingClientRect(); return { dir: Math.round(a.right), borda: Math.round(b.right) }; });
     ok(vis.dir <= vis.borda + 2, `a coluna “Falta pagar” aparece sem rolar para o lado (${vis.dir} <= ${vis.borda})`); }
   if (FOTOS) await page.screenshot({ path: join(FOTOS, 'saldo-fornecedores-tela.png'), fullPage: true });

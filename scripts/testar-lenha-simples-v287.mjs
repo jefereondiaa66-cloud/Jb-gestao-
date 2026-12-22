@@ -98,7 +98,7 @@ try {
   ok(ini2.larg && ini2.uma, 'celular: valores numa linha só e sem rolagem lateral');
   await ir('#/relvendas');
   const rel = await page.evaluate(() => ({ p: [...document.querySelectorAll('.rel-itens>[data-rel]')].map((a) => a.dataset.rel).join(), n: document.querySelectorAll('.rel-itens [data-rel]').length, t: RELS_V.filter((r) => pode(r.m) && (!r.s || r.s({ ...UIRV, setor: 'lenha' }))).length + 1 }));
-  ok(rel.p === 'rc_lenha_saldo,rc_lenha_m3,rc_lenha_pag,rc_fornecedores,rc_local,rx_mov', 'seis relatórios principais');
+  ok(rel.p === 'rc_lenha_m3,rc_lenha_saldo,rc_lenha_pag,rc_fornecedores,rc_local,rx_mov', 'seis relatórios principais');
   ok(rel.n === rel.t, 'todos os relatórios continuam na lista (' + rel.n + ')');
   const falta = await page.evaluate(() => round2(DATA.compras.filter((v) => v.setor === 'lenha').reduce((s, v) => s + finVenda(v).saldo, 0)));
   await page.evaluate(() => document.querySelector('[data-rel=rc_pagar]').click()); await page.waitForTimeout(900);
@@ -118,6 +118,10 @@ try {
   ok(mt.meses === '25.73×65=1672.45,55.18×65=3586.7' && mt.mult === 70, 'VASCO por mês (metros × preço = valor): ' + mt.meses);
   await ir('#/lenhaMetragem');
   ok(await page.evaluate(() => document.querySelectorAll('.lm-p .lm-l').length === 3 && /R\$/.test(document.querySelectorAll('.lm-p .lm-t b')[1].textContent) && ['Metros', 'Preço por m³', 'Valor total'].every((t) => document.querySelector('.lm-p .lm-l').textContent.includes(t)) && document.querySelectorAll('.lm-tb tbody tr').length === 3 && document.documentElement.scrollWidth <= innerWidth + 1), 'relatório do mês: metros, preço e valor de cada fornecedor, tabela do ano, sem estourar o celular');
+  {const f = await page.evaluate(async () => { const e = document.querySelector('[data-lm-forn]'); const h = document.querySelector('h1').textContent; const n0 = document.querySelectorAll('.lm-cg tbody tr').length; e.value = 'f_v'; e.onchange({ target: e }); const t = document.querySelector('.lm-p').textContent; const n1 = document.querySelectorAll('.lm-cg tbody tr').length; e.value = ''; document.querySelector('[data-lm-forn]').onchange({ target: { value: '' } }); return { h, n0, n1, so: /VASCO/.test(t) && !/EDUARDO|PAULO/.test(t) }; });
+    ok(f.h === 'METRAGEM E VALOR TOTAL POR FORNECEDOR' && f.n0 === 4 && f.n1 === 2 && f.so, `nome exato, metragem por carga (${f.n0}) e filtro de um fornecedor (${f.n1})`);}
+  await page.evaluate(() => { UIRV.id = 'rc_lenha_saldo'; }); await ir('#/relvendas'); await page.evaluate(() => document.querySelector('[data-rel=rc_lenha_m3]').click()); await page.waitForTimeout(1500);
+  ok(await page.evaluate(() => location.hash === '#/lenhaMetragem'), 'na aba Relatórios, o nome abre o relatório');
   await ir('#/setor-lenha', 2000); ok(await page.evaluate(() => /VASCO/.test((document.querySelector('.lm-ini') || {}).textContent || '')), 'quadro da metragem no início');
   const S = new Set(simples.flatMap((g) => g.r)), C = new Set(completa.flatMap((g) => g.r));
   ok(S.size === C.size && [...C].every((r) => S.has(r)), 'nenhuma função some da tela simples (' + C.size + ')');

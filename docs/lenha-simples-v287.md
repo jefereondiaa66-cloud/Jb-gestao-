@@ -18,3 +18,9 @@ Soma os m³ medidos nas entregas, pela data da entrega; canceladas e saldos ante
 ### V289: relatório do mês com metros, preço unitário e valor total
 Pedido do Jeferson. A mesma tela passa a ser o "Relatório do mês por fornecedor": metros, preço por m³, valor total e entregas, com o total em metros e em dinheiro.
 Preço unitário = valor ÷ metros; com mais de um preço no mês, mostra a média e quantos m³ foram a cada preço. Tabela do ano em R$ ou em m³.
+
+## V290: METRAGEM E VALOR TOTAL POR FORNECEDOR e SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES
+Pedido escrito do Jeferson (22/12/2026), só estes dois relatórios, só leitura.
+- O primeiro é o da V289 com o nome pedido, filtro de fornecedor e cada carga (data, número, m³, valor por m³ e valor).
+- O segundo é o `rc_lenha_saldo` (V185/V203) com o nome pedido. Mesmos saldos da conta do fornecedor no Financeiro; ganhou período, saldo inicial
+  ("Saldo anterior a pagar" entra aqui) e as modalidades separadas em dinheiro, mercadoria (cimento, tijolos, combustível, EPIs) e ajustes.

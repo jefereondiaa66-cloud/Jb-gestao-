@@ -12753,7 +12753,8 @@ const TITULOS_FORMAIS=[
  [/^f[eé]rias$/i,'Relatório de Férias'],[/^horas extras$/i,'Relatório de Horas Extras'],[/^banco de horas$/i,'Demonstrativo de Banco de Horas'],
  [/^vales e adiantamentos$/i,'Demonstrativo de Vales e Adiantamentos'],[/^admiss[oõ]es e desligamentos$/i,'Relatório de Admissões e Desligamentos'],
  [/^despesas\b/i,null,'Relatório de '],[/^custo\b/i,null,'Demonstrativo de '],[/^resultado e margem\b/i,null,'Demonstrativo de '],[/^saídas bancárias\b/i,null,'Demonstrativo de '],
- [/^contas a pagar por\b/i,null,'Relatório de '],[/^por /i,null,'Relatório '],[/^provis[aã]o\b/i,null,'Demonstrativo de '],[/^folha estimada\b/i,null,'Demonstrativo da ']];
+ [/^contas a pagar por\b/i,null,'Relatório de '],[/^metragem e valor total por fornecedor\b/i,'METRAGEM E VALOR TOTAL POR FORNECEDOR'],[/^saldos devedores e pagamentos a fornecedores\b/i,'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES'],   /* V290: nome exato pedido pelo dono */
+ [/^por /i,null,'Relatório '],[/^provis[aã]o\b/i,null,'Demonstrativo de '],[/^folha estimada\b/i,null,'Demonstrativo da ']];
 const DOC_JA_FORMAL=/^(relat[oó]rio|rela[cç][aã]o|demonstrativo|extrato|ficha|recibo|comprovante|espelho|confer[eê]ncia|fechamento|folha|registro|requisi[cç][aã]o|or[cç]amento|pedido|termo|contrato|declara[cç][aã]o|autoriza[cç][aã]o|aviso|advert[eê]ncia|resumo|controle|hist[oó]rico|di[aá]rio|invent[aá]rio|autodiagn[oó]stico|curva|comparativo|quadro|mapa|posi[cç][aã]o)\b/i;
 /* título formal de um relatório: mantém o complemento (período, setor) que vem depois de " · " */
 function tituloFormalDoc(t){
@@ -15154,16 +15155,55 @@ function controleLenhaFornV(fid){
  return{titulo:'Todas as entregas e pagamentos, um a um',cls:'fvd-ctl',total:true,pe:{saldo:sd},rows,vazio:'Nenhum lançamento.',
   cols:[{k:'data',l:'Data',t:'data'},{k:'m3',l:'M³',t:'num',casas:3},{k:'ent',l:'Entrega',t:'moeda'},{k:'desc',l:'Descrição'},{k:'pago',l:'Pagamento',t:'moeda'},{k:'saldo',l:'Saldo',t:'moeda'}]};
 }
+/* V290: modalidades do relatório de saldos: f = dinheiro que saiu, m = mercadoria, a = ajuste ou desconto (sem dinheiro e sem mercadoria) */
+const MOD_SALDO_L=[['pix','Pix','f'],['din','Dinheiro','f'],['cf','Cheque e outras','f'],['cim','Cimento','m'],['tij','Tijolos','m'],['comb','Combustível','m'],['epi','EPIs e botas','m'],['merc','Loja e outros','m'],['out','Ajustes','a']];
+const GRUPO_SALDO_L={f:'Dinheiro (financeiro)',m:'Mercadoria',a:'Ajuste ou desconto'};
+function modFormaSaldoL(forma,semDin){const n=semAcento(forma).trim();
+ if(/ajuste/.test(n))return 'out';if(/cimento/.test(n))return 'cim';if(/tijolo|milheiro/.test(n))return 'tij';if(/combust/.test(n))return 'comb';if(/\bbot(a|ina)s?\b|\bepis?\b/.test(n))return 'epi';
+ if(/\bpix\b/.test(n))return 'pix';if(/dinheiro|especie/.test(n))return 'din';if(semDin||/\bloja\b|permuta|mercadoria/.test(n))return 'merc';return 'cf'}
+/* cada linha da conta corrente do fornecedor: dívida (d) ou pagamento (c), com a modalidade; um crédito com vários produtos é repartido */
+function movsSaldoL(x){const out=[];
+ (x.extrato||[]).forEach(l=>{const b={data:String(l.d||''),forn:x.nome,fid:x.fid};
+  if(l.deb!=null){const c=l.k==='ent'?(DATA.compras||[]).find(v=>'#/compra/'+v.id===l.href):null;const ant=!!(c&&c.saldoAnterior);
+   out.push({...b,ant,deb:round2(l.deb),cred:0,desc:ant?'Saldo anterior a pagar':(l.rot||l.txt)+(l.qtdTxt?' · '+l.qtdTxt:''),mod:''});return}
+  const v=round2(l.cred);if(!(v>0))return;
+  if(l.k==='pag'){const g=(x.pags||[]).find(p=>p.key===l.key)||{};const sd=!!g.semDinheiro||(typeof window.formaSemDinheiroV62==='function'&&!!window.formaSemDinheiroV62(g.forma));
+   out.push({...b,deb:0,cred:v,desc:l.rot||l.txt,mod:modFormaSaldoL(g.forma,sd)});return}
+  if(l.k==='desc'){out.push({...b,deb:0,cred:v,desc:l.txt,mod:'out'});return}
+  const pt=l.cr&&window.LENHA_PARTES_V290?window.LENHA_PARTES_V290(l.cr,v,''):[{k:'comb',v}];
+  pt.forEach(q=>{const t=semAcento(q.d||'');out.push({...b,deb:0,cred:round2(q.v),desc:pt.length>1||!l.rot?q.d||'Combustível':l.rot,mod:q.k==='comb'?'comb':/cimento/.test(t)?'cim':/tijolo|milheiro/.test(t)?'tij':q.k==='epi'||q.k==='bota'?'epi':'merc'})})});
+ return out}
+function relSaldosLenhaV(U,contas){
+ const ini=U.ini||'',fim=U.fim||'';const rows=[],hist=[],M={};const hj=!fim||fim>=hoje();
+ contas.forEach(x=>{const r={ini:0,bruto:0,quit:0,...Object.fromEntries(MOD_SALDO_L.map(([k])=>[k,0]))};let n=0;const add=(k,v)=>{r[k]=round2(r[k]+v)};
+  movsSaldoL(x).forEach(m=>{if(fim&&m.data>fim)return;if(ini&&m.data<ini){add('ini',m.deb-m.cred);return}
+   n++;hist.push(m);if(m.deb)add(m.ant?'ini':'bruto',m.deb);
+   if(m.cred){add('quit',m.cred);add(m.mod,m.cred);const t=M[m.mod]||(M[m.mod]={n:0,v:0});t.n++;t.v=round2(t.v+m.cred)}});
+  const led=round2(r.ini+r.bruto-r.quit);if(!n&&Math.abs(led)<0.005)return;
+  rows.push({forn:x.nome,...r,saldo:Math.max(0,led),cred:round2(Math.max(0,-led)),_dif:hj?round2(led-(x.saldo-(+x.credito||0))):0,_doc:()=>docExtratoLenhaFornV(U,x.fid),_docT:'Extrato de '+x.nome})});
+ rows.sort((a,b)=>b.saldo-a.saldo||String(a.forn).localeCompare(String(b.forn),'pt-BR'));hist.sort((a,b)=>a.data.localeCompare(b.data)||String(a.forn).localeCompare(String(b.forn),'pt-BR')||(a.deb?0:1)-(b.deb?0:1));
+ const temCred=rows.some(r=>r.cred>0.004);const semMerc=!rows.some(r=>r.merc>0.004);const dif=round2(soma(rows,r=>Math.abs(r._dif)));const nomeM=Object.fromEntries(MOD_SALDO_L.map(m=>[m[0],m]));
+ const modR=MOD_SALDO_L.filter(([k])=>M[k]||['pix','din','cim','tij'].includes(k)).map(([k,l,g])=>({g:GRUPO_SALDO_L[g],mod:l,n:(M[k]||{}).n||0,v:(M[k]||{}).v||0}));
+ const sub=g=>round2(soma(MOD_SALDO_L.filter(m=>m[2]===g),([k])=>(M[k]||{}).v||0));
+ let sd=0;const um=rows.length===1&&!!U.fornecedor;if(um)sd=round2(rows[0].ini-soma(hist.filter(h=>h.ant),h=>h.deb));
+ const linhasH=hist.map(h=>{sd=round2(sd+h.deb-h.cred);return{data:h.data,forn:h.forn,tipo:h.deb?(h.ant?'Saldo anterior':'Dívida'):'Pagamento',det:h.desc,div:h.deb||'',modal:h.mod?nomeM[h.mod][1]:'',pg:h.cred||'',sd}});
+ return{cols:[{k:'forn',l:'Fornecedor'},{k:'saldo',l:'Falta pagar',t:'moeda'},{k:'ini',l:'Saldo inicial',t:'moeda'},{k:'bruto',l:'Dívidas lançadas',t:'moeda'},{k:'quit',l:'Total pago',t:'moeda'},...(temCred?[{k:'cred',l:'Crédito da cerâmica',t:'moeda'}]:[])],
+  rows,total:true,
+  extras:[{tipo:'quadro',titulo:'Controle de saldos'+(U.fornecedor&&rows[0]?' · '+rows[0].forn:''),itens:[['Saldo inicial devido',fMoeda(soma(rows,r=>r.ini))],['(+) Dívidas lançadas no período',fMoeda(soma(rows,r=>r.bruto))],['(−) Pago em dinheiro (Pix, dinheiro, cheque e outras)',fMoeda(sub('f'))],['(−) Pago em mercadoria (cimento, tijolos, combustível, EPIs…)',fMoeda(sub('m'))],['(−) Ajustes e descontos',fMoeda(sub('a'))],...(temCred?[['(+) Crédito da cerâmica com fornecedores (à parte)',fMoeda(soma(rows,r=>r.cred))]]:[]),['Saldo final ainda devido',fMoeda(soma(rows,r=>r.saldo)),1]]},
+   {titulo:'Pagamentos de cada fornecedor, por modalidade',total:true,cols:[{k:'forn',l:'Fornecedor'},...MOD_SALDO_L.filter(([k])=>k!=='merc'||!semMerc).map(([k,l])=>({k,l,t:'moeda'}))],rows:rows.filter(r=>r.quit>0.004).map(({_doc,...r})=>r),vazio:'Nenhum pagamento no período.'},
+   {titulo:'Pagamentos por modalidade',total:true,cols:[{k:'g',l:'Tipo'},{k:'mod',l:'Modalidade'},{k:'n',l:'Pagamentos',t:'num'},{k:'v',l:'Valor',t:'moeda'}],rows:modR,vazio:'Nenhum pagamento no período.'},
+   {titulo:'Todos os pagamentos e dívidas, um a um',total:true,cols:[{k:'data',l:'Data',t:'data'},{k:'forn',l:'Fornecedor'},{k:'tipo',l:'Lançamento'},{k:'det',l:'Descrição'},{k:'div',l:'Dívida',t:'moeda'},{k:'modal',l:'Modalidade'},{k:'pg',l:'Pago',t:'moeda'},...(um?[{k:'sd',l:'Saldo depois',t:'moeda',semTotal:1}]:[])],rows:linhasH,vazio:'Nenhum lançamento no período.'}],
+  nota:(ini||fim?'Período: '+periodoTxtV(U)+'. “Falta pagar” é o saldo '+(hj?'de hoje':'no fim do período')+'. ':'Posição de hoje ('+fData(hoje())+'), desde o início. ')+'Saldo inicial + dívidas lançadas − total pago = o que falta pagar, igual à conta de cada fornecedor no Financeiro. Cimento, tijolos, combustível, EPIs e botas são mercadoria: não são saída de dinheiro. “Cheque e outras” reúne cheque, transferência e as formas lançadas só como “Outra”. “Ajustes” são baixas por ajuste de saldo e descontos de acerto. Entregas marcadas como pagas antes do sistema não entram.'+(dif>0.009?' ATENÇÃO: há diferença a conferir de '+fMoeda(dif)+' em relação à conta do Financeiro.':'')}}
 function docExtratoLenhaFornV(U,fid){
  const P=RELS_V.find(r=>r.id==='rc_lenha_saldo');if(!P||!fid)return null;
- let res=null;try{res=P.b({...U,fornecedor:fid})}catch(e){console.error(e)}
+ let res=null;try{res=P.b({...U,ini:'',fim:'',fornecedor:fid})}catch(e){console.error(e)}
  if(!res||!res.rows||!res.rows.length||!res.cols||res.cols.length<3)return null;
  const r0=res.rows[0],nome=String(r0.forn||'Fornecedor');
  /* documento enxuto, que cabe na tela do celular: resumo em 4 colunas, a forma de pagamento em quadro de duas colunas e,
     nas listas, sem repetir o nome do fornecedor em cada linha */
  const cols=[{k:'forn',l:'Fornecedor'},{k:'quit',l:'Total pago',t:'moeda'},{k:'saldo',l:'Falta pagar',t:'moeda'}];
- const forma=[['pix','Pix'],['din','Dinheiro'],['cf','Cheque e outras formas'],['comb','Combustível (descontado)'],['epi','EPIs e botas (descontados)'],['out','Ajustes (baixa por ajuste de saldo e descontos)']];
- const quadro={tipo:'quadro',titulo:'Entregas e quanto foi pago, de que forma',itens:[['Entregas de lenha (valor bruto)',fMoeda(r0.bruto)],...forma.map(([k,l])=>[l,(+r0[k]||0)>0.004?fMoeda(r0[k]):'—'])],foot:['Saldo final (falta pagar)',fMoeda(r0.saldo)]};   /* V277: saldo final embaixo dos ajustes */
+ const forma=[['pix','Pix'],['din','Dinheiro'],['cf','Cheque e outras formas'],['cim','Cimento (mercadoria)'],['tij','Tijolos (mercadoria)'],...(r0.merc>0.004?[['merc','Loja e outras mercadorias']]:[]),['comb','Combustível (descontado)'],['epi','EPIs e botas (descontados)'],['out','Ajustes (baixa por ajuste de saldo e descontos)']];
+ const quadro={tipo:'quadro',titulo:'Entregas e quanto foi pago, de que forma',itens:[...(Math.abs(r0.ini)>0.004?[['Saldo anterior a pagar',fMoeda(r0.ini)]]:[]),['Entregas de lenha (valor bruto)',fMoeda(r0.bruto)],...forma.map(([k,l])=>[l,(+r0[k]||0)>0.004?fMoeda(r0[k]):'—'])],foot:['Saldo final (falta pagar)',fMoeda(r0.saldo)]};   /* V277: saldo final embaixo dos ajustes */
  const enxuga=(x,i)=>{let cs=(x.cols||[]).filter(c=>c.k!=='forn'),rs=x.rows||[];
   /* o detalhe e a quantidade passam para junto da forma (ou modalidade), para o valor aparecer inteiro no celular */
   if(cs.some(c=>c.k==='tipo')&&cs.some(c=>c.k==='det')){rs=rs.map(r=>({...r,tipo:[r.tipo,r.det,r.qtd].filter(v=>v!=null&&v!=='').join(' · ')}));cs=cs.filter(c=>c.k!=='det'&&c.k!=='qtd').map(c=>c.k==='tipo'?{...c,l:/^Forma/.test(c.l)?'Forma e detalhe':'Tipo e detalhe'}:c)}
@@ -15171,7 +15211,7 @@ function docExtratoLenhaFornV(U,fid){
  /* V276 (21/12/2026, pedido do Jeferson): o item 2 fica igual ao controle da planilha da lenha: em ordem de data, cada entrega (m³ e valor),
     cada pagamento e o saldo depois de cada linha. Mesma conta corrente do Financeiro (CPL_LENHA); no mesmo dia, a entrega vem antes do pagamento. */
  const controle=controleLenhaFornV(fid);
- const lista=(res.extras||[]).map(enxuga).map(x=>{
+ const lista=(res.extras||[]).filter(x=>x.tipo!=='quadro'&&!/^Pagamentos (de cada fornecedor|por modalidade)/.test(x.titulo||'')).map(enxuga).map(x=>{
   if(!controle)return x;
   if(/^Todos os pagamentos/.test(x.titulo||''))return{...controle,nota:x.nota};
   if(/^Créditos ainda/.test(x.titulo||''))return{...x,nota:'Combustível, produto ou adiantamento que o fornecedor recebeu além do que entregou. No item 2 ele já aparece descontado no saldo (saldo negativo = crédito do fornecedor) e entra na próxima entrega.'};
@@ -15425,23 +15465,12 @@ RELS_V.forEach(r=>{if(r.modo!=='todos')r.s=U=>modoV(U.setor)===r.modo});
     bem discriminados, e não consigo ver fácil"): um fornecedor por linha, desde o início, cada forma de pagamento em uma coluna (Pix, dinheiro,
     cheque e outras, combustível, EPIs, botas, ajustes e descontos) e o que falta pagar. Usa a conta do Controle de pagamentos (V186), que fecha
     com a conta do fornecedor no Financeiro. Só leitura. */
- {id:'rc_lenha_saldo',modo:'consumo',n:'Contas a pagar da lenha: saldo e pagamentos por fornecedor',m:'relvendas',f:['fornecedor'],s:SO_LENHA,dicaLinha:'Toque num fornecedor para ver o extrato dele e baixar em PDF, imprimir ou compartilhar.',b:U=>{
+ /* V290 (22/12/2026, pedido do Jeferson): volta a se chamar SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES. Os saldos são os de sempre (a conta
+    corrente do fornecedor no Financeiro, CPL_LENHA); entram o período, o saldo inicial e, separados, cimento e tijolos. Cada pagamento é lido uma
+    vez só, da linha dele no extrato, e fica em dinheiro, mercadoria ou ajuste. Só leitura. */
+ {id:'rc_lenha_saldo',modo:'consumo',n:'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES',m:'relvendas',f:[...FV,'fornecedor'],s:SO_LENHA,dicaLinha:'Toque num fornecedor para ver o extrato dele e baixar em PDF, imprimir ou compartilhar.',b:U=>{
   if(semAcessoL())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
-  const Q=window.LENHA_QUIT_V186;
-  if(!Q||typeof Q.controle!=='function')return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'O controle de pagamentos da lenha não carregou. Atualize a página.'}]};
-  const R=Q.controle({...U,ini:'',fim:''});
-  const ex=t=>((R.extras||[]).find(e=>String(e.titulo||'').indexOf(t)===0))||{rows:[],itens:[]};
-  const rows=(ex('Resumo por favorecido').rows||[]).map(r=>({forn:r.forn,_doc:r._fid?()=>docExtratoLenhaFornV(U,r._fid):null,_docT:'Extrato de '+r.forn,bruto:r.bruto,pix:r.pix,din:r.din,cf:round2((+r.chq||0)+(+r.fin||0)),comb:r.comb,epi:round2((+r.epi||0)+(+r.bota||0)),out:r.out,quit:r.quit,saldo:r.saldo}))
-   .sort((a,b)=>b.saldo-a.saldo||String(a.forn).localeCompare(String(b.forn),'pt-BR'));
-  let razao=null;try{const P=RELS_V.find(r=>r.id==='rc_lenha_pag');razao=P?P.b({...U,ini:'',fim:''}):null}catch(e){console.warn('pagamentos um a um',e)}
-  const dif=((ex('Resumo geral por modalidade').itens||[]).find(i=>String(i[0]).indexOf('Diferenças a conferir')===0)||[])[1];
-  const cred=ex('Créditos ainda não abatidos');
-  return{cols:[{k:'forn',l:'Fornecedor'},{k:'saldo',l:'Falta pagar',t:'moeda'},{k:'bruto',l:'Entregas',t:'moeda'},{k:'quit',l:'Total pago',t:'moeda'},
-    {k:'pix',l:'Pix',t:'moeda'},{k:'din',l:'Dinheiro',t:'moeda'},{k:'cf',l:'Cheque e outras',t:'moeda'},{k:'comb',l:'Combustível',t:'moeda'},{k:'epi',l:'EPIs e botas',t:'moeda'},{k:'out',l:'Ajustes',t:'moeda'}],
-   rows,total:true,
-   extras:[...(razao&&razao.rows&&razao.cols&&razao.cols.length>1?[{titulo:'Todos os pagamentos e fornecimentos, um a um',total:true,cols:razao.cols,rows:razao.rows,vazio:'Nenhum pagamento.'}]:[]),
-    ...(cred.cols?[cred]:[])],
-   nota:'Posição de hoje ('+fData(hoje())+'), desde o início, igual à conta de cada fornecedor no Financeiro: entregas − total pago = o que falta pagar. “Total pago” é a soma de Pix, dinheiro, cheque e outras formas, combustível, EPIs e botas e ajustes. “Ajustes” inclui baixa por ajuste de saldo (sem dinheiro) e descontos de acerto. Combustível, EPIs e botas não são saída de dinheiro. O detalhe por entrega está em “Controle de pagamentos e formas de quitação”.'+(dif?' ATENÇÃO: há diferença a conferir de '+dif+' entre o valor bruto e o que está quitado ou pendente (veja o Controle de pagamentos).':'')}}},
+  return relSaldosLenhaV(U,contasL(U))}},
  {id:'rc_lenha_pag',modo:'consumo',n:'Pagamentos aos fornecedores por forma (PIX, cheque, combustível…)',m:'relvendas',f:[...FV,'fornecedor'],s:SO_LENHA,b:U=>{
   if(semAcessoL())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
   const L=contasL(U);const out=[];
@@ -15569,6 +15598,7 @@ RELS_V.forEach(r=>{if(r.modo!=='todos')r.s=U=>modoV(U.setor)===r.modo});
  RELS_V.push({id:'rc_lenha_quit',modo:'consumo',n:'Controle de pagamentos e formas de quitação da lenha',m:'relvendas',f:[...FV,'fornecedor'],s:U=>U.setor==='lenha',b:U=>{
   if(semAcessoQ())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
   return controleQ(U)}});
+ window.LENHA_PARTES_V290=partesCredQ;
  window.LENHA_QUIT_V186={controle:controleQ,classeForma:classeFormaQ,classeProd:classeProdQ,ratear:ratearQ};}
 /* V203: o relatório de contas a pagar da lenha passa a ser o primeiro do grupo "Fornecedores e pagamentos" */
 try{const i=RELS_V.findIndex(r=>r.id==='rc_lenha_saldo'),j=RELS_V.findIndex(r=>r.id==='rc_pagar');if(i>=0&&j>=0&&i>j){const [r]=RELS_V.splice(i,1);RELS_V.splice(j,0,r)}}catch(e){console.warn('ordem dos relatórios da lenha',e)}
@@ -15600,6 +15630,7 @@ window.JB_RELS=window.JB_RELS||{};SETOR_IDS.forEach(s=>{JB_RELS[s]={rota:'#/relv
 function telaRelVendasV(el){
  shellV(el,'relvendas',(c,s)=>{
   if(UIRV.setor!==s){UIRV.setor=s;['cliente','fornecedor','produto','local','usuario','forma','stvenda','stfin'].forEach(k=>UIRV[k]='');if(!RELS_V.some(r=>r.id===UIRV.id&&(!r.s||r.s(UIRV))))UIRV.id=''}
+  if(s==='lenha'&&UIRV.id==='rc_lenha_m3'){UIRV.id='rc_lenha_saldo';UIRV._v287='';setTimeout(()=>JBNAV.subst('#/lenhaMetragem'),0);return}   /* V290: este relatório tem a tela dele */
   if(s==='lenha'&&window.LENHA_SIMPLES_V287)LENHA_SIMPLES_V287.antesRel(UIRV);
   telaRelatorios(c,{rels:RELS_V,ui:UIRV,...(s==='vendas'?{saldoForn:['Setor de Vendas']}:{}),...(s==='lenha'?{grupo:r=>REL_GRUPO_LENHA[r.id],grupos:REL_GRUPOS_LENHA}:{}),resp:()=>respDoSetorRel(s),h1:'Relatórios do '+nomeSetorV(s),p:'Só os dados deste setor. Escolha o relatório, o período e os filtros; exporte em PDF, Excel ou CSV, ou visualize para imprimir.'});
   if(s==='lenha'&&window.LENHA_SIMPLES_V287)try{LENHA_SIMPLES_V287.arrumarRel(c)}catch(e){console.warn('V287 relatórios',e)}
@@ -41967,9 +41998,9 @@ function gruposMenu(s){
    ['#/estoque','caixa','Estoque de lenha',['estoque','estoqueMov'],'estoque'],['#/clProg','calendario','Programações',['clProg'],'clProg'],['#/clConf','check','Conferência de lançamentos',['clConf'],'clConf',0,nP]]},
   {g:'Fornecedores e pagamentos',it:[['#/lenhaPagar','moeda','Pagar fornecedor',['lenhaPagar'],'lenhaPagar',1],['#/pagar','moeda','Contas a pagar',['pagar'],'pagar'],['#/clAPagar','carteira','Valores a pagar',['clAPagar'],'clAPagar'],['#/clPag','moeda','Pagamentos',['clPag'],'clPag'],['#/clAcerto','ctlBalanca','Acerto de lenha',['clAcerto'],'clAcerto'],
    ['#/clComb','bomba','Combustível e produtos dos fornecedores',['clComb'],'clComb'],['#/clDesc','escudo','Descontos autorizados',['clDesc'],'clDesc']]},
-  {g:'Relatórios · Compras e estoque',it:[['#/clRel/entradas','entrada','Entradas',[],'clRel'],['#/clRel/estoque','caixa','Estoque',[],'clRel'],['#/lenhaMetragem','grafico','Relatório do mês por fornecedor',['lenhaMetragem'],'lenhaMetragem'],['#/clRel/fornecedores','predio','Compras por fornecedor',[],'clFin'],['#/ldiag','lupa','Diagnóstico das compras',['ldiag'],'ldiag']]},
+  {g:'Relatórios · Compras e estoque',it:[['#/clRel/entradas','entrada','Entradas',[],'clRel'],['#/clRel/estoque','caixa','Estoque',[],'clRel'],['#/lenhaMetragem','grafico','METRAGEM E VALOR TOTAL POR FORNECEDOR',['lenhaMetragem'],'lenhaMetragem'],['#/clRel/fornecedores','predio','Compras por fornecedor',[],'clFin'],['#/ldiag','lupa','Diagnóstico das compras',['ldiag'],'ldiag']]},
   {g:'Relatórios · Consumo nos fornos',it:[['#/clRel/consumo','chama','Consumo por período',[],'clRel'],['#/clRel/porForno','chama','Consumo por forno',[],'clRel'],['#/clRel/porFornada','chama','Consumo por fornada',[],'clRel'],['#/lcusto','grafico','Custo da lenha',['lcusto'],'lcusto']]},
-  {g:'Relatórios · Pagamentos',it:[['#/lenhaSaldoForn','carteira','Contas a pagar da lenha: saldos e pagamentos',['lenhaSaldoForn'],'relvendas'],['#/lenhaQuitacao','recibo','Controle de pagamentos e quitação',['lenhaQuitacao'],'relvendas'],['#/lenhaPagForma','moeda','Pagamentos por forma (PIX, cheque, combustível…)',['lenhaPagForma'],'relvendas'],
+  {g:'Relatórios · Pagamentos',it:[['#/lenhaSaldoForn','carteira','SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES',['lenhaSaldoForn'],'relvendas'],['#/lenhaQuitacao','recibo','Controle de pagamentos e quitação',['lenhaQuitacao'],'relvendas'],['#/lenhaPagForma','moeda','Pagamentos por forma (PIX, cheque, combustível…)',['lenhaPagForma'],'relvendas'],
    ['#/clRel/acertos','ctlBalanca','Acertos financeiros (histórico)',[],'clRel'],['#/relvendas','grafico','Todos os relatórios',['relvendas'],'relvendas']]},
   {g:'Cadastros',it:[['#/fornecedores','predio','Fornecedores',['fornecedores'],'fornecedores'],['#/locais','mapa','Fornos',['locais'],'locais'],['#/produtos','livro',S.prodTit,['produtos'],'produtos'],['#/maoLenha','pessoas','Mão de obra',['maoLenha'],'maoLenha']]}];
  if(cb&&TELAS_V.combFoto)G[0].it.splice(7,0,['#/combFoto','camera','Lançar por foto (ficha do dia)',['combFoto'],'consumos',1]);
@@ -41983,7 +42014,7 @@ function gruposMenu(s){
  return !cb&&window.LENHA_SIMPLES_V287&&LENHA_SIMPLES_V287.ligado()?LENHA_SIMPLES_V287.menu(R):R;
 }
 const FIXOS={combustivel:['Início','Reabastecimento do barro','Compra de combustível do barro','Consumo de combustível do barro','Central de lançamentos','Despesas de entrega','Movimentações','Abastecimentos','Estoque','Estoque central de diesel','Programações','Revisões e manutenção','Pneus'],   /* V177: despesas de entrega */   /* V157: revisões da frota */
- lenha:['Início','Pagar fornecedor','Central de lançamentos','Movimentações','Consumo nos fornos','Estoque de lenha','Acerto de lenha','Contas a pagar','Pagar fornecedor com produto','Pagamentos por forma (PIX, cheque, combustível…)','Contas a pagar da lenha: saldos e pagamentos','Controle de pagamentos e quitação']};   /* V185 */   /* V151: Movimentações = o setor inteiro (#/movCombustivel, #/movLenha) */
+ lenha:['Início','Pagar fornecedor','Central de lançamentos','Movimentações','Consumo nos fornos','Estoque de lenha','Acerto de lenha','Contas a pagar','Pagar fornecedor com produto','Pagamentos por forma (PIX, cheque, combustível…)','SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES','Controle de pagamentos e quitação']};   /* V185 */   /* V151: Movimentações = o setor inteiro (#/movCombustivel, #/movLenha) */
 /* V185: atalhos do Setor da Lenha que abrem direto os dois relatórios dos fornecedores */
 try{Object.assign(PERM,{lenhaPagForma:PERM.relvendas,lenhaSaldoForn:PERM.relvendas,lenhaQuitacao:PERM.relvendas});['lenhaPagForma','lenhaSaldoForn','lenhaQuitacao'].forEach(r=>{if(!ROTAS_SETOR.includes(r))ROTAS_SETOR.push(r)})}catch(e){console.warn('V185 rotas',e)}
 [['lenhaPagForma','rc_lenha_pag','mes'],['lenhaSaldoForn','rc_lenha_saldo','tudo'],['lenhaQuitacao','rc_lenha_quit','mes']].forEach(([rt,id,rp])=>{TELAS_V[rt]=el=>{try{if(typeof marcarSetor==='function')marcarSetor('lenha')}catch(e){}
@@ -54597,7 +54628,7 @@ function extratoDe(cta){
  const ev=[];const E=(o)=>ev.push(o);
  cta.ents.forEach(e=>E({d:e.data,ts:e.c.criadoEm||'',k:'ent',txt:'Entrega nº '+fNumV(e.numero)+(e.qtdTxt?' · '+e.qtdTxt:'')+(e.preco!=null?' × '+fMoeda(e.preco)+(e.un?'/'+unCurta(e.un):''):''),deb:e.bruto,href:'#/compra/'+e.id,qtd:e.qtd,un:unCurta(e.un),qtdTxt:e.qtdTxt,rot:'Lenha · entrega nº '+fNumV(e.numero)}));
  cta.tits.forEach(x=>E({d:x.data,ts:x.t.criadoEm||'',k:'tit',txt:(x.desc||'Compromisso')+(x.numero?' (compromisso nº '+x.numero+')':''),deb:x.bruto,rot:(x.desc||'Compromisso')+(x.numero?' · nº '+x.numero:'')}));
- cta.creds.forEach(cr=>E({d:cr.data,ts:cr.em||'',k:'comb',txt:cr.prodPag?'Pago com produto · '+(cr.qtd?fQtd(cr.qtd)+' '+cr.un+' de ':'')+cr.prod:'Combustível '+(cr.man?'lançado à mão ('+cr.origem+')':'na bomba da cerâmica')+(cr.qtd?' · '+fQtd(cr.qtd)+' '+cr.un+(cr.prod?' de '+cr.prod:''):''),cred:r2(cr.valor),
+ cta.creds.forEach(cr=>E({d:cr.data,ts:cr.em||'',k:'comb',txt:cr.prodPag?'Pago com produto · '+(cr.qtd?fQtd(cr.qtd)+' '+cr.un+' de ':'')+cr.prod:'Combustível '+(cr.man?'lançado à mão ('+cr.origem+')':'na bomba da cerâmica')+(cr.qtd?' · '+fQtd(cr.qtd)+' '+cr.un+(cr.prod?' de '+cr.prod:''):''),cred:r2(cr.valor),cr,
   rot:[cr.prodPag?'Produto':'Combustível',cr.prod||'',cr.qtd?fQtd(cr.qtd)+' '+(cr.un||''):'',cr.prodPag?'':cr.man?'lançado à mão'+(cr.origem?' ('+cr.origem+')':''):'bomba'].filter(Boolean).join(' · ')}));
  cta.ents.forEach(e=>{(e.c.pagamentos||[]).filter(p=>!p.estornado&&ehCombV62(p)).forEach(p=>E({d:p.data,ts:p.em||'',k:'comb',txt:'Pago com combustível (entrega nº '+fNumV(e.numero)+')',cred:r2(p.valor),
    rot:['Combustível',(PROD(p.produtoId)||{}).nome||'',+p.quantidade>0?fQtd(p.quantidade)+' '+(p.unidade||'L'):''].filter(Boolean).join(' · ')}));
@@ -76828,9 +76859,9 @@ const ligado=()=>{try{return !(typeof CFG!=='undefined'&&CFG&&CFG.lenhaCompleta=
 const G=[
  ['Lançar',[['#/lenhaLancar','Chegou lenha'],['#/consumos/novo','Queimou lenha'],['#/lenhaLevar','Levar para a fábrica'],['#/lenhaPagar','Pagar fornecedor'],['#/clComb','Fornecedor levou combustível, bota ou EPI']]],
  ['Consultar',[['#/setor-lenha','Início'],['#/pagar','Contas a pagar'],['#/compras','Compras'],['#/consumos','Consumo nos fornos'],['#/estoque','Estoque de lenha']]],
- ['Relatórios',[['#/lenhaMetragem','Relatório do mês por fornecedor'],['#/lenhaSaldoForn','Saldo e extrato dos fornecedores'],['#/lenhaPagForma','Pagamentos por forma'],['#/relvendas','Relatórios']]]];
+ ['Relatórios',[['#/lenhaMetragem','METRAGEM E VALOR TOTAL POR FORNECEDOR'],['#/lenhaSaldoForn','SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES'],['#/lenhaPagForma','Pagamentos por forma'],['#/relvendas','Relatórios']]]];
 const NOMES={'#/produtos':'Cadastro da lenha (item do estoque)','#/lenhaClasses':'Tipos de lenha (grossa, fina, sarrafo…)','#/compra/nova':'Compra completa (frete e desconto)','#/clAPagar':'Valores a pagar, com acerto e descontos'};
-const FIXOS=['Início','Chegou lenha','Queimou lenha','Levar para a fábrica','Pagar fornecedor','Fornecedor levou combustível, bota ou EPI','Contas a pagar','Compras','Consumo nos fornos','Estoque de lenha','Relatório do mês por fornecedor','Saldo e extrato dos fornecedores','Pagamentos por forma','Relatórios'];
+const FIXOS=['Início','Chegou lenha','Queimou lenha','Levar para a fábrica','Pagar fornecedor','Fornecedor levou combustível, bota ou EPI','Contas a pagar','Compras','Consumo nos fornos','Estoque de lenha','METRAGEM E VALOR TOTAL POR FORNECEDOR','SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES','Pagamentos por forma','Relatórios'];
 const MAIS='Mais funções';
 function menu(R){
  const todos=R.flatMap(g=>g.it);const usa=new Set();
@@ -76839,13 +76870,13 @@ function menu(R){
  if(resto.length)out.push({g:MAIS,it:resto});
  return out}
 /* ---------- relatórios ---------- */
-const REL=[['rc_lenha_saldo','Saldo e extrato dos fornecedores'],['rc_lenha_m3','Metros, preço e valor por mês'],['rc_lenha_pag','Pagamentos por forma'],['rc_fornecedores','Compras por fornecedor'],['rc_local','Consumo e custo por forno'],['rx_mov','Movimentações de estoque']];
-const EM_ABERTO=['rc_pagar','rc_vencidas'];
+const REL=[['rc_lenha_m3','METRAGEM E VALOR TOTAL POR FORNECEDOR'],['rc_lenha_saldo','SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES'],['rc_lenha_pag','Pagamentos por forma'],['rc_fornecedores','Compras por fornecedor'],['rc_local','Consumo e custo por forno'],['rx_mov','Movimentações de estoque']];
+const EM_ABERTO=['rc_pagar','rc_vencidas','rc_lenha_saldo'];
 function antesRel(U){
- if(!U.id&&ligado())U.id=REL[0][0];
+ if(!U.id&&ligado())U.id='rc_lenha_saldo';
  if(U._v287===U.id)return;
  if(EM_ABERTO.includes(U.id)&&U.rapido==='mes'){U.rapido='tudo';U.ini='';U.fim='';U._v287m=true}
- else if(U._v287m&&!EM_ABERTO.includes(U.id)){U._v287m=false;if(U.rapido==='tudo'&&U.id!=='rc_lenha_saldo'){U.rapido='mes';U.ini=hoje().slice(0,8)+'01';U.fim=hoje()}}
+ else if(U._v287m&&!EM_ABERTO.includes(U.id)){U._v287m=false;if(U.rapido==='tudo'){U.rapido='mes';U.ini=hoje().slice(0,8)+'01';U.fim=hoje()}}
  U._v287=U.id}
 function arrumarRel(c){
  if(!ligado())return;const L=c.querySelector('.rel-itens');if(!L||L.querySelector('.ls287-mais'))return;
@@ -76932,7 +76963,13 @@ const pm=o=>o.q?r2(o.v/o.q):0;                                   /* preço unit�
 const precos=o=>Object.entries(o.p).map(([p,q])=>({p:+p,q})).sort((a,b)=>b.q-a.q);
 const varios=o=>Object.keys(o.p).length>1||('0' in o.p);
 const txtPrecos=o=>precos(o).map(x=>m3(x.q)+(x.p?' a '+fMoeda(x.p):' sem preço')).join(' · ');
+/* V290: nome e conteúdo pedidos pelo dono (METRAGEM E VALOR TOTAL POR FORNECEDOR): mês, ano e fornecedor à escolha, e cada carga com metragem e valor por m³. */
 /* {forn:[{id,nome,mes:{'2026-01':{q,v,n,p}},q,v,n,p}],mes:{...},q,v,n} das entregas entre de e ate */
+/* cada carga (entrada de lenha) do período, na ordem da data */
+function cargas(de,ate,fid){const L=[];
+ DATA.compras.forEach(v=>{if(v.setor!==LS||cancV(v)||(v.fornecedorId||'')!==fid)return;const d=String(v.data||'');if(d<de||d>ate)return;
+  (v.itens||[]).filter(i=>String(i.unidade||'').trim()==='m³'&&+i.qtd>0).forEach(i=>L.push({id:v.id,num:v.numero,data:d,q:+i.qtd,p:r2(i.preco),v:i.total!=null?r2(i.total):r2(+i.qtd*(+i.preco||0))}))});
+ return L.sort((a,b)=>a.data.localeCompare(b.data)||(+a.num||0)-(+b.num||0))}
 function somar(de,ate,fid){
  const F={},M={},T=novo();
  DATA.compras.forEach(v=>{if(v.setor!==LS||cancV(v))return;const d=String(v.data||'');if((de&&d<de)||(ate&&d>ate)||(fid&&v.fornecedorId!==fid))return;
@@ -76941,29 +76978,31 @@ function somar(de,ate,fid){
   for(const o of [f.mes[m]||(f.mes[m]=novo()),M[m]||(M[m]=novo()),f,T]){o.n++;its.forEach(i=>{const q=+i.qtd,p=r2(i.preco);o.q=r3(o.q+q);o.v=r2(o.v+(i.total!=null?+i.total:q*p));o.p[p]=r3((o.p[p]||0)+q)})}});
  return{forn:Object.values(F).sort((a,b)=>b.v-a.v||b.q-a.q||a.nome.localeCompare(b.nome,'pt-BR')),mes:M,...T}}
 const NOTA='Metros medidos em cada entrega × preço combinado, pela data da entrega. Quando houve mais de um preço, o preço unitário é a média (valor ÷ metros). Entregas canceladas e saldos anteriores não entram.';
-const COLS=[{k:'forn',l:'Fornecedor'},{k:'q',l:'Metros (m³)',t:'num'},{k:'p',l:'Preço unitário',t:'moeda',semTotal:1},{k:'v',l:'Valor total',t:'moeda'},{k:'n',l:'Entregas',t:'num'},{k:'obs',l:'Preços do mês'}];
+const COLS=[{k:'forn',l:'Fornecedor'},{k:'q',l:'Metros (m³)',t:'num'},{k:'p',l:'Preço unitário',t:'moeda',semTotal:1},{k:'v',l:'Valor total',t:'moeda'},{k:'n',l:'Cargas',t:'num'},{k:'obs',l:'Preços do mês'}];
 const lin=(nome,o)=>({forn:nome,n:o.n,q:o.q,p:pm(o),v:o.v,obs:varios(o)?txtPrecos(o):''});
-const doMes=(S,m)=>S.forn.filter(f=>f.mes[m]).map(f=>({nome:f.nome,...f.mes[m]})).sort((a,b)=>b.v-a.v||b.q-a.q);
-RELS_V.push({id:'rc_lenha_m3',modo:'consumo',porMes:1,n:'Lenha por mês e fornecedor: metros, preço e valor',m:'relvendas',f:[...FV,'fornecedor'],s:U=>U.setor===LS,
+const doMes=(S,m)=>S.forn.filter(f=>f.mes[m]).map(f=>({nome:f.nome,id:f.id,...f.mes[m]})).sort((a,b)=>b.v-a.v||b.q-a.q);
+RELS_V.push({id:'rc_lenha_m3',modo:'consumo',porMes:1,n:'METRAGEM E VALOR TOTAL POR FORNECEDOR',m:'relvendas',f:[...FV,'fornecedor'],s:U=>U.setor===LS,
  b:U=>{const S=somar(U.ini,U.fim,U.fornecedor);const ms=Object.keys(S.mes).sort();
   return{cols:[{k:'mes',l:'Mês'},...COLS],rows:ms.flatMap(m=>doMes(S,m).map(x=>({mes:mesLongo(m),...lin(x.nome,x)}))),total:S.n?{n:S.n,q:S.q,p:pm(S),v:S.v,obs:''}:false,
    extras:ms.length>1?[{titulo:'Total de cada mês',cols:[{k:'mes',l:'Mês'},...COLS.filter(c=>c.k!=='forn'&&c.k!=='obs')],rows:ms.map(m=>({mes:mesLongo(m),...lin('',S.mes[m])})),total:{n:S.n,q:S.q,p:pm(S),v:S.v}}]:[],nota:NOTA}}});
 REL_GRUPO_LENHA.rc_lenha_m3='Compras e recebimento';
 PERM[RT]=PERM.relvendas;if(!ROTAS_SETOR.includes(RT))ROTAS_SETOR.push(RT);
-const EST={ano:'',mes:'',ver:'v'};
-const plE=n=>n+(n===1?' entrega':' entregas');
+const EST={ano:'',mes:'',ver:'v',forn:''};
+const plE=n=>n+(n===1?' carga':' cargas');
+const tabCargas=C=>`<details class="lm-cg" open><summary>Metragem por carga</summary><table><thead><tr><th>Data</th><th>Carga</th><th class="num">Metros</th><th class="num">Por m³</th><th class="num">Valor</th></tr></thead><tbody>${C.map(x=>`<tr><td>${esc(fData(x.data).slice(0,5))}</td><td><a href="#/compra/${esc(x.id)}">nº ${esc(String(x.num||'—'))}</a></td><td class="num">${esc(fNum(x.q,2))}</td><td class="num">${x.p?esc(fNum(x.p,2)):'sem preço'}</td><td class="num">${esc(fNum(x.v,2))}</td></tr>`).join('')}</tbody></table></details>`;
 const topo=(rot,o,nf)=>`<div class="lm-t"><span>${esc(rot)}</span><div><b>${esc(m3(o.q))}</b><small>total em metros</small></div><div><b>${esc(fMoeda(o.v))}</b><small>total em dinheiro</small></div><p>${plE(o.n)}${nf?' · '+nf+(nf===1?' fornecedor':' fornecedores'):''}${o.q?' · preço médio '+esc(fMoeda(pm(o)))+' por m³':''}</p></div>`;
-const linhas=L=>L.map(x=>`<div class="lm-l"><h4>${esc(x.nome)}<small>${plE(x.n)}</small></h4><dl><div><dt>Metros</dt><dd>${esc(m3(x.q))}</dd></div><div><dt>${varios(x)?'Preço médio':'Preço por m³'}</dt><dd>${x.v?esc(fMoeda(pm(x))):'sem preço'}</dd></div><div class="lm-v"><dt>Valor total</dt><dd>${esc(fMoeda(x.v))}</dd></div></dl>${varios(x)?`<p>${esc(txtPrecos(x))}</p>`:''}</div>`).join('');
+const linhas=L=>L.map(x=>`<div class="lm-l"><h4>${esc(x.nome)}<small>${plE(x.n)}</small></h4><dl><div><dt>Metros</dt><dd>${esc(m3(x.q))}</dd></div><div><dt>${varios(x)?'Preço médio':'Preço por m³'}</dt><dd>${x.v?esc(fMoeda(pm(x))):'sem preço'}</dd></div><div class="lm-v"><dt>Valor total</dt><dd>${esc(fMoeda(x.v))}</dd></div></dl>${varios(x)?`<p>${esc(txtPrecos(x))}</p>`:''}${x.cg?tabCargas(x.cg):''}</div>`).join('');
 function tela(c){
  const anos=[...new Set([hoje().slice(0,4),...DATA.compras.filter(v=>v.setor===LS&&v.data).map(v=>String(v.data).slice(0,4))])].sort().reverse();
  if(!anos.includes(EST.ano)){EST.ano=hoje().slice(0,4);EST.mes=hoje().slice(5,7)}
- const S=somar(EST.ano+'-01-01',EST.ano+'-12-31');const ms=Object.keys(S.mes).sort();const m=EST.mes?EST.ano+'-'+EST.mes:'';
- const L=m?doMes(S,m):S.forn;const tt=m?(S.mes[m]||novo()):S;const din=EST.ver==='v';const cel=o=>o?esc(din?fNum(o.v,2):fNum(o.q,2)):'—';
- c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('grafico')}</span><div><h1>Relatório do mês por fornecedor</h1><p>Quantos metros de lenha cada um trouxe, o preço por m³ e o valor total.</p></div></div>
+ const S0=somar(EST.ano+'-01-01',EST.ano+'-12-31');if(EST.forn&&!S0.forn.some(f=>f.id===EST.forn))EST.forn='';const S=EST.forn?somar(EST.ano+'-01-01',EST.ano+'-12-31',EST.forn):S0;const ms=Object.keys(S.mes).sort();const m=EST.mes?EST.ano+'-'+EST.mes:'';
+ const L=(m?doMes(S,m):S.forn).map(x=>({...x,cg:cargas(m?m+'-01':EST.ano+'-01-01',m?m+'-31':EST.ano+'-12-31',x.id)}));const semP=L.reduce((n,x)=>n+x.cg.filter(z=>!z.p).length,0);const tt=m?(S.mes[m]||novo()):S;const din=EST.ver==='v';const cel=o=>o?esc(din?fNum(o.v,2):fNum(o.q,2)):'—';
+ c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('grafico')}</span><div><h1>METRAGEM E VALOR TOTAL POR FORNECEDOR</h1><p>Lenha recebida no mês: cargas, metragem, valor por m³ e valor total de cada fornecedor.</p></div></div>
    <div class="acoes"><button type="button" class="btn pri" data-lm-pdf>${ic('baixar')}PDF ${m?'de '+esc(MS[+EST.mes-1])+'/'+EST.ano.slice(2):'de '+EST.ano}</button><button type="button" class="btn" data-lm-exp>Ver, Excel e ano ▾</button></div></div>
   <div class="lm-f"><label>Ano <select data-lm-ano>${anos.map(a=>`<option${a===EST.ano?' selected':''}>${a}</option>`).join('')}</select></label>
+   <label>Fornecedor <select data-lm-forn><option value="">Todos os fornecedores</option>${S0.forn.slice().sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')).map(f=>`<option value="${esc(f.id)}"${f.id===EST.forn?' selected':''}>${esc(f.nome)}</option>`).join('')}</select></label>
    <div class="lm-m" role="group" aria-label="Mês">${[['','Ano todo'],...MS.map((n,i)=>[String(i+1).padStart(2,'0'),n])].map(([k,n])=>`<button type="button" data-lm-m="${k}" aria-pressed="${k===EST.mes}" class="${k===EST.mes?'on':''}"${k&&!S.mes[EST.ano+'-'+k]?' data-vz':''}>${n}</button>`).join('')}</div></div>
-  <div class="painel lm-p">${topo(m?mesLongo(m):'Ano de '+EST.ano,tt,L.length)}${L.length?linhas(L):'<div class="ex-vazio">Nenhuma entrega de lenha neste mês.</div>'}</div>
+  <div class="painel lm-p">${topo(m?mesLongo(m):'Ano de '+EST.ano,tt,L.length)}${L.length?linhas(L):'<div class="ex-vazio">Nenhuma entrada de lenha registrada neste período.</div>'}${semP?`<p class="lm-av">${semP===1?'1 carga está':semP+' cargas estão'} sem preço no lançamento: entra na metragem, mas não no valor.</p>`:''}</div>
   ${ms.length?`<div class="lm-g"><h3 class="grupo-t">Todos os meses de ${EST.ano}</h3><div class="lm-s" role="group" aria-label="Mostrar"><button type="button" data-lm-v="v" aria-pressed="${din}" class="${din?'on':''}">Em dinheiro (R$)</button><button type="button" data-lm-v="q" aria-pressed="${!din}" class="${din?'':'on'}">Em metros (m³)</button></div></div>
   <div class="painel lm-r" tabindex="0" role="region" aria-label="Mês a mês"><table class="lm-tb"><thead><tr><th>Fornecedor</th>${ms.map(x=>`<th class="num">${MS[+x.slice(5)-1]}</th>`).join('')}<th class="num">Total</th></tr></thead>
    <tbody>${S.forn.map(f=>`<tr><th scope="row">${esc(f.nome)}</th>${ms.map(x=>`<td class="num${f.mes[x]?'':' lm-0'}">${cel(f.mes[x])}</td>`).join('')}<td class="num"><b>${cel(f)}</b></td></tr>`).join('')}</tbody>
@@ -76971,11 +77010,13 @@ function tela(c){
   <p class="ajuda" style="margin-top:10px">${NOTA}</p>`;
  c.querySelector('[data-lm-ano]').onchange=e=>{EST.ano=e.target.value;tela(c)};
  c.querySelectorAll('[data-lm-m]').forEach(b=>b.onclick=()=>{EST.mes=b.dataset.lmM;tela(c)});
+ c.querySelector('[data-lm-forn]').onchange=e=>{EST.forn=e.target.value;tela(c)};
  c.querySelectorAll('[data-lm-v]').forEach(b=>b.onclick=()=>{EST.ver=b.dataset.lmV;tela(c)});
  const on=c.querySelector('.lm-m .on');if(on)on.parentNode.scrollLeft=Math.max(0,on.offsetLeft-on.parentNode.offsetLeft-90);
  const doc=f=>{const com=L.some(varios);const cols=COLS.filter(k=>k.k!=='obs'||com);
-  exportar(f,'Lenha_por_fornecedor_'+(m||EST.ano),cols,[...L.map(x=>lin(x.nome,x)),{...lin('Total',tt),p:'',obs:''}],'Lenha por fornecedor · '+(m?mesLongo(m):EST.ano))};
- const ano=f=>exportar(f,'Lenha_mes_a_mes_'+EST.ano,[{k:'mes',l:'Mês'},...COLS.filter(k=>k.k!=='obs')],[...ms.flatMap(x=>[...doMes(S,x).map(y=>({mes:mesLongo(x),...lin(y.nome,y)})),{mes:'Total de '+mesLongo(x),...lin('',S.mes[x])}]),{mes:'Total de '+EST.ano,...lin('',S),p:''}],'Lenha por fornecedor, mês a mês · '+EST.ano);
+  exportar(f,'Metragem_e_valor_total_por_fornecedor_'+(m||EST.ano),cols,[...L.map(x=>lin(x.nome,x)),{...lin('Total geral',tt),p:'',obs:''}],'METRAGEM E VALOR TOTAL POR FORNECEDOR · '+(m?mesLongo(m):EST.ano),
+   {filtros:(m?'Mês: '+mesLongo(m):'Ano: '+EST.ano)+' · Fornecedor: '+(EST.forn&&L[0]?L[0].nome:'todos'),extras:[{titulo:'Metragem por carga',total:true,cols:[{k:'forn',l:'Fornecedor'},{k:'data',l:'Data',t:'data'},{k:'num',l:'Carga nº'},{k:'q',l:'Metros (m³)',t:'num'},{k:'p',l:'Valor por m³',t:'moeda',semTotal:1},{k:'v',l:'Valor total',t:'moeda'}],rows:L.flatMap(x=>x.cg.map(z=>({forn:x.nome,data:z.data,num:String(z.num||'—'),q:z.q,p:z.p||'',v:z.v})))}]})};
+ const ano=f=>exportar(f,'Lenha_mes_a_mes_'+EST.ano,[{k:'mes',l:'Mês'},...COLS.filter(k=>k.k!=='obs')],[...ms.flatMap(x=>[...doMes(S,x).map(y=>({mes:mesLongo(x),...lin(y.nome,y)})),{mes:'Total de '+mesLongo(x),...lin('',S.mes[x])}]),{mes:'Total de '+EST.ano,...lin('',S),p:''}],'METRAGEM E VALOR TOTAL POR FORNECEDOR · '+EST.ano+', mês a mês');
  c.querySelector('[data-lm-pdf]').onclick=()=>doc('pdf');
  const ex=c.querySelector('[data-lm-exp]');ex.onclick=()=>abrirMenuMais(ex,[{l:'Visualizar na tela',fn:()=>doc('ver')},{l:'Excel '+(m?'de '+mesLongo(m):'de '+EST.ano),fn:()=>doc('xlsx')},{l:'PDF do ano, mês a mês',fn:()=>ano('pdf')},{l:'Excel do ano, mês a mês',fn:()=>ano('xlsx')}])}
 TELAS_V[RT]=el=>{if(typeof marcarSetor==='function')marcarSetor(LS);SV=LS;shellV(el,RT,c=>{if(!APP.carregado){carregandoV(c);return}tela(c)},{setor:LS})};
@@ -76985,11 +77026,11 @@ TELAS_V[RT]=el=>{if(typeof marcarSetor==='function')marcarSetor(LS);SV=LS;shellV
   const h=`<div class="bloco lm-ini"><h3>Lenha de ${esc(mesLongo(m))}, por fornecedor<a href="#/${RT}">Ver relatório</a></h3><div class="lm-c">${topo('Total do mês',S,S.forn.length)}${S.forn.length?linhas(S.forn):'<div class="ex-vazio">Nenhuma entrega neste mês.</div>'}</div></div>`;
   const t=c.querySelector('.ls287-topo'),hr=c.querySelector(':scope>.hero');if(t)t.insertAdjacentHTML('afterbegin',h);else if(hr)hr.insertAdjacentHTML('afterend',h);
   const a=c.querySelector('.lm-ini a');if(a)a.addEventListener('click',()=>{EST.ano=m.slice(0,4);EST.mes=m.slice(5)})}catch(e){console.warn('V288 início',e)}}}
-window.LENHA_M3_V288=Object.freeze({somar,precoMedio:pm,txtPrecos});
+window.LENHA_M3_V288=Object.freeze({somar,cargas,precoMedio:pm,txtPrecos});
 })();
 </script>
 <style id="v288-lenha-metragem-estilos">
-.lm-f{display:flex;gap:12px;align-items:center;margin-bottom:12px}.lm-f label{display:flex;gap:8px;align-items:center;font-size:14px;flex:none}.lm-f select{min-height:42px;width:auto}
+.lm-f{display:flex;gap:12px;align-items:center;margin-bottom:12px}.lm-f label{display:flex;gap:8px;align-items:center;font-size:14px;flex:none}.lm-f select{min-height:42px;width:auto;max-width:100%}.lm-f{flex-wrap:wrap}.lm-f>.lm-m{max-width:100%}
 .lm-m{display:flex;gap:6px;overflow-x:auto;padding:4px 0;min-width:0;scrollbar-width:none}
 .lm-m button{flex:none;min-height:42px;padding:0 14px;border:1px solid var(--linha);border-radius:21px;background:var(--branco,#fff);color:var(--tinta);font:inherit;font-size:14px;cursor:pointer}
 .lm-m button[data-vz]{opacity:.5}.lm-m button.on{background:#c8141f;border-color:#c8141f;color:#fff;font-weight:600;opacity:1}
@@ -76999,6 +77040,8 @@ window.LENHA_M3_V288=Object.freeze({somar,precoMedio:pm,txtPrecos});
 .lm-l{padding:13px 0;border-bottom:1px solid var(--linha);display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,2.4fr);gap:4px 16px;align-items:center}.lm-l:last-child{border-bottom:0}
 .lm-l h4{margin:0;font-size:15.5px;font-weight:700}.lm-l h4 small{display:block;font-weight:400;font-size:12.5px;color:var(--suave);margin-top:2px}
 .lm-l dl{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.lm-l dl>div{text-align:right}.lm-l dt{font-size:12px;color:var(--suave)}.lm-l dd{margin:2px 0 0;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}.lm-l .lm-v dd{font-weight:700}
+.lm-cg{grid-column:1/-1;margin-top:6px}.lm-cg summary{cursor:pointer;font-size:13px;color:var(--suave);min-height:32px;display:flex;align-items:center}.lm-cg summary::before{content:"▸";margin-right:6px}.lm-cg[open] summary::before{content:"▾"}
+.lm-cg table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}.lm-cg th,.lm-cg td{padding:6px 4px;border-top:1px solid var(--linha);text-align:left;white-space:nowrap}.lm-cg th{font-size:12px;font-weight:600;color:var(--suave);border-top:0}.lm-cg .num{text-align:right}.lm-av{margin:10px 0 0;font-size:13px;color:var(--at,#8a5a00)}
 .lm-l>p{grid-column:1/-1;margin:2px 0 0;font-size:12.5px;color:var(--suave);text-align:right}
 .lm-g{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;margin:18px 0 8px}.lm-g .grupo-t{margin:0;flex:1 1 200px}
 .lm-s{display:flex;gap:6px}.lm-s button{min-height:42px;padding:0 14px;border:1px solid var(--linha);border-radius:21px;background:var(--branco,#fff);color:var(--tinta);font:inherit;font-size:13.5px;cursor:pointer}.lm-s button.on{background:#c8141f;border-color:#c8141f;color:#fff;font-weight:600}
@@ -77007,7 +77050,7 @@ window.LENHA_M3_V288=Object.freeze({somar,precoMedio:pm,txtPrecos});
 .lm-tb thead th{font-size:12.5px;color:var(--suave);font-weight:600}.lm-tb tbody th{font-weight:600}.lm-tb th:first-child{position:sticky!important;left:0;background:var(--branco,#fff) linear-gradient(var(--branco,#fff),var(--branco,#fff))!important;z-index:2;box-shadow:1px 0 0 var(--linha)}
 .lm-tb tfoot th,.lm-tb tfoot td{font-weight:700;border-bottom:0}
 .ls287-topo>.lm-ini{grid-column:1/-1}
-@media(max-width:700px){.lm-t{grid-template-columns:1fr 1fr;gap:4px 12px}.lm-t b{font-size:clamp(16px,5vw,21px)}.lm-l{grid-template-columns:minmax(0,1fr)}.lm-l h4{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.lm-l dl{gap:6px}.lm-l dl>div{text-align:left}.lm-l dl>.lm-v{text-align:right}.lm-l dd{font-size:clamp(13px,3.7vw,15px)}.lm-l>p{text-align:left}.lm-p,.lm-c{padding-left:14px;padding-right:14px}.lm-f{flex-direction:column;align-items:stretch;gap:6px}.lm-tb th:first-child{max-width:118px;white-space:normal;font-size:12.5px}}
+@media(max-width:700px){.lm-t{grid-template-columns:1fr 1fr;gap:4px 12px}.lm-t b{font-size:clamp(16px,5vw,21px)}.lm-l{grid-template-columns:minmax(0,1fr)}.lm-l h4{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.lm-l dl{gap:6px}.lm-l dl>div{text-align:left}.lm-l dl>.lm-v{text-align:right}.lm-l dd{font-size:clamp(13px,3.7vw,15px)}.lm-l>p{text-align:left}.lm-p,.lm-c{padding-left:14px;padding-right:14px}.lm-f{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px}.lm-tb th:first-child{max-width:118px;white-space:normal;font-size:12.5px}}
 </style>
 </body>
 </html>

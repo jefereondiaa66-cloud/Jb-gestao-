@@ -789,7 +789,7 @@ teste('lenha', 'V287: Lenha mais simples: só arruma o que aparece primeiro, nã
   const app = ler('app/jb-gestao.html'); const i = app.indexOf('<script id="v287-lenha-simples">'); assert.ok(i > 0, 'bloco'); const b = app.slice(i, app.indexOf('</script>', i));
   assert.ok(b.includes('CFG.lenhaCompleta===true') && b.includes('Voltar à tela completa da Lenha'), 'chave para voltar');
   assert.ok(!/gravar\(|apagar\(|\.delete\(|finVenda|custoMedio/.test(b), 'não grava lançamento nem recalcula');
-  assert.ok(b.includes("const EM_ABERTO=['rc_pagar','rc_vencidas'];"), 'contas em aberto sem corte de período');
+  assert.ok(b.includes("const EM_ABERTO=['rc_pagar','rc_vencidas','rc_lenha_saldo'];"), 'contas em aberto sem corte de período');
 });
 teste('lenha', 'V175: início da Lenha mostra em “Contas a pagar” o total de cada fornecedor (um por linha, mesmos números do Ver contas, só leitura; Combustível sem mudança)', () => {
   const app = ler('app/jb-gestao.html');
