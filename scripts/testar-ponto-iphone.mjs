@@ -51,6 +51,12 @@ try {
     if (r === 0) { console.log('   ver:', JSON.stringify(await page.evaluate(async () => { const v = document.querySelector('.pz video'), a = []; for (let i = 0; i < 4; i++) { const t = performance.now(); await JB_PONTO.ver(v); a.push(Math.round(performance.now() - t)); } return a; })), 'ms'); }
     await page.evaluate(() => { window.__cam.rosto = 'vazio'; }); await page.waitForTimeout(6000);
   }
+  /* V278: o selo do Netlify não cobre nada da tela do ponto */
+  const selo = await page.evaluate(async () => { const i = document.createElement('iframe'); i.id = 'nl-badge-frame'; i.style.cssText = 'position:fixed;right:0;bottom:0;width:200px;height:74px;border:0;z-index:2147483647';
+    i.srcdoc = '<body style="margin:0"><div style="position:absolute;left:8px;bottom:18px;width:174px;height:38px;border-radius:20px;background:#0d2b35;color:#fff;font:14px/38px sans-serif;text-align:center">Powered by Netlify</div>'; document.body.appendChild(i); await new Promise((r) => setTimeout(r, 600));
+    const topo = i.getBoundingClientRect().bottom - 18 - 38, z = document.querySelector('.pz').getBoundingClientRect(); return { topo, pe: z.bottom, bts: Array.from(document.querySelectorAll('.pz button')).filter((b) => b.offsetWidth).map((b) => b.getBoundingClientRect().bottom) }; });
+  ok(selo.pe <= selo.topo && selo.bts.every((b) => b <= selo.topo), 'o selo do Netlify fica abaixo da tela do ponto, sem cobrir nada (tela até ' + selo.pe + ', selo a partir de ' + selo.topo + ')');
+  await page.screenshot({ path: join(TELAS, 'iphone-selo.png') });
   await page.evaluate(() => { window.__cam.rosto = 2; }); await page.waitForTimeout(9000);
   const n = await page.evaluate(() => document.querySelector('.pz').innerText); ok(!/Teste|CONFIRMAR/.test(n), 'quem não tem cadastro não é confundido com ninguém');
   /* condições difíceis */
