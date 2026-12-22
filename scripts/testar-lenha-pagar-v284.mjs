@@ -143,6 +143,11 @@ try {
   /* combustível: a compra aceita acima do saldo; venda não muda */
   const cb = await page.evaluate(async () => { SV = 'combustivel'; const c = DATA.compras.find((x) => x.setor === 'combustivel' && x.total === 300); modalPagamentoV(c); await T.dorme(400); T.v('#mpForma', 'PIX'); T.v('#mpConta48', '__caixa'); T.v('#mpValor', '350,00'); const f = await T.ok('#mpValor'); const z = finVenda(DATA.compras.find((x) => x.id === c.id)); return { f, pago: z.pago, saldo: z.saldo, st: z.status }; });
   ok(cb.f && cb.pago === 350 && cb.saldo === 0 && cb.st === 'Pago', 'combustível: R$ 350 numa compra de R$ 300 também é aceito');
+  /* V286: entrega antiga lançada depois não passa na frente das recentes em "Últimas compras" */
+  await ir('#/setor-lenha');
+  const uc = await page.evaluate(async () => { const v = await T.comprar('lenha', 'f_p', 'p_lenha', 5, 60); const r = DATA.compras.find((x) => x.id === v.id); await salvarOpV(r, { data: addDias(hoje(), -20) }, 'teste', []); await T.sincronizado(); SV = 'lenha'; JBNAV.ir('#/setor-lenha'); await T.dorme(1500);
+    const b = [...document.querySelectorAll('#svCorpo .bloco')].find((x) => /Últimas compras/.test(x.querySelector('h3').textContent)); const L = [...b.querySelectorAll('a[href^="#/compra/"]')].map((x) => x.getAttribute('href')); return { n: L.length, tem: L.includes('#/compra/' + v.id) }; });
+  ok(uc.n === 6 && !uc.tem, `“Últimas compras” segue a data da compra (${JSON.stringify(uc)})`);
   await ir('#/lenhaPagar'); await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(700); await foto('05-computador');
   await page.evaluate(() => { APP.papel = 'estoquista'; renderTela(); }); await page.waitForTimeout(600);
   ok(await page.evaluate(() => !document.querySelector('[data-lpf]') && !CPL_LENHA.podePagar()), 'quem não registra pagamentos continua sem pagar');

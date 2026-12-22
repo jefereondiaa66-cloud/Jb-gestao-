@@ -14,3 +14,6 @@ Pedido do Jeferson: um lugar bem fácil para pagar os fornecedores no Setor da L
 Pedido do Jeferson. A lista de formas termina em “+ Adicionar outra forma…”: abre o cadastro (nome e se sai dinheiro do Caixa ou banco) e a forma já fica
 escolhida; desistir mantém a anterior. Vale em Pagar fornecedor, no pagamento da compra de lenha, em Lançar lenha e na Nova compra da lenha
 (`opNovaFormaV285`, coleção `formasPag` de sempre). Quem cadastra: administrador, gerente e estoquista.
+
+## V286 (22/12/2026): “Últimas compras” pela data
+No início da Lenha e do Combustível, o quadro segue a data da compra (depois o número). Antes, uma entrega antiga lançada depois tirava as recentes da frente.
