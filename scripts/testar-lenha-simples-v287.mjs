@@ -111,12 +111,13 @@ try {
   // V288: metragem de cada fornecedor por mês (só m³; cancelada e saldo anterior fora)
   const mt = await page.evaluate(() => { const L = DATA.compras.filter((v) => v.setor === 'lenha'); const m = mesAtual(); const A = LENHA_M3_V288.somar('', ''); const b = L[0];
     DATA.compras.push({ ...b, id: 'zc', status: 'Cancelada' }, { ...b, id: 'zs', itens: [{ nome: 'Saldo anterior', qtd: 1, unidade: 'un' }] }, { ...b, id: 'zo', setor: 'combustivel' }); const B = LENHA_M3_V288.somar('', ''); DATA.compras = DATA.compras.filter((v) => !['zc', 'zs', 'zo'].includes(v.id));
-    const v = A.forn.find((f) => f.nome === 'VASCO'); return { q: A.q, esp: r3s(L), qb: B.q, n: A.n, meses: Object.keys(v.mes).sort().map((k) => v.mes[k].q).join(), v: v.q, linhas: LENHA_M3_V288.tabela(A).rows.every((r) => Math.abs(Object.entries(r).filter(([k]) => /^\d{4}-/.test(k)).reduce((s, [, x]) => s + (+x || 0), 0) - r.q) < 0.001) };
-    function r3s(xs) { return round3(xs.reduce((s, x) => s + x.itens.reduce((a, i) => a + i.qtd, 0), 0)); } });
-  ok(mt.q === mt.esp && mt.qb === mt.q && mt.n === 5, `metragem: soma as 5 entregas (${mt.q} m³); cancelada, saldo anterior e outro setor fora`);
-  ok(mt.meses === '25.73,55.18' && mt.v === 80.91 && mt.linhas, `VASCO por mês: ${mt.meses} = ${mt.v}`);
+    const v = A.forn.find((f) => f.nome === 'VASCO'); return { q: A.q, esp: round3(L.reduce((s, x) => s + x.itens.reduce((a, i) => a + i.qtd, 0), 0)), qb: B.q, vb: B.v, n: A.n, val: A.v, tot: round2(L.reduce((s, x) => s + x.total, 0)), meses: Object.keys(v.mes).sort().map((k) => v.mes[k].q + '×' + LENHA_M3_V288.precoMedio(v.mes[k]) + '=' + v.mes[k].v).join(), 
+      soma: A.forn.every((f) => Math.abs(Object.values(f.mes).reduce((s, x) => s + x.v, 0) - f.v) < 0.005), mult: LENHA_M3_V288.precoMedio({ q: 100, v: 7000 }) }; });
+  ok(mt.q === mt.esp && mt.qb === mt.q && mt.n === 5, `metros: soma as 5 entregas (${mt.q} m³); cancelada, saldo anterior e outro setor fora`);
+  ok(mt.val === mt.tot && mt.vb === mt.val && mt.soma, `dinheiro: igual ao total das compras (${mt.val})`);
+  ok(mt.meses === '25.73×65=1672.45,55.18×65=3586.7' && mt.mult === 70, 'VASCO por mês (metros × preço = valor): ' + mt.meses);
   await ir('#/lenhaMetragem');
-  ok(await page.evaluate(() => document.querySelectorAll('.lm-l').length === 3 && /109,|103,/.test(document.querySelector('.lm-t b').textContent) && document.querySelectorAll('.lm-tb tbody tr').length === 3 && document.documentElement.scrollWidth <= innerWidth + 1), 'tela da metragem: mês escolhido, tabela do ano, sem estourar o celular');
+  ok(await page.evaluate(() => document.querySelectorAll('.lm-p .lm-l').length === 3 && /R\$/.test(document.querySelectorAll('.lm-p .lm-t b')[1].textContent) && ['Metros', 'Preço por m³', 'Valor total'].every((t) => document.querySelector('.lm-p .lm-l').textContent.includes(t)) && document.querySelectorAll('.lm-tb tbody tr').length === 3 && document.documentElement.scrollWidth <= innerWidth + 1), 'relatório do mês: metros, preço e valor de cada fornecedor, tabela do ano, sem estourar o celular');
   await ir('#/setor-lenha', 2000); ok(await page.evaluate(() => /VASCO/.test((document.querySelector('.lm-ini') || {}).textContent || '')), 'quadro da metragem no início');
   const S = new Set(simples.flatMap((g) => g.r)), C = new Set(completa.flatMap((g) => g.r));
   ok(S.size === C.size && [...C].every((r) => S.has(r)), 'nenhuma função some da tela simples (' + C.size + ')');
