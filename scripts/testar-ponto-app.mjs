@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// V288 · JB Ponto (aplicativo só do ponto facial): a página REAL (dist/ponto.html) num Chromium com câmera simulada e rostos de
+// V290 · JB Ponto (aplicativo só do ponto facial): a página REAL (dist/ponto.html) num Chromium com câmera simulada e rostos de
 // exemplo da face-api, falando com um banco Postgres de verdade (PGlite, na memória) que roda a migração do aplicativo.
 // Nenhum dado real. Uso: npm install --no-save playwright @electric-sql/pglite @vladmandic/face-api@1.7.15 && node scripts/construir.mjs && node scripts/testar-ponto-app.mjs
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';

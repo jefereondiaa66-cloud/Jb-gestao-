@@ -1,5 +1,5 @@
 -- =====================================================================
--- V288 · JB Ponto: aplicativo só do ponto facial (22/12/2026, pedido do dono)
+-- V290 · JB Ponto: aplicativo só do ponto facial (22/12/2026, pedido do dono)
 --
 -- O celular do ponto entra UMA vez com um usuário autorizado e vira um "aparelho ligado": recebe um código secreto
 -- próprio (aqui só fica o hash), que serve apenas para as funções jb_pt_*. Com ele o celular recebe nome, matrícula,

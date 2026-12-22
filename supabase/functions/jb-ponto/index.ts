@@ -1,4 +1,4 @@
-// JB Ponto · guarda a foto da marcação (V288, 22/12/2026)
+// JB Ponto · guarda a foto da marcação (V290, 22/12/2026)
 // Publicar SEM conferência de token (verify_jwt = false): o celular do ponto não tem sessão. O que protege é o código
 // secreto do aparelho (64 letras/números), conferido no banco por jb_srv_pt_foto. Só recebe JPEG pequeno e só guarda:
 // não lê, não lista e não apaga nada. Nenhum segredo fica neste arquivo.

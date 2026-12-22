@@ -1,4 +1,4 @@
-# JB Ponto (V288, 22/12/2026)
+# JB Ponto (V290, 22/12/2026)
 
 Aplicativo só do ponto facial, para instalar em outro celular: `/ponto.html`. Pedido do dono: quem recolhe os pontos usa só isso; o controle fica no Setor Pessoal.
 

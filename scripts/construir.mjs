@@ -55,7 +55,7 @@ export function montarNuvem(app, cabecalho) {
   if (i < 0 || i > 400) throw new Error('app/jb-gestao.html: não achei a linha do viewport no início do <head>');
   return app.slice(0, i + VIEWPORT.length) + cabecalho + app.slice(i + VIEWPORT.length);
 }
-/* V288 · JB Ponto: a página leva o MESMO bloco do ponto facial do programa (estilo e código), sem cópia para manter */
+/* V290 · JB Ponto: a página leva o MESMO bloco do ponto facial do programa (estilo e código), sem cópia para manter */
 export function montarPonto(app, pagina) {
   const um = (re, o) => { const m = app.match(re); if (!m) throw new Error('JB Ponto: não achei ' + o + ' em app/jb-gestao.html'); return m[0]; };
   const css = ['ponto-facial-v126-css', 'ponto-facial-v273-css'].map((id) => um(new RegExp('<style id="' + id + '">[\\s\\S]*?</style>'), id)).join('\n');

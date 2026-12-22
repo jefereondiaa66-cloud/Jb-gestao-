@@ -211,7 +211,7 @@ teste('programa', 'ponto facial (V126/V127): reconhecimento com versão fixa, ca
     assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261115200000_seg_ponto_marcacoes.down.sql')), 'a migração do ponto precisa do arquivo de reversão');
   }
 });
-teste('programa', 'JB Ponto (V288): o aplicativo só do ponto usa o mesmo bloco do programa e só fala com as funções jb_pt_*', () => {
+teste('programa', 'JB Ponto (V290): o aplicativo só do ponto usa o mesmo bloco do programa e só fala com as funções jb_pt_*', () => {
   const pg = ler('nuvem/ponto.html'), app = ler('app/jb-gestao.html'), cheia = montarPonto(app, pg);
   scriptsEmbutidos(cheia, 'ponto.html montado').forEach((s) => compilar(s.codigo, s.nome)); JSON.parse(ler('nuvem/ponto.webmanifest'));
   assert.ok(cheia.includes(/<script id="ponto-facial-v126">[\s\S]*?<\/script>/.exec(app)[0]), 'o bloco do ponto é o do programa, sem cópia');
