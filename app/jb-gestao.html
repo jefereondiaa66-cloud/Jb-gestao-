@@ -47984,7 +47984,8 @@ async function resumo(sal,senha){const t=sal+':'+senha;
  catch(e){let h=2166136261;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return 'f'+(h>>>0).toString(16)}}
 const lerTrava=()=>{try{const t=JSON.parse(localStorage.getItem(CH_TRAVA)||'null');return t&&typeof t==='object'?t:null}catch(e){return null}};
 const guardarTrava=t=>{try{if(t)localStorage.setItem(CH_TRAVA,JSON.stringify(t));else localStorage.removeItem(CH_TRAVA)}catch(e){}};
-async function senhaConfere(s){const c=R.senha||lerTrava();if(!c||!c.sal||!c.hash)return false;return await resumo(c.sal,s)===c.hash}
+async function senhaConfere(s){if(window.JB_PONTO_APP)return JB_PONTO_APP.senha(s);   // V290: no aplicativo JB Ponto a senha é conferida no servidor
+ const c=R.senha||lerTrava();if(!c||!c.sal||!c.hash)return false;return await resumo(c.sal,s)===c.hash}
 async function salvarSenha(s){
  const sal=novoId()+novoId(),d={id:DOC_SENHA,sal,hash:await resumo(sal,s),alteradoEm:new Date().toISOString(),alteradoPor:APP.uid||'local'};
  await contarEscrita(()=>tentar(()=>APP.db.doc(COL+'/'+DOC_SENHA).set(d)));R.senha=d;evento('admin',{acao:'senha',txt:'Senha do ponto criada ou trocada'});return d;
@@ -48080,10 +48081,12 @@ function relogio(){
  if(K.v)K.v.classList.toggle('pz-frente',espelhada());pintarTerminal();
  if(Date.now()-REL.quando>15*60000)medirRelogio();
 }
+/* V290: no aplicativo JB Ponto só vale o rosto; registro sem reconhecimento é do Setor Pessoal */
+const SO_FACIAL=!!window.JB_PONTO_APP;
 function pintarModo(){
  const f=el('#pzFase'),m=el('#pzManual');
  if(f){const t=K.modo==='teste'?'Teste de reconhecimento · nada é registrado':oficial()?'':'Fase de testes · acompanhamento';f.textContent=t;f.hidden=!t}
- if(m)m.hidden=K.modo==='teste';
+ if(m)m.hidden=K.modo==='teste'||SO_FACIAL;
 }
 function telaCheia(){try{const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen){const p=d.requestFullscreen({navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
 function abrirQuiosque(modo,deNovo){
@@ -48203,14 +48206,14 @@ async function confirmarMarcacao(){
   if((e&&e.code==='JB409')||(id&&DATA[COL_M].some(x=>x.id===id&&Math.abs(Date.parse(x.em)-ag.getTime())<120000))){som('aviso');painel('aviso',{titulo:'Já existe uma marcação neste horário.',nome:f?f.nome:'',msg:'Não precisa marcar de novo.'},5000);return}
   som(false);
   if(e&&e.code==='timeout'){painel('erro',{titulo:'Não foi possível registrar. Tente novamente.',nome:f?f.nome:'',msg:'O servidor demorou para responder. Antes de marcar de novo, confirme com a responsável se a marcação entrou.',botoes:[['Fechar']]});return}
-  painel('erro',{titulo:'Não foi possível registrar. Tente novamente.',nome:f?f.nome:'',msg:['Sua marcação ainda não foi registrada.',motivoGravacao(e),'Se não der, use "Registrar sem reconhecimento" com a responsável pelo ponto.'],botoes:[['Tentar de novo']]});
+  painel('erro',{titulo:'Não foi possível registrar. Tente novamente.',nome:f?f.nome:'',msg:['Sua marcação ainda não foi registrada.',motivoGravacao(e),SO_FACIAL?'Se não der, avise o Setor Pessoal.':'Se não der, use "Registrar sem reconhecimento" com a responsável pelo ponto.'],botoes:[['Tentar de novo']]});
  }finally{K.ocupado=false;if(K.vivo&&!K.pronto&&seg()>=K.ate)status('Posicione seu rosto','');acordar(300)}
 }
 
 /* ---------- alternativa: registro sem reconhecimento, autorizado pela responsável ---------- */
 const MOTIVOS=[['nao_reconheceu','O rosto não foi reconhecido'],['sem_cadastro','Ainda não tem cadastro facial'],['camera','Câmera ou reconhecimento com defeito']];
 async function abrirManual(){
- if(!K.vivo||K.painel||K.pedindo||K.ocupado||K.modo==='teste')return;
+ if(SO_FACIAL||!K.vivo||K.painel||K.pedindo||K.ocupado||K.modo==='teste')return;
  if(K.travada||!GEST.includes(APP.papel)){
   if(!R.senha&&!lerTrava()){painel('aviso',{titulo:'Registro sem reconhecimento indisponível',msg:'A responsável ainda não criou a senha do ponto. Ela cria em Gestão do ponto, na aba Configurações.'},6000);return}
   K.pedindo=true;try{if(!await pedirSenha('Registrar sem reconhecimento','Só a responsável pelo ponto autoriza. Digite a senha do ponto.',25000))return}finally{K.pedindo=false;acordar(100)}}
@@ -48248,6 +48251,7 @@ function abrirMenu(){
   ${K.travada?it('destravar',CADEADO,'Destravar a tela'):it('travar',CADEADO,'Travar a tela (só sai com a senha)')}
   ${GEST.includes(APP.papel)?it('gestao',ic('engrenagem'),'Gestão do ponto'):''}
   ${ehCelular()?'':it('sair',ic('esquerda'),'Sair do ponto facial')}
+  ${window.JB_PONTO_APP?it('sairApp',ic('esquerda'),'Sair deste celular'):''}
   <button type="button" class="pz-it pz-fim" data-m="fechar">Voltar para a câmera</button></div>`;
  let tm=null;const fechar=()=>{clearTimeout(tm);m.remove();K.painel=Math.max(0,K.painel-1);acordar(100)};
  tm=setTimeout(fechar,20000);
@@ -48259,6 +48263,7 @@ function abrirMenu(){
   else if(a==='travar')travar();
   else if(a==='destravar'){if(await autorizar('Destravar a tela','Só a responsável destrava. Digite a senha do ponto.')){destravar();status('Tela destravada.','');K.msgAte=seg()+2500}}
   else if(a==='gestao'){if(await autorizar('Abrir a gestão do ponto','A tela está travada. Digite a senha do ponto.')){destravar();JBNAV.ir('#/'+ROTA_G)}}
+  else if(a==='sairApp'){if(await autorizar('Sair deste celular','A tela está travada. Digite a senha do ponto.')){await JB_PONTO_APP.sair();if(!K.vivo)destravar()}}
   else if(a==='sair'){if(await autorizar('Sair do ponto facial','A tela está travada. Digite a senha do ponto.')){destravar();sair()}}});
  K.v.appendChild(m);
 }
@@ -48306,7 +48311,7 @@ async function passo(){
    if(K.erroCam<2&&!(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'||e.name==='NotSupportedError'||e.name==='NotFoundError'))){prox=800;return}   // uma segunda tentativa antes de avisar
    falha('camera',{erro:e&&e.name});
    const mt=motivoCamera(e);painel('erro',{titulo:'A câmera não abriu.',msg:[mt.charAt(0).toUpperCase()+mt.slice(1)+'.','Se continuar, procure a responsável pelo ponto.',window.JB_NUVEM?'':'O ponto facial funciona na versão da nuvem (jb-gestao-ceramica.netlify.app).'],
-    botoes:[['Tentar de novo',()=>{K.erroCam=0;reiniciarCamera();status('Abrindo a câmera…','');acordar(100)}],...(K.modo==='teste'?[]:[['Registrar sem reconhecimento',()=>abrirManual()]]),...(ehCelular()||K.travada?[]:[['Sair',()=>sair()]])]});
+    botoes:[['Tentar de novo',()=>{K.erroCam=0;reiniciarCamera();status('Abrindo a câmera…','');acordar(100)}],...(K.modo==='teste'||SO_FACIAL?[]:[['Registrar sem reconhecimento',()=>abrirManual()]]),...(ehCelular()||K.travada?[]:[['Sair',()=>sair()]])]});
    return}
   if(!APP.carregado||!R.pronto){status('Carregando os funcionários…','');prox=400;return}
   if(K.pronto&&K.pronto.manual){prox=500;return}
@@ -48318,7 +48323,7 @@ async function passo(){
    else{v=await achar(vid);if(v&&v.meio&&v.tam>=TAM_MIN&&v.outro<=TAM_MIN*.8&&indice().length){if(!vivo())return;v=await ver(vid)}}
    K.direto=!!(v&&v.desc&&v.meio&&v.tam>=TAM_MIN)}
   catch(e){if(!vivo())return;K.direto=false;console.warn('ponto facial',e);falha('reconhecimento',{erro:String(e&&e.message||e).slice(0,80)});
-   painel('erro',{titulo:'Reconhecimento indisponível.',msg:motivoIA(),botoes:[['Tentar de novo',()=>{status('Preparando o reconhecimento…','');acordar(100)}],...(K.modo==='teste'?[]:[['Registrar sem reconhecimento',()=>abrirManual()]])]});return}
+   painel('erro',{titulo:'Reconhecimento indisponível.',msg:motivoIA(),botoes:[['Tentar de novo',()=>{status('Preparando o reconhecimento…','');acordar(100)}],...(K.modo==='teste'||SO_FACIAL?[]:[['Registrar sem reconhecimento',()=>abrirManual()]])]});return}
   if(!vivo()||K.painel||K.ocupado||seg()<K.ate)return;
   const livre=seg()>K.msgAte&&!K.pronto;
   if(!v){K.cand=null;K.n=0;K.sem=0;K.t0=0;K.olhos=null;caixaNaTela(null);
@@ -48326,7 +48331,7 @@ async function passo(){
    if(livre){const e=escuro(vid);status(e?'Melhore a iluminação':'Posicione seu rosto',e?'Vá para um lugar mais claro ou acenda a luz.':'Olhe para a câmera, com o rosto dentro da marca.','',e?'vendo':'espera')}
    prox=folga(t0,400);return}
   caixaNaTela(v.cx);if(!K.t0)K.t0=performance.now();
-  if(!indice().length){if(livre)status('Nenhum rosto cadastrado.','Procure a responsável pelo ponto para fazer o seu cadastro facial.','vendo');destacar(true);prox=1500;return}
+  if(!indice().length){if(livre)status('Nenhum rosto cadastrado.',SO_FACIAL?'O cadastro facial é feito no Setor Pessoal.':'Procure a responsável pelo ponto para fazer o seu cadastro facial.','vendo');destacar(true);prox=1500;return}
   if(!v.meio){K.cand=null;K.n=0;if(livre)status('Centralize seu rosto','Mantenha o rosto dentro da área indicada.','vendo');prox=folga(t0,300);return}
   if(v.outro>TAM_MIN*.8){K.cand=null;K.n=0;if(livre)status('Uma pessoa por vez.','Só quem vai marcar o ponto fica diante da câmera.','vendo');prox=folga(t0,300);return}
   if(v.tam<TAM_MIN||!v.desc){K.cand=null;K.n=0;if(livre)status('Aproxime-se um pouco','Chegue mais perto da câmera.','vendo');prox=folga(t0,300);return}
@@ -48359,7 +48364,7 @@ async function passo(){
    if(K.modo==='teste')painel('aviso',{titulo:'Funcionário não identificado.',msg:'Essa pessoa tem cadastro facial?',botoes:[
      ['Tem cadastro: era para reconhecer',()=>evento('teste',{resultado:'nao_reconheceu',perto:r.perto,d:arred(r.d),camera:CAM.lado==='user'?'frente':'traseira'})],
      ['Não tem cadastro: está certo',()=>evento('teste',{resultado:'rejeicao_certa',d:arred(r.d),camera:CAM.lado==='user'?'frente':'traseira'})]]});
-   else{status('Leitura não concluída','Não conseguimos identificar seu rosto. Tente novamente.','vendo','aviso');K.msgAte=seg()+3500;if(K.falhas>=2)destacar(true)}}
+   else{status('Leitura não concluída','Não conseguimos identificar seu rosto. '+(SO_FACIAL&&K.falhas>=2?'Procure o Setor Pessoal.':'Tente novamente.'),'vendo','aviso');K.msgAte=seg()+3500;if(K.falhas>=2)destacar(true)}}
   prox=folga(t0,200);
  }catch(e){console.warn('ponto facial: passo',e);prox=1500}
  finally{if(K.rodando===ger)K.rodando=0;
@@ -48867,6 +48872,31 @@ async function salvarCfgPonto(patch,txt){
  evento('admin',{acao:'config',txt});
  Promise.resolve().then(()=>registrarLog('config','pontoFacial','alterou',ant,novo,{fase:'Fase do ponto facial',lancarDiario:'Lançar no Diário nos testes',provaVida:'Prova de vida',rigor:'Rigor do reconhecimento',minIntervalo:'Intervalo mínimo (min)',exigirTermo:'Exigir termo de ciência',camera:'Câmera padrão',foto:'Foto no momento da marcação',volume:'Volume dos sons',visual:'Visual da tela do ponto'})).catch(()=>{});
 }
+/* V290 · JB Ponto: o aplicativo só do ponto, num celular separado. Aqui se vê quem está ligado, desliga e autoriza. */
+const LINK_APP='https://jb-gestao-ceramica.netlify.app/ponto.html';
+const APPP={d:null,em:0,erro:''};
+function lerApp(){
+ if(!window.JB_NUVEM_API||Date.now()-APPP.em<20000)return;APPP.em=Date.now();
+ JB_NUVEM_API.rpc('jb_pt_painel').then(d=>{APPP.d=d;APPP.erro=''},e=>{APPP.erro=typeof msgErro==='function'?msgErro(e):'Não foi possível ler agora.'}).then(()=>{if(lerRota().mod===ROTA_G&&lerRota().id==='config')renderTela()});
+}
+function secApp(){
+ lerApp();const d=APPP.d;
+ return `<div class="pg-sec" id="pgApp"><h2>Aplicativo do ponto (JB Ponto)</h2><p>Um aplicativo só com a câmera do ponto, para instalar em outro celular. Quem usa não vê nenhum outro setor, e os pontos chegam aqui na hora.</p>
+  <div class="acoes"><button type="button" class="btn min" data-a="appLink">Copiar o link</button></div><p class="ajuda" style="margin-top:8px">${esc(LINK_APP)}</p>
+  ${!window.JB_NUVEM_API?'<p class="ajuda">Os celulares ligados aparecem na versão da nuvem.</p>':APPP.erro?`<p class="ajuda">${esc(APPP.erro)}</p>`:!d?'<p class="ajuda">Lendo os celulares ligados…</p>':
+   (d.aparelhos.length?d.aparelhos.map(a=>`<div class="pg-op"><div><b>${esc(a.quem)} · ${esc(a.nome)}</b><small>Ligado em ${esc(fDataHora(a.desde))} · último uso ${esc(fDataHora(a.uso))}</small></div><button type="button" class="btn min" data-a="appDesligar" data-id="${esc(a.id)}">Desligar</button></div>`).join(''):'<p class="ajuda">Nenhum celular ligado ainda.</p>')
+   +(d.admin?`<h2 style="margin-top:14px">Quem pode usar</h2>${d.usuarios.filter(u=>u.pode).map(u=>`<div class="pg-op"><div><b>${esc(u.nome)}</b><small>Usuário ${esc(u.usuario)}</small></div><button type="button" class="btn min" data-a="appTirar" data-id="${esc(u.id)}">Tirar</button></div>`).join('')||'<p class="ajuda">Ninguém autorizado ainda.</p>'}
+    <div class="pg-op"><select id="pgAppNovo" aria-label="Autorizar outra pessoa"><option value="">Autorizar outra pessoa…</option>${d.usuarios.filter(u=>!u.pode).map(u=>`<option value="${esc(u.id)}">${esc(u.nome)}</option>`).join('')}</select><button type="button" class="btn min" data-a="appPor">Autorizar</button></div>`:'')}</div>`;
+}
+async function acaoApp(a,id){
+ if(a==='appLink'){try{await navigator.clipboard.writeText(LINK_APP);toast('Link copiado.','ok')}catch(e){toast('Copie o endereço que está escrito abaixo do botão.','erro')}return}
+ if(a==='appPor'){const s=document.getElementById('pgAppNovo');id=s&&s.value;if(!id){toast('Escolha a pessoa.','erro');return}}
+ if(a==='appDesligar'&&!await confirmar('Desligar este celular?','Ele para de registrar ponto na hora. Para voltar, a pessoa entra de novo com usuário e senha.',{ok:'Desligar'}))return;
+ if(a==='appTirar'&&!await confirmar('Tirar a autorização?','A pessoa deixa de usar o aplicativo do ponto, e os celulares dela são desligados.',{ok:'Tirar'}))return;
+ try{await JB_NUVEM_API.rpc(a==='appDesligar'?'jb_pt_desligar':'jb_pt_autorizar',a==='appDesligar'?{p_id:id}:{p_user:id,p_sim:a==='appPor'});toast('Pronto.','ok')}
+ catch(e){toast(typeof msgErro==='function'?msgErro(e):'Não foi possível concluir.','erro')}
+ APPP.em=0;lerApp();
+}
 function abaConfig(){
  if(!podeTec())return '<div class="vazio"><b>Configurações técnicas</b>Só o administrador, o RH e o Departamento Pessoal alteram as configurações do ponto.</div>';
  const c=cfgP(),semJ=funcsG().filter(f=>!prest(f)&&!f.jornadaId&&!(f.entrada&&f.saida)).length;
@@ -48886,6 +48916,7 @@ function abaConfig(){
   ${op('Exigir o termo de ciência antes do cadastro facial','Rosto é dado pessoal sensível (LGPD). Com isso ligado, o cadastro só começa depois de registrar que o funcionário assinou o termo.',sel('exigirTermo',[['true','Exigir'],['false','Não exigir']]))}
   ${op('Foto no momento da marcação','Guarda uma foto pequena de quem marcou, ligada à marcação. Aparece em Pontos do funcionário e no comprovante, só para quem tem acesso ao Departamento Pessoal. O termo de ciência precisa falar dessa foto: quem assinou o termo antigo deve assinar o novo.',sel('foto',[['true','Guardar a foto'],['false','Não guardar']]))}
   ${op('Senha do ponto','Trava a tela do ponto e autoriza o registro sem reconhecimento. Fica guardada embaralhada, nunca em texto.',`<button type="button" class="btn min" data-a="senha">${R.senha?'Trocar a senha':'Criar a senha'}</button>`)}</div>
+ ${secApp()}
  <div class="pg-sec"><h2>Jornadas</h2><p>Cada funcionário segue a jornada da própria ficha. O ponto usa essa jornada para sugerir o tipo da marcação e para calcular atraso, ausência e hora extra. Prestadores de serviços (MEI) não têm jornada: o ponto só mostra a presença e as horas deles. ${semJ?'<b>'+semJ+' funcionário(s) estão sem jornada na ficha.</b>':'Todos os funcionários têm jornada na ficha.'}</p>
   <div class="acoes"><a class="btn min" href="#/config">Jornadas e horários</a><a class="btn min" href="#/funcionarios">Fichas dos funcionários</a></div>
   <p class="ajuda" style="margin-top:10px">Hoje a jornada é por dia da semana. Escalas que não fecham em sete dias (12x36, por exemplo) ainda não existem no sistema.</p></div></div>
@@ -48967,6 +48998,7 @@ async function acaoG(a,id,x){
  if(a==='termo'){registrarTermo(id);return}
  if(a==='comprovante'){comprovante(id);return}
  if(a==='tratar'){tratar(id);return}
+ if(/^app(Link|Desligar|Tirar|Por)$/.test(a)){acaoApp(a,id);return}
  if(a==='senha'){await criarSenha(!!R.senha);renderTela();return}
  if(a==='integridade'){conferirIntegridade();return}
  if(a==='enviarFila'){enviarFila().then(()=>{toast(FILA.size?([...FILA.values()].some(i=>i.erro)?'O servidor recusou o envio: confira se este usuário tem permissão para registrar ponto. As marcações continuam guardadas.':'Ainda sem conexão com o servidor. As marcações continuam guardadas neste aparelho.'):'Marcações enviadas.',FILA.size?'erro':'ok');renderTela()});return}
