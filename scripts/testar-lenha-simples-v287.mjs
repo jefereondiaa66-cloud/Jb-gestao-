@@ -108,6 +108,9 @@ try {
   await ir('#/setor-lenha', 2000); await trocar();
   const completa = await menu();
   ok(completa.length === 7 && !(await page.evaluate(() => document.querySelector('.ls287-b,.ls287-num'))), 'voltar à tela completa: menu e início como antes');
+  // V296: a metragem comprada no mês, no mesmo quadro de Compras do mês
+  {const k = await page.evaluate(() => { const m = JB_MES.de('lenha'); const e = [...document.querySelectorAll('.kpi')].find((x) => /^Compras em /.test((x.querySelector('.l') || {}).textContent || '')); return { t: e ? e.querySelector('.v').textContent : '', q: fNum(LENHA_M3_V288.somar(m + '-01', m + '-31').q, 2) + ' m³' }; });
+   ok(/R\$/.test(k.t) && k.t.includes(k.q), `Compras do mês: valor e metragem no mesmo quadro (${k.t})`);}
   // V288: metragem de cada fornecedor por mês (só m³; cancelada e saldo anterior fora)
   const mt = await page.evaluate(() => { const L = DATA.compras.filter((v) => v.setor === 'lenha'); const m = mesAtual(); const A = LENHA_M3_V288.somar('', ''); const b = L[0];
     DATA.compras.push({ ...b, id: 'zc', status: 'Cancelada' }, { ...b, id: 'zs', itens: [{ nome: 'Saldo anterior', qtd: 1, unidade: 'un' }] }, { ...b, id: 'zo', setor: 'combustivel' }); const B = LENHA_M3_V288.somar('', ''); DATA.compras = DATA.compras.filter((v) => !['zc', 'zs', 'zo'].includes(v.id));

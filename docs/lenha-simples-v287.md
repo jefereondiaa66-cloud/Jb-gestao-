@@ -40,3 +40,7 @@ entrega) a forma de pagamento sem a conta e "Ajuste de saldo" sem o "(sem dinhei
 
 No METRAGEM E VALOR TOTAL POR FORNECEDOR, a lista "Metragem por carga" (tela, PDF, Word e Excel) traz uma linha de total depois das cargas de cada
 fornecedor e, no fim, o total geral. Em `exportar`, a linha extra com `_sub` é o total de um grupo e `totalRot` é o nome da última linha.
+
+## V296: metragem no quadro Compras do mês
+
+No início da Lenha, o quadro "Compras em (mês)" mostra, embaixo do valor, os metros comprados no mês (a mesma conta do relatório de metragem).
