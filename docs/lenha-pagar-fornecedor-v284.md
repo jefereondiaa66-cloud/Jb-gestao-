@@ -9,3 +9,8 @@ Pedido do Jeferson: um lugar bem fácil para pagar os fornecedores no Setor da L
 - Continua: aviso de pagamento repetido, e recebimento de venda acima do saldo não é aceito.
 - Sem mudança no banco nem nas regras de acesso. Quem não tem o módulo Financeiro no servidor grava só nas compras da lenha e no adiantamento do setor (o que já podia); o registro `baixaLenha` continua só do Financeiro.
 - Teste: `node scripts/testar-lenha-pagar-v284.mjs`.
+
+## V285 (22/12/2026): forma de pagamento fora da lista
+Pedido do Jeferson. A lista de formas termina em “+ Adicionar outra forma…”: abre o cadastro (nome e se sai dinheiro do Caixa ou banco) e a forma já fica
+escolhida; desistir mantém a anterior. Vale em Pagar fornecedor, no pagamento da compra de lenha, em Lançar lenha e na Nova compra da lenha
+(`opNovaFormaV285`, coleção `formasPag` de sempre). Quem cadastra: administrador, gerente e estoquista.

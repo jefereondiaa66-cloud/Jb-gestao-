@@ -106,6 +106,21 @@ try {
   await foto('04-depois');
   const t2 = await page.evaluate(() => document.querySelector('#svCorpo').innerText.replace(/\s+/g, ' '));
   ok(/Sem saldo em aberto.*EDUARDO crédito de R\$\s?715,20 Adiantar/i.test(t2) && /Últimos pagamentos.*EDUARDO.*3\.000,00/i.test(t2), 'quem ficou quitado aparece para adiantar, com o crédito, e o pagamento aparece nos últimos');
+  /* V285: forma que não está na lista, cadastrada dentro da própria lista */
+  const nf = await page.evaluate(async () => {
+    const out = {}; const cad = async (n, din) => { const m = [...document.querySelectorAll('.veu .modal')].pop(); m.querySelector('#fp62n').value = n; m.querySelector('#fp62d').value = din; m.querySelector('[data-ok]').click(); await T.esperar(() => !document.querySelector('#fp62n')); await T.dorme(200); };
+    CPL_LENHA.abrirPagar('f_p'); await T.dorme(400); const s = document.querySelector('#cpF'); out.ult = s.options[s.options.length - 1].textContent;
+    T.v('#cpF', 'Dinheiro'); T.v('#cpF', '__novaForma'); await T.dorme(200); out.abre = !!document.querySelector('#fp62n'); out.fica = s.value;
+    [...document.querySelectorAll('.veu .modal')].pop().querySelector('[data-r="0"]').click(); await T.dorme(200); out.desiste = s.value === 'Dinheiro' && !!document.querySelector('#cpF');
+    T.v('#cpF', '__novaForma'); await T.dorme(200); await cad('Nota na loja teste', 'Não'); out.val = s.value; out.semConta = document.querySelector('#cpCw').hidden;
+    window.__pausa = true; return out; });
+  await foto('06-forma-nova', false);
+  Object.assign(nf, await page.evaluate(async () => { T.v('#cpV', '50,00'); const f = await T.ok('#cpV'); const g = CPL_LENHA.conta('f_p').pags[0]; const o = { f, forma: g.forma, sd: g.semDinheiro };
+    const c = DATA.compras.find((x) => x.fornecedorId === 'f_p'); modalPagamentoV(c); await T.dorme(400); const s = document.querySelector('#mpForma'); o.lista = [...s.options].map((x) => x.value).filter((x) => /Nota na loja|__nova/.test(x)); document.querySelector('.veu .modal [data-r="0"]').click(); return o; }));
+  ok(/Adicionar outra forma/.test(nf.ult) && nf.abre && nf.fica === 'Dinheiro' && nf.desiste, 'a lista termina em “+ Adicionar outra forma…”; desistir mantém a forma que estava');
+  ok(nf.val === 'Nota na loja teste' && nf.semConta && nf.f && nf.forma === nf.val && nf.sd === true, `forma nova cadastrada na hora, já escolhida e gravada no pagamento, sem pedir conta quando não sai dinheiro (${JSON.stringify(nf)})`);
+  ok(nf.lista.length === 2, 'a forma nova aparece também na janela da compra');
+  for (const [h, id] of [['#/lenhaLancar', '#lxForma'], ['#/compra/nova', '#vdForma']]) { await ir(h); const r = await page.evaluate(async (id) => { const s = document.querySelector(id); if (!s) return 'sem lista'; const v0 = s.value; s.value = '__novaForma'; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); await T.dorme(250); const m = document.querySelector('#fp62n'); if (!m) return 'não abriu'; m.value = 'Troca ' + id.slice(1); m.closest('.modal').querySelector('[data-ok]').click(); await T.esperar(() => !document.querySelector('#fp62n')); await T.dorme(500); return document.querySelector(id).value; }, id); ok(r === 'Troca ' + id.slice(1), `${h}: forma nova pela lista (${r})`); }
   /* pela compra: acima do saldo da compra quita as outras do mesmo fornecedor, começando pela que foi tocada */
   const p2 = await page.evaluate(async () => {
     const cs = DATA.compras.filter((c) => c.fornecedorId === 'f_v').sort((a, b) => a.numero - b.numero); const alvo = cs[2];
@@ -123,7 +138,7 @@ try {
   const ad = await page.evaluate(async () => { CPL_LENHA.abrirPagar('f_n'); await T.dorme(400); T.v('#cpF', 'Dinheiro'); T.v('#cpC', '__caixa'); T.v('#cpV', '500,00'); const f = await T.ok('#cpV'); const c0 = CPL_LENHA.conta('f_n').credito; const c = await T.comprar('lenha', 'f_n', 'p_lenha', 10, 80); await T.sincronizado(); return { f, c0, s: finVenda(DATA.compras.find((x) => x.id === c.id)).saldo }; });
   ok(ad.f && ad.c0 === 500 && ad.s === 300, `adiantar R$ 500 a quem não tem saldo: a entrega de R$ 800 fica com R$ ${ad.s} a pagar`);
   ok(await page.evaluate(() => DATA.fBaixaLenha.length === 0 && DATA.fTitulos.length > 0 && DATA.fTitulos.every((t) => t.setorOrigem === 'Setor da Lenha')), 'sem o Financeiro: nada gravado fora das compras e do adiantamento do Setor da Lenha');
-  const rp = await page.evaluate(async () => { const h = CPL_LENHA.parecidos('f_n', 500, hoje()).length, e = CPL_LENHA.parecidos('f_p', 500, hoje()).length; const g = CPL_LENHA.conta('f_n').pags[0]; const D = CPL_LENHA.docBaixa(g, 'f_n'); return { h, e, doc: JSON.stringify(D).includes('500,00') }; });
+  const rp = await page.evaluate(async () => { const h = CPL_LENHA.parecidos('f_n', 500, hoje()).length, e = CPL_LENHA.parecidos('f_e', 500, hoje()).length; const g = CPL_LENHA.conta('f_n').pags[0]; const D = CPL_LENHA.docBaixa(g, 'f_n'); return { h, e, doc: JSON.stringify(D).includes('500,00') }; });
   ok(rp.h === 1 && rp.e === 0 && rp.doc, 'aviso de pagamento repetido e comprovante continuam funcionando');
   /* combustível: a compra aceita acima do saldo; venda não muda */
   const cb = await page.evaluate(async () => { SV = 'combustivel'; const c = DATA.compras.find((x) => x.setor === 'combustivel' && x.total === 300); modalPagamentoV(c); await T.dorme(400); T.v('#mpForma', 'PIX'); T.v('#mpConta48', '__caixa'); T.v('#mpValor', '350,00'); const f = await T.ok('#mpValor'); const z = finVenda(DATA.compras.find((x) => x.id === c.id)); return { f, pago: z.pago, saldo: z.saldo, st: z.status }; });
