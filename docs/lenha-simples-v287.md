@@ -35,3 +35,8 @@ início (saiu o filtro de período). Cimento, tijolos e loja só aparecem para q
 
 No extrato do fornecedor, o dia da semana vem à esquerda da data, para todos. Só no usuário da Viviane a descrição é curta: "Lenha" (sem o número da
 entrega) a forma de pagamento sem a conta e "Ajuste de saldo" sem o "(sem dinheiro)". Combustível continua completo; os valores são os mesmos.
+
+## V295: total de cada fornecedor na metragem por carga
+
+No METRAGEM E VALOR TOTAL POR FORNECEDOR, a lista "Metragem por carga" (tela, PDF, Word e Excel) traz uma linha de total depois das cargas de cada
+fornecedor e, no fim, o total geral. Em `exportar`, a linha extra com `_sub` é o total de um grupo e `totalRot` é o nome da última linha.

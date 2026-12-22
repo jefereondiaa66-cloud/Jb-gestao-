@@ -122,6 +122,11 @@ try {
     ok(f.h === 'METRAGEM E VALOR TOTAL POR FORNECEDOR' && f.n0 === 4 && f.n1 === 2 && f.so, `nome exato, metragem por carga (${f.n0}) e filtro de um fornecedor (${f.n1})`);}
   await page.evaluate(() => { UIRV.id = 'rc_lenha_saldo'; }); await ir('#/relvendas'); await page.evaluate(() => document.querySelector('[data-rel=rc_lenha_m3]').click()); await page.waitForTimeout(1500);
   ok(await page.evaluate(() => location.hash === '#/lenhaMetragem'), 'na aba Relatórios, o nome abre o relatório');
+  /* V295: na metragem por carga, o total de cada fornecedor e, no fim, o total geral (sem contar duas vezes) */
+  await page.waitForSelector('[data-lm-pdf]');
+  {const s = await page.evaluate(() => { const o = window.exportar; let a; window.exportar = (...x) => { a = x; }; document.querySelector('[data-lm-pdf]').click(); window.exportar = o; const x = a[5].extras[0], T = totaisExtraRel(x), sub = x.rows.filter((r) => r._sub), cg = x.rows.filter((r) => !r._sub); const so = (l, k) => round2(soma(l, (r) => r[k]));
+    const D = o('ver', 't', a[2], a[3], a[4], { ...a[5], devolver: true }); const tb = D.blocos.find((b) => b.subs); return { sub: sub.map((r) => r.forn), forn: a[3].length - 1, q: [T.q, so(sub, 'q'), so(cg, 'q')], v: [T.v, so(sub, 'v'), so(cg, 'v')], pe: tb && tb.foot[0], ng: tb && tb.subs.length }; });
+   ok(s.sub.length === s.forn && s.sub.every((n) => /^Total /.test(n)) && s.ng === s.forn && s.pe === 'Total geral' && new Set(s.q.map((x) => x.toFixed(2))).size === 1 && new Set(s.v.map((x) => x.toFixed(2))).size === 1, `metragem por carga: total de cada fornecedor e total geral (${JSON.stringify(s)})`);}
   await ir('#/setor-lenha', 2000); ok(await page.evaluate(() => /VASCO/.test((document.querySelector('.lm-ini') || {}).textContent || '')), 'quadro da metragem no início');
   const S = new Set(simples.flatMap((g) => g.r)), C = new Set(completa.flatMap((g) => g.r));
   ok(S.size === C.size && [...C].every((r) => S.has(r)), 'nenhuma função some da tela simples (' + C.size + ')');
