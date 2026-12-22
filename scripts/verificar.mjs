@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import { RAIZ, construir, montarNuvem, montarClaude, extrairDoClaude, metaSite, ENVELOPE_CLAUDE, FIM_CLAUDE, juntarScripts, sha256 } from './construir.mjs';
+import { RAIZ, construir, montarNuvem, montarClaude, extrairDoClaude, metaSite, ENVELOPE_CLAUDE, FIM_CLAUDE, juntarScripts, sha256, montarPonto } from './construir.mjs';
 import { criarServidorFalso } from './lib/servidor-falso.mjs';
 
 const filtro = process.argv[2] || '';
@@ -209,6 +209,18 @@ teste('programa', 'ponto facial (V126/V127): reconhecimento com versão fixa, ca
     assert.match(m, /\('pontoEventos', 'dp', true, 'dados', true\)/, 'a coleção "pontoEventos" precisa estar em seg.colecoes');
     assert.match(m, /before insert or update on public\.docs[\s\S]*before delete on public\.docs/, 'as marcações precisam do gatilho que impede alterar e apagar');
     assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261115200000_seg_ponto_marcacoes.down.sql')), 'a migração do ponto precisa do arquivo de reversão');
+  }
+});
+teste('programa', 'JB Ponto (V288): o aplicativo só do ponto usa o mesmo bloco do programa e só fala com as funções jb_pt_*', () => {
+  const pg = ler('nuvem/ponto.html'), app = ler('app/jb-gestao.html'), cheia = montarPonto(app, pg);
+  scriptsEmbutidos(cheia, 'ponto.html montado').forEach((s) => compilar(s.codigo, s.nome)); JSON.parse(ler('nuvem/ponto.webmanifest'));
+  assert.ok(cheia.includes(/<script id="ponto-facial-v126">[\s\S]*?<\/script>/.exec(app)[0]), 'o bloco do ponto é o do programa, sem cópia');
+  assert.ok(!/\.from\('docs'\)|jb_gravar|jb_atualizar|jb_apagar|setItem\([^)]*(access_token|senha)/.test(pg), 'não lê nem grava direto no banco e não guarda sessão nem senha');
+  assert.match(ler('nuvem/_headers'), /\/ponto\.html\n  Cache-Control: no-cache/);
+  if (existsSync(join(RAIZ, 'supabase/migrations'))) {
+    const sql = ler('supabase/migrations/20261222200000_ponto_app.sql');
+    assert.ok(sql.includes('codigo_hash') && sql.includes('grant execute on function public.jb_srv_pt_foto(text) to service_role;') && !/'(salarios|sensivel)'/.test(sql), 'código do aparelho só como hash; nada de salário');
+    assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261222200000_ponto_app.down.sql')), 'migração com reversão');
   }
 });
 teste('programa', 'Controle de jornada (V280): 8h24 por dia, nada descontado sem aprovação e marcação original intocada', () => {

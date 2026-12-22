@@ -47953,7 +47953,8 @@ async function resumo(sal,senha){const t=sal+':'+senha;
  catch(e){let h=2166136261;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return 'f'+(h>>>0).toString(16)}}
 const lerTrava=()=>{try{const t=JSON.parse(localStorage.getItem(CH_TRAVA)||'null');return t&&typeof t==='object'?t:null}catch(e){return null}};
 const guardarTrava=t=>{try{if(t)localStorage.setItem(CH_TRAVA,JSON.stringify(t));else localStorage.removeItem(CH_TRAVA)}catch(e){}};
-async function senhaConfere(s){const c=R.senha||lerTrava();if(!c||!c.sal||!c.hash)return false;return await resumo(c.sal,s)===c.hash}
+async function senhaConfere(s){if(window.JB_PONTO_APP)return JB_PONTO_APP.senha(s);   // V288: no aplicativo JB Ponto a senha é conferida no servidor
+ const c=R.senha||lerTrava();if(!c||!c.sal||!c.hash)return false;return await resumo(c.sal,s)===c.hash}
 async function salvarSenha(s){
  const sal=novoId()+novoId(),d={id:DOC_SENHA,sal,hash:await resumo(sal,s),alteradoEm:new Date().toISOString(),alteradoPor:APP.uid||'local'};
  await contarEscrita(()=>tentar(()=>APP.db.doc(COL+'/'+DOC_SENHA).set(d)));R.senha=d;evento('admin',{acao:'senha',txt:'Senha do ponto criada ou trocada'});return d;
@@ -48217,6 +48218,7 @@ function abrirMenu(){
   ${K.travada?it('destravar',CADEADO,'Destravar a tela'):it('travar',CADEADO,'Travar a tela (só sai com a senha)')}
   ${GEST.includes(APP.papel)?it('gestao',ic('engrenagem'),'Gestão do ponto'):''}
   ${ehCelular()?'':it('sair',ic('esquerda'),'Sair do ponto facial')}
+  ${window.JB_PONTO_APP?it('sairApp',ic('esquerda'),'Sair deste celular'):''}
   <button type="button" class="pz-it pz-fim" data-m="fechar">Voltar para a câmera</button></div>`;
  let tm=null;const fechar=()=>{clearTimeout(tm);m.remove();K.painel=Math.max(0,K.painel-1);acordar(100)};
  tm=setTimeout(fechar,20000);
@@ -48228,6 +48230,7 @@ function abrirMenu(){
   else if(a==='travar')travar();
   else if(a==='destravar'){if(await autorizar('Destravar a tela','Só a responsável destrava. Digite a senha do ponto.')){destravar();status('Tela destravada.','');K.msgAte=seg()+2500}}
   else if(a==='gestao'){if(await autorizar('Abrir a gestão do ponto','A tela está travada. Digite a senha do ponto.')){destravar();JBNAV.ir('#/'+ROTA_G)}}
+  else if(a==='sairApp'){if(await autorizar('Sair deste celular','A tela está travada. Digite a senha do ponto.')){await JB_PONTO_APP.sair();if(!K.vivo)destravar()}}
   else if(a==='sair'){if(await autorizar('Sair do ponto facial','A tela está travada. Digite a senha do ponto.')){destravar();sair()}}});
  K.v.appendChild(m);
 }
@@ -48836,6 +48839,31 @@ async function salvarCfgPonto(patch,txt){
  evento('admin',{acao:'config',txt});
  Promise.resolve().then(()=>registrarLog('config','pontoFacial','alterou',ant,novo,{fase:'Fase do ponto facial',lancarDiario:'Lançar no Diário nos testes',provaVida:'Prova de vida',rigor:'Rigor do reconhecimento',minIntervalo:'Intervalo mínimo (min)',exigirTermo:'Exigir termo de ciência',camera:'Câmera padrão',foto:'Foto no momento da marcação',volume:'Volume dos sons',visual:'Visual da tela do ponto'})).catch(()=>{});
 }
+/* V288 · JB Ponto: o aplicativo só do ponto, num celular separado. Aqui se vê quem está ligado, desliga e autoriza. */
+const LINK_APP='https://jb-gestao-ceramica.netlify.app/ponto.html';
+const APPP={d:null,em:0,erro:''};
+function lerApp(){
+ if(!window.JB_NUVEM_API||Date.now()-APPP.em<20000)return;APPP.em=Date.now();
+ JB_NUVEM_API.rpc('jb_pt_painel').then(d=>{APPP.d=d;APPP.erro=''},e=>{APPP.erro=typeof msgErro==='function'?msgErro(e):'Não foi possível ler agora.'}).then(()=>{if(lerRota().mod===ROTA_G&&lerRota().id==='config')renderTela()});
+}
+function secApp(){
+ lerApp();const d=APPP.d;
+ return `<div class="pg-sec" id="pgApp"><h2>Aplicativo do ponto (JB Ponto)</h2><p>Um aplicativo só com a câmera do ponto, para instalar em outro celular. Quem usa não vê nenhum outro setor, e os pontos chegam aqui na hora.</p>
+  <div class="acoes"><button type="button" class="btn min" data-a="appLink">Copiar o link</button></div><p class="ajuda" style="margin-top:8px">${esc(LINK_APP)}</p>
+  ${!window.JB_NUVEM_API?'<p class="ajuda">Os celulares ligados aparecem na versão da nuvem.</p>':APPP.erro?`<p class="ajuda">${esc(APPP.erro)}</p>`:!d?'<p class="ajuda">Lendo os celulares ligados…</p>':
+   (d.aparelhos.length?d.aparelhos.map(a=>`<div class="pg-op"><div><b>${esc(a.quem)} · ${esc(a.nome)}</b><small>Ligado em ${esc(fDataHora(a.desde))} · último uso ${esc(fDataHora(a.uso))}</small></div><button type="button" class="btn min" data-a="appDesligar" data-id="${esc(a.id)}">Desligar</button></div>`).join(''):'<p class="ajuda">Nenhum celular ligado ainda.</p>')
+   +(d.admin?`<h2 style="margin-top:14px">Quem pode usar</h2>${d.usuarios.filter(u=>u.pode).map(u=>`<div class="pg-op"><div><b>${esc(u.nome)}</b><small>Usuário ${esc(u.usuario)}</small></div><button type="button" class="btn min" data-a="appTirar" data-id="${esc(u.id)}">Tirar</button></div>`).join('')||'<p class="ajuda">Só os administradores, por enquanto.</p>'}
+    <div class="pg-op"><select id="pgAppNovo" aria-label="Autorizar outra pessoa"><option value="">Autorizar outra pessoa…</option>${d.usuarios.filter(u=>!u.pode).map(u=>`<option value="${esc(u.id)}">${esc(u.nome)}</option>`).join('')}</select><button type="button" class="btn min" data-a="appPor">Autorizar</button></div>`:'')}</div>`;
+}
+async function acaoApp(a,id){
+ if(a==='appLink'){try{await navigator.clipboard.writeText(LINK_APP);toast('Link copiado.','ok')}catch(e){toast('Copie o endereço que está escrito abaixo do botão.','erro')}return}
+ if(a==='appPor'){const s=document.getElementById('pgAppNovo');id=s&&s.value;if(!id){toast('Escolha a pessoa.','erro');return}}
+ if(a==='appDesligar'&&!await confirmar('Desligar este celular?','Ele para de registrar ponto na hora. Para voltar, a pessoa entra de novo com usuário e senha.',{ok:'Desligar'}))return;
+ if(a==='appTirar'&&!await confirmar('Tirar a autorização?','A pessoa deixa de usar o aplicativo do ponto, e os celulares dela são desligados.',{ok:'Tirar'}))return;
+ try{await JB_NUVEM_API.rpc(a==='appDesligar'?'jb_pt_desligar':'jb_pt_autorizar',a==='appDesligar'?{p_id:id}:{p_user:id,p_sim:a==='appPor'});toast('Pronto.','ok')}
+ catch(e){toast(typeof msgErro==='function'?msgErro(e):'Não foi possível concluir.','erro')}
+ APPP.em=0;lerApp();
+}
 function abaConfig(){
  if(!podeTec())return '<div class="vazio"><b>Configurações técnicas</b>Só o administrador, o RH e o Departamento Pessoal alteram as configurações do ponto.</div>';
  const c=cfgP(),semJ=funcsG().filter(f=>!prest(f)&&!f.jornadaId&&!(f.entrada&&f.saida)).length;
@@ -48855,6 +48883,7 @@ function abaConfig(){
   ${op('Exigir o termo de ciência antes do cadastro facial','Rosto é dado pessoal sensível (LGPD). Com isso ligado, o cadastro só começa depois de registrar que o funcionário assinou o termo.',sel('exigirTermo',[['true','Exigir'],['false','Não exigir']]))}
   ${op('Foto no momento da marcação','Guarda uma foto pequena de quem marcou, ligada à marcação. Aparece em Pontos do funcionário e no comprovante, só para quem tem acesso ao Departamento Pessoal. O termo de ciência precisa falar dessa foto: quem assinou o termo antigo deve assinar o novo.',sel('foto',[['true','Guardar a foto'],['false','Não guardar']]))}
   ${op('Senha do ponto','Trava a tela do ponto e autoriza o registro sem reconhecimento. Fica guardada embaralhada, nunca em texto.',`<button type="button" class="btn min" data-a="senha">${R.senha?'Trocar a senha':'Criar a senha'}</button>`)}</div>
+ ${secApp()}
  <div class="pg-sec"><h2>Jornadas</h2><p>Cada funcionário segue a jornada da própria ficha. O ponto usa essa jornada para sugerir o tipo da marcação e para calcular atraso, ausência e hora extra. Prestadores de serviços (MEI) não têm jornada: o ponto só mostra a presença e as horas deles. ${semJ?'<b>'+semJ+' funcionário(s) estão sem jornada na ficha.</b>':'Todos os funcionários têm jornada na ficha.'}</p>
   <div class="acoes"><a class="btn min" href="#/config">Jornadas e horários</a><a class="btn min" href="#/funcionarios">Fichas dos funcionários</a></div>
   <p class="ajuda" style="margin-top:10px">Hoje a jornada é por dia da semana. Escalas que não fecham em sete dias (12x36, por exemplo) ainda não existem no sistema.</p></div></div>
@@ -48936,6 +48965,7 @@ async function acaoG(a,id,x){
  if(a==='termo'){registrarTermo(id);return}
  if(a==='comprovante'){comprovante(id);return}
  if(a==='tratar'){tratar(id);return}
+ if(/^app(Link|Desligar|Tirar|Por)$/.test(a)){acaoApp(a,id);return}
  if(a==='senha'){await criarSenha(!!R.senha);renderTela();return}
  if(a==='integridade'){conferirIntegridade();return}
  if(a==='enviarFila'){enviarFila().then(()=>{toast(FILA.size?([...FILA.values()].some(i=>i.erro)?'O servidor recusou o envio: confira se este usuário tem permissão para registrar ponto. As marcações continuam guardadas.':'Ainda sem conexão com o servidor. As marcações continuam guardadas neste aparelho.'):'Marcações enviadas.',FILA.size?'erro':'ok');renderTela()});return}
