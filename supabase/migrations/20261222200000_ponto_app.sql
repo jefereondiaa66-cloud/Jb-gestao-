@@ -134,9 +134,10 @@ create or replace function seg.pt_acrescentar(p_colecao text, p_doc text, p_id t
 as $function$
 declare v jsonb;
 begin
-  -- o arquivo nasce vazio e o item entra depois, numa alteração só: o gatilho das marcações numera cada item uma única vez
+  -- o arquivo nasce vazio e o item entra depois, numa alteração só: o gatilho das marcações numera cada item uma única vez.
+  -- "chave" é por onde o programa procura os meses: sem ela a marcação ficaria gravada, mas invisível no Setor Pessoal
   if not exists (select 1 from public.docs d where d.colecao = p_colecao and d.id = p_doc) then
-    insert into public.docs (colecao, id, dados, criado_por, atualizado_por) values (p_colecao, p_doc, '{"items":{}}'::jsonb, p_user, p_user) on conflict (colecao, id) do nothing;
+    insert into public.docs (colecao, id, dados, criado_por, atualizado_por) values (p_colecao, p_doc, jsonb_build_object('chave', p_doc, 'items', '{}'::jsonb), p_user, p_user) on conflict (colecao, id) do nothing;
   end if;
   update public.docs d set dados = d.dados || jsonb_build_object('items', coalesce(d.dados->'items', '{}'::jsonb) || jsonb_build_object(p_id, p_item)),
          versao = d.versao + 1, atualizado_em = now(), atualizado_por = p_user
@@ -157,7 +158,7 @@ begin
   v_id := coalesce(p_m->>'id', ''); v_fid := coalesce(p_m->>'funcionarioId', ''); v_k := coalesce(p_m->>'k', '');
   v_data := seg.data_ou_nulo(p_m->>'data');
   if v_data is null or v_k not in ('entrada', 'saidaIntervalo', 'retornoIntervalo', 'saida') or coalesce(p_m->>'em', '') !~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$'
-     or coalesce(p_m->>'hora', '') !~ '^\d\d:\d\d$' or coalesce(p_m->>'origem', '') not in ('facial', 'manual') or coalesce(p_m->>'fase', '') not in ('teste', 'oficial') then
+     or coalesce(p_m->>'hora', '') !~ '^\d\d:\d\d$' or coalesce(p_m->>'origem', '') <> 'facial' or coalesce(p_m->>'fase', '') not in ('teste', 'oficial') then
     raise exception 'dados inválidos' using errcode = '22023'; end if;
   v_em := (p_m->>'em')::timestamptz;
   if abs(extract(epoch from now() - v_em)) > 60 * 86400 or abs((v_em at time zone 'America/Fortaleza')::date - v_data) > 1 then

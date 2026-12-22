@@ -125,14 +125,15 @@ try {
 
   /* senha, menu e registro sem reconhecimento */
   await page.waitForFunction(() => document.querySelector('#pzRes').hidden, null, { timeout: 15000 });
-  await page.click('#pzManual'); await page.waitForSelector('.pz-dlg input'); await page.fill('.pz-dlg input', '9999'); await page.click('.pz-okb'); await page.waitForFunction(() => /Senha errada/.test(document.querySelector('.pz-er').textContent)); await page.fill('.pz-dlg input', '1234'); await page.click('.pz-okb'); await page.waitForSelector('.pz-lista'); ok(true, 'registro sem reconhecimento pede a senha do ponto, conferida no servidor'); await page.click('.pz-lista [data-v]');
+  ok(await page.evaluate(() => document.querySelector('#pzManual').hidden), 'só o facial: não há registro escolhendo a pessoa pelo nome');
+  ok(!(await chamar('jb_pt_senha', { p_codigo: cod, p_senha: '9999' }, 'anon')).ok && (await chamar('jb_pt_senha', { p_codigo: cod, p_senha: '1234' }, 'anon')).ok, 'senha do ponto (travar a tela) conferida no servidor');
   await page.click('#pzMenu'); await page.waitForSelector('.pz-folha'); await foto('6-menu'); const mn = await page.evaluate(() => document.querySelector('.pz-folha').innerText); ok(/Sair deste celular/.test(mn) && !/Gestão/.test(mn), 'menu sem caminho para outros setores'); await page.click('.pz-fim');
 
   /* regras do banco */
   const m0 = M.find((m) => m.funcionarioId === 'f1'), marc = (x) => ({ p_codigo: cod, p_m: { id: m0.id, funcionarioId: 'f1', data: m0.data, k: 'entrada', hora: m0.hora, em: m0.em, origem: 'facial', fase: 'teste', ...x }, p_parte: 1 });
   await chamar('jb_pt_marcar', marc({}), 'anon'); ok((await itens('pontoMarcacoes')).length === 2, 'reenviar a mesma marcação não duplica');
   ok(await recusa('jb_pt_marcar', marc({ em: new Date(Date.parse(m0.em) + 1000).toISOString() }), 'anon') === 'JB409', 'marcação já registrada não muda');
-  ok(await recusa('jb_pt_marcar', marc({ id: 'qualquer' }), 'anon') === '22023' && await recusa('jb_pt_evento', { p_codigo: cod, p_e: { id: 'abcdefg', ts: new Date().toISOString(), tipo: 'tratamento' }, p_parte: 0 }, 'anon') === '22023', 'o celular não inventa registro nem anula ponto');
+  ok(await recusa('jb_pt_marcar', marc({ id: 'qualquer' }), 'anon') === '22023' && await recusa('jb_pt_marcar', marc({ origem: 'manual', id: m0.id + '-9' }), 'anon') === '22023' && await recusa('jb_pt_evento', { p_codigo: cod, p_e: { id: 'abcdefg', ts: new Date().toISOString(), tipo: 'tratamento' }, p_parte: 0 }, 'anon') === '22023', 'o celular não inventa registro nem anula ponto');
   await grava('config', 'empresa', { pontoFacial: { fase: 'oficial' } }); await grava('diario', m0.data, { items: { x1: { id: 'x1', funcionarioId: 'f1', data: m0.data, tipo: 'Presença normal', entrada: '06:59' } } });
   await chamar('jb_pt_diario', { p_codigo: cod, p_marcacao: m0.id }, 'anon'); await chamar('jb_pt_diario', { p_codigo: cod, p_marcacao: M.find((m) => m.funcionarioId === 'f2').id }, 'anon');
   const D = await itens('diario'); ok(D.length === 1 && D[0].entrada === '06:59' && D[0].pontoIds.entrada === m0.id, 'no registro definitivo entra no Diário sem apagar o que o DP escreveu; prestador fica fora');
@@ -140,6 +141,8 @@ try {
   /* o DP cadastra um rosto com o celular aberto: chega sozinho */
   await grava('funcionarios', 'f9', { id: 'f9', nome: 'Nova Pessoa Teste', situacao: 'Ativo', tipoContratacao: 'Empregado CLT', setor: 'Forno' }); await grava('rostos', 'f9', { id: 'f9', cods: [Q[2].cod], ativo: true });
   const tn = Date.now(); await rosto(2); await page.waitForFunction(() => /Nova Pessoa/.test(document.querySelector('#pzCard').textContent), null, { timeout: 110000 }); ok(true, 'rosto cadastrado no Setor Pessoal chegou sozinho ao celular aberto, em ' + Math.round((Date.now() - tn) / 1000) + ' s'); await rosto(-1);
+
+  ok((await db.query("select count(*)::int n from public.docs where colecao in ('pontoMarcacoes','pontoEventos') and dados->>'chave' is distinct from id")).rows[0].n === 0, 'arquivo do mês criado pelo celular leva a chave: aparece no Setor Pessoal');
 
   /* reabrir e desligar */
   await page.reload(); await page.waitForSelector('#abrir'); ok(true, 'abriu de novo sem pedir senha');
