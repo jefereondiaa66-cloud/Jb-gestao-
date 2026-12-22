@@ -24216,54 +24216,61 @@ async function sincFinEntrada(rec,ant,contaId){
    await logV('almEntradas',rec.id,'ligou ao Financeiro',[{c:'Compromissos',de:(rec.finTitulos||[]).length+'',para:ids.length+''}])}
   return{ok:true}}
  catch(err){console.error(err);return{ok:false,msg:msgErro(err)}}}
-/* alm03: "Conferência da entrada": os mesmos números lado a lado, o que bate e o que não bate, e o que fazer (só mostra; nada é corrigido sozinho) */
-function a03BlocoConf(e){
- const c=a03Conf(e);const dif=(a,b)=>fMoeda(Math.abs(r2(a-b)));
- const ok=(t)=>tag(t,'ok'),av=(t)=>tag(t,'at'),vm=(t)=>tag(t,'pe');
- const par=[['Itens ('+c.nL+(c.nL===1?' linha':' linhas')+')',esc(fMoeda(c.sub))],['Frete',esc(fMoeda(c.fr))],
-  ['Itens + frete',esc(fMoeda(c.calc))+' '+(c.total<=0&&!c.calc?'':Math.abs(c.calc-c.total)<0.011?ok('confere com o total lançado'):av('diferente do total lançado'))],
-  ['Total lançado na entrada','<b>'+esc(fMoeda(c.total))+'</b>'],
-  ['Total impresso na nota',c.tn==null?'<span class="ajuda">não informado</span>':esc(fMoeda(c.tn))+' '+(ig(c.tn,c.total)?ok('confere'):av('diferença de '+dif(c.tn,c.total)))]];
- if(c.total>0){
-  par.push(['Parcelas gravadas na entrada',c.parc==null?'<span class="ajuda">sem parcelas gravadas</span>':esc(fMoeda(c.parc))+' em '+c.nParc+(c.nParc===1?' parcela ':' parcelas ')+(ig(c.parc,c.total)?ok('confere'):av('diferença de '+dif(c.parc,c.total)))]);
-  par.push(['Contas a pagar no Financeiro',!c.f.ids.length?vm('sem conta a pagar'):!c.veFin?'<span class="ajuda">seu acesso não mostra o Financeiro</span>':c.f.falta.length?vm('não encontrada(s) no Financeiro'):c.nTit?esc(fMoeda(c.tit))+' em '+c.nTit+(c.nTit===1?' compromisso ':' compromissos ')+(ig(c.tit,c.total)?ok('confere'):vm('diferença de '+dif(c.tit,c.total))):av('cancelada(s) no Financeiro')])}
- else par.push(['Contas a pagar no Financeiro','<span class="ajuda">entrada sem valor: não gera conta a pagar</span>']);
- par.push(['Número da nota',c.nota?esc(c.nota):av('não informado')],['Foto ou arquivo da nota',c.arq.length?ok(c.arq.length+(c.arq.length===1?' arquivo':' arquivos')):av('sem foto ou arquivo')]);
- if(e.conferencia&&(e.conferencia.itens||[]).length){const q=e.conferencia;par.push(['Itens conferidos na entrada',esc((q.itens||[]).length+' de '+(q.total||c.nL)+(q.por?' · por '+(nomeUsuario(q.por)||'—'):'')+(q.em?' em '+fData(String(q.em).slice(0,10)):'')),0])}
- const fs=c.P.filter(x=>x.n!=='in'||x.k==='sem-valor');
- return `<section class="bloco w2 alm03-bl"><h3>Conferência da entrada</h3>${kvV(par)}
-  ${fs.length?`<ul class="alm03-lista">${fs.map(x=>`<li class="${x.n}"><b>${esc(x.t)}.</b> ${esc(x.d)}</li>`).join('')}</ul>`:`<p class="alm03-tudo">${ok('Tudo confere')} <span class="ajuda">Os valores, a conta a pagar e os documentos desta entrada estão em ordem.</span></p>`}</section>`}
 /* alm03: o que a leitura por IA guardou da nota (quando a entrada veio de "Lançar por foto") */
 const A03_TIPO={nota_fiscal:'Nota fiscal',nfce:'NFC-e',cupom:'Cupom',boleto:'Boleto',fatura:'Fatura / conta de consumo',recibo:'Recibo',comprovante:'Comprovante de pagamento',pedido:'Pedido',outro:'Documento'};
-function a03BlocoIA(e){
- const ia=e.ia;if(!ia)return '';const lidos=Array.isArray(ia.itensLidos)?ia.itensLidos:[];const n=(e.itens||[]).length;const baixa=lidos.filter(x=>x.conf==='baixa').length;
- const tot=ia.total!=null&&ia.total!==''&&!isNaN(+ia.total)?r2(+ia.total):null;
- const par=[['Documento',esc((A03_TIPO[ia.tipo]||'Documento')+(ia.numero?' nº '+ia.numero:'')+(ia.emissao?' · emissão '+fData(ia.emissao):''))],
-  ['Total lido da nota',tot==null?'<span class="ajuda">não lido</span>':esc(fMoeda(tot))+' '+(ig(tot,e.total)?tag('igual ao lançado','ok'):tag('lançado: '+fMoeda(e.total),'at'))],
-  ['Itens lidos × lançados',lidos.length?esc(lidos.length+' lidos pela IA · '+n+' lançados'+(lidos.length!==n?' (itens repetidos juntados ou marcados para não lançar)':'')):'<span class="ajuda">a lista de itens lidos não ficou guardada</span>']];
- if(baixa)par.push(['Leitura duvidosa',tag(baixa+(baixa===1?' item':' itens')+' com baixa confiança','at')]);
- if((ia.pendencias||[]).length)par.push(['Ficou para completar',esc(ia.pendencias.join(', ')),1]);
- return `<section class="bloco alm03-bl"><h3>Leitura da nota por IA</h3>${kvV(par)}<p class="ajuda" style="margin:0 17px 14px">A foto original fica guardada nesta entrada. Confira a leitura com a foto: toque na miniatura em “Dados da entrada”.</p></section>`}
+/* V291 (22/12/2026): ficha da entrada no desenho do setor: cartões no alto, itens recebidos primeiro, conta a pagar e nota ao lado,
+   conferência, leitura por IA e histórico em abas. Só mostra: nenhum cálculo, gravação ou botão mudou. */
 function detalheE(c,e){
  const f=finDe(e);const cf=a03Conf(e);const ed=pode('almEntrada','e');const forn=FORNA(e.fornecedorId);const ls=fretesDe(e);
  const pgsAnt=DATA.almPagamentos.filter(p=>p.docId===e.id);
- c.innerHTML=cab('entrada','Entrada de '+fData(e.data),esc(nomeFornA(e.fornecedorId))+(e.nota?' · nota '+esc(e.nota):'')+' · '+esc(formaTxt(e)),
+ const okI='<svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.6 3.6 7.4-8"/></svg>';
+ const avs=cf.P.filter(x=>x.n!=='in'||x.k==='sem-valor');const temFr=cf.fr>0;const nIt=ls.length;const ia=e.ia;
+ const ln=(l,v,st,tx)=>`<li class="${st||''}"><i>${st==='ok'?okI:st?'!':''}</i><span>${l}</span><b>${v}${tx?` <small>${tx}</small>`:st==='ok'?' <em class="en-sr">confere</em>':''}</b></li>`;
+ const mo=v=>esc(fMoeda(v));
+ const conf=[ln('Itens + frete',mo(cf.calc),Math.abs(cf.calc-cf.total)<0.011?'ok':'at'),
+  ln('Total impresso na nota',cf.tn==null?'não informado':mo(cf.tn),cf.tn==null?'':ig(cf.tn,cf.total)?'ok':'at'),
+  cf.total>0&&cf.parc!=null?ln('Parcelas gravadas na entrada',mo(cf.parc)+' em '+cf.nParc+(cf.nParc===1?' parcela':' parcelas'),ig(cf.parc,cf.total)?'ok':'at'):'',
+  cf.total>0?ln('Contas a pagar no Financeiro',!cf.f.ids.length?'não lançada':!cf.veFin?'sem acesso':cf.f.falta.length?'não encontrada':!cf.nTit?'cancelada':mo(cf.tit)+' em '+cf.nTit+(cf.nTit===1?' compromisso':' compromissos'),!cf.veFin?'':cf.f.ids.length&&!cf.f.falta.length&&ig(cf.tit,cf.total)?'ok':'pe'):'',
+  ln('Número da nota',cf.nota?esc(cf.nota):'não informado',cf.nota?'ok':'at'),
+  ln('Foto ou arquivo da nota',cf.arq.length?cf.arq.length+(cf.arq.length===1?' arquivo':' arquivos'):'sem foto',cf.arq.length?'ok':'at'),
+  e.conferencia&&(e.conferencia.itens||[]).length?ln('Itens conferidos na entrada',e.conferencia.itens.length+' de '+(e.conferencia.total||cf.nL),'ok',esc([e.conferencia.por?'por '+(nomeUsuario(e.conferencia.por)||'—'):'',e.conferencia.em?'em '+fData(String(e.conferencia.em).slice(0,10)):''].filter(Boolean).join(' '))):''].join('');
+ const lidos=ia&&Array.isArray(ia.itensLidos)?ia.itensLidos.length:0;const bx=ia&&lidos?ia.itensLidos.filter(x=>x.conf==='baixa').length:0;
+ const iaL=ia?[ln('Documento',esc((A03_TIPO[ia.tipo]||'Documento')+(ia.numero?' nº '+ia.numero:'')),''),ia.emissao?ln('Emissão',esc(fData(ia.emissao)),''):'',ln('Total lido da nota',ia.total==null||ia.total===''?'não lido':mo(ia.total),ia.total==null||ia.total===''?'':ig(+ia.total,e.total)?'ok':'at',ia.total==null||ia.total===''?'':ig(+ia.total,e.total)?'igual ao lançado':'lançado: '+mo(e.total)),
+  ln('Itens lidos × lançados',lidos?lidos+' lidos pela IA · '+nIt+' lançados':'lista não guardada',lidos===nIt?'ok':'',lidos&&lidos!==nIt?'repetidos juntados ou marcados para não lançar':''),bx?ln('Leitura duvidosa',bx+(bx===1?' item':' itens')+' com baixa confiança','at'):'',(ia.pendencias||[]).length?ln('Ficou para completar',esc(ia.pendencias.join(', ')),'at'):''].join(''):'';
+ const pagoT=f.st==='Pago';const dv=f.venc?Math.round((new Date(f.venc+'T12:00')-new Date(hoje()+'T12:00'))/864e5):null;
+ const prazo=dv==null?'':dv<0?'vencida há '+(-dv)+(dv===-1?' dia':' dias'):dv===0?'vence hoje':'faltam '+dv+(dv===1?' dia':' dias');
+ const kp=(cor,ico,t,v,d)=>`<div class="en-k ${cor}"><i>${ico}</i><div><small>${t}</small><strong>${v}</strong><span>${d}</span></div></div>`;
+ const calI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+ const cfI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.9-5.3"/></svg>';
+ c.innerHTML=`<div class="en">`+cab('entrada',nomeFornA(e.fornecedorId),'Entrada de '+esc(fData(e.data))+(e.nota?' · nota '+esc(e.nota):'')+' · '+esc(formaTxt(e)),
   `<a class="btn" href="#/almEntradas">${ic('esquerda')}Entradas</a><button type="button" class="btn" id="edDoc">${ic('doc')}Registro da entrada</button>${ed?`<a class="btn" href="#/almEntrada/${esc(e.id)}/editar">${ic('editar')}Editar</a><button type="button" class="btn perigo" id="edExc">${ic('lixo')}Excluir</button>`:''}`)+
+  `<div class="en-ks">${kp('k-g',ic('carrinho'),'Total da entrada',mo(e.total),temFr?'itens '+mo(cf.sub)+' + frete '+mo(cf.fr):'sem frete')}${kp('k-n',ic('caixa'),'Itens recebidos',nIt,nIt===1?'produto na entrada':'produtos na entrada')}${kp('k-r',ic('moeda'),'Conta a pagar',esc(f.st),f.saldo>0?'saldo '+mo(f.saldo):pagoT?'sem saldo':'sem saldo a pagar')}${kp('k-b',calI,'Vencimento',esc(f.venc?fData(f.venc):pagoT?'Quitada':'—'),esc(prazo||formaTxt(e)))}${kp(avs.length?'k-a':'k-v',cfI,'Conferência',avs.length?avs.length+(avs.length===1?' ponto':' pontos'):'Tudo certo',avs.length?'para conferir':'valores e nota conferem')}</div>`+
   `${f.ids.length&&f.falta.length?`<div class="aviso pe" style="margin-bottom:12px"><span>${f.falta.length} compromisso(s) desta entrada não existem mais no Financeiro. ${ed?'<button type="button" class="btn min" id="edFin">Lançar de novo a conta a pagar</button>':''}</span></div>`:''}
   ${!f.ids.length&&+e.total>0?`<div class="aviso at" style="margin-bottom:12px"><span>Esta entrada ainda não tem conta a pagar no Financeiro. ${ed?'<button type="button" class="btn min" id="edFin">Lançar a conta a pagar</button>':''}</span></div>`:''}
-  <div class="vv-grade">
-   <section class="bloco"><h3>Dados da entrada</h3>${kvV([['Data',esc(fData(e.data))],['Fornecedor',esc(nomeFornA(e.fornecedorId))],['CPF/CNPJ',esc(forn?fmtDoc(forn.doc)||'—':'—')],['Nota ou cupom',e.nota?esc(e.nota):'<span class="tag at">sem número da nota</span>'],
-     ['Pagamento',esc(formaTxt(e))],['Valor dos itens',esc(fMoeda(cf.sub))],['Frete',esc(fMoeda(cf.fr))],['Total lançado','<b>'+esc(fMoeda(e.total))+'</b>'],e.totalNota!=null&&e.totalNota!==''?['Total da nota',esc(fMoeda(e.totalNota))+(ig(e.totalNota,e.total)?'':' <span class="tag at">diferente do total lançado</span>')]:null,
-     ['Foto ou PDF da nota',cf.arq.length?a03Galeria(cf.arq,false):'<span class="tag at">sem foto ou arquivo</span>',1],['Recebido por',esc(e.recebedor||'—')],['Lançado por',esc(quem(e)||'—')],['Registrado em',esc(fDataHora(e.criadoEm||e.lancadoEm||e.createdAt))],e.obs?['Observações',esc(e.obs),1]:null])}</section>
-   <section class="bloco"><h3>Conta a pagar no Financeiro${pode('fpagar')?'<a href="#/fpagar">Contas a pagar</a>':''}</h3>${kvV([['Situação',tagFin(f)],['Total',esc(fMoeda(e.total))],['Pago',esc(fMoeda(f.pago))],['Saldo',esc(fMoeda(f.saldo))],f.venc?['Próximo vencimento',esc(fData(f.venc))]:null])}
-    ${tabTitulos(f)}${!podePagarFin()&&f.saldo>0?'<p class="ajuda" style="margin:0 17px 14px">O pagamento é registrado no Setor Financeiro.</p>':''}</section>
-   ${a03BlocoConf(e)}${a03BlocoIA(e)}
-   <section class="bloco w2"><h3>Itens recebidos</h3>${tabela(['Item','Categoria',['Quantidade',1],'Un.',['Preço unit.',1],['Frete rateado',1],['Total',1]],
-     ls.map(x=>{const i=ITEM(x.l.itemId);return `<tr>${td('Item',i&&pode('almItens')?`<a href="#/almItens/${esc(i.id)}">${esc(rotItem(i))}</a>`:esc(rotItem(i)))}${td('Categoria',esc((i||{}).categoria||''))}${td('Quantidade',esc(fQtd(x.q)),1)}${td('Un.',esc(un((i||{}).unidade)))}${td('Preço unit.',semPreco(x.l)?'<span class="tag at">sem valor</span>':esc(fMoeda(x.l.preco)),1)}${td('Frete rateado',esc(fMoeda(x.fr)),1)}${td('Total',esc(fMoeda(x.v+x.fr)),1)}</tr>`}))}</section>
-   ${pgsAnt.length?`<section class="bloco w2"><h3>Pagamento registrado no controle antigo</h3>${tabela(['Data','Forma',['Valor',1],'Observação'],pgsAnt.map(p=>`<tr>${td('Data',esc(fData(p.data)))}${td('Forma',esc(p.forma||'—'))}${td('Valor',esc(fMoeda(p.valor)),1)}${td('Observação',esc((p.obs||'')+(p.auto?' (gerado sozinho, à vista)':'')))}</tr>`))}<p class="ajuda" style="margin:8px 17px 14px">O mesmo pagamento está no compromisso do Financeiro acima. Ele vale uma vez só.</p></section>`:''}
-   <section class="bloco w2"><h3>Histórico de alterações</h3><div class="vv-hist">${historicoHtml('almEntradas',e.id)}</div></section>
-  </div>`;
+  <div class="en-g"><div class="en-col">
+   <section class="en-cx"><header><h3>Itens recebidos</h3><span class="en-pil">${nIt}</span></header>
+    <div class="en-it ${temFr?'fr':''}"><div class="en-h"><span>Produto</span><span>Quantidade</span><span>Preço unit.</span>${temFr?'<span>Frete</span>':''}<span>Total</span></div>
+    ${ls.map(x=>{const i=ITEM(x.l.itemId)||{};const lk=i.id&&pode('almItens');const ft=i.foto&&i.foto.id;
+     return `<${lk?`a href="#/almItens/${esc(i.id)}"`:'div'} class="en-l"><span class="en-p"><em>${ft?`<img src="${esc(a03Url(ft))}" alt="" loading="lazy">`:ic('caixa')}</em><span><b>${esc(i.nome||rotItem(i))}</b><small>${esc([i.codigo,i.categoria].filter(Boolean).join(' · '))}</small></span></span><span class="en-q">${esc(fQtd(x.q))} ${esc(un(i.unidade))}${semPreco(x.l)?'':`<i class="en-x"> × ${mo(x.l.preco)}</i>`}${temFr?`<i class="en-x"> + frete ${mo(x.fr)}</i>`:''}</span><span class="en-u">${semPreco(x.l)?'<span class="tag at">sem valor</span>':mo(x.l.preco)}</span>${temFr?`<span class="en-f">${mo(x.fr)}</span>`:''}<span class="en-t">${mo(x.v+x.fr)}</span></${lk?'a':'div'}>`}).join('')}
+    <div class="en-s">${temFr?`<p><span>Itens</span><b>${mo(cf.sub)}</b></p><p><span>Frete</span><b>${mo(cf.fr)}</b></p>`:''}<p class="tt"><span>Total</span><b>${mo(e.total)}</b></p></div></div></section>
+   <section class="en-cx en-ab"><div class="en-abas" role="tablist">${[['c','Conferência',avs.length?`<em class="at">${avs.length}</em>`:`<em class="ok">${okI}</em>`],ia?['i','Leitura por IA',bx||(ia.pendencias||[]).length?'<em class="at">!</em>':'']:null,pgsAnt.length?['p','Controle antigo','']:null,['h','Histórico','']].filter(Boolean).map((t,k)=>`<button type="button" role="tab" data-enab="${t[0]}" aria-selected="${!k}">${t[1]}${t[2]}</button>`).join('')}</div>
+    <div class="en-pn" data-enpn="c"><h3 class="en-sr">Conferência da entrada</h3><p class="en-msg ${avs.length?'at':'ok'}">${avs.length?'Tem '+avs.length+(avs.length===1?' ponto':' pontos')+' para conferir nesta entrada.':'<b>Tudo confere.</b> Valores, conta a pagar e nota estão em ordem.'}</p><ul class="en-ck">${conf}</ul>${avs.length?`<ul class="alm03-lista" style="padding:12px 0 0">${avs.map(x=>`<li class="${x.n}"><b>${esc(x.t)}.</b> ${esc(x.d)}</li>`).join('')}</ul>`:''}</div>
+    ${ia?`<div class="en-pn" data-enpn="i" hidden><h3 class="en-sr">Leitura da nota por IA</h3><ul class="en-ck">${iaL}</ul></div>`:''}
+    ${pgsAnt.length?`<div class="en-pn" data-enpn="p" hidden><ul class="en-ck">${pgsAnt.map(p=>ln(esc(fData(p.data)+' · '+(p.forma||'—')+(p.obs?' · '+p.obs:'')),mo(p.valor),'')).join('')}</ul><p class="ajuda">O mesmo pagamento está no compromisso do Financeiro. Ele vale uma vez só.</p></div>`:''}
+    <div class="en-pn" data-enpn="h" hidden><div class="vv-hist">${historicoHtml('almEntradas',e.id)}</div></div></section>
+  </div><aside class="en-col">
+   <section class="en-cx"><header><h3>Conta a pagar no Financeiro</h3>${pode('fpagar')?'<a href="#/fpagar">Ver todas</a>':''}</header><div class="en-b">
+    ${f.ids.map(id=>{const o=OBT(id);if(!o)return `<p class="ajuda">Compromisso não encontrado no Financeiro.</p>`;return `<div class="en-tit"><div class="en-tl"><small>Saldo a pagar</small>${H.tagSit(o.s.st)}</div><strong class="en-sal">${mo(o.s.saldo)}</strong>
+     <dl><div><dt>Compromisso</dt><dd>Nº ${esc(String(o.rec.numero||''))}${o.parcela?' · '+esc(o.parcela):''}</dd></div><div><dt>Vencimento</dt><dd>${esc(fData(o.venc))}</dd></div><div><dt>Pago</dt><dd>${mo(o.s.pagoEf)}</dd></div></dl><small class="en-cat">${esc(o.categoria)}</small>
+     <div class="en-ac">${podePagarFin()&&H.abertaO(o)?`<button type="button" class="btn pri" data-tpg="${esc(o.ref)}">Pagar</button>`:''}${pode('fpagar')?`<button type="button" class="btn en-sec" data-tab="${esc(o.ref)}">Abrir no Financeiro</button>`:''}</div></div>`}).join('')||'<p class="ajuda">Sem conta a pagar lançada.</p>'}
+    ${!podePagarFin()&&f.saldo>0?'<p class="ajuda">O pagamento é registrado no Setor Financeiro.</p>':''}</div></section>
+   <section class="en-cx"><header><h3>Nota e registro</h3></header><div class="en-b en-nt">
+    ${cf.arq.length?a03Galeria(cf.arq,false):'<span class="tag at">sem foto ou arquivo</span>'}
+    <dl class="en-kv">${[['Nota ou cupom',e.nota||'sem número da nota'],['CPF/CNPJ',forn?fmtDoc(forn.doc)||'—':'—'],['Recebido por',e.recebedor||'—'],['Lançado por',quem(e)||'—'],['Registrado em',fDataHora(e.criadoEm||e.lancadoEm||e.createdAt)]].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    ${e.obs?`<p class="en-obs"><small>Observações</small>${esc(e.obs)}</p>`:''}</div></section>
+  </aside></div></div>`;
  ligarTitulos(c);
+ $$('[data-enab]',c).forEach(b=>b.onclick=()=>{$$('[data-enab]',c).forEach(x=>x.setAttribute('aria-selected',x===b));$$('[data-enpn]',c).forEach(x=>x.hidden=x.dataset.enpn!==b.dataset.enab)});
  $$('[data-a03ver]',c).forEach(b=>b.onclick=()=>a03Ver(cf.arq,+b.dataset.a03ver));
  $('#edDoc',c).onclick=()=>verDoc(docEntrada(e),{voltar:'#/almEntrada/'+e.id});
  if($('#edExc',c))$('#edExc',c).onclick=()=>excluirE(e);
@@ -27826,6 +27833,62 @@ html .resumo>div.apr-res-b.tem{border-color:var(--at,#b26a00)!important}html .re
 .alm03-ind .alm03-clic:hover{border-color:var(--brasa,#D3121C)}
 .alm03-ind .alm03-clic.on{border-color:var(--brasa,#D3121C);box-shadow:0 0 0 2px rgba(211,18,28,.14)}
 .alm03-ind .alm03-clic:focus-visible{outline:2px solid var(--brasa,#D3121C);outline-offset:2px}
+/* V291: ficha da entrada do almoxarifado no desenho do setor (cartões, abas com linha vermelha) */
+.en{--l:var(--linha,#E6E6EA);--f:var(--fraco,#7c7c86)}
+.en small{font-size:12px;color:var(--f);font-weight:500}
+.en-g{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:14px;align-items:start}
+.en-col{display:grid;gap:14px;min-width:0}
+.en-cx{background:#fff;border:1px solid var(--l);border-radius:14px;overflow:hidden}
+.en-cx>header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--l)}
+.en-cx h3{margin:0;font-size:15px;font-weight:650}.en-cx>header span{font-size:12.5px;color:var(--f)}.en-cx>header a{font-size:13px;font-weight:600;color:var(--brasa,#D3121C);text-decoration:none}
+.en-x{display:none;font-style:normal}.en .en-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.en-ck b small{display:block}.en-pn{position:relative}
+.en-nt .alm03-gal{margin:0}.en-nt .alm03-arq{width:100%}.en-nt .alm03-arq:not(:only-child){width:calc(50% - 5px)}.en-nt .alm03-th{width:100%;height:150px}.en-nt .alm03-th img{object-position:top}
+.en-b{padding:16px 18px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}.en-b p{margin:0}
+.en-h,.en-l{display:grid;grid-template-columns:minmax(0,1fr) 110px 110px 110px;gap:12px;align-items:center;padding:12px 18px}
+.en-it.fr .en-h,.en-it.fr .en-l{grid-template-columns:minmax(0,1fr) 100px 100px 90px 110px}
+.en-h{padding:9px 18px;font-size:12px;color:var(--f);font-weight:500;background:#FAFAFB;border-bottom:1px solid var(--l)}
+.en-h span:not(:first-child),.en-q,.en-u,.en-f,.en-t{text-align:right;font-variant-numeric:tabular-nums}
+a.en-l,.en-l{text-decoration:none;color:inherit;font-size:14px}a.en-l:hover{background:#FAFAFB}
+.en-p{display:flex;gap:12px;align-items:center;min-width:0}.en-p em{flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#FBEBEC;color:var(--brasa,#D3121C)}.en-p em svg{width:18px;height:18px}
+.en-p b{display:block;font-weight:600;overflow-wrap:anywhere}.en-p small{display:block;margin-top:2px}.en-t{font-weight:650}
+.en-s{padding:12px 18px;background:#FAFAFB}.en-s p{display:flex;justify-content:space-between;margin:0;padding:3px 0;font-size:14px}.en-s .tt{font-size:16px}.en-s .tt b{font-weight:750}
+.en-ck{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;column-gap:32px}.en-ck li{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--l);font-size:13.5px}
+.en-ck i{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:12px;background:#F0F0F3}.en-ck .ok i{background:#DCF5E4;color:#15803D}.en-ck .at i{background:#FDEFC8;color:#A15C00}.en-ck .pe i{background:#FBDDDF;color:#B4101A}
+.en-ck span{color:#55555e}.en-ck b{margin-left:auto;font-weight:600;text-align:right}
+.en-tit+.en-tit{border-top:1px solid var(--l);padding-top:14px}.en-tl{display:flex;justify-content:space-between;align-items:center;font-size:15px}
+.en dl{margin:0}.en-tit dl{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:10px;margin:12px 0 14px}.en dt{font-size:12px;color:var(--f)}.en dd{margin:2px 0 0;font-size:14px;font-variant-numeric:tabular-nums}
+.en-ac{display:flex;gap:8px}.en-ac .btn{flex:1;justify-content:center;white-space:nowrap}.en-ac .btn.en-sec.en-sec{background:#fff!important;color:#222!important;border:1px solid var(--l)!important;box-shadow:none!important}
+.en-kv>div{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--l)}.en-kv>div:last-child{border-bottom:0}.en-kv dd{margin:0;text-align:right;font-weight:500;overflow-wrap:anywhere}
+.en-obs{font-size:13px;line-height:1.5;background:#FAFAFB;border-radius:10px;padding:10px 12px}.en-obs small{display:block}
+@media (max-width:960px){.en-g{grid-template-columns:minmax(0,1fr)}
+ .en-ck{grid-template-columns:1fr}.en-h{display:none}.en-it .en-l,.en-it.fr .en-l{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 16px}.en-p{grid-column:1/-1}.en-t{grid-column:2;grid-row:2}.en-q{grid-column:1;grid-row:2;padding-left:56px;text-align:left;font-size:12.5px;color:var(--f)}.en-u,.en-f{display:none}
+ .en-x.en-x{display:inline}.en-g>.en-col{display:contents}.en-cx{order:1}}
+.en{--l:var(--linha,#E3E3E8)}
+.en-ks{display:grid;grid-template-columns:1.55fr repeat(4,minmax(0,1fr));gap:12px;margin:2px 0 14px}
+.en-k{display:flex;gap:12px;align-items:flex-start;background:#fff;border:1px solid var(--l);border-radius:16px;padding:14px 15px;min-width:0;box-shadow:0 6px 18px rgba(24,24,40,.045)}
+.en-k>i{flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-style:normal;background:#ECECF1;color:#3a3a42}.en-k>i svg{width:19px;height:19px}
+.en-k>div{display:grid;gap:3px;min-width:0}.en-k strong{font-size:19px;line-height:1.2;font-weight:700;letter-spacing:-.015em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.en-k span{font-size:12.5px;color:var(--f)}
+.k-g>i{background:var(--brasa,#D3121C);color:#fff}.k-g strong{font-size:28px;line-height:1.1;font-weight:750}.k-r>i{background:#F0E4FC;color:#7C2FC4}.k-b>i{background:#E4E9FD;color:#3B55C8}.k-v>i{background:#DDF3E3;color:#15803D}.k-a>i{background:#FDEFC8;color:#A15C00}
+.en-g{gap:14px}.en-col{gap:14px}.en-cx{border-radius:16px;border-color:var(--l);box-shadow:0 6px 18px rgba(24,24,40,.045)}
+.en-cx>header{padding:18px 22px 12px;border-bottom:0;justify-content:flex-start;gap:10px}.en-cx>header a{margin-left:auto}.en-cx h3{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.en-cx>header .en-pil{background:#F1F1F4;color:#333;font-weight:650;border-radius:999px;padding:3px 10px;font-size:12.5px}
+.en-h{background:none;padding:4px 22px 8px;border-bottom:0}.en-l{padding:12px 22px;border-bottom:0;border-top:1px solid #EFEFF3;transition:background .15s}a.en-l:hover{background:#F6F6F8}
+.en-p em{width:44px;height:44px;border-radius:13px;overflow:hidden}.en-p em img{width:100%;height:100%;object-fit:cover}.en-p b{font-weight:650;font-size:14.5px}.en-t{font-size:15px;font-weight:700}
+.en-s{padding:14px 22px;background:#F4F4F7;border-top:1px solid var(--l)}.en-s .tt{font-weight:600}.en-s .tt b{font-size:18px}
+.en-abas{display:flex;gap:4px;padding:6px 12px 0;border-bottom:1px solid var(--l)}
+.en-abas button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:#77777f;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.en-abas [aria-selected=true]{color:var(--brasa,#D3121C);border-bottom-color:var(--brasa,#D3121C)}.en-abas button:focus-visible{outline:2px solid var(--brasa,#D3121C);outline-offset:-3px;border-radius:8px}
+.en-abas em{font-style:normal;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;font-size:11px;padding:0 3px}.en-abas em.ok{background:#DCF5E4;color:#15803D}.en-abas em.at{background:#FDEFC8;color:#A15C00}
+.en-pn{padding:14px 22px 18px}.en-pn[hidden]{display:none}.en-msg{margin:0 0 6px;font-size:13.5px;color:#55555e}.en-msg b{color:#15803D}.en-msg.at{color:#A15C00;font-weight:600}
+.en-ck li{border-bottom-color:#F1F1F4}.en-b{padding:4px 22px 20px}
+.en-sal{display:block;font-size:30px;font-weight:750;letter-spacing:-.03em;line-height:1.15;margin-top:2px}.en-tit dl{margin:14px 0 8px;padding:12px 14px;background:#F6F6F8;border-radius:12px}.en-tit .en-cat{display:block;margin-bottom:14px}
+.en .en-ac .btn{min-height:44px}
+.en-nt .alm03-th{border-radius:12px;height:160px}.en-kv>div{border-bottom-color:#F1F1F4}.en-obs{border-radius:12px;background:#F6F6F8}
+@media (max-width:1180px){.en-ks{grid-template-columns:repeat(2,minmax(0,1fr))}.k-g{grid-column:1/-1}}
+@media (max-width:960px){.en-ks{gap:10px;margin-top:10px}.en-k{padding:13px 12px;gap:10px}.en-k>i{width:34px;height:34px;border-radius:10px}.en-k strong{font-size:16px}.k-g strong{font-size:27px}.en-k span{font-size:12px}
+ .en-it .en-l,.en-it.fr .en-l{padding:12px 16px}.en-cx>header{padding:16px 16px 10px}.en-s{padding:13px 16px}.en-b{padding:4px 16px 16px}.en-pn{padding:12px 16px 14px}.en-ab{order:2}.en-abas{padding:4px 6px 0}.en-abas button{flex:1;justify-content:center;font-size:13px;padding:0 4px;gap:6px}}
+@media (max-width:360px){.en-k{flex-direction:column;gap:8px}.en-k strong{font-size:15px}.en-abas{padding:4px 2px 0}.en-abas button{font-size:12px;padding:0 2px;gap:4px}.en-ac{flex-wrap:wrap}}
+@media (prefers-reduced-motion:reduce){.en *{transition:none!important}}
 .alm03-gal{display:flex;flex-wrap:wrap;gap:10px;margin:2px 0 6px}
 .alm03-arq{margin:0;position:relative;width:104px}
 .alm03-th{display:block;width:104px;height:120px;border:1px solid var(--linha,#E8E1DA);border-radius:10px;overflow:hidden;background:var(--fundo2,#FAF8F5);padding:0;cursor:zoom-in}

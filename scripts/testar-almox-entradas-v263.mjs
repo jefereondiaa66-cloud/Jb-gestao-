@@ -79,6 +79,8 @@ async function abrir(largura = 1280) {
   };
   return P;
 }
+/* V291: conferência, leitura por IA e histórico ficam em abas; mostra todas para o teste ler o texto */
+const abas = (page) => page.evaluate(() => document.querySelectorAll('[data-enpn]').forEach((x) => { x.hidden = false; }));
 const perto = (a, b, t = 1e-6) => Math.abs(a - b) <= t;
 
 /* ====================================================================================================================== */
@@ -185,7 +187,7 @@ titulo('A. Nova entrada: conferência da nota, várias fotos, "conferi" por linh
     ok(/Compras de hoje[\s\S]{0,40}R\$\s*110,00[\s\S]{0,60}1 compra/.test(await P.texto('body')), '"Compras de hoje" mostra a compra de R$ 110,00');
     /* ficha da entrada */
     await ir('#/almEntrada/' + eA.id, '#edDoc');
-    const ficha = await P.texto('#svCorpo');
+    await abas(page); const ficha = await P.texto('#svCorpo');
     ok(await page.locator('.alm03-gal .alm03-arq').count() === 2, 'a ficha mostra as duas fotos da nota em miniatura');
     ok(/Conferência da entrada/.test(ficha) && /Tudo confere/.test(ficha) && /Itens conferidos na entrada\s*2 de 2/.test(ficha), 'a ficha tem "Conferência da entrada": tudo confere e 2 de 2 itens conferidos');
     ok(/Total impresso na nota\s*R\$\s*110,00\s*confere/.test(ficha) && /Parcelas gravadas na entrada\s*R\$\s*110,00 em 2 parcelas\s*confere/.test(ficha) && /Contas a pagar no Financeiro\s*R\$\s*110,00 em 2 compromissos\s*confere/.test(ficha), 'a conferência põe lado a lado: total da nota, parcelas e contas a pagar, tudo igual a R$ 110,00');
@@ -208,7 +210,7 @@ titulo('A. Nova entrada: conferência da nota, várias fotos, "conferi" por linh
     ok(JSON.stringify(dep1.anexos) === JSON.stringify(ant1.anexos) && JSON.stringify(dep1.conferencia) === JSON.stringify(ant1.conferencia) && dep1.anexo.id === ant1.anexo.id, 'salvar sem mudar nada mantém os arquivos e a conferência exatamente como estavam (quem e quando não mudam)');
     ok(await page.evaluate(() => DATA.fTitulos.length) === 3, 'e não cria conta a pagar nova');
     await ir('#/almEntrada/' + eA.id, '#edDoc');
-    ok(!/Fotos e arquivos da nota|Itens conferidos com a nota/.test(await P.texto('.vv-hist')), 'o histórico de alterações não ganha linha à toa');
+    ok(!/Fotos e arquivos da nota|Itens conferidos com a nota/.test((await abas(page), await P.texto('.vv-hist'))), 'o histórico de alterações não ganha linha à toa');
     /* desmarcar tudo tira a conferência */
     await page.evaluate((id) => { ALMOX_V52.setRE(ALMOX_V52.rascunhoE(DATA.almEntradas.find((x) => x.id === id))); }, eA.id);
     await ir('#/almEntrada/' + eA.id + '/editar', '#eOk');
@@ -218,7 +220,7 @@ titulo('A. Nova entrada: conferência da nota, várias fotos, "conferi" por linh
     const dep2 = await page.evaluate((id) => DATA.almEntradas.find((x) => x.id === id), eA.id);
     ok(!dep2.conferencia && dep2.anexos.length === 2, 'sem nenhuma linha marcada, a marca de conferência sai do registro (fica vazia); as fotos ficam');
     await ir('#/almEntrada/' + eA.id, '#edDoc');
-    ok(/Itens conferidos com a nota/.test(await P.texto('.vv-hist')), 'e o histórico anota isso com palavras claras ("Itens conferidos com a nota")');
+    ok(/Itens conferidos com a nota/.test((await abas(page), await P.texto('.vv-hist'))), 'e o histórico anota isso com palavras claras ("Itens conferidos com a nota")');
 
     /* entrada ANTIGA (só o campo anexo): abre, mostra e edita sem ganhar campos novos */
     await ir('#/almEntrada/eOld', '#edDoc');
@@ -327,7 +329,7 @@ titulo('B a E e G. Lista de Entradas, ficha, Contas a pagar e PENDÊNCIAS (uma e
     ok(await nLin() === 13, 'a busca limpa volta às 13');
 
     /* ---- C. ficha de cada entrada ---- */
-    const ficha = async (id) => { await ir('#/almEntrada/' + id, '#edDoc'); return P.texto('#svCorpo'); };
+    const ficha = async (id) => { await ir('#/almEntrada/' + id, '#edDoc'); await abas(page); return P.texto('#svCorpo'); };
     let f = await ficha('eOk');
     ok(/Tudo confere/.test(f) && /Itens \+ frete\s*R\$\s*60,00\s*confere/.test(f) && /Contas a pagar no Financeiro\s*R\$\s*60,00 em 1 compromisso\s*confere/.test(f), 'em ordem: "Tudo confere" (itens + frete = total = nota = conta a pagar)');
     f = await ficha('eSemNota'); ok(/sem número da nota/.test(f) && /O número da nota ou do cupom não foi informado/.test(f), 'sem nota: avisa na ficha e explica');
@@ -346,6 +348,12 @@ titulo('B a E e G. Lista de Entradas, ficha, Contas a pagar e PENDÊNCIAS (uma e
     f = await ficha('eIA');
     ok(/Leitura da nota por IA/.test(f) && /Nota fiscal nº 123/.test(f) && /Total lido da nota\s*R\$\s*60,00\s*igual ao lançado/.test(f) && /2 lidos pela IA · 1 lançados/.test(f) && /1 item com baixa confiança/.test(f) && /Ficou para completar\s*fornecedor/.test(f), 'leitura por foto: documento, total lido, itens lidos × lançados, leitura duvidosa e o que ficou para completar');
     ok(await page.locator('.alm03-gal .alm03-arq').count() === 1 && !/sem foto ou arquivo/.test(f), 'a ficha da leitura por foto mostra o arquivo guardado (não diz "sem foto")');
+    /* V291: as abas trocam o painel, e os itens aparecem antes da conferência */
+    await ir('#/almEntrada/eOk', '#edDoc'); await ir('#/almEntrada/eIA', '#edDoc');
+    const vis = () => page.evaluate(() => [...document.querySelectorAll('[data-enpn]')].filter((x) => !x.hidden).map((x) => x.dataset.enpn).join());
+    const v0 = await vis(); await page.click('[data-enab="i"]'); const v1 = await vis(); await page.click('[data-enab="h"]'); const v2 = await vis();
+    ok(v0 === 'c' && v1 === 'i' && v2 === 'h', `V291: a ficha abre na Conferência e as abas trocam o painel (${v0} → ${v1} → ${v2})`);
+    ok(await page.evaluate(() => { const a = document.querySelector('.en-it'), b = document.querySelector('.en-ab'); return !!(a.compareDocumentPosition(b) & 4) && document.querySelectorAll('.en-k').length === 5 && document.querySelectorAll('a.en-l[href^="#/almItens/"]').length === 1; }), 'V291: cinco cartões no alto, itens recebidos primeiro e cada item abre o cadastro dele');
     await P.foto('04-ficha-problema');
 
     /* ---- D. Contas a pagar ---- */
