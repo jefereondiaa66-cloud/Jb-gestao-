@@ -4778,7 +4778,7 @@ function exportar(formato,nome,cols,rows,titulo,opc){
   const topo=[[emp],...(cnpj?[['CNPJ '+cnpj]]:[]),[String(titulo||nome)],...(filtros?[['Filtros: '+filtros]]:[]),['Emitido em '+fDataHora(new Date().toISOString())+(APP.nome?' por '+APP.nome:'')],[]];
   const ws=XLSX.utils.aoa_to_sheet([...topo,cab,...rows.map((r,i)=>cols.map((c,j)=>cel(c,r[c.k],corpo[i][j])))]);ws['!cols']=cab.map(()=>({wch:18}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Relatório');
   /* V115: cada bloco extra vira uma aba */
-  (opc.extras||[]).forEach((x,i)=>{let aoa;if(x.tipo==='quadro')aoa=[[x.titulo],[],...x.itens.map(([l,v])=>[l,v])];
+  (opc.extras||[]).forEach((x,i)=>{let aoa;if(x.tipo==='quadro')aoa=[[x.titulo],[],...x.itens.map(([l,v])=>[l,v]),...(x.foot?[x.foot]:[])];
    else{const T=typeof totaisExtraRel==='function'?totaisExtraRel(x):null;const ln=r=>x.cols.map(c=>{const v=r[c.k];const vz=v===''||v==null;if(c.t==='moeda')return vz?null:{t:'n',v:round2(v),z:'"R$" #,##0.00;-"R$" #,##0.00'};if(c.t==='num')return vz?null:{t:'n',v:+v||0};if(c.t==='data')return ehData(v)?fData(v):(v==null?'':String(v));return v==null?'':String(v)});
     aoa=[[x.titulo],[],x.cols.map(c=>c.l),...x.rows.map(ln),...(T&&x.rows.length?[ln({...Object.fromEntries(x.cols.map((c,j)=>[c.k,j===0?'Total':''])),...T})]:[]),...(x.nota?[[],[x.nota]]:[])]}
    const w2=XLSX.utils.aoa_to_sheet(aoa);w2['!cols']=(x.cols||[1,2]).map((c,j)=>({wch:j===0?34:20}));XLSX.utils.book_append_sheet(wb,w2,String(x.titulo||'Extra '+(i+1)).replace(/[\\/?*\[\]:]/g,' ').slice(0,31))});
@@ -15157,7 +15157,6 @@ function controleLenhaFornV(fid){
 }
 /* V290: modalidades do relatório de saldos: f = dinheiro que saiu, m = mercadoria, a = ajuste ou desconto (sem dinheiro e sem mercadoria) */
 const MOD_SALDO_L=[['pix','Pix','f'],['din','Dinheiro','f'],['cf','Cheque e outras','f'],['cim','Cimento','m'],['tij','Tijolos','m'],['comb','Combustível','m'],['epi','EPIs e botas','m'],['merc','Loja e outros','m'],['out','Ajustes','a']];
-const GRUPO_SALDO_L={f:'Dinheiro (financeiro)',m:'Mercadoria',a:'Ajuste ou desconto'};
 function modFormaSaldoL(forma,semDin){const n=semAcento(forma).trim();
  if(/ajuste/.test(n))return 'out';if(/cimento/.test(n))return 'cim';if(/tijolo|milheiro/.test(n))return 'tij';if(/combust/.test(n))return 'comb';if(/\bbot(a|ina)s?\b|\bepis?\b/.test(n))return 'epi';
  if(/\bpix\b/.test(n))return 'pix';if(/dinheiro|especie/.test(n))return 'din';if(semDin||/\bloja\b|permuta|mercadoria/.test(n))return 'merc';return 'cf'}
@@ -15173,52 +15172,39 @@ function movsSaldoL(x){const out=[];
   const pt=l.cr&&window.LENHA_PARTES_V290?window.LENHA_PARTES_V290(l.cr,v,''):[{k:'comb',v}];
   pt.forEach(q=>{const t=semAcento(q.d||'');out.push({...b,deb:0,cred:round2(q.v),desc:pt.length>1||!l.rot?q.d||'Combustível':l.rot,mod:q.k==='comb'?'comb':/cimento/.test(t)?'cim':/tijolo|milheiro/.test(t)?'tij':q.k==='epi'||q.k==='bota'?'epi':'merc'})})});
  return out}
+/* V291 (22/12/2026, pedido do Jeferson, com a foto do extrato impresso): o relatório é o extrato do fornecedor, igual ao do papel: Total pago e Falta
+   pagar; 1. entregas e quanto foi pago, de que forma; 2. todas as entregas e pagamentos, um a um, com o saldo; 3. créditos ainda não abatidos.
+   Com um fornecedor, sai o extrato dele; com todos, a lista e o extrato de cada um, um depois do outro. Posição de hoje, desde o início. Só leitura. */
 function relSaldosLenhaV(U,contas){
- const ini=U.ini||'',fim=U.fim||'';const rows=[],hist=[],M={};const hj=!fim||fim>=hoje();
+ const rows=[];
  contas.forEach(x=>{const r={ini:0,bruto:0,quit:0,...Object.fromEntries(MOD_SALDO_L.map(([k])=>[k,0]))};let n=0;const add=(k,v)=>{r[k]=round2(r[k]+v)};
-  movsSaldoL(x).forEach(m=>{if(fim&&m.data>fim)return;if(ini&&m.data<ini){add('ini',m.deb-m.cred);return}
-   n++;hist.push(m);if(m.deb)add(m.ant?'ini':'bruto',m.deb);
-   if(m.cred){add('quit',m.cred);add(m.mod,m.cred);const t=M[m.mod]||(M[m.mod]={n:0,v:0});t.n++;t.v=round2(t.v+m.cred)}});
+  movsSaldoL(x).forEach(m=>{n++;if(m.deb)add(m.ant?'ini':'bruto',m.deb);if(m.cred){add('quit',m.cred);add(m.mod,m.cred)}});
   const led=round2(r.ini+r.bruto-r.quit);if(!n&&Math.abs(led)<0.005)return;
-  rows.push({forn:x.nome,...r,saldo:Math.max(0,led),cred:round2(Math.max(0,-led)),_dif:hj?round2(led-(x.saldo-(+x.credito||0))):0,_doc:()=>docExtratoLenhaFornV(U,x.fid),_docT:'Extrato de '+x.nome})});
- rows.sort((a,b)=>b.saldo-a.saldo||String(a.forn).localeCompare(String(b.forn),'pt-BR'));hist.sort((a,b)=>a.data.localeCompare(b.data)||String(a.forn).localeCompare(String(b.forn),'pt-BR')||(a.deb?0:1)-(b.deb?0:1));
- const temCred=rows.some(r=>r.cred>0.004);const semMerc=!rows.some(r=>r.merc>0.004);const dif=round2(soma(rows,r=>Math.abs(r._dif)));const nomeM=Object.fromEntries(MOD_SALDO_L.map(m=>[m[0],m]));
- const modR=MOD_SALDO_L.filter(([k])=>M[k]||['pix','din','cim','tij'].includes(k)).map(([k,l,g])=>({g:GRUPO_SALDO_L[g],mod:l,n:(M[k]||{}).n||0,v:(M[k]||{}).v||0}));
- const sub=g=>round2(soma(MOD_SALDO_L.filter(m=>m[2]===g),([k])=>(M[k]||{}).v||0));
- let sd=0;const um=rows.length===1&&!!U.fornecedor;if(um)sd=round2(rows[0].ini-soma(hist.filter(h=>h.ant),h=>h.deb));
- const linhasH=hist.map(h=>{sd=round2(sd+h.deb-h.cred);return{data:h.data,forn:h.forn,tipo:h.deb?(h.ant?'Saldo anterior':'Dívida'):'Pagamento',det:h.desc,div:h.deb||'',modal:h.mod?nomeM[h.mod][1]:'',pg:h.cred||'',sd}});
- return{cols:[{k:'forn',l:'Fornecedor'},{k:'saldo',l:'Falta pagar',t:'moeda'},{k:'ini',l:'Saldo inicial',t:'moeda'},{k:'bruto',l:'Dívidas lançadas',t:'moeda'},{k:'quit',l:'Total pago',t:'moeda'},...(temCred?[{k:'cred',l:'Crédito da cerâmica',t:'moeda'}]:[])],
-  rows,total:true,
-  extras:[{tipo:'quadro',titulo:'Controle de saldos'+(U.fornecedor&&rows[0]?' · '+rows[0].forn:''),itens:[['Saldo inicial devido',fMoeda(soma(rows,r=>r.ini))],['(+) Dívidas lançadas no período',fMoeda(soma(rows,r=>r.bruto))],['(−) Pago em dinheiro (Pix, dinheiro, cheque e outras)',fMoeda(sub('f'))],['(−) Pago em mercadoria (cimento, tijolos, combustível, EPIs…)',fMoeda(sub('m'))],['(−) Ajustes e descontos',fMoeda(sub('a'))],...(temCred?[['(+) Crédito da cerâmica com fornecedores (à parte)',fMoeda(soma(rows,r=>r.cred))]]:[]),['Saldo final ainda devido',fMoeda(soma(rows,r=>r.saldo)),1]]},
-   {titulo:'Pagamentos de cada fornecedor, por modalidade',total:true,cols:[{k:'forn',l:'Fornecedor'},...MOD_SALDO_L.filter(([k])=>k!=='merc'||!semMerc).map(([k,l])=>({k,l,t:'moeda'}))],rows:rows.filter(r=>r.quit>0.004).map(({_doc,...r})=>r),vazio:'Nenhum pagamento no período.'},
-   {titulo:'Pagamentos por modalidade',total:true,cols:[{k:'g',l:'Tipo'},{k:'mod',l:'Modalidade'},{k:'n',l:'Pagamentos',t:'num'},{k:'v',l:'Valor',t:'moeda'}],rows:modR,vazio:'Nenhum pagamento no período.'},
-   {titulo:'Todos os pagamentos e dívidas, um a um',total:true,cols:[{k:'data',l:'Data',t:'data'},{k:'forn',l:'Fornecedor'},{k:'tipo',l:'Lançamento'},{k:'det',l:'Descrição'},{k:'div',l:'Dívida',t:'moeda'},{k:'modal',l:'Modalidade'},{k:'pg',l:'Pago',t:'moeda'},...(um?[{k:'sd',l:'Saldo depois',t:'moeda',semTotal:1}]:[])],rows:linhasH,vazio:'Nenhum lançamento no período.'}],
-  nota:(ini||fim?'Período: '+periodoTxtV(U)+'. “Falta pagar” é o saldo '+(hj?'de hoje':'no fim do período')+'. ':'Posição de hoje ('+fData(hoje())+'), desde o início. ')+'Saldo inicial + dívidas lançadas − total pago = o que falta pagar, igual à conta de cada fornecedor no Financeiro. Cimento, tijolos, combustível, EPIs e botas são mercadoria: não são saída de dinheiro. “Cheque e outras” reúne cheque, transferência e as formas lançadas só como “Outra”. “Ajustes” são baixas por ajuste de saldo e descontos de acerto. Entregas marcadas como pagas antes do sistema não entram.'+(dif>0.009?' ATENÇÃO: há diferença a conferir de '+fMoeda(dif)+' em relação à conta do Financeiro.':'')}}
+  rows.push({forn:x.nome,...r,saldo:Math.max(0,led),cred:round2(Math.max(0,-led)),_fid:x.fid,_dif:round2(led-(x.saldo-(+x.credito||0))),_doc:()=>docExtratoLenhaFornV(U,x.fid),_docT:'Extrato de '+x.nome})});
+ rows.sort((a,b)=>b.saldo-a.saldo||String(a.forn).localeCompare(String(b.forn),'pt-BR'));
+ const um=!!U.fornecedor&&rows.length===1,pos='posição de '+fData(hoje());
+ const cols=[{k:'forn',l:'Fornecedor'},{k:'quit',l:'Total pago',t:'moeda'},{k:'saldo',l:'Falta pagar',t:'moeda'}];
+ if(um)return{cols,rows,total:false,extras:partesExtratoLenhaV(U,rows[0]),doc:{arq:'Extrato_'+rows[0].forn,titulo:'Extrato do fornecedor de lenha · '+rows[0].forn+' · '+pos,filtros:'Fornecedor: '+rows[0].forn+' · posição de hoje, desde o início'}};
+ return{cols,rows,total:true,extras:rows.flatMap(r=>partesExtratoLenhaV(U,r).map(x=>({...x,titulo:r.forn+' · '+x.titulo,soDoc:true}))),doc:{arq:'Extrato_fornecedores_de_lenha',titulo:'Extrato dos fornecedores de lenha · '+pos,filtros:'Todos os fornecedores · posição de hoje, desde o início'},
+  nota:rows.length?'Toque num fornecedor, ou escolha o nome no filtro, para ver o extrato dele. O PDF e a impressão com todos trazem o extrato de cada fornecedor, um depois do outro.':''}}
+/* as três partes do extrato de um fornecedor; a linha r é a de relSaldosLenhaV. Cimento, tijolos e loja só aparecem para quem recebeu */
+function partesExtratoLenhaV(U,r){
+ const forma=[['pix','Pix'],['din','Dinheiro'],['cf','Cheque e outras formas'],['cim','Cimento (mercadoria)',1],['tij','Tijolos (mercadoria)',1],['merc','Loja e outras mercadorias',1],['comb','Combustível (descontado)'],['epi','EPIs e botas (descontados)'],['out','Ajustes (baixa por ajuste de saldo e descontos)']].filter(([k,,so])=>!so||r[k]>0.004);
+ const quadro={tipo:'quadro',titulo:'Entregas e quanto foi pago, de que forma',itens:[...(Math.abs(r.ini)>0.004?[['Saldo anterior a pagar',fMoeda(r.ini)]]:[]),['Entregas de lenha (valor bruto)',fMoeda(r.bruto)],...forma.map(([k,l])=>[l,(+r[k]||0)>0.004?fMoeda(r[k]):'—'])],
+  foot:r.cred>0.004?['Crédito da cerâmica com o fornecedor',fMoeda(r.cred)]:['Saldo final (falta pagar)',fMoeda(r.saldo)]};   /* V277: saldo final embaixo dos ajustes */
+ const nota='Posição de hoje ('+fData(hoje())+'), desde o início, igual à conta de cada fornecedor no Financeiro: entregas − total pago = o que falta pagar. “Total pago” é a soma de Pix, dinheiro, cheque e outras formas, combustível, EPIs e botas e ajustes'+(forma.some(f=>f[2])?', e das mercadorias (cimento, tijolos, loja)':'')+'. “Ajustes” inclui baixa por ajuste de saldo (sem dinheiro) e descontos de acerto. Combustível, EPIs e botas não são saída de dinheiro. O detalhe por entrega está em “Controle de pagamentos e formas de quitação”.'+(Math.abs(r._dif)>0.009?' ATENÇÃO: há diferença a conferir de '+fMoeda(r._dif)+' em relação à conta do Financeiro.':'');
+ const controle=controleLenhaFornV(r._fid);const out=[quadro];if(controle)out.push({...controle,nota});
+ let cr=null;try{const Q=window.LENHA_QUIT_V186;cr=Q&&(Q.controle({...U,ini:'',fim:'',fornecedor:r._fid}).extras||[]).find(e=>/^Créditos ainda não abatidos/.test(e.titulo||''))}catch(e){console.warn('créditos da lenha',e)}
+ if(cr&&cr.cols){let cs=cr.cols.filter(c=>c.k!=='forn'),rs=cr.rows||[];
+  /* o detalhe e a quantidade passam para junto da forma, para o valor aparecer inteiro no celular */
+  if(cs.some(c=>c.k==='tipo')&&cs.some(c=>c.k==='det')){rs=rs.map(l=>({...l,tipo:[l.tipo,l.det,l.qtd].filter(v=>v!=null&&v!=='').join(' · ')}));cs=cs.filter(c=>c.k!=='det'&&c.k!=='qtd').map(c=>c.k==='tipo'?{...c,l:/^Forma/.test(c.l)?'Forma e detalhe':'Tipo e detalhe'}:c)}
+  out.push({...cr,cols:cs,rows:rs,nota:controle?'Combustível, produto ou adiantamento que o fornecedor recebeu além do que entregou. No item 2 ele já aparece descontado no saldo (saldo negativo = crédito do fornecedor) e entra na próxima entrega.':cr.nota})}
+ return out}
 function docExtratoLenhaFornV(U,fid){
  const P=RELS_V.find(r=>r.id==='rc_lenha_saldo');if(!P||!fid)return null;
- let res=null;try{res=P.b({...U,ini:'',fim:'',fornecedor:fid})}catch(e){console.error(e)}
- if(!res||!res.rows||!res.rows.length||!res.cols||res.cols.length<3)return null;
- const r0=res.rows[0],nome=String(r0.forn||'Fornecedor');
- /* documento enxuto, que cabe na tela do celular: resumo em 4 colunas, a forma de pagamento em quadro de duas colunas e,
-    nas listas, sem repetir o nome do fornecedor em cada linha */
- const cols=[{k:'forn',l:'Fornecedor'},{k:'quit',l:'Total pago',t:'moeda'},{k:'saldo',l:'Falta pagar',t:'moeda'}];
- const forma=[['pix','Pix'],['din','Dinheiro'],['cf','Cheque e outras formas'],['cim','Cimento (mercadoria)'],['tij','Tijolos (mercadoria)'],...(r0.merc>0.004?[['merc','Loja e outras mercadorias']]:[]),['comb','Combustível (descontado)'],['epi','EPIs e botas (descontados)'],['out','Ajustes (baixa por ajuste de saldo e descontos)']];
- const quadro={tipo:'quadro',titulo:'Entregas e quanto foi pago, de que forma',itens:[...(Math.abs(r0.ini)>0.004?[['Saldo anterior a pagar',fMoeda(r0.ini)]]:[]),['Entregas de lenha (valor bruto)',fMoeda(r0.bruto)],...forma.map(([k,l])=>[l,(+r0[k]||0)>0.004?fMoeda(r0[k]):'—'])],foot:['Saldo final (falta pagar)',fMoeda(r0.saldo)]};   /* V277: saldo final embaixo dos ajustes */
- const enxuga=(x,i)=>{let cs=(x.cols||[]).filter(c=>c.k!=='forn'),rs=x.rows||[];
-  /* o detalhe e a quantidade passam para junto da forma (ou modalidade), para o valor aparecer inteiro no celular */
-  if(cs.some(c=>c.k==='tipo')&&cs.some(c=>c.k==='det')){rs=rs.map(r=>({...r,tipo:[r.tipo,r.det,r.qtd].filter(v=>v!=null&&v!=='').join(' · ')}));cs=cs.filter(c=>c.k!=='det'&&c.k!=='qtd').map(c=>c.k==='tipo'?{...c,l:/^Forma/.test(c.l)?'Forma e detalhe':'Tipo e detalhe'}:c)}
-  return{...x,cols:cs,rows:rs,nota:i===0&&!x.nota&&res.nota?res.nota:x.nota}};
- /* V276 (21/12/2026, pedido do Jeferson): o item 2 fica igual ao controle da planilha da lenha: em ordem de data, cada entrega (m³ e valor),
-    cada pagamento e o saldo depois de cada linha. Mesma conta corrente do Financeiro (CPL_LENHA); no mesmo dia, a entrega vem antes do pagamento. */
- const controle=controleLenhaFornV(fid);
- const lista=(res.extras||[]).filter(x=>x.tipo!=='quadro'&&!/^Pagamentos (de cada fornecedor|por modalidade)/.test(x.titulo||'')).map(enxuga).map(x=>{
-  if(!controle)return x;
-  if(/^Todos os pagamentos/.test(x.titulo||''))return{...controle,nota:x.nota};
-  if(/^Créditos ainda/.test(x.titulo||''))return{...x,nota:'Combustível, produto ou adiantamento que o fornecedor recebeu além do que entregou. No item 2 ele já aparece descontado no saldo (saldo negativo = crédito do fornecedor) e entra na próxima entrega.'};
-  return x});
- if(controle&&!lista.some(x=>x.titulo===controle.titulo))lista.unshift(controle);
- return exportar('ver','Extrato_'+nome+'_'+hoje(),cols,[{forn:nome,saldo:r0.saldo,bruto:r0.bruto,quit:r0.quit}],'Extrato do fornecedor de lenha · '+nome+' · posição de '+fData(hoje()),
-  {filtros:'Fornecedor: '+nome+' · posição de hoje, desde o início',extras:[quadro,...lista],devolver:true});
+ let res=null;try{res=P.b({...U,fornecedor:fid})}catch(e){console.error(e)}
+ if(!res||!res.doc||!res.rows.length)return null;
+ return exportar('ver',res.doc.arq+'_'+hoje(),res.cols,res.rows,res.doc.titulo,{filtros:res.doc.filtros,extras:res.extras,devolver:true});
 }
 function relSaldoLenhaV(){
  return typeof pode==='function'&&typeof ic==='function'&&pode('relvendas')?`<div style="padding:6px 18px 14px"><a class="btn" style="white-space:normal;max-width:100%;text-align:left;line-height:1.3" href="#/lenhaSaldoForn">${ic('grafico')}Relatório: saldo e pagamentos de cada fornecedor</a></div>`:'';
@@ -15468,7 +15454,7 @@ RELS_V.forEach(r=>{if(r.modo!=='todos')r.s=U=>modoV(U.setor)===r.modo});
  /* V290 (22/12/2026, pedido do Jeferson): volta a se chamar SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES. Os saldos são os de sempre (a conta
     corrente do fornecedor no Financeiro, CPL_LENHA); entram o período, o saldo inicial e, separados, cimento e tijolos. Cada pagamento é lido uma
     vez só, da linha dele no extrato, e fica em dinheiro, mercadoria ou ajuste. Só leitura. */
- {id:'rc_lenha_saldo',modo:'consumo',n:'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES',m:'relvendas',f:[...FV,'fornecedor'],s:SO_LENHA,dicaLinha:'Toque num fornecedor para ver o extrato dele e baixar em PDF, imprimir ou compartilhar.',b:U=>{
+ {id:'rc_lenha_saldo',modo:'consumo',n:'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES',m:'relvendas',f:['fornecedor'],s:SO_LENHA,dicaLinha:'Toque num fornecedor para ver o extrato dele e baixar em PDF, imprimir ou compartilhar.',b:U=>{
   if(semAcessoL())return{cols:[{k:'a',l:'Aviso'}],rows:[{a:'Seu perfil não vê os valores dos fornecedores de lenha.'}]};
   return relSaldosLenhaV(U,contasL(U))}},
  {id:'rc_lenha_pag',modo:'consumo',n:'Pagamentos aos fornecedores por forma (PIX, cheque, combustível…)',m:'relvendas',f:[...FV,'fornecedor'],s:SO_LENHA,b:U=>{
@@ -45810,8 +45796,13 @@ window.JB_REL_ABRIR=function(setor,id){const c=window.JB_RELS&&window.JB_RELS[se
 /* V115: blocos extras de um relatório (quadro de resumo ou tabela com título), na tela e nas exportações */
 function totaisExtraRel(x){if(!x.total)return null;const naoSoma=c=>c.semTotal;return {...Object.fromEntries(x.cols.filter(c=>['moeda','num','hm'].includes(c.t)&&!naoSoma(c)).map(c=>[c.k,soma(x.rows,r=>r[c.k])])),...(x.pe||{})}}
 function htmlExtraRel(x){
- if(x.tipo==='quadro')return `<div class="rel-extra"><h3>${esc(x.titulo)}</h3><div class="rel-quadro">${x.itens.map(([l,v,fim])=>`<div class="${fim?'fim':''}"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`;
+ if(x.tipo==='quadro')return `<div class="rel-extra"><h3>${esc(x.titulo)}</h3><div class="rel-quadro">${x.itens.map(([l,v,fim])=>`<div class="${fim?'fim':''}"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}${x.foot?`<div class="fim"><span>${esc(x.foot[0])}</span><b>${esc(x.foot[1])}</b></div>`:''}</div></div>`;
  const num=c=>['moeda','num','hm'].includes(c.t);const T=totaisExtraRel(x);
+ /* V291: o controle da lenha continua tabela também no celular, como no papel (sem "R$" para caber) */
+ if(x.cls==='fvd-ctl'&&x.rows.length){const cel=(c,r)=>{const v=r[c.k];return v===''||v==null?'':esc(c.t==='moeda'?fNum(+v,2):c.t==='num'?fNum(+v,c.casas||2):c.t==='data'?fData(v):v)};
+  const ln=(r,t)=>x.cols.map((c,i)=>`<${t} class="${num(c)?'num':''}">${t==='th'?esc(c.l):cel(c,r)}</${t}>`).join('');
+  return `<div class="rel-extra"><h3>${esc(x.titulo)}</h3><div class="ext-ctl"><table><thead><tr>${ln({},'th')}</tr></thead><tbody>${x.rows.map(r=>`<tr>${ln(r,'td')}</tr>`).join('')}</tbody>${T?`<tfoot><tr>${x.cols.map((c,i)=>`<td class="${num(c)?'num':''}">${i===0?'Total':c.k in T?cel(c,T):''}</td>`).join('')}</tr></tfoot>`:''}</table></div>${x.nota?`<span class="ajuda">${esc(x.nota)}</span>`:''}
+<style>.ext-ctl{overflow-x:auto;background:var(--cartao,#fff);border:1px solid rgba(128,128,140,.25);border-radius:14px;padding:4px 10px}.ext-ctl table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.ext-ctl th{font-size:11.5px;text-align:left;opacity:.7;font-weight:600}.ext-ctl th,.ext-ctl td{padding:8px 6px;border-bottom:1px solid rgba(128,128,140,.18)}.ext-ctl .num{text-align:right;white-space:nowrap}.ext-ctl tfoot td{font-weight:700;border-bottom:0}@media(max-width:600px){.ext-ctl{padding:2px 4px}.ext-ctl table{font-size:11px}.ext-ctl th{font-size:9.5px}.ext-ctl th,.ext-ctl td{padding:7px 2px}}</style></div>`}
  return `<div class="rel-extra"><h3>${esc(x.titulo)}</h3>${x.rows.length?`<div class="tabwrap"><table class="tbl cartao"><thead><tr>${x.cols.map(c=>`<th class="${num(c)?'num':''}">${esc(c.l)}</th>`).join('')}</tr></thead><tbody>${x.rows.map(r=>`<tr>${x.cols.map(c=>`<td data-l="${esc(c.l)}" class="${num(c)?'num':''}">${celula(c,r)}</td>`).join('')}</tr>`).join('')}</tbody>${T?`<tfoot><tr>${x.cols.map((c,i)=>`<td class="${c.k in T?'num':''}"${c.k in T?` data-rl="${esc(c.l)}"`:''}>${c.k in T?celula(c,T):i===0?'Total':''}</td>`).join('')}</tr></tfoot>`:''}</table></div>`:`<p class="ajuda">${esc(x.vazio||'Sem dados.')}</p>`}${x.nota?`<span class="ajuda">${esc(x.nota)}</span>`:''}</div>`}
 /* ===== V120 · pesquisa e filtros comuns a todos os relatórios desta tela =====
    Pesquisa nos resultados (qualquer coluna, sem diferença de acento), e filtros de Situação e de Responsável montados
@@ -45911,7 +45902,7 @@ function telaRelatorios(el,cfg){
   <span style="flex:1"></span><button class="btn min" data-x="ver">${ic('doc')}Visualizar</button><button class="btn min" data-x="pdf">${ic('baixar')}Exportar PDF</button><button class="btn min" data-x="imprimir">${ic('imprimir')}Imprimir</button><button class="btn min" data-x="compartilhar">${ic('enviar')}Compartilhar</button><button class="btn min" data-x="xlsx">${ic('baixar')}Exportar Excel</button><button class="btn min" data-x="csv">CSV</button></div>
   ${R.dicaLinha&&res.rows.some(linhaAbreRel)?`<p class="ajuda" style="margin:2px 2px 10px">${esc(R.dicaLinha)}</p>`:''}<div class="tabwrap">${res.rows.length?`<table class="tbl cartao"${res.semTotal?' data-sem-total':''}><thead><tr>${res.cols.map(c=>`<th class="${['moeda','num','hm'].includes(c.t)?'num':''}">${esc(c.l)}</th>`).join('')}</tr></thead><tbody>${res.rows.map((r,i)=>`<tr${linhaAbreRel(r)?` class="clic" data-ri="${i}" tabindex="0" title="Abrir o lançamento ou o documento dele"`:''}>${res.cols.map(c=>`<td data-l="${esc(c.l)}" class="${['moeda','num','hm'].includes(c.t)?'num':''}">${celula(c,r)}</td>`).join('')}</tr>`).join('')}</tbody>${totais?`<tfoot><tr>${res.cols.map((c,i)=>`<td class="${c.k in totais?'num':''}"${c.k in totais?` data-rl="${esc(c.l)}"`:''}>${c.k in totais?celula(c,totais):i===0?'Total':''}</td>`).join('')}</tr></tfoot>`:''}</table>`:'<div class="vazio"><b>Sem dados para estes filtros</b>Ajuste o período ou os filtros.</div>'}</div>
   ${res.nota?`<p class="ajuda" style="margin:10px 2px 0">${esc(res.nota)}</p>`:''}
-  <div class="pag"><span>${res.rows.length} linha(s)${fx.ativo?' de '+fx.base:''}</span></div>${(res.extras||[]).map(x=>htmlExtraRel(x)).join('')}`:'<div class="vazio">Nenhum relatório disponível para o seu perfil.</div>'}</div></div>`;
+  <div class="pag"><span>${res.rows.length} linha(s)${fx.ativo?' de '+fx.base:''}</span></div>${(res.extras||[]).filter(x=>!x.soDoc).map(x=>htmlExtraRel(x)).join('')}`:'<div class="vazio">Nenhum relatório disponível para o seu perfil.</div>'}</div></div>`;
  $$('[data-rel]',el).forEach(a=>a.onclick=e=>{e.preventDefault();U.id=a.dataset.rel;U.extra='';U._q='';U._sit='';U._resp='';REL_LISTA.fechada=true;
   /* V183: relatório "por mês" aberto com período de um mês ou menos (Hoje, Ontem, 7 dias, Este mês) mostra o ano até hoje.
      Mês anterior e Escolher o mês continuam: são o total daquele mês. */
@@ -45920,7 +45911,7 @@ function telaRelatorios(el,cfg){
   if(matchMedia('(max-width:960px)').matches){const g=document.querySelector('.relgrid');if(g)window.scrollTo(0,Math.max(0,g.getBoundingClientRect().top+window.scrollY-84))}});
  {const tr=el.querySelector('.rel-trocar'),li=el.querySelector('.rel-lista');if(tr&&li)tr.onclick=()=>{REL_LISTA.fechada=!REL_LISTA.fechada;li.classList.toggle('fechada',REL_LISTA.fechada);tr.setAttribute('aria-expanded',String(!REL_LISTA.fechada));tr.querySelector('.ac').textContent=REL_LISTA.fechada?'Trocar':'Fechar'}}
  $$('[data-r]',el).forEach(i=>i.onchange=()=>{if(i.dataset.r==='mesrel'){const pr=typeof periodoDoMesV==='function'?periodoDoMesV(i.value):null;if(pr){U.mesrel=i.value;U.ini=pr[0];U.fim=pr[1]}renderTela();return}if(i.dataset.r==='rapido'&&i.value==='mesesc'&&typeof periodoDoMesV==='function'){U.rapido='mesesc';U.mesrel=U.mesrel||(U.ini?U.ini.slice(0,7):hoje().slice(0,7));const pr=periodoDoMesV(U.mesrel);if(pr){U.ini=pr[0];U.fim=pr[1]}renderTela();return}if(i.dataset.r==='rapido'){U.rapido=i.value;const pr=typeof periodoRapidoV==='function'?periodoRapidoV(i.value):null;if(pr){U.ini=pr[0];U.fim=pr[1]}renderTela();return}if(cfg.rels&&(i.dataset.r==='ini'||i.dataset.r==='fim'))U.rapido='pers';if(!cfg.rels&&i.dataset.r==='mes'&&/^\d{4}-\d{2}$/.test(i.value))return setComp(i.value);U[i.dataset.r]=i.value;if(U.fim<U.ini)U.fim=U.ini;renderTela()});
- $$('[data-x]',el).forEach(b=>b.onclick=()=>{if(!R)return;const rows=totais?[...res.rows,{...Object.fromEntries(res.cols.map((c,i)=>[c.k,i===0?'Total':''])),...totais}]:res.rows;REL_RESP=typeof cfg.resp==='function'?cfg.resp():null;const perTit=R.f.includes('periodo')&&typeof periodoTxtV==='function'?periodoTxtV(U):'';const mesArq=perTit&&typeof mesInteiroV==='function'?mesInteiroV(U):'';try{exportar(b.dataset.x,R.n+'_'+(mesArq||hoje()),res.cols,rows,R.n+(perTit?' · '+perTit:''),{filtros:filtrosTxtRel(el,R,U),extras:res.extras})}finally{REL_RESP=null}});
+ $$('[data-x]',el).forEach(b=>b.onclick=()=>{if(!R)return;const rows=totais?[...res.rows,{...Object.fromEntries(res.cols.map((c,i)=>[c.k,i===0?'Total':''])),...totais}]:res.rows;REL_RESP=typeof cfg.resp==='function'?cfg.resp():null;const perTit=R.f.includes('periodo')&&typeof periodoTxtV==='function'?periodoTxtV(U):'';const mesArq=perTit&&typeof mesInteiroV==='function'?mesInteiroV(U):'';const dc=res.doc;try{exportar(b.dataset.x,(dc?dc.arq:R.n)+'_'+(mesArq||hoje()),res.cols,rows,dc?dc.titulo:R.n+(perTit?' · '+perTit:''),{filtros:dc?dc.filtros:filtrosTxtRel(el,R,U),extras:res.extras})}finally{REL_RESP=null}});
  /* V120: pesquisa enquanto digita e linhas que abrem o lançamento ou o documento */
  ligarFiltrosExtraRel(el,U);
  $$('tr[data-ri]',el).forEach(tr=>{tr.onclick=e=>{if(e.target.closest('a,button,input,select'))return;acaoLinhaRel(tr,res.rows[+tr.dataset.ri])};tr.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();acaoLinhaRel(tr,res.rows[+tr.dataset.ri])}}});
