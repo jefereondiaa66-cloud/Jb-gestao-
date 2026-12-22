@@ -2,7 +2,7 @@
 
 Pedido do Jeferson: o item 2 do extrato do fornecedor fica igual ao controle que o setor já usa na planilha.
 
-- Item 1 (entregas e quanto foi pago, de que forma) não mudou.
+- Item 1 (entregas e quanto foi pago, de que forma) termina com o “Saldo final (falta pagar)”, embaixo dos ajustes (V277).
 - Item 2 passa a ser “Todas as entregas e pagamentos, um a um”: Data, M³, Entrega, Descrição, Pagamento e Saldo
   depois de cada linha, em ordem de data (no mesmo dia, a entrega vem antes do pagamento).
 - Usa a conta corrente do Financeiro (`CPL_LENHA.conta(fid).extrato`); o saldo da última linha é o “Falta pagar”

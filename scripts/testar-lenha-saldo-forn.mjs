@@ -193,6 +193,7 @@ try {
   ok(/R\$\s?200,00/.test(ext) && /R\$\s?5\.000,00/.test(ext) && /R\$\s?2\.000,00/.test(ext), 'extrato de A com falta pagar 200, entregas 5.000 e Pix 2.000');
   ok(/ENTREGAS E QUANTO FOI PAGO, DE QUE FORMA/i.test(ext) && /Combust[íi]vel[^\n]*\n?[^\n]*R\$\s?800,00/.test(ext) && /EPIs e botas[^\n]*\n?[^\n]*R\$\s?500,00/.test(ext), 'o extrato mostra de que forma foi pago (Pix, dinheiro, cheque, combustível, EPIs e botas, ajustes)');
   ok(/TODAS AS ENTREGAS E PAGAMENTOS/i.test(ext) && /100 L · bomba/i.test(ext) && /Bota de teste/.test(ext), 'o extrato traz cada entrega e cada pagamento (combustível, bota…)');
+  ok(/Ajustes \(baixa[^\n]*\s+—\s+Saldo final \(falta pagar\)\s+R\$\s?200,00/.test(ext), 'V277: o item 1 termina com o saldo final, embaixo dos ajustes');
   /* V276: item 2 como o controle da planilha: data, m³, valor da entrega, descrição, pagamento e saldo depois de cada linha */
   const ctl = await page.evaluate(() => ['f_a', 'f_b', 'f_c'].map((f) => { const x = controleLenhaFornV(f); const cta = window.CPL_LENHA.conta(f); return { f, rows: x.rows, pe: x.pe.saldo, cols: x.cols.map((c) => c.l), ent: round2(soma(x.rows, (r) => +r.ent || 0)), pago: round2(soma(x.rows, (r) => +r.pago || 0)), fecha: round2(cta.saldo - cta.credito) }; }));
   ok(ctl[0].cols.join('|') === 'Data|M³|Entrega|Descrição|Pagamento|Saldo', `colunas da planilha (${ctl[0].cols.join(', ')})`);
