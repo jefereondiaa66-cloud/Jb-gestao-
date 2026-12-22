@@ -3189,6 +3189,7 @@ teste('vendas', 'V281: vendedor vê só as vendas dele (filtro no servidor), só
   assert.ok(nv.includes('window.JB_SO_MINHAS_VENDAS = d.soMinhasVendas === true;'), 'a nuvem avisa o programa');
   assert.ok(app.includes("maxL=await ultimoNumSrvV(doc,maxL);") && app.includes("rpc('jb_venda_numero',{p_tipo:t})"), 'número pelo servidor');
   assert.ok(app.includes('if(soMinhasVendasV()&&APP.uid)'), 'lista de vendedores só com o próprio');
+  if (!existsSync(join(RAIZ, 'supabase/migrations/20261222150000_seg_vendedor_so_as_dele.sql'))) return;   // o pacote da nuvem não leva as migrações
   const m = ler('supabase/migrations/20261222150000_seg_vendedor_so_as_dele.sql');
   assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261222150000_seg_vendedor_so_as_dele.down.sql')), 'reversão descrita');
   assert.ok(!/\bdrop\b/i.test(m.replace(/--.*$/gm, '')), 'a migração só acrescenta');
