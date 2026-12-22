@@ -30,3 +30,8 @@ Pedido escrito do Jeferson (22/12/2026), só estes dois relatórios, só leitura
 O dono mandou a foto do extrato em papel e pediu o relatório igual. Com um fornecedor no filtro, sai o extrato dele (resumo, forma de pagamento,
 entregas e pagamentos um a um com o saldo, créditos); com todos, a lista e o extrato de cada um em sequência no documento. Posição de hoje, desde o
 início (saiu o filtro de período). Cimento, tijolos e loja só aparecem para quem recebeu. Só leitura.
+
+## V293: dia da semana e descrição curta no extrato
+
+No extrato do fornecedor, o dia da semana vem à esquerda da data, para todos. Só no usuário da Viviane a descrição é curta: "Lenha" (sem o número da
+entrega) e a forma de pagamento sem a conta. Combustível continua completo; os valores são os mesmos.

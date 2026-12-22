@@ -122,6 +122,12 @@ ok(r.nome === 'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES', 'nome exato pedido
   ok(!/ATENÇÃO/.test(r.um.nota || ''), 'sem diferença a conferir nos dados de teste');
   ok(r.ordem[0] === 'rc_lenha_saldo' && r.ordem.indexOf('rc_lenha_saldo') < r.ordem.indexOf('rc_pagar'), `é o primeiro do grupo “Fornecedores e pagamentos” (${r.ordem.join(' > ')})`);
 
+  /* 1b. V293: dia da semana à esquerda da data para todos; descrição curta só para a Viviane */
+  const v = await page.evaluate(() => { const le = () => controleLenhaFornV('f_a').rows.map((x) => [x.data, x.desc, x.pago, x.saldo]); const n = APP.nome; const antes = le(); APP.nome = 'Viviane Teste'; const viv = le(); APP.nome = 'Bayron Teste'; const bay = le(); APP.nome = n; return { antes, viv, bay, sem: diaDataL('2026-12-22') }; });
+  ok(v.sem === 'Terça 22/12/2026' && v.antes.every((x) => /^(Domingo|Segunda|Terça|Quarta|Quinta|Sexta|Sábado) \d\d\/\d\d\/\d{4}$/.test(x[0])), `dia da semana ao lado da data (${v.antes[0][0]})`);
+  ok(v.antes.some((x) => /^Lenha · entrega nº/.test(x[1])) && JSON.stringify(v.antes) === JSON.stringify(v.bay), 'os outros usuários continuam vendo o número da entrega e a conta');
+  ok(v.viv.some((x) => x[1] === 'Lenha') && !v.viv.some((x) => /entrega nº|Caixa/.test(x[1])) && v.viv.some((x) => /^Combustível · /.test(x[1])) && v.viv.every((x, i) => x[2] === v.antes[i][2] && x[3] === v.antes[i][3]), `Viviane: descrição curta, combustível completo, mesmos valores (${v.viv.map((x) => x[1]).join(' | ')})`);
+
   /* 2. na tela */
   await page.evaluate(() => { location.hash = '#/lenhaSaldoForn'; });
   await page.waitForFunction(() => /#\/relvendas/.test(location.hash) && document.querySelector('.relgrid table.tbl'), null, { timeout: 15000 });
@@ -204,7 +210,7 @@ ok(r.nome === 'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES', 'nome exato pedido
   const ctl = await page.evaluate(() => ['f_a', 'f_b', 'f_c'].map((f) => { const x = controleLenhaFornV(f); const cta = window.CPL_LENHA.conta(f); return { f, rows: x.rows, pe: x.pe.saldo, cols: x.cols.map((c) => c.l), ent: round2(soma(x.rows, (r) => +r.ent || 0)), pago: round2(soma(x.rows, (r) => +r.pago || 0)), fecha: round2(cta.saldo - cta.credito) }; }));
   ok(ctl[0].cols.join('|') === 'Data|M³|Entrega|Descrição|Pagamento|Saldo', `colunas da planilha (${ctl[0].cols.join(', ')})`);
   ok(ctl.every((x) => Math.abs(x.pe - x.fecha) < 0.005 && Math.abs(x.ent - x.pago - x.pe) < 0.005 && x.rows[x.rows.length - 1].saldo === x.pe), `o saldo da última linha é o que falta pagar no Financeiro (${ctl.map((x) => x.pe).join(', ')})`);
-  ok(ctl[0].rows[0].m3 === 100 && ctl[0].rows[0].ent === 5000 && ctl[0].rows[0].saldo === 5000 && ctl[0].rows.length === 7 && ctl[1].rows[0].data === '2026-10-15' && ctl[1].rows[1].saldo === 3000, 'cada entrega com m³ e valor, em ordem de data, com o saldo acumulado; estorno e compra cancelada ficam fora');
+  ok(ctl[0].rows[0].m3 === 100 && ctl[0].rows[0].ent === 5000 && ctl[0].rows[0].saldo === 5000 && ctl[0].rows.length === 7 && ctl[1].rows[0].data === 'Quinta 15/10/2026' && ctl[1].rows[1].saldo === 3000, 'cada entrega com m³ e valor, em ordem de data, com o saldo acumulado; estorno e compra cancelada ficam fora');
   const cabe = await page.evaluate(() => { const t = document.querySelector('.fvd-ctl'); if (!t) return null; const r = [...t.querySelectorAll('td')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect().right); return { dir: Math.max(...r), janela: innerWidth, n: t.querySelectorAll('.c5').length }; });
   ok(cabe && cabe.n === 8 && cabe.dir <= cabe.janela, `no celular o pagamento e o saldo de cada linha cabem na tela (${JSON.stringify(cabe)})`);
   ok(/100,000/.test(ext) && /R\$\s?4\.800,00/.test(ext), 'm³ com três casas e o total pago no rodapé');
