@@ -3239,6 +3239,16 @@ teste('almoxarifado', 'V291: ficha da entrada no desenho do setor (cartões, ite
   ['id="edDoc"', 'id="edExc"', 'id="edFin"', '/editar', 'data-tpg', 'data-tab', 'a03Galeria(cf.arq', 'historicoHtml('].forEach((x) => assert.ok(b.includes(x), 'mantém ' + x));
 });
 
+teste('programa', 'V297: ficha padrão (desenho da V291) na requisição, compra, venda, barro, orçamento e pedido; o montador roda depois de todos os blocos e só move o que já está na tela', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<script id="v297-ficha-padrao-js">'); const b = app.slice(i, app.indexOf('</script>', i));
+  assert.ok(i > 0 && i > app.lastIndexOf('{const d0=detalheOpV;detalheOpV=function(c,O,v){d0(c,O,v);'), 'o montador vem por último');
+  ['detalheOpV', 'detalheOrcV', 'detalhePedidoV'].forEach((f) => assert.ok(b.includes(f + '=function'), f + ' usa o padrão'));
+  assert.ok(app.includes("tira:'.resumo.alm04-res'") && app.includes("console.warn('V297 barro'"), 'requisição e barro usam o padrão');
+  assert.ok(!/gravar\(|apagar\(|registrarLog\(|DATA\.\w+\s*=[^=]/.test(b), 'só aparência: não grava nem muda dado');
+  assert.ok(b.includes('const resto=secs.filter(q=>!q.ok)'), 'quadro desconhecido continua na tela');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
