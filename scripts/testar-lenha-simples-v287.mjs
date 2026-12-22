@@ -90,7 +90,7 @@ try {
   await ir('#/setor-lenha', 2000);
   const simples = await menu();
   ok(simples.map((g) => g.g).join() === 'Lançar,Consultar,Relatórios,Mais funções', 'menu em quatro grupos: ' + simples.map((g) => g.g).join(', '));
-  ok(simples.slice(0, 3).flatMap((g) => g.r).length <= 13, 'no máximo 13 funções na frente');
+  ok(simples.slice(0, 3).flatMap((g) => g.r).length <= 14, 'no máximo 14 funções na frente');
   const ini2 = await page.evaluate(() => ({ b: [...document.querySelectorAll('.ls287-b a')].map((a) => a.textContent.trim()).join(), contas: !!document.querySelector('.ls287-topo .cpf175'), ult: /Últimas compras/.test(document.querySelector('.ls287-topo').textContent), fechado: !document.querySelector('.ls287-num').open, mais: document.querySelector('.ls287-num').textContent, larg: document.documentElement.scrollWidth <= innerWidth + 1, uma: [...document.querySelectorAll('.sv-corpo .hero .kpi .v')].filter((e) => e.offsetParent).every((e) => e.getClientRects().length && e.scrollWidth <= e.clientWidth + 1 && e.offsetHeight < 45) }));
   ok(ini2.b === 'Chegou lenha,Queimou lenha,Pagar fornecedor,Levar para a fábrica', 'quatro botões no alto: ' + ini2.b);
   ok(ini2.contas && ini2.ult && ini2.fechado, 'contas a pagar e últimas compras na frente; “Ver mais números” fechado');
@@ -98,7 +98,7 @@ try {
   ok(ini2.larg && ini2.uma, 'celular: valores numa linha só e sem rolagem lateral');
   await ir('#/relvendas');
   const rel = await page.evaluate(() => ({ p: [...document.querySelectorAll('.rel-itens>[data-rel]')].map((a) => a.dataset.rel).join(), n: document.querySelectorAll('.rel-itens [data-rel]').length, t: RELS_V.filter((r) => pode(r.m) && (!r.s || r.s({ ...UIRV, setor: 'lenha' }))).length + 1 }));
-  ok(rel.p === 'rc_lenha_saldo,rc_lenha_pag,rc_fornecedores,rc_local,rx_mov', 'cinco relatórios principais');
+  ok(rel.p === 'rc_lenha_saldo,rc_lenha_m3,rc_lenha_pag,rc_fornecedores,rc_local,rx_mov', 'seis relatórios principais');
   ok(rel.n === rel.t, 'todos os relatórios continuam na lista (' + rel.n + ')');
   const falta = await page.evaluate(() => round2(DATA.compras.filter((v) => v.setor === 'lenha').reduce((s, v) => s + finVenda(v).saldo, 0)));
   await page.evaluate(() => document.querySelector('[data-rel=rc_pagar]').click()); await page.waitForTimeout(900);
@@ -108,6 +108,16 @@ try {
   await ir('#/setor-lenha', 2000); await trocar();
   const completa = await menu();
   ok(completa.length === 7 && !(await page.evaluate(() => document.querySelector('.ls287-b,.ls287-num'))), 'voltar à tela completa: menu e início como antes');
+  // V288: metragem de cada fornecedor por mês (só m³; cancelada e saldo anterior fora)
+  const mt = await page.evaluate(() => { const L = DATA.compras.filter((v) => v.setor === 'lenha'); const m = mesAtual(); const A = LENHA_M3_V288.somar('', ''); const b = L[0];
+    DATA.compras.push({ ...b, id: 'zc', status: 'Cancelada' }, { ...b, id: 'zs', itens: [{ nome: 'Saldo anterior', qtd: 1, unidade: 'un' }] }, { ...b, id: 'zo', setor: 'combustivel' }); const B = LENHA_M3_V288.somar('', ''); DATA.compras = DATA.compras.filter((v) => !['zc', 'zs', 'zo'].includes(v.id));
+    const v = A.forn.find((f) => f.nome === 'VASCO'); return { q: A.q, esp: r3s(L), qb: B.q, n: A.n, meses: Object.keys(v.mes).sort().map((k) => v.mes[k].q).join(), v: v.q, linhas: LENHA_M3_V288.tabela(A).rows.every((r) => Math.abs(Object.entries(r).filter(([k]) => /^\d{4}-/.test(k)).reduce((s, [, x]) => s + (+x || 0), 0) - r.q) < 0.001) };
+    function r3s(xs) { return round3(xs.reduce((s, x) => s + x.itens.reduce((a, i) => a + i.qtd, 0), 0)); } });
+  ok(mt.q === mt.esp && mt.qb === mt.q && mt.n === 5, `metragem: soma as 5 entregas (${mt.q} m³); cancelada, saldo anterior e outro setor fora`);
+  ok(mt.meses === '25.73,55.18' && mt.v === 80.91 && mt.linhas, `VASCO por mês: ${mt.meses} = ${mt.v}`);
+  await ir('#/lenhaMetragem');
+  ok(await page.evaluate(() => document.querySelectorAll('.lm-l').length === 3 && /109,|103,/.test(document.querySelector('.lm-t b').textContent) && document.querySelectorAll('.lm-tb tbody tr').length === 3 && document.documentElement.scrollWidth <= innerWidth + 1), 'tela da metragem: mês escolhido, tabela do ano, sem estourar o celular');
+  await ir('#/setor-lenha', 2000); ok(await page.evaluate(() => /VASCO/.test((document.querySelector('.lm-ini') || {}).textContent || '')), 'quadro da metragem no início');
   const S = new Set(simples.flatMap((g) => g.r)), C = new Set(completa.flatMap((g) => g.r));
   ok(S.size === C.size && [...C].every((r) => S.has(r)), 'nenhuma função some da tela simples (' + C.size + ')');
   await trocar();
