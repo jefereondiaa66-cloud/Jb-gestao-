@@ -96,7 +96,8 @@ try {
   const rosto = (n) => page.evaluate((n) => { window.__rosto = n; }, n), foto = (n) => page.screenshot({ path: join(TELAS, n + '.png') });
   const entrar = async (u, s) => { await page.fill('#u', u); await page.fill('#s', s); await page.click('form button[type=submit]'); };
 
-  await page.goto(base + '/ponto.html'); await page.waitForSelector('#u'); await foto('1-entrada');
+  await page.goto(base + '/ponto.html'); await page.waitForSelector('#u'); await page.waitForTimeout(600); await foto('1-entrada');
+  for (const [w, h, n] of [[360, 600, 'baixo'], [1280, 760, 'computador']]) { await page.setViewportSize({ width: w, height: h }); await foto('1-entrada-' + n); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'entrada cabe na largura (' + n + ')'); } await page.setViewportSize({ width: 390, height: 780 });
   await entrar('viviane', 'errada'); await page.waitForFunction(() => /incorretos/.test(document.querySelector('#er').textContent)); ok(true, 'senha errada: avisa e não entra');
   await entrar('viviane', 'certa123'); await page.waitForFunction(() => /não está autorizado/.test(document.querySelector('#er').textContent)); ok(true, 'usuário sem autorização não liga o celular');
   await chamar('jb_pt_autorizar', { p_user: VIV, p_sim: true }, 'authenticated', DONO); ok(await recusa('jb_pt_autorizar', { p_user: OUTRO, p_sim: true }, 'authenticated', VIV) === '42501', 'só o administrador autoriza');
