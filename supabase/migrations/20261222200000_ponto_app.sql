@@ -5,7 +5,7 @@
 -- próprio (aqui só fica o hash), que serve apenas para as funções jb_pt_*. Com ele o celular recebe nome, matrícula,
 -- setor e função dos ativos, os códigos dos rostos e as marcações dos últimos dias, e só consegue registrar ponto.
 -- Não lê nem grava mais nada: CPF, salário, folha e os outros setores não chegam ao aparelho.
---  1. seg.pt_usuarios: quem pode ligar um celular (o administrador autoriza; administrador sempre pode)
+--  1. seg.pt_usuarios: quem pode ligar um celular (só quem o administrador autorizar, nem o próprio administrador entra sem isso)
 --  2. seg.pt_aparelhos: os celulares ligados; desligar corta o acesso na hora
 --  3. jb_pt_*: funções do celular (todas conferem o código do aparelho)
 --  4. jb_pt_painel / jb_pt_desligar / jb_pt_autorizar: para a Gestão do ponto
@@ -48,7 +48,7 @@ begin
   if coalesce(p_codigo, '') !~ '^[0-9a-f]{64}$' then raise exception 'Celular não ligado ao ponto.' using errcode = '28000'; end if;
   select x.* into a from seg.pt_aparelhos x join seg.perfis p on p.user_id = x.user_id
    where x.codigo_hash = seg.pt_hash(p_codigo) and x.desligado_em is null and p.ativo and not p.bloqueado
-     and (p.admin or exists (select 1 from seg.pt_usuarios u where u.user_id = x.user_id));
+     and exists (select 1 from seg.pt_usuarios u where u.user_id = x.user_id);
   if not found then raise exception 'Este celular foi desligado do ponto. Entre de novo.' using errcode = '28000'; end if;
   if a.ultimo_uso_em < now() - interval '1 minute' then update seg.pt_aparelhos set ultimo_uso_em = now() where id = a.id; end if;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', a.user_id, 'role', 'authenticated')::text, true);
@@ -73,7 +73,7 @@ declare v_cod text; v_id uuid; p0 seg.perfis%rowtype;
 begin
   if not seg.liberado() then raise exception 'sessão encerrada ou inválida' using errcode = '28000'; end if;
   select * into p0 from seg.perfis where user_id = auth.uid();
-  if not (p0.admin or exists (select 1 from seg.pt_usuarios u where u.user_id = p0.user_id)) then
+  if not exists (select 1 from seg.pt_usuarios u where u.user_id = p0.user_id) then
     raise exception 'Este usuário não está autorizado a usar o aplicativo do ponto. Fale com o administrador.' using errcode = '42501';
   end if;
   if coalesce(p->>'anterior', '') ~ '^[0-9a-f]{64}$' then
@@ -285,7 +285,7 @@ begin
     'aparelhos', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'nome', a.nome, 'quem', p.nome, 'desde', a.criado_em, 'uso', a.ultimo_uso_em) order by a.criado_em desc)
         from seg.pt_aparelhos a join seg.perfis p on p.user_id = a.user_id where a.desligado_em is null), '[]'::jsonb),
     'usuarios', coalesce((select jsonb_agg(jsonb_build_object('id', p.user_id, 'nome', p.nome, 'usuario', p.usuario, 'pode', u.user_id is not null) order by (u.user_id is null), p.nome)
-        from seg.perfis p left join seg.pt_usuarios u on u.user_id = p.user_id where p.ativo and not p.admin), '[]'::jsonb));
+        from seg.perfis p left join seg.pt_usuarios u on u.user_id = p.user_id where p.ativo), '[]'::jsonb));
 end $function$;
 
 create or replace function public.jb_pt_desligar(p_id uuid)

@@ -100,6 +100,7 @@ try {
   for (const [w, h, n] of [[360, 600, 'baixo'], [1280, 760, 'computador']]) { await page.setViewportSize({ width: w, height: h }); await foto('1-entrada-' + n); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'entrada cabe na largura (' + n + ')'); } await page.setViewportSize({ width: 390, height: 780 });
   await entrar('viviane', 'errada'); await page.waitForFunction(() => /incorretos/.test(document.querySelector('#er').textContent)); ok(true, 'senha errada: avisa e não entra');
   await entrar('viviane', 'certa123'); await page.waitForFunction(() => /não está autorizado/.test(document.querySelector('#er').textContent)); ok(true, 'usuário sem autorização não liga o celular');
+  await entrar('dono', 'certa123'); await page.waitForTimeout(1500); ok(!!(await page.$('#u')) && /não está autorizado/.test(await page.textContent('#er')), 'nem o administrador entra sem estar na lista');
   await chamar('jb_pt_autorizar', { p_user: VIV, p_sim: true }, 'authenticated', DONO); ok(await recusa('jb_pt_autorizar', { p_user: OUTRO, p_sim: true }, 'authenticated', VIV) === '42501', 'só o administrador autoriza');
   await entrar('viviane', 'certa123'); await page.waitForSelector('#abrir'); await foto('2-pronto'); await page.waitForTimeout(500);
   ok(est.saiu >= 2, 'a sessão do JB ERP é encerrada: no celular fica só o acesso do ponto');
@@ -135,6 +136,10 @@ try {
   await grava('config', 'empresa', { pontoFacial: { fase: 'oficial' } }); await grava('diario', m0.data, { items: { x1: { id: 'x1', funcionarioId: 'f1', data: m0.data, tipo: 'Presença normal', entrada: '06:59' } } });
   await chamar('jb_pt_diario', { p_codigo: cod, p_marcacao: m0.id }, 'anon'); await chamar('jb_pt_diario', { p_codigo: cod, p_marcacao: M.find((m) => m.funcionarioId === 'f2').id }, 'anon');
   const D = await itens('diario'); ok(D.length === 1 && D[0].entrada === '06:59' && D[0].pontoIds.entrada === m0.id, 'no registro definitivo entra no Diário sem apagar o que o DP escreveu; prestador fica fora');
+
+  /* o DP cadastra um rosto com o celular aberto: chega sozinho */
+  await grava('funcionarios', 'f9', { id: 'f9', nome: 'Nova Pessoa Teste', situacao: 'Ativo', tipoContratacao: 'Empregado CLT', setor: 'Forno' }); await grava('rostos', 'f9', { id: 'f9', cods: [Q[2].cod], ativo: true });
+  const tn = Date.now(); await rosto(2); await page.waitForFunction(() => /Nova Pessoa/.test(document.querySelector('#pzCard').textContent), null, { timeout: 110000 }); ok(true, 'rosto cadastrado no Setor Pessoal chegou sozinho ao celular aberto, em ' + Math.round((Date.now() - tn) / 1000) + ' s'); await rosto(-1);
 
   /* reabrir e desligar */
   await page.reload(); await page.waitForSelector('#abrir'); ok(true, 'abriu de novo sem pedir senha');
