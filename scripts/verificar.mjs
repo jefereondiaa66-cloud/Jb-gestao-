@@ -211,6 +211,14 @@ teste('programa', 'ponto facial (V126/V127): reconhecimento com versão fixa, ca
     assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261115200000_seg_ponto_marcacoes.down.sql')), 'a migração do ponto precisa do arquivo de reversão');
   }
 });
+teste('programa', 'Controle de jornada (V280): 8h24 por dia, nada descontado sem aprovação e marcação original intocada', () => {
+  const app = ler('app/jb-gestao.html');
+  const j = /<script id="jornada-v280">([\s\S]*?)<\/script>/.exec(app)[1];
+  assert.ok(j.includes('const DIA_MIN=504,SEM_MIN=2520;'), '504 minutos por dia e 2.520 por semana');
+  assert.ok(j.includes("filter(i=>i.st==='Aprovado')") && app.includes('const DJ=descJornada(fid,mes);'), 'a folha só usa desconto aprovado');
+  assert.ok(!/gravar\('ponto(Marcacoes|Eventos)'/.test(j) && !j.includes('apagar('), 'o módulo não grava nem apaga marcação');
+  if (existsSync(join(RAIZ, 'supabase/migrations'))) assert.match(ler('supabase/migrations/20261222100000_seg_jornada.sql'), /\('jorDescontos', 'folha', true, 'dados', true\)/, 'as coleções da jornada precisam estar em seg.colecoes');
+});
 teste('programa', 'ponto facial (V279): sem internet a marcação fica guardada no aparelho e só sai de lá quando o banco confirma', () => {
   const app = ler('app/jb-gestao.html');
   const pz = /<script id="ponto-facial-v126">([\s\S]*?)<\/script>/.exec(app)[1];

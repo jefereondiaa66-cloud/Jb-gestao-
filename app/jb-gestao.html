@@ -3868,6 +3868,7 @@ const filtroSetor=(lista,setorDe)=>APP.papel==='gestor'&&APP.setorGestor?lista.f
 /* ================= cálculos de jornada ================= */
 function esperadoDia(f,iso){
  if(!f||!iso)return null;
+ if(window.JB_JORNADA){const e=JB_JORNADA.esperado(f,iso);if(e!==undefined)return e}   // V280: jornada de 8h24, segunda a sexta (Controle de jornada)
  if(feriado(iso))return null;
  const dow=dt(iso).getDay();
  const j=(CFG.jornadas||[]).find(x=>x.id===f.jornadaId);
@@ -4118,6 +4119,9 @@ function textoDegrau(r){
 function refeicaoMes(fid,mes){try{const A=window.JB_ALMOCO;if(A&&typeof A.doMes==='function'){const x=A.doMes(fid,mes);if(x&&+x.qtd>0)return{qtd:+x.qtd,valor:round2(+x.valor||0),itens:x.itens||[],por:x.por||null}}}catch(e){console.warn('refeições',e)}return{qtd:0,valor:0,itens:[],por:null}}
 /* V162: "20 almoços, 5 cafés e 3 jantas" (curto, com mais de uma refeição: "28 refeições"); x = {qtd, por} */
 const txtRefeicoes=(x,curto)=>{x=x||{};const q=+x.qtd||0;try{const A=window.JB_ALMOCO;if(A&&typeof A.txtRefs==='function'){const t=A.txtRefs(x.por,curto,q);if(t)return t}}catch(e){}return q+(q===1?' refeição':' refeições')};
+/* V280 · descontos do ponto nos meses do Controle de jornada: só os aprovados pelo DP. null = mês sem esse controle (regra antiga).
+   Se der erro na leitura, desconta zero: nunca desconta sem aprovação. */
+function descJornada(fid,mes){if(!window.JB_JORNADA)return null;try{return JB_JORNADA.folha(fid,mes)}catch(e){console.error('jornada na folha',e);return{faltas:0,vFaltas:0,min:0,vMin:0,dsr:0,vDsr:0}}}
 /* ---- extrato mensal do funcionário ---- */
 function extratoMes(fid,mes,opc){
  opc=opc||{};const f=F(fid)||{};const ini=mes+'-01',fim=mes+'-31';
@@ -4154,8 +4158,10 @@ function extratoMes(fid,mes,opc){
  if(heOk.length)linhas.push(['Horas extras aprovadas ('+fNum(soma(heOk,r=>r.horas),2)+' h)',soma(heOk,estimadoHE)]);
  if(adInsal)linhas.push(['Adicional de insalubridade',adInsal]);
  if(adNot)linhas.push(['Adicional noturno ('+adNotRef+')',adNot]);
- if(faltasNJ&&temFixo(f)&&sal&&opc.descontarFaltas!==false)linhas.push(['(–) Faltas não justificadas ('+faltasNJ+' dia(s))',-round2(faltasNJ*sal/30)]);
- if(opc.descontarAtrasos&&atrasoMin&&vh)linhas.push(['(–) Atrasos ('+fHm(atrasoMin)+')',-round2(atrasoMin/60*vh)]);
+ const DJ=descJornada(fid,mes);
+ if(DJ){if(DJ.vFaltas+DJ.vDsr>0)linhas.push(['(–) Faltas aprovadas ('+DJ.faltas+' dia(s)'+(DJ.dsr?' e '+DJ.dsr+' descanso(s) semanal(is)':'')+')',-round2(DJ.vFaltas+DJ.vDsr)]);if(DJ.vMin>0)linhas.push(['(–) Atrasos e saídas aprovados ('+fHm(DJ.min)+')',-DJ.vMin])}
+ else if(faltasNJ&&temFixo(f)&&sal&&opc.descontarFaltas!==false)linhas.push(['(–) Faltas não justificadas ('+faltasNJ+' dia(s))',-round2(faltasNJ*sal/30)]);
+ if(!DJ&&opc.descontarAtrasos&&atrasoMin&&vh)linhas.push(['(–) Atrasos ('+fHm(atrasoMin)+')',-round2(atrasoMin/60*vh)]);
  if(vales.length)linhas.push(['(–) Vales e adiantamentos a descontar ('+vales.length+')',-soma(vales,r=>r.valor)]);
  if(refeicao.valor>0)linhas.push(['(–) Desconto refeição ('+txtRefeicoes(refeicao)+' na fábrica)',-refeicao.valor]);
  const pgProd=soma(prod.filter(r=>r.situacao==='Pago'),r=>+r.valorPago||totalProducao(r));
@@ -4166,7 +4172,7 @@ function extratoMes(fid,mes,opc){
   const pagoSal=iti?round2((+iti.fixo||0)+(+iti.diarias||0)+(adInsal?+iti.insalubridade||0:0)+(adNot?+iti.noturno||0:0)-(+iti.descFaltas||0)-(+iti.descAtrasos||0)):0;
   if(pagoSal>0)linhas.push(['(–) Salário e diárias pagos no fechamento da folha',-pagoSal])}
  const total=soma(linhas,l=>l[1]);
- return{f,mes,forma:formaRem(f),sal,vh,vd,adInsal,adNot,adNotRef,linhas,total,di,cs,faltasNJ,faltasJ,atrasoMin,extraMin,noturnoMin,diasTrab,heOk,hePend,prod,vales,refeicao,adv,fer,falta,
+ return{f,mes,forma:formaRem(f),sal,vh,vd,adInsal,adNot,adNotRef,linhas,total,di,cs,DJ,faltasNJ:DJ?DJ.faltas:faltasNJ,faltasJ,atrasoMin:DJ?DJ.min:atrasoMin,extraMin,noturnoMin,diasTrab,heOk,hePend,prod,vales,refeicao,adv,fer,falta,
   prodPendente:soma(prod.filter(r=>r.situacao!=='Pago'),totalProducao),prodPago:pgProd,jaPago:round2(pgProd+pgHe)};
 }
 const UIE={func:'',mes:mesAtual(),atrasos:false};
@@ -4825,8 +4831,8 @@ function itemFolha(f,mes,opc){
  const diarias=formaRem(f)==='Diária'&&ex.vd?round2(ex.diasTrab*ex.vd):0;
  const producao=round2(soma(ex.prod,totalProducao));
  const extras=round2(soma(ex.heOk,estimadoHE));
- const dFaltas=(ex.faltasNJ&&temFixo(f)&&ex.sal)?round2(ex.faltasNJ*ex.sal/30):0;
- const dAtrasos=(opc&&opc.descontarAtrasos&&ex.atrasoMin&&ex.vh)?round2(ex.atrasoMin/60*ex.vh):0;
+ const dFaltas=ex.DJ?round2(ex.DJ.vFaltas+ex.DJ.vDsr):(ex.faltasNJ&&temFixo(f)&&ex.sal)?round2(ex.faltasNJ*ex.sal/30):0;
+ const dAtrasos=ex.DJ?ex.DJ.vMin:(opc&&opc.descontarAtrasos&&ex.atrasoMin&&ex.vh)?round2(ex.atrasoMin/60*ex.vh):0;
  const dVales=round2(soma(ex.vales,r=>r.valor));
  const dRefeicao=round2((ex.refeicao||{}).valor||0),qRefeicao=(ex.refeicao||{}).qtd||0,tRefeicao=qRefeicao?txtRefeicoes(ex.refeicao,true):'';
  const jaPago=round2(ex.jaPago);
@@ -4880,7 +4886,7 @@ function telaFolha(el){
   <input type="month" id="foM" value="${mes}" aria-label="Competência">
   ${tag(fc?fc.situacao:'Aberta',SIT_FOLHA[fc?fc.situacao:'Aberta'])}
   ${fechada?`<span class="ajuda" style="align-self:center">Valores congelados em ${esc(fDataHora(fc.fechadoEm))}${fc.pagoEm?' · paga em '+fData(fc.pagoEm):''}</span>`
-   :`<label class="inline" style="font-size:13px"><input type="checkbox" id="foA" ${UIF.atrasos?'checked':''}> Descontar atrasos</label>`}</div>
+   :(window.JB_JORNADA&&JB_JORNADA.controlado(mes)?'<a class="btn min" href="#/jornada/descontos">Faltas e atrasos: só os aprovados</a>':`<label class="inline" style="font-size:13px"><input type="checkbox" id="foA" ${UIF.atrasos?'checked':''}> Descontar atrasos</label>`)}</div>
  ${fechada?`<div class="aviso ${fc.situacao==='Paga'?'ok':'in'}">Folha ${fc.situacao.toLowerCase()}. Os valores abaixo são os do fechamento e não mudam mais, mesmo que você lance algo novo no mês. Para recalcular, use <b>Reabrir</b>.</div>`
   :incompletos?`<div class="aviso at"><b>${incompletos} pessoa(s) com cadastro incompleto.</b> Falta salário, valor da diária ou valor por produção na ficha; essas pessoas entram com valor menor que o real.</div>`:''}
  ${!veSensivel()?'<div class="aviso at">Seu acesso não mostra salários nem valores por produção, então os totais aparecem incompletos.</div>':''}
@@ -4953,7 +4959,8 @@ async function fecharFolha(){
  if(!await confirmar('Fechar a folha de '+fMes(mes)+'?',
   'Congela '+it.length+' pagamento(s), somando '+fMoeda(tt.liquido)+' a pagar. A produção do mês passa a Pago, os vales a descontar passam a Descontado e o custo dos salários entra em Despesas.'
   +(fechamentoLegal()?' Com o cálculo legal ligado: '+fMoeda(tt.inss)+' de INSS e '+fMoeda(tt.irrf)+' de IRRF descontados de '+tt.legais+' empregado(s) com carteira, pela tabela de '+fMes(LG().vigencia||'')+'.':'')
-  +(inc?' Atenção: '+inc+' pessoa(s) com cadastro incompleto entram com valor menor que o real.':''),{ok:'Fechar folha'}))return;
+  +(inc?' Atenção: '+inc+' pessoa(s) com cadastro incompleto entram com valor menor que o real.':'')
+  +(window.JB_JORNADA&&JB_JORNADA.controlado(mes)&&!JB_JORNADA.fechado(mes)?' Atenção: a jornada de '+fMes(mes)+' ainda não foi fechada no Controle de jornada. Só entram os descontos de ponto já aprovados.':''),{ok:'Fechar folha'}))return;
  const ag=new Date().toISOString();
  const usaL=fechamentoLegal();
  const rec={id:mes,competencia:mes,situacao:'Fechada',descontarAtrasos:!!UIF.atrasos,itens:it,totais:tt,
@@ -7910,9 +7917,10 @@ function holerite(fid,mes,opc){
  const sf=salarioFamiliaDe(fid,brutoTrib,mes+'-01');
  if(sf.valor)addP('050','Salário-família',sf.cotas+' cota(s)',sf.valor,false);
  const baseTrib=round2(soma(pro.filter(x=>x.tributa),x=>x.v));
- if(ex.faltasNJ&&temFixo(f)&&sal)addD('501','Faltas não justificadas',ex.faltasNJ+' dia(s)',round2(ex.faltasNJ*sal/30));
+ if(ex.DJ){if(ex.DJ.vFaltas)addD('501','Faltas não justificadas',ex.DJ.faltas+' dia(s)',ex.DJ.vFaltas);if(ex.DJ.vDsr)addD('503','Descanso semanal (DSR)',ex.DJ.dsr+' semana(s)',ex.DJ.vDsr);if(ex.DJ.vMin)addD('502','Atrasos e saídas antecipadas',fHm(ex.DJ.min),ex.DJ.vMin)}
+ else if(ex.faltasNJ&&temFixo(f)&&sal)addD('501','Faltas não justificadas',ex.faltasNJ+' dia(s)',round2(ex.faltasNJ*sal/30));
  /* atrasos só quando o fechamento manda descontar: mesma regra da folha */
- if(opc.descontarAtrasos&&ex.atrasoMin&&ex.vh)addD('502','Atrasos',fHm(ex.atrasoMin),round2(ex.atrasoMin/60*ex.vh));
+ if(!ex.DJ&&opc.descontarAtrasos&&ex.atrasoMin&&ex.vh)addD('502','Atrasos',fHm(ex.atrasoMin),round2(ex.atrasoMin/60*ex.vh));
  const baseInss=round2(Math.max(0,baseTrib-soma(des,x=>x.v)));
  const inss=calcINSS(baseInss);
  if(inss.valor)addD('301','INSS',fNum(baseInss?inss.valor/baseInss*100:0,2)+'%',inss.valor);
@@ -45174,7 +45182,7 @@ window.addEventListener('beforeunload',e=>{if(JAN.min.some(g=>g.sujo)){e.prevent
 const ABAS={lista:[],ativa:null,carregou:false};
 const ABAS_MAX=10;
 const chaveAbas=()=>'jb_abas_v1:'+(APP.uid||'anon');
-function abaChave(r){if(r.id&&MODS[r.mod])return '#/'+r.mod;const h=(location.hash||'#/setores').split('?')[0];return h==='#/'||h==='#'?'#/setores':h}
+function abaChave(r){if((r.id&&MODS[r.mod])||r.mod==='jornada')return '#/'+r.mod;const h=(location.hash||'#/setores').split('?')[0];return h==='#/'||h==='#'?'#/setores':h}
 function tituloAba(r){
  if(r.mod==='setores')return 'Setores';
  if(r.mod==='painel')return 'Painel do DP';
@@ -48852,8 +48860,540 @@ window.JB_PONTO={aberto:()=>K.vivo||!!CAD,travada:()=>K.vivo?K.travada:!!lerTrav
  comparar,codificar,decodificar,dist,ver,achar,carregarIA,pronta:()=>IA_PRONTA,modoIA:()=>MODO,motorIA:()=>MOTOR,limites:()=>({LIMITE:limite(),FIRME,MARGEM,PARECIDO,TAM_MIN}),
  camera:()=>({ligada:camViva(),abrindo:!!CAM.p,lado:CAM.lado,cameras:CAM.n,medidas:CAM.med.slice()}),medidas:()=>({modo:MODO,achar:MED.achar.slice(),ver:MED.ver.slice(),identificar:MED.identificar.slice(),quedasOperario:MED.quedas}),
  abrir:abrirQuiosque,fechar:fecharQuiosque,abrirCadastro,rostos:()=>R.docs.map(d=>({id:d.id,capturas:d.cods.length,ativo:rostoAtivo(d),termo:!!d.termo})),senha:()=>!!R.senha,relatorio:(k,mes,fid)=>{const a={rel:UIG.rel,mes:UIG.mes,func:UIG.func};Object.assign(UIG,{rel:k,mes:mes||'',func:fid||''});try{return relAtual()}finally{Object.assign(UIG,a)}},
- fila:()=>[...FILA.values()].map(i=>({...i.m})),enviarFila,semNet,pendente,
+ porNoMenu,fila:()=>[...FILA.values()].map(i=>({...i.m})),enviarFila,semNet,pendente,
  _derrubar:()=>{MED.quedas++;pararOper()}};
+})();
+</script>
+
+<style id="jornada-v280-css">
+.jn-nota{margin:0 0 14px;padding:11px 14px;border:1px solid var(--linha);border-left:4px solid var(--at,#d08a00);border-radius:var(--r2);background:var(--branco);font-size:13.5px;line-height:1.45}
+.jn-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px;margin:0 0 16px}
+.jn-k{display:block;text-align:left;border:1px solid var(--linha);border-radius:var(--r2);background:var(--branco);padding:13px 14px;font:inherit;color:var(--tinta);cursor:pointer;min-height:84px}
+.jn-k b{display:block;font-size:23px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}
+.jn-k span{display:block;margin-top:6px;font-size:12.5px;line-height:1.3;color:var(--suave)}
+.jn-k:hover,.jn-k:focus-visible{border-color:var(--brasa);outline:none}
+.jn-k.on{border-color:var(--brasa);box-shadow:0 0 0 1px var(--brasa) inset}
+.jn-k.pe b{color:var(--pe,#b42318)}.jn-k.at b{color:var(--at,#9a6b00)}.jn-k.ok b{color:var(--ok,#16784a)}
+.jn-sem{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;width:176px;max-width:100%}
+.jn-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.jn-d{border:1px solid var(--linha);border-radius:7px;padding:4px 0;text-align:center;font-size:11px;line-height:1.25;font-variant-numeric:tabular-nums;background:var(--branco)}
+.jn-d small{display:block;font-size:10.5px;color:var(--suave)}
+.jn-d.ok{border-color:#9fd3b5;background:#eef9f2;color:#14532d}.jn-d.pe{border-color:#f1b5ae;background:#fdf0ee;color:#8e1b10}.jn-d.at{border-color:#ecd08a;background:#fdf7e6;color:#6d4c00}
+.jn-d.ok small,.jn-d.pe small,.jn-d.at small{color:inherit}
+.jn-ficha{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px 18px;margin:0;padding:14px}
+.jn-ficha div{min-width:0}.jn-ficha small{display:block;font-size:12px;color:var(--suave)}.jn-ficha b{font-weight:600;overflow-wrap:anywhere}
+.jn-et{list-style:none;margin:0;padding:6px 14px 12px}
+.jn-et li{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--linha)}
+.jn-et li:last-child{border-bottom:0}
+.jn-et i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 12.5px/1 inherit;font-style:normal;background:var(--papel2,#eee);color:var(--suave)}
+.jn-et li.ok i{background:#dff3e7;color:#14532d}.jn-et li.at i{background:#fbeecb;color:#6d4c00}
+.jn-et b{display:block}.jn-et span{display:block;font-size:13px;color:var(--suave);line-height:1.4}
+.jn-regras{margin:0;padding:4px 18px 14px 32px;font-size:13.5px;line-height:1.55}
+.jn-tot{display:flex;flex-wrap:wrap;gap:8px 22px;padding:12px 14px;border-top:1px solid var(--linha);font-size:13.5px}
+.jn-obs{font-size:12.5px;color:var(--suave);line-height:1.35}
+.jn-mod{max-width:560px}.jn-mod .campos{grid-template-columns:1fr 1fr;margin:10px 0}.jn-mod .cmp.w2{grid-column:1/-1}
+.jn-mod select,.jn-mod input,.jn-mod textarea{width:100%;box-sizing:border-box}
+@media(max-width:560px){.jn-ficha{grid-template-columns:1fr 1fr}.jn-kpis{grid-template-columns:1fr 1fr}.jn-k b{font-size:20px}.jn-mod .campos{grid-template-columns:1fr}.jn-sem{width:100%;max-width:300px}}
+</style>
+<script id="jornada-v280">
+"use strict";
+/* ================= V280 (22/12/2026) · Controle de jornada: 8h24 por dia, 42 h por semana, segunda a sexta =================
+   Pedido do dono (prompt "Reestruturação do ponto facial e controle de jornada") com o almoço das 11:00 às 13:00.
+   · Nada do que existia foi apagado. As marcações originais nunca são alteradas: ajuste, abono e aprovação são registros próprios.
+   · Coleções: jorCfg (regras da jornada), jorAjustes (justificativas, abonos, compensações, marcação esquecida), jorDescontos
+     (decisão do DP sobre cada desconto; o código é fixo por pessoa e dia, por isso não duplica) e jorFech (fechamento do mês).
+   · Não há hora extra aqui: o tempo além da jornada fica guardado e vai para a conferência do DP.
+   · Nenhum desconto entra na folha sem aprovação. Nos meses controlados a folha usa SÓ os descontos aprovados aqui.
+   Regras de cálculo conferidas em 21/12/2026: EC 141/2026 (42 h e 2 repousos desde 16/12/2026; 40 h desde 16/12/2027);
+   Decreto 13.173/2026, art. 5º (divisor 210; depois 200); CLT, art. 58, § 1º (5 min por marcação, 10 min por dia) e art. 71
+   (intervalo de 1 a 2 h); Lei 605/1949, art. 6º (repouso só se perde com falta injustificada). Portaria e decreto: os dois
+   repousos da semana correspondem, juntos, a um dia de salário. */
+(()=>{
+const ROTA='jornada',CC='jorCfg',CA='jorAjustes',CD='jorDescontos',CF='jorFech';
+const K4=['entrada','saidaIntervalo','retornoIntervalo','saida'],NK={entrada:'Entrada',saidaIntervalo:'Saída para o almoço',retornoIntervalo:'Retorno do almoço',saida:'Saída'};
+Object.assign(DATA,{[CC]:[],[CA]:[],[CD]:[],[CF]:[]});
+Object.assign(BUCKET,{[CA]:'mes',[CD]:'mes'});Object.assign(PARTES,{[CA]:2,[CD]:2});Object.assign(CAMPO_DATA,{[CA]:'data',[CD]:'data'});
+const DPS=['admin','rh','dp'];
+PERM[ROTA]={v:['admin','rh','dp','financeiro','gestor'],e:DPS.slice()};
+if(!ROTAS_SETOR.includes(ROTA))ROTAS_SETOR.push(ROTA);
+const edita=()=>pode(ROTA,'e');
+const veValor=()=>veSensivel()&&APP.papel!=='gestor';
+const DIA_MIN=504,SEM_MIN=2520;
+const min1=h=>minutos(h);
+const hm=m=>{m=Math.round(m||0);const s=m<0?'-':'';m=Math.abs(m);return s+Math.floor(m/60)+'h'+pad(m%60)};
+const curto=m=>!m?'0 min':m<60?m+' min':hm(m);
+const segDe=iso=>{const d=dt(iso).getDay();return addDias(iso,d===0?-6:1-d)};
+const fimMes=m=>{const [a,b]=m.split('-').map(Number);return m+'-'+pad(new Date(a,b,0).getDate())};
+const diasDe=(a,b)=>{const o=[];for(let d=a,i=0;d<=b&&i<800;i++,d=addDias(d,1))o.push(d);return o};
+const SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+
+/* ---------- regras da jornada ---------- */
+const cfg=()=>DATA[CC].find(x=>x.id==='cfg')||null;
+const ativo=()=>!!cfg();
+const inicio=()=>(cfg()||{}).inicio||'9999-12-31';
+/* 42 h até 15/12/2027; depois, 40 h (8 h por dia) */
+const minDia=iso=>iso>='2027-12-16'?480:DIA_MIN;
+const divisor=iso=>iso>='2027-12-16'?200:iso>='2026-12-16'?210:220;
+function pascoa(a){const c=Math.floor(a/100),n=a%19,k=Math.floor((c-17)/25);let i=c-Math.floor(c/4)-Math.floor((c-k)/3)+19*n+15;i%=30;i-=Math.floor(i/28)*(1-Math.floor(i/28)*Math.floor(29/(i+1))*Math.floor((21-n)/11));let j=a+Math.floor(a/4)+i+2-c+Math.floor(c/4);j%=7;const l=i-j,m=3+Math.floor((l+40)/44),d=l+28-31*Math.floor(m/4);return a+'-'+pad(m)+'-'+pad(d)}
+const FIXOS={'01-01':'Confraternização Universal','04-21':'Tiradentes','05-01':'Dia do Trabalho','07-28':'Adesão do Maranhão (estadual)','09-07':'Independência','10-12':'Nossa Senhora Aparecida','11-02':'Finados','11-15':'Proclamação da República','11-20':'Consciência Negra','12-25':'Natal'};
+const PASC={};
+function feriadoJ(iso){
+ const c=cfg(),x=((c&&c.feriados)||[]).find(y=>y.data===iso)||feriado(iso);if(x)return x.nome||x.n||x.descricao||'Feriado';
+ const a=iso.slice(0,4);if(FIXOS[iso.slice(5)])return FIXOS[iso.slice(5)];
+ if(!PASC[a])PASC[a]=addDias(pascoa(+a),-2);return PASC[a]===iso?'Sexta-feira Santa':'';
+}
+/* o horário que vale no dia: o da pessoa, senão o do setor, senão o geral; de cada um, o mais recente até a data */
+function horarioDe(f,iso){
+ const hs=((cfg()||{}).horarios||[]).filter(h=>h.desde<=iso);let r=null;
+ for(const t of [h=>h.func===f.id,h=>!h.func&&h.setor&&h.setor===f.setor,h=>!h.func&&!h.setor]){const l=hs.filter(t).sort((a,b)=>a.desde<b.desde?1:-1);if(l.length){r=l[0];break}}
+ return r;
+}
+const isento=f=>((cfg()||{}).isentos||[]).includes(f.id)||!!f.jornadaId;
+const controla=f=>!!f&&!ehPrestador(f.tipoContratacao)&&!isento(f);
+/* o previsto do dia: horário, ou o motivo de não haver trabalho */
+function previsto(f,iso){
+ if(f.admissao&&iso<f.admissao)return{motivo:'Antes da admissão',fora:true};
+ if(f.situacao==='Desligado'&&f.dataDesligamento&&iso>f.dataDesligamento)return{motivo:'Desligado',fora:true};
+ const w=dt(iso).getDay();if(w===6)return{motivo:'Folga (sábado)'};if(w===0)return{motivo:'Descanso semanal (domingo)'};
+ const fe=feriadoJ(iso);if(fe)return{motivo:'Feriado: '+fe};
+ const h=horarioDe(f,iso);if(!h)return{motivo:'Sem horário cadastrado',fora:true};
+ const [e,ia,ib,s]=[h.e,h.ia,h.ib,h.s].map(min1);
+ return{e,ia,ib,s,min:(ia-e)+(s-ib),h};
+}
+function ausencia(f,iso){   // férias, afastamento e licença já lançados nas telas do DP
+ const v=DATA.ferias.find(r=>r.funcionarioId===f.id&&r.situacao!=='Cancelada'&&r.inicio&&r.inicio<=iso&&(r.fim||addDias(r.inicio,(+r.dias||30)-1))>=iso);if(v)return'Férias';
+ const a=DATA.afastamentos.find(r=>r.funcionarioId===f.id&&r.inicio&&r.inicio<=iso&&(r.retornoEfetivo?iso<r.retornoEfetivo:r.situacao!=='Encerrado'?(r.retornoPrevisto?iso<r.retornoPrevisto||r.situacao==='Em andamento':true):!!r.retornoPrevisto&&iso<r.retornoPrevisto));
+ if(a)return'Afastamento';
+ if(f.situacao==='Afastado')return'Afastado na ficha';
+ return'';
+}
+
+/* ---------- índices ---------- */
+let IDX=null;const MEMO=new Map();
+function idx(){
+ const minuto=Math.floor(Date.now()/60000),b=[CFG,DATA.funcionarios,DATA.diario,DATA.pontoMarcacoes,DATA.pontoEventos,DATA.ferias,DATA.afastamentos,DATA[CC],DATA[CA],minuto,(window.JB_PONTO&&JB_PONTO.fila?JB_PONTO.fila().length:0)];
+ if(IDX&&IDX.b.every((x,i)=>x===b[i]))return IDX;
+ MEMO.clear();const di=new Map(),aj=new Map();
+ for(const r of DATA.diario){const k=r.funcionarioId+'|'+r.data;let a=di.get(k);if(!a)di.set(k,a=[]);a.push(r)}
+ for(const r of DATA[CA]){if(r.cancelado)continue;let a=aj.get(r.funcionarioId);if(!a)aj.set(r.funcionarioId,a=[]);a.push(r)}
+ return IDX={b,di,aj};
+}
+const ajustesDe=(fid,iso)=>(idx().aj.get(fid)||[]).filter(r=>r.data<=iso&&(r.fim||r.data)>=iso);
+/* as quatro marcações do dia: a original do ponto; no que faltar, a lançada pelo DP no Diário; no que faltar, a marcação esquecida que o DP informou */
+function marcacoes(f,iso,ajs){
+ const m={},og={},st=window.JB_PONTO?JB_PONTO.estadoDia(f.id,iso):null,rs=idx().di.get(f.id+'|'+iso)||[];
+ for(const k of K4){let v=st&&st[k];if(v){m[k]=v;og[k]=st.m&&st.m[k]?(st.m[k].origem==='manual'?'Sem reconhecimento':'Facial'):'Diário do DP';continue}
+  const r=rs.find(x=>x[k]&&x.statusAjuste!=='Rejeitado');if(r){m[k]=r[k];og[k]='Diário do DP';continue}
+  const a=ajs.find(x=>x.tipo==='esquecimento'&&x.marcas&&x.marcas[k]);if(a){m[k]=a.marcas[k];og[k]='Informada pelo DP'}}
+ return{m,og,rs};
+}
+
+/* ---------- tipos de ajuste ---------- */
+const TIPOS={atestado:'Atestado',justificada:'Ausência justificada',atraso:'Atraso ou saída autorizada',esquecimento:'Esquecimento de marcação',externo:'Serviço externo',folga:'Folga autorizada',ferias:'Férias',licenca:'Licença',compensacao:'Compensação autorizada',conferido:'Tempo a mais conferido'};
+const ABONA=['atestado','justificada','atraso','externo','folga','ferias','licenca'];
+
+/* ---------- a conta do dia ----------
+   bruto      = o que faltou para a jornada do dia (nunca negativo)
+   tolerância = se nenhuma das quatro marcações passa de 5 min e a soma não passa de 10 min, nada é descontável;
+                passou, conta o déficit inteiro do dia (é o critério da Súmula 366 do TST para os minutos)
+   descontável= bruto − tolerância − abonos − compensações. Dia com marcação faltando não gera desconto: vira pendência. */
+function dia(f,iso){
+ idx();const key=f.id+'|'+iso;let r=MEMO.get(key);if(r)return r;
+ r=diaBase(f,iso);MEMO.set(key,r);return r;
+}
+function diaBase(f,iso){
+ const H=hoje(),ajs=ajustesDe(f.id,iso),{m,og,rs}=marcacoes(f,iso,ajs),P=previsto(f,iso),n=K4.filter(k=>m[k]).length;
+ const x={f,data:iso,prev:P.min||0,P,m,og,n,trab:0,bruto:0,desc:0,tolerado:false,atr:0,sai:0,dev:{e:0,ia:0,ib:0,s:0},abono:0,comp:0,falta:false,incompleto:false,exced:0,inter:null,inc:[],pend:[],ajs,sit:'',cor:''};
+ const T=K4.map(k=>m[k]?min1(m[k]):null);
+ const ordem=T.filter(v=>v!=null).every((v,i,a)=>!i||v>=a[i-1]);
+ if(ordem){if(T[0]!=null&&T[1]!=null)x.trab+=T[1]-T[0];if(T[2]!=null&&T[3]!=null)x.trab+=T[3]-T[2]}
+ const completo=n===4&&ordem,aus=ausencia(f,iso);
+ const naoJust=rs.some(r=>r.tipo==='Falta não justificada'),just=rs.find(r=>['Falta justificada','Afastamento'].includes(r.tipo));
+ x.vale=!P.fora&&(iso>=inicio()||naoJust);
+ /* dia sem jornada: ninguém deve nada; se trabalhou, vai para a conferência */
+ if(!P.min||aus){
+  x.prev=0;x.sit=aus||P.motivo;x.folga=true;
+  if(x.trab>0||n){x.exced=x.trab;if(x.vale&&!ajs.some(a=>a.tipo==='conferido'))x.pend.push('Marcação em dia sem jornada ('+x.sit.toLowerCase()+')')}
+  return x;
+ }
+ if(iso>H){x.sit='Ainda não chegou';x.futuro=true;return x}
+ const ab=ajs.filter(a=>ABONA.includes(a.tipo)),inteiro=ab.find(a=>!(+a.min>0));
+ const abMin=soma(ab,a=>+a.min||0),cpMin=soma(ajs.filter(a=>a.tipo==='compensacao'),a=>+a.min||0);
+ const abre=iso===H&&!completo;
+ if(!n){
+  if(inteiro||just){x.abono=P.min;x.bruto=P.min;x.sit=inteiro?TIPOS[inteiro.tipo]:just.tipo;x.cor='at';x.abonado=true;return x}
+  if(abre&&!naoJust){const ag=new Date().getHours()*60+new Date().getMinutes();x.sit=ag>P.e+5?'Ainda não marcou':'Não começou';x.cor=ag>P.e+5?'at':'';x.ausenteAgora=ag>P.e+5;return x}
+  if(!x.vale){x.sit='Antes do início do controle';return x}
+  x.bruto=P.min;x.abono=Math.min(P.min,abMin);x.comp=Math.min(P.min-x.abono,cpMin);x.desc=P.min-x.abono-x.comp;
+  x.falta=x.desc===P.min;x.sit=x.falta?'Falta sem justificativa':x.desc?'Ausência em parte justificada':'Ausência compensada';x.cor=x.desc?'pe':'at';if(!x.falta)x.sai=x.desc;
+  return x;
+ }
+ const pos=(v,p)=>v==null?0:Math.max(0,v-p),neg=(v,p)=>v==null?0:Math.max(0,p-v);
+ x.dev={e:pos(T[0],P.e),ia:neg(T[1],P.ia),ib:pos(T[2],P.ib),s:neg(T[3],P.s)};
+ if(T[1]!=null&&T[2]!=null&&ordem){x.inter=T[2]-T[1];const pi=P.ib-P.ia;
+  if(x.inter<60)x.inc.push('Almoço de '+curto(x.inter)+': menos que 1 hora (CLT, art. 71)');else if(x.inter>pi+5)x.inc.push('Almoço passou '+curto(x.inter-pi)+' do previsto')}
+ if(!ordem){x.incompleto=true;x.inc.push('Horários fora de ordem')}
+ if(abre){x.andamento=true;x.sit=T[1]!=null&&T[2]==null?'Em almoço':'Trabalhando';x.cor=x.dev.e>5?'at':'ok';return x}
+ if(!completo){
+  x.incompleto=true;const f4=K4.filter(k=>!m[k]).map(k=>NK[k].toLowerCase());
+  if(inteiro){x.incompleto=false;x.bruto=Math.max(0,P.min-x.trab);x.abono=x.bruto;x.sit=TIPOS[inteiro.tipo];x.cor='at';x.abonado=true;return x}
+  x.bruto=Math.max(0,P.min-x.trab);x.sit=f4.length?'Faltou marcar: '+f4.join(', '):'Horários fora de ordem';x.cor='at';if(x.vale)x.pend.push(x.sit);return x;
+ }
+ x.bruto=Math.max(0,P.min-x.trab);x.exced=Math.max(0,x.trab-P.min);
+ const ds=Object.values(x.dev),sd=ds.reduce((a,b)=>a+b,0);
+ x.tolerado=x.bruto>0&&ds.every(v=>v<=5)&&sd<=10;
+ let q=x.tolerado?0:x.bruto;
+ if(inteiro){x.abono=q;q=0}else{x.abono=Math.min(q,abMin);q-=x.abono;x.comp=Math.min(q,cpMin);q-=x.comp}
+ x.desc=x.vale?q:0;x.atr=Math.min(x.desc,x.dev.e+x.dev.ib);x.sai=x.desc-x.atr;
+ const mais=[neg(T[0],P.e),pos(T[1],P.ia),neg(T[2],P.ib),pos(T[3],P.s)];
+ x.excedConf=x.exced>0&&!(mais.every(v=>v<=5)&&mais.reduce((a,b)=>a+b,0)<=10);
+ if(x.vale&&x.excedConf&&!ajs.some(a=>a.tipo==='conferido'))x.pend.push('Trabalhou '+curto(x.exced)+' além da jornada: conferir');
+ x.sit=!x.bruto?'Jornada cumprida':x.tolerado?'Cumprida (dentro da tolerância)':q?'Faltaram '+curto(q):'Diferença abonada ou compensada';
+ x.cor=!q?'ok':'pe';x.cumpriu=x.bruto===0||x.tolerado;
+ return x;
+}
+/* semana de segunda a domingo; déficit de um dia nunca é compensado com sobra de outro */
+function semana(f,seg){
+ const ds=diasDe(seg,addDias(seg,6)).map(d=>dia(f,d)),u=ds.filter(x=>x.prev&&!x.futuro),t=k=>soma(u,x=>x[k]);
+ const s={f,seg,ds,previstoTotal:soma(ds,x=>x.prev),previsto:t('prev'),trab:soma(ds,x=>x.trab),trabUteis:t('trab'),bruto:t('bruto'),desc:t('desc'),atr:t('atr'),sai:t('sai'),abono:t('abono'),comp:t('comp'),
+  faltas:u.filter(x=>x.falta).length,pend:soma(ds,x=>x.pend.length),exced:soma(ds,x=>x.exced),incompletos:u.filter(x=>x.incompleto).length,encerrada:addDias(seg,6)<hoje()};
+ s.valeAlgum=ds.some(x=>x.vale&&x.prev);s.ok=s.valeAlgum&&u.length>0&&u.every(x=>x.cumpriu||x.abonado||(!x.desc&&!x.incompleto&&!x.andamento&&x.bruto>0));
+ s.cumpriu42=ds.every(x=>!x.futuro)&&u.length>0&&u.every(x=>x.cumpriu);
+ s.pct=s.previsto?Math.min(100,Math.round(soma(u,x=>Math.min(x.trab,x.prev))/s.previsto*1000)/10):0;
+ s.dsr=s.encerrada&&s.faltas>0;return s;
+}
+
+/* ---------- descontos: a sugestão calculada e a decisão do DP ---------- */
+const salDe=f=>temFixo(f)?salarioF(f.id):0;
+function itensDesconto(f,mes){
+ const o=[],sal=salDe(f),fim=fimMes(mes),H=hoje();
+ for(const d of diasDe(mes+'-01',fim>H?H:fim)){const x=dia(f,d);if(!x.desc||!x.vale)continue;
+  const vd=sal/30,v=x.falta?vd:Math.min(vd,sal/divisor(d)*x.desc/60);
+  o.push({id:f.id+'-'+d,tipo:'dia',f,data:d,min:x.desc,atr:x.atr,sai:x.sai,falta:x.falta,bruto:x.bruto,valor:round2(v),desc:x.falta?'Falta sem justificativa':[x.atr?'Atraso de '+curto(x.atr):'',x.sai?'Saída antecipada ou ausência de '+curto(x.sai):''].filter(Boolean).join(' · ')})}
+ for(let s=segDe(mes+'-01');s<=fim;s=addDias(s,7)){const dom=addDias(s,6);if(dom.slice(0,7)!==mes)continue;const w=semana(f,s);
+  if(w.dsr&&w.ds.some(x=>x.falta&&x.vale))o.push({id:'dsr-'+f.id+'-'+s,tipo:'dsr',f,data:dom,min:0,atr:0,sai:0,falta:false,bruto:0,valor:round2(sal/30),desc:'Descanso semanal da semana de '+fData(s).slice(0,5)+' ('+w.faltas+' falta'+(w.faltas>1?'s':'')+' sem justificativa)'})}
+ for(const i of o){i.semFixo=!sal;i.dec=DATA[CD].find(d=>d.id===i.id)||null;i.st=!i.dec?'A decidir':i.dec.situacao!=='Aprovado'?i.dec.situacao:(i.dec.min>i.min||!!i.dec.falta!==i.falta||+i.dec.valor>i.valor+.009)?'Rever':'Aprovado'}
+ return o;
+}
+/* aprovado que perdeu o motivo (chegou atestado depois, marcação corrigida): deixa de valer sozinho e aparece aqui */
+const orfaos=(f,mes)=>{const ids=new Set(itensDesconto(f,mes).map(i=>i.id));return DATA[CD].filter(d=>d.funcionarioId===f.id&&d.competencia===mes&&d.situacao==='Aprovado'&&!ids.has(d.id))};
+const fechDe=mes=>{const x=DATA[CF].find(y=>y.id===mes);return x&&x.situacao==='Fechada'?x:null};
+const controlado=mes=>ativo()&&fimMes(mes)>=inicio();
+const ZERO={faltas:0,vFaltas:0,min:0,vMin:0,dsr:0,vDsr:0};
+/* o que a folha pode descontar da pessoa no mês; null = mês sem este controle (a folha segue a regra antiga) */
+function folha(fid,mes){
+ if(!controlado(mes))return null;const f=F(fid);if(!f||ehPrestador(f.tipoContratacao)||isento(f))return null;
+ const fc=fechDe(mes),l=fc?(fc.itens||[]).filter(i=>i.funcionarioId===fid):itensDesconto(f,mes).filter(i=>i.st==='Aprovado').map(i=>i.dec),r={...ZERO};
+ for(const i of l){const v=round2(+i.valor||0);if(i.tipo==='dsr'){r.dsr++;r.vDsr=round2(r.vDsr+v)}else if(i.falta){r.faltas++;r.vFaltas=round2(r.vFaltas+v)}else{r.min+=+i.min||0;r.vMin=round2(r.vMin+v)}}
+ return r;
+}
+
+/* ---------- quem aparece ---------- */
+const U={dia:'',sem:'',mes:'',func:'',setor:'',busca:'',kpi:'',st:'',rel:'espelho',de:'',ate:''};
+const mesU=()=>U.mes||mesAtual(),diaU=()=>U.dia||hoje(),semU=()=>U.sem||segDe(hoje());
+const pessoas=()=>filtroSetor(DATA.funcionarios,f=>f.setor).filter(f=>controla(f)&&f.situacao!=='Desligado').sort((a,b)=>String(a.nome).localeCompare(String(b.nome)));
+const doMes=mes=>filtroSetor(DATA.funcionarios,f=>f.setor).filter(f=>controla(f)&&(f.situacao!=='Desligado'||(f.dataDesligamento||'')>=mes+'-01')).sort((a,b)=>String(a.nome).localeCompare(String(b.nome)));
+const nb=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const filtra=l=>{const q=nb(U.busca).trim();return l.filter(f=>(!U.setor||f.setor===U.setor)&&(!q||nb(f.nome+' '+f.matricula).includes(q)))};
+const pessoaH=f=>`<span class="pg-pessoa">${avatarFunc(f)}<span><b>${esc(f.nome)}</b><small>${esc([f.matricula?'Matrícula '+f.matricula:'',f.setor].filter(Boolean).join(' · '))}</small></span></span>`;
+const setores=()=>[...new Set(pessoas().map(f=>f.setor).filter(Boolean))].sort();
+const selSetor=()=>`<select data-u="setor" aria-label="Setor"><option value="">Todos os setores</option>${setores().map(s=>`<option ${s===U.setor?'selected':''}>${esc(s)}</option>`).join('')}</select>`;
+const selFunc=(l,vazio)=>`<select data-u="func" aria-label="Funcionário">${vazio?`<option value="">${esc(vazio)}</option>`:''}${l.map(f=>`<option value="${esc(f.id)}" ${f.id===U.func?'selected':''}>${esc(f.nome)}${f.matricula?' · '+esc(f.matricula):''}</option>`).join('')}</select>`;
+const busca=()=>`<input type="search" id="jnBusca" data-u="busca" value="${esc(U.busca)}" placeholder="Procurar nome ou matrícula" aria-label="Procurar funcionário">`;
+const tagX=x=>tag(x.sit,x.cor);
+const hx=(x,k)=>x.m[k]?`<span title="${esc(x.og[k])}">${esc(x.m[k])}${x.og[k]==='Facial'?'':' *'}</span>`:'<span style="color:var(--fraco)">—</span>';
+const nota=()=>!ativo()?'<div class="jn-nota"><b>O controle ainda não começou.</b> Defina o horário e a data de início na aba Horários.</div>':hoje()<inicio()?`<div class="jn-nota"><b>O controle começa em ${fData(inicio())}.</b> Até lá, as marcações aparecem e são calculadas para acompanhamento, mas ninguém recebe falta nem desconto por não marcar.</div>`:'';
+
+/* ---------- Painel ---------- */
+function abaPainel(){
+ const d=diaU(),ps=pessoas(),xs=ps.map(f=>dia(f,d)),seg=segDe(d),mes=d.slice(0,7),sems=ps.map(f=>semana(f,seg));
+ const its=[].concat(...doMes(mes).map(f=>itensDesconto(f,mes)));
+ const naoTrab=doMes(mes).map(f=>({f,v:soma(diasDe(mes+'-01',fimMes(mes)>hoje()?hoje():fimMes(mes)),q=>{const x=dia(f,q);return x.vale?x.desc:0})}));
+ const L={ativos:xs,presentes:xs.filter(x=>x.andamento&&x.sit!=='Em almoço'||(x.n===4&&!x.incompleto)),atrasados:xs.filter(x=>x.prev&&(x.dev.e>5||x.dev.ib>5)),ausentes:xs.filter(x=>x.falta||x.ausenteAgora&&x.vale),
+  almoco:xs.filter(x=>x.sit==='Em almoço'),incompleta:xs.filter(x=>x.prev&&(x.incompleto||x.desc>0&&!x.falta)),pendentes:xs.filter(x=>x.pend.length),cumpriram:xs.filter(x=>x.cumpriu)};
+ const defs=[['ativos','Funcionários ativos',L.ativos.length,''],['presentes',d===hoje()?'Presentes agora ou já encerraram':'Trabalharam no dia',L.presentes.length,'ok'],['atrasados','Atrasados (mais de 5 min)',L.atrasados.length,'at'],['ausentes','Ausentes',L.ausentes.length,'pe'],['almoco','Em almoço',L.almoco.length,''],
+  ['incompleta','Jornada incompleta',L.incompleta.length,'at'],['pendentes','Pendências a conferir',L.pendentes.length,'at'],['cumpriram','Cumpriram as '+hm(minDia(d))+' do dia',L.cumpriram.length,'ok'],['semana','Cumpriram as '+(minDia(d)*5/60)+' h da semana',sems.filter(s=>s.cumpriu42).length,'ok'],
+  ['horas','Horas não trabalhadas em '+fMes(mes),hm(soma(naoTrab,x=>x.v)),'pe'],['valor','Descontos estimados em '+fMes(mes),veValor()?fMoeda(soma(its.filter(i=>i.st!=='Dispensado'),i=>i.st==='Aprovado'?+i.dec.valor:i.valor)):its.length+' item(ns)','pe']];
+ const k=U.kpi||'ativos';let corpo='';
+ if(k==='semana')corpo=tabSemana(sems.filter(s=>s.cumpriu42&&filtra([s.f]).length),'Ninguém completou a semana ainda. A semana só conta depois do último dia de trabalho.');
+ else if(k==='horas'){const l=naoTrab.filter(x=>x.v&&filtra([x.f]).length).sort((a,b)=>b.v-a.v);corpo=tab(['Funcionário','Horas não trabalhadas no mês'],l.map(x=>[pessoaH(x.f),`<b>${hm(x.v)}</b>`]),l.map(x=>x.f.id),'Nenhuma hora a descontar neste mês.')}
+ else if(k==='valor')corpo=tabDesc(its.filter(i=>i.st!=='Dispensado'&&filtra([i.f]).length));
+ else corpo=tabDia(L[k].filter(x=>filtra([x.f]).length));
+ return `${nota()}<div class="painel"><div class="filtros pg-filtros"><input type="date" data-u="dia" value="${d}" max="${hoje()}" aria-label="Dia">${selSetor()}${busca()}</div></div><div style="height:12px"></div>
+ <div class="jn-kpis">${defs.map(([c,l,v,cor])=>`<button type="button" class="jn-k ${cor} ${c===k?'on':''}" data-a="kpi" data-id="${c}" aria-pressed="${c===k}"><b>${v}</b><span>${esc(l)}</span></button>`).join('')}</div>
+ <div class="grupo-t">${esc((defs.find(x=>x[0]===k)||defs[0])[1])}</div><div class="painel">${corpo}</div>`;
+}
+function tab(cab,ls,ids,vazio,rod){
+ if(!ls.length)return `<div class="vazio"><b>${esc(vazio)}</b></div>`;
+ return `<div class="tabwrap"><table class="tbl cartao jn-tab"><thead><tr>${cab.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${ls.map((l,i)=>`<tr ${ids&&ids[i]?`class="clic" data-a="verFunc" data-id="${esc(ids[i])}"`:''}>${l.map((v,j)=>`<td data-l="${esc(cab[j])}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rod||''}`;
+}
+const tabDia=xs=>tab(['Funcionário','Entrada','Saída almoço','Retorno','Saída','Trabalhado','Faltou','Situação'],xs.map(x=>[pessoaH(x.f),...K4.map(k=>hx(x,k)),x.n?hm(x.trab):'—',x.prev&&x.bruto&&!x.andamento?hm(x.bruto):'—',tagX(x)+[...x.pend.filter(p=>p!==x.sit),...x.inc].map(p=>`<div class="jn-obs">${esc(p)}</div>`).join('')]),xs.map(x=>x.f.id),'Ninguém nesta situação no dia escolhido.');
+function tabSemana(ss,vazio){
+ return tab(['Funcionário','Segunda a sexta','Previsto','Trabalhado','Déficit bruto','Descontável','Cumprimento'],ss.map(s=>[pessoaH(s.f),`<div class="jn-sem">${s.ds.slice(0,5).map(x=>`<div class="jn-d ${x.folga||x.futuro||!x.vale&&!x.n?'':x.cor}" title="${esc(fData(x.data)+': '+x.sit)}"><small>${SEMANA[dt(x.data).getDay()].slice(0,3)}</small>${x.folga?'folga':x.futuro||(!x.n&&!x.vale)?'—':hm(x.trab)}</div>`).join('')}</div>`,
+  hm(s.previstoTotal),hm(s.trabUteis),s.bruto?hm(s.bruto):'—',s.desc?`<b>${hm(s.desc)}</b>`:'—',s.previsto&&s.valeAlgum?fNum(s.pct,1)+'%':'—']),ss.map(s=>s.f.id),vazio);
+}
+/* ---------- Semana ---------- */
+function abaSemana(){
+ const g=semU(),ss=filtra(pessoas()).map(f=>semana(f,g)),t=k=>soma(ss,s=>s[k]);
+ return `${nota()}<div class="jn-nav"><button type="button" class="btn min" data-a="semAnt">${ic('esquerda')}Anterior</button><b>${fData(g)} a ${fData(addDias(g,6))}</b><button type="button" class="btn min" data-a="semProx" ${addDias(g,7)>hoje()?'disabled':''}>Próxima${ic('direita')}</button></div><div class="painel"><div class="filtros pg-filtros">${selSetor()}${busca()}</div>
+ ${tabSemana(ss,'Nenhum funcionário neste filtro.')}
+ <div class="jn-tot"><span>Trabalhado: <b>${hm(t('trabUteis'))}</b></span><span>Déficit bruto: <b>${hm(t('bruto'))}</b></span><span>Descontável: <b>${hm(t('desc'))}</b></span><span>Atrasos: <b>${hm(t('atr'))}</b></span><span>Saídas antecipadas: <b>${hm(t('sai'))}</b></span><span>Faltas: <b>${t('faltas')}</b></span><span>Abonos: <b>${hm(t('abono'))}</b></span><span>Compensações: <b>${hm(t('comp'))}</b></span></div></div>
+ <p class="ajuda" style="margin-top:10px">Déficit bruto é tudo o que faltou para a jornada. Descontável é o que sobra depois da tolerância, das justificativas e das compensações. O que alguém trabalhou a mais num dia não apaga a falta de outro.</p>`;
+}
+/* ---------- Espelho ---------- */
+function periodoE(){const a=U.de||mesU()+'-01';let b=U.ate||fimMes(a.slice(0,7));if(b<a)b=fimMes(a.slice(0,7));return[a,b]}
+function linhasEspelho(f,a,b){
+ const ap=new Map(DATA[CD].filter(d=>d.funcionarioId===f.id&&d.situacao==='Aprovado').map(d=>[d.id,d]));
+ return diasDe(a,b).map(d=>{const x=dia(f,d),P=x.P,mes=d.slice(0,7),i=x.desc?ap.get(f.id+'-'+d):null,s=dt(d).getDay()===0?ap.get('dsr-'+f.id+'-'+segDe(d)):null;
+  return{x,data:d,dia:SEMANA[dt(d).getDay()],prevH:x.prev?[P.h.e,P.h.ia,P.h.ib,P.h.s].join(' · '):'',entrada:x.m.entrada||'',saidaIntervalo:x.m.saidaIntervalo||'',retornoIntervalo:x.m.retornoIntervalo||'',saida:x.m.saida||'',
+   previsto:x.futuro?0:x.prev,trab:x.trab,bruto:x.andamento?0:x.bruto,atr:x.atr,sai:x.sai,falta:x.falta?1:0,abono:x.abono+x.comp,desc:x.desc,exced:x.exced,sit:x.sit,just:x.ajs.map(j=>TIPOS[j.tipo]+(j.motivo?': '+j.motivo:'')).concat(x.pend,x.inc).join('; '),valor:round2((i?+i.valor:0)+(s?+s.valor:0))||''}});
+}
+function abaEspelho(){
+ const l=filtra(doMes(periodoE()[1].slice(0,7)));if(!l.some(f=>f.id===U.func))U.func=l.length?l[0].id:'';
+ const f=F(U.func),[a,b]=periodoE();if(!f)return `${nota()}<div class="painel"><div class="filtros pg-filtros">${selSetor()}</div><div class="vazio"><b>Nenhum funcionário neste filtro</b></div></div>`;
+ const ls=linhasEspelho(f,a,b),t=k=>soma(ls,r=>r[k]),h=horarioDe(f,b),util=ls.filter(r=>r.x.vale||r.x.n);
+ const gera=['ver','pdf','xlsx'].map(x=>`<button type="button" class="btn min" data-a="expEsp" data-id="${x}">${ic(x==='ver'?'doc':'baixar')}${{ver:'Visualizar',pdf:'PDF',xlsx:'Excel'}[x]}</button>`).join('');
+ return `${nota()}<div class="painel"><div class="filtros pg-filtros">${selFunc(l)}${selSetor()}<input type="date" data-u="de" value="${periodoE()[0]}" aria-label="De"><input type="date" data-u="ate" value="${periodoE()[1]}" aria-label="Até"><button type="button" class="btn min" data-a="espSem">Esta semana</button>${U.de||U.ate?'<button type="button" class="btn min" data-a="limpaPer">Mês inteiro</button>':''}<span style="flex:1"></span>${gera}</div>
+ <dl class="jn-ficha">${[['Funcionário',f.nome],['Matrícula',f.matricula||'—'],['Cargo',f.cargo||'—'],['Setor',f.setor||'—'],['Jornada',hm(minDia(b))+' por dia, '+minDia(b)*5/60+' h por semana, segunda a sexta'],['Horário previsto',h?h.e+' às '+h.ia+' e '+h.ib+' às '+h.s:'—'],['Trabalhado no período',hm(t('trab'))],['Saldo negativo no período',util.length?hm(-t('desc')):'—'],['Descontos aprovados',veValor()?fMoeda(t('valor')):'—']].map(([r,v])=>`<div><small>${r}</small><b>${esc(v)}</b></div>`).join('')}</dl>
+ ${tab(['Data','Entrada','Saída almoço','Retorno','Saída','Trabalhado','Faltou','Descontável','Situação',''],ls.map(r=>[`${fData(r.data).slice(0,5)} <small style="color:var(--suave)">${r.dia.slice(0,3)}</small>`,...K4.map(k=>hx(r.x,k)),r.trab?hm(r.trab):'—',r.bruto?hm(r.bruto):'—',r.desc?`<b>${hm(r.desc)}</b>`:'—',tagX(r.x)+(r.just?`<div class="jn-obs">${esc(r.just)}</div>`:''),edita()&&!r.x.futuro&&!fechDe(r.data.slice(0,7))&&(r.x.prev||r.x.n)?`<button type="button" class="btn min" data-a="ajuste" data-id="${esc(f.id)}" data-d="${r.data}">Ajustar</button>`:'']),null,'Sem dias no período.')}
+ <div class="jn-tot"><span>Previsto: <b>${hm(t('previsto'))}</b></span><span>Trabalhado: <b>${hm(t('trab'))}</b></span><span>Atrasos: <b>${hm(t('atr'))}</b></span><span>Saídas antecipadas: <b>${hm(t('sai'))}</b></span><span>Faltas: <b>${t('falta')}</b></span><span>Abonado ou compensado: <b>${hm(t('abono'))}</b></span><span>Descontável: <b>${hm(t('desc'))}</b></span><span>Além da jornada: <b>${hm(t('exced'))}</b></span></div></div>
+ <p class="ajuda" style="margin-top:10px">* marcação lançada ou informada pelo DP. As marcações originais do ponto facial nunca são alteradas.</p>`;
+}
+/* ---------- Descontos ---------- */
+function tabDesc(is){
+ const ok=edita()&&veValor();
+ return tab(['Funcionário','Data','Motivo','Tempo','Valor calculado','Aprovado','Situação',''],is.map(i=>[pessoaH(i.f),fData(i.data),esc(i.desc),i.min?hm(i.min):'—',veValor()?(i.semFixo?'<span class="jn-obs">Sem salário fixo: não há o que descontar</span>':fMoeda(i.valor)):'—',i.st==='Aprovado'&&veValor()?`<b>${fMoeda(i.dec.valor)}</b>`:'—',
+  tag(i.st,{'A decidir':'at','Aprovado':'ok','Dispensado':'','Rever':'pe'}[i.st]||'')+(i.dec?`<div class="jn-obs">${esc(nomeUsuario(i.dec.por)+' em '+fDataHora(i.dec.em)+(i.dec.obs?' · '+i.dec.obs:''))}</div>`:''),
+  ok&&!fechDe(i.data.slice(0,7))&&!folhaFechada(i.data.slice(0,7))?`<span class="acoes">${i.semFixo?'':`<button type="button" class="btn min" data-a="decidir" data-id="${esc(i.id)}">${i.dec?'Mudar':'Decidir'}</button>`}<button type="button" class="btn min" data-a="ajuste" data-id="${esc(i.f.id)}" data-d="${i.tipo==='dia'?i.data:''}">Justificar</button></span>`:'']),null,'Nenhum desconto a tratar.');
+}
+function abaDescontos(){
+ const m=mesU(),fs=filtra(doMes(m)),all=[].concat(...fs.map(f=>itensDesconto(f,m))),is=all.filter(i=>!U.st||i.st===U.st),orf=[].concat(...fs.map(f=>orfaos(f,m)));
+ const v=l=>veValor()?fMoeda(soma(l,i=>i.st==='Aprovado'?+i.dec.valor:i.valor)):'—',c=(l,t,cor)=>`<div class="jn-k ${cor}" style="cursor:default"><b>${v(l)}</b><span>${t} (${l.length})</span></div>`;
+ const fc=fechDe(m);
+ return `${nota()}<div class="painel"><div class="filtros pg-filtros"><input type="month" data-u="mes" value="${m}" aria-label="Mês">${selSetor()}<select data-u="st" aria-label="Situação"><option value="">Todas as situações</option>${['A decidir','Aprovado','Dispensado','Rever'].map(x=>`<option ${x===U.st?'selected':''}>${x}</option>`).join('')}</select>${busca()}</div></div><div style="height:12px"></div>
+ ${fc?`<div class="jn-nota"><b>Mês fechado</b> em ${fDataHora(fc.em)} por ${esc(nomeUsuario(fc.por))}. Para mudar um desconto, reabra o mês na aba Fechamento.</div>`:''}
+ <div class="jn-kpis">${c(all.filter(i=>i.atr&&!i.falta),'Atrasos','')}${c(all.filter(i=>i.falta),'Faltas','')}${c(all.filter(i=>i.sai&&!i.falta&&!i.atr),'Só saída antecipada','')}${c(all.filter(i=>i.tipo==='dsr'),'Descanso semanal','')}${c(all.filter(i=>i.st==='A decidir'||i.st==='Rever'),'A decidir','at')}${c(all.filter(i=>i.st==='Aprovado'),'Aprovado para a folha','ok')}</div>
+ <div class="painel">${tabDesc(is)}</div>
+ ${orf.length?`<div class="grupo-t">Aprovados que perderam o motivo (não entram na folha)</div><div class="painel">${tab(['Funcionário','Data','Valor'],orf.map(d=>[esc(nomeF(d.funcionarioId)),fData(d.data),veValor()?fMoeda(d.valor):'—']),null,'')}</div>`:''}
+ <p class="ajuda" style="margin-top:10px">Nada é descontado sozinho: só o que estiver "Aprovado" vai para a folha. Falta vale 1 dia (salário ÷ 30). Atraso e saída valem o tempo exato (salário ÷ ${divisor(m+'-28')} por hora). O descanso semanal é decidido à parte.</p>`;
+}
+/* ---------- Ajustes ---------- */
+function abaAjustes(){
+ const m=mesU(),fs=new Set(filtra(doMes(m)).map(f=>f.id)),l=DATA[CA].filter(r=>fs.has(r.funcionarioId)&&r.data<=fimMes(m)&&(r.fim||r.data)>=m+'-01').sort((a,b)=>a.data<b.data?1:-1);
+ const pend=[];for(const f of doMes(m)){if(!fs.has(f.id))continue;for(const d of diasDe(m+'-01',fimMes(m)>hoje()?hoje():fimMes(m))){const x=dia(f,d);if(x.pend.length)pend.push(x)}}
+ return `${nota()}<div class="painel"><div class="filtros pg-filtros"><input type="month" data-u="mes" value="${m}" aria-label="Mês">${selSetor()}${busca()}<span style="flex:1"></span>${edita()?`<button type="button" class="btn pri" data-a="ajuste">${ic('mais')}Novo ajuste</button>`:''}</div></div>
+ <div class="grupo-t">Pendências a conferir (${pend.length})</div><div class="painel">${tab(['Funcionário','Data','Marcações','O que falta conferir',''],pend.map(x=>[pessoaH(x.f),fData(x.data),esc(K4.map(k=>x.m[k]||'—').join(' · ')),esc(x.pend.join('; ')),edita()&&!fechDe(x.data.slice(0,7))?`<button type="button" class="btn min" data-a="ajuste" data-id="${esc(x.f.id)}" data-d="${x.data}">Tratar</button>`:'']),null,'Nenhuma pendência neste mês.')}</div>
+ <div class="grupo-t">Ajustes e justificativas do mês (${l.filter(r=>!r.cancelado).length})</div><div class="painel">${tab(['Funcionário','Período','Tipo','Detalhe','Responsável',''],l.map(r=>[esc(nomeF(r.funcionarioId)),fData(r.data)+(r.fim&&r.fim!==r.data?' a '+fData(r.fim):''),tag(TIPOS[r.tipo],r.cancelado?'':'in')+(r.cancelado?' '+tag('Cancelado','pe'):''),
+  esc([r.min?curto(+r.min):r.marcas?K4.filter(k=>r.marcas[k]).map(k=>NK[k]+' '+r.marcas[k]).join(', '):ABONA.includes(r.tipo)?'Dia inteiro':'',r.dataComp?'Compensado com o dia '+fData(r.dataComp)+' ('+(r.acordo||'')+')':'',r.motivo,r.cancelado?'Cancelado: '+(r.canceladoMotivo||''):''].filter(Boolean).join(' · ')),
+  esc(nomeUsuario(r.criadoPor))+`<div class="jn-obs">${fDataHora(r.criadoEm)}</div>`,edita()&&!r.cancelado&&!fechDe(r.data.slice(0,7))?`<button type="button" class="btn min" data-a="cancelaAj" data-id="${esc(r.id)}">Cancelar</button>`:'']),null,'Nenhum ajuste neste mês.')}</div>
+ <p class="ajuda" style="margin-top:10px">Férias e afastamentos lançados nas telas próprias do DP já valem aqui, sem lançar de novo. Um ajuste nunca é apagado: ao cancelar, fica guardado quem cancelou e por quê.</p>`;
+}
+function modalAjuste(fid,d){
+ if(!edita())return;const l=pessoas(),v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
+ const f0=F(fid),x0=f0&&d?dia(f0,d):null,t0=x0&&x0.incompleto?'esquecimento':x0&&(x0.excedConf||x0.folga)?'conferido':x0&&x0.falta?'atestado':'atraso';
+ v.innerHTML=`<div class="modal jn-mod" role="dialog" aria-modal="true"><h3>Ajuste ou justificativa</h3><div class="campos">
+  <div class="cmp w2"><label for="jaF">Funcionário</label><select id="jaF">${l.map(f=>`<option value="${esc(f.id)}" ${f.id===fid?'selected':''}>${esc(f.nome)}</option>`).join('')}</select></div>
+  <div class="cmp w2"><label for="jaT">Tipo</label><select id="jaT">${Object.entries(TIPOS).map(([k,n])=>`<option value="${k}" ${k===t0?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+  <div class="cmp"><label for="jaD">Data</label><input type="date" id="jaD" value="${d||hoje()}"></div>
+  <div class="cmp" data-so="per"><label for="jaA">Até (se for mais de um dia)</label><input type="date" id="jaA"></div>
+  <div class="cmp w2" data-so="min"><label for="jaM">Minutos abonados (deixe vazio para o dia inteiro)</label><input type="number" id="jaM" min="1" max="504" inputmode="numeric"></div>
+  ${K4.map(k=>`<div class="cmp" data-so="marca"><label for="ja_${k}">${NK[k]}</label><input type="time" id="ja_${k}"></div>`).join('')}
+  <div class="cmp" data-so="comp"><label for="jaC">Dia em que trabalhou a mais</label><input type="date" id="jaC"></div>
+  <div class="cmp" data-so="comp"><label for="jaCM">Minutos a compensar</label><input type="number" id="jaCM" min="1" max="504" inputmode="numeric"></div>
+  <div class="cmp w2" data-so="comp"><label for="jaAc">Acordo que autoriza</label><select id="jaAc"><option value="">Escolha</option><option>Acordo individual escrito (mesmo mês)</option><option>Acordo ou convenção coletiva</option></select></div>
+  <div class="cmp w2"><label for="jaO">Motivo</label><textarea id="jaO" rows="2" maxlength="300" placeholder="Não escreva diagnóstico médico"></textarea></div></div>
+  <p class="ajuda" id="jaErr" role="alert" style="color:var(--pe,#b42318)"></p>
+  <div class="acoes"><button type="button" class="btn" data-r="0">Cancelar</button><button type="button" class="btn pri" data-r="1">Salvar</button></div></div>`;
+ const q=s=>v.querySelector(s),mostra=()=>{const t=q('#jaT').value,o={per:ABONA.includes(t)&&t!=='atraso',min:['atestado','justificada','atraso','externo'].includes(t),marca:t==='esquecimento',comp:t==='compensacao'};v.querySelectorAll('[data-so]').forEach(e=>{e.style.display=o[e.dataset.so]?'':'none'});
+  const f=F(q('#jaF').value),x=f&&q('#jaD').value?dia(f,q('#jaD').value):null;K4.forEach(k=>{const i=q('#ja_'+k),tem=x&&x.m[k];i.disabled=!!tem;i.value=tem?x.m[k]:i.disabled?'':i.value})};
+ ['#jaT','#jaF','#jaD'].forEach(s=>q(s).addEventListener('change',mostra));mostra();
+ v.addEventListener('click',async e=>{const b=e.target.closest('[data-r]');if(e.target===v||(b&&b.dataset.r==='0')){v.remove();return}if(!b)return;
+  const r={funcionarioId:q('#jaF').value,tipo:q('#jaT').value,data:q('#jaD').value,motivo:q('#jaO').value.trim()},t=r.tipo;
+  if(ABONA.includes(t)&&t!=='atraso'&&q('#jaA').value)r.fim=q('#jaA').value;
+  if(['atestado','justificada','atraso','externo'].includes(t)&&q('#jaM').value)r.min=+q('#jaM').value;
+  if(t==='esquecimento'){r.marcas={};K4.forEach(k=>{const i=q('#ja_'+k);if(!i.disabled&&i.value)r.marcas[k]=i.value})}
+  if(t==='compensacao'){r.min=+q('#jaCM').value||0;r.dataComp=q('#jaC').value;r.acordo=q('#jaAc').value}
+  b.disabled=true;const er=await salvarAjuste(r);if(er){b.disabled=false;q('#jaErr').textContent=er;return}v.remove();toast('Ajuste registrado.','ok');renderTela()});
+ document.body.appendChild(v);
+}
+function erroAjuste(r){
+ const f=F(r.funcionarioId);if(!f)return'Escolha o funcionário.';if(!TIPOS[r.tipo])return'Escolha o tipo.';
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(r.data||''))return'Informe a data.';const fim=r.fim||r.data;if(fim<r.data)return'A data final é antes da inicial.';
+ if(diasDe(r.data,fim).length>370)return'O período é longo demais. Use a tela de Afastamentos.';
+ for(let m=r.data.slice(0,7);m<=fim.slice(0,7);m=addDias(fimMes(m),1).slice(0,7))if(fechDe(m))return'O mês de '+fMes(m)+' está fechado. Reabra antes de ajustar.';
+ if(r.fim&&r.min)return'Minutos valem para um dia só. Tire a data final ou os minutos.';
+ if(!r.motivo||r.motivo.length<3)return'Escreva o motivo.';
+ if(r.min!=null&&!(r.min>0&&r.min<=504))return'Os minutos precisam estar entre 1 e 504.';
+ if(DATA[CA].some(a=>!a.cancelado&&a.funcionarioId===r.funcionarioId&&a.tipo===r.tipo&&a.data===r.data&&(a.fim||a.data)===fim&&r.tipo!=='esquecimento'))return'Já existe um ajuste igual para este dia.';
+ if(r.tipo==='esquecimento'){const x=dia(f,r.data),n=Object.keys(r.marcas||{});if(r.data>hoje())return'A data é futura.';if(!n.length)return'Informe o horário que faltou.';if(n.some(k=>x.m[k]))return'Essa marcação já existe e não pode ser trocada.';
+  const t=K4.map(k=>r.marcas[k]||x.m[k]).filter(Boolean).map(min1);if(t.some((v,i)=>i&&v<t[i-1]))return'Os horários ficaram fora de ordem.'}
+ if(r.tipo==='compensacao'){if(!r.acordo)return'Informe o acordo que autoriza a compensação.';if(!r.dataComp)return'Informe o dia em que trabalhou a mais.';if(!(r.min>0))return'Informe os minutos.';
+  if(/individual/.test(r.acordo)&&r.dataComp.slice(0,7)!==r.data.slice(0,7))return'Pelo acordo individual, a compensação é dentro do mesmo mês.';
+  if(fechDe(r.dataComp.slice(0,7)))return'O mês do dia trabalhado a mais está fechado.';
+  const us=soma(DATA[CA].filter(a=>!a.cancelado&&a.tipo==='compensacao'&&a.funcionarioId===r.funcionarioId&&a.dataComp===r.dataComp),a=>+a.min||0),tem=dia(f,r.dataComp).exced-us;
+  if(r.min>tem)return'No dia '+fData(r.dataComp)+' só há '+curto(Math.max(0,tem))+' a mais para compensar.';if(r.min>dia(f,r.data).desc)return'O dia '+fData(r.data)+' só tem '+curto(dia(f,r.data).desc)+' a compensar.'}
+ return'';
+}
+async function salvarAjuste(r){
+ if(!edita())return'Seu perfil não registra ajustes.';const er=erroAjuste(r);if(er)return er;
+ const n={id:novoId(),...r,criadoEm:new Date().toISOString(),criadoPor:APP.uid||'local'};
+ try{await gravar(CA,n,null);await registrarLog(ROTA,n.id,'criou',null,{pessoa:nomeF(r.funcionarioId),tipo:TIPOS[r.tipo],data:r.data});return''}catch(e){return msgErro(e)}
+}
+async function cancelarAjuste(id,motivo){
+ const r=DATA[CA].find(x=>x.id===id);if(!r||!edita()||r.cancelado)return'Ajuste não encontrado.';if(fechDe(r.data.slice(0,7))||fechDe((r.fim||r.data).slice(0,7)))return'O mês está fechado.';
+ const n={...r,cancelado:true,canceladoMotivo:motivo||'',canceladoEm:new Date().toISOString(),canceladoPor:APP.uid||'local'};
+ try{await gravar(CA,n,r);await registrarLog(ROTA,id,'alterou',r,n,{cancelado:'Cancelado'});return''}catch(e){return msgErro(e)}
+}
+/* ---------- decisão sobre o desconto ---------- */
+const acharItem=id=>{const l=DATA.funcionarios.filter(f=>id===f.id||id.startsWith(f.id+'-')||id.startsWith('dsr-'+f.id+'-'));for(const f of l){const d=id.slice(-10),dd=id.startsWith('dsr-')?addDias(d,6):d,i=itensDesconto(f,dd.slice(0,7)).find(x=>x.id===id);if(i)return i}return null};
+async function decidir(id,situacao,valor,obs){
+ if(!edita()||!veValor())return'Seu perfil não aprova descontos.';const i=acharItem(id);if(!i)return'Este desconto não existe mais: a jornada foi corrigida ou justificada.';
+ const mes=i.data.slice(0,7);if(fechDe(mes))return'O mês está fechado.';if(folhaFechada(mes))return'A folha deste mês já está fechada.';
+ if(!['Aprovado','Dispensado'].includes(situacao))return'Decisão desconhecida.';
+ if(situacao==='Aprovado'){if(i.semFixo)return'Sem salário fixo na ficha: não há o que descontar.';if(!(valor>0))return'Informe o valor.';if(valor>i.valor+.009)return'O valor não pode passar do calculado ('+fMoeda(i.valor)+').'}
+ if(situacao==='Dispensado'&&String(obs||'').trim().length<3)return'Escreva por que o desconto foi dispensado.';
+ const n={id,tipo:i.tipo,funcionarioId:i.f.id,data:i.data,competencia:mes,min:i.min,atr:i.atr,sai:i.sai,falta:i.falta,valorCalculado:i.valor,valor:situacao==='Aprovado'?round2(valor):0,situacao,obs:String(obs||'').trim(),por:APP.uid||'local',em:new Date().toISOString()};
+ try{await gravar(CD,n,i.dec);await registrarLog(ROTA,id,i.dec?'alterou':'criou',i.dec,n,{situacao:'Decisão',valor:'Valor'},new Set(['valor','valorCalculado']));return''}catch(e){return msgErro(e)}
+}
+function modalDecidir(id){
+ const i=acharItem(id);if(!i){toast('Este desconto não existe mais.');renderTela();return}
+ const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
+ v.innerHTML=`<div class="modal jn-mod" role="dialog" aria-modal="true"><h3>Decidir o desconto</h3><p style="font-size:14px;line-height:1.5"><b>${esc(i.f.nome)}</b><br>${fData(i.data)} · ${esc(i.desc)}<br>Valor calculado: <b>${fMoeda(i.valor)}</b></p>
+  ${i.tipo==='dsr'?'<p class="ajuda">O descanso semanal só pode ser descontado por falta sem justificativa na semana (Lei 605/1949, art. 6º). Confira a convenção coletiva.</p>':''}
+  <div class="campos"><div class="cmp"><label for="jdV">Valor a descontar (R$)</label><input type="number" id="jdV" step="0.01" min="0.01" max="${i.valor}" value="${i.dec&&i.st==='Aprovado'?i.dec.valor:i.valor}" inputmode="decimal"></div><div class="cmp w2"><label for="jdO">Observação (obrigatória para dispensar)</label><textarea id="jdO" rows="2" maxlength="300">${esc((i.dec||{}).obs||'')}</textarea></div></div>
+  <p class="ajuda" id="jdE" role="alert" style="color:var(--pe,#b42318)"></p><div class="acoes"><button type="button" class="btn" data-r="0">Cancelar</button><button type="button" class="btn" data-r="Dispensado">Dispensar</button><button type="button" class="btn pri" data-r="Aprovado">Aprovar para a folha</button></div></div>`;
+ v.addEventListener('click',async e=>{const b=e.target.closest('[data-r]');if(e.target===v||(b&&b.dataset.r==='0')){v.remove();return}if(!b)return;b.disabled=true;
+  const er=await decidir(id,b.dataset.r,+v.querySelector('#jdV').value,v.querySelector('#jdO').value);if(er){b.disabled=false;v.querySelector('#jdE').textContent=er;return}v.remove();toast(b.dataset.r==='Aprovado'?'Desconto aprovado para a folha.':'Desconto dispensado.','ok');renderTela()});
+ document.body.appendChild(v);
+}
+/* ---------- fechamento ---------- */
+function conferenciaMes(m){
+ const fs=doMes(m),fim=fimMes(m),ate=fim>hoje()?hoje():fim;let pend=0,inc=0,marc=0,desc=0;
+ for(const f of fs)for(const d of diasDe(m+'-01',ate)){const x=dia(f,d);marc+=x.n;if(x.pend.length)pend++;if(x.incompleto&&x.vale)inc++;if(x.desc&&x.vale)desc++}
+ const its=[].concat(...fs.map(f=>itensDesconto(f,m))),abertos=its.filter(i=>(i.st==='A decidir'||i.st==='Rever')&&!i.semFixo);
+ return{fs,pend,inc,marc,desc,its,abertos,aprov:its.filter(i=>i.st==='Aprovado'),acabou:fim<hoje()};
+}
+async function fecharMes(m){
+ if(!edita()||!veValor())return'Seu perfil não fecha o mês.';if(fechDe(m))return'O mês já está fechado.';if(!controlado(m))return'O controle ainda não valia neste mês.';
+ const c=conferenciaMes(m);if(!c.acabou)return'O mês ainda não terminou.';if(c.pend)return'Ainda há '+c.pend+' pendência(s) a conferir.';if(c.abertos.length)return'Ainda há '+c.abertos.length+' desconto(s) sem decisão.';
+ const at=DATA[CF].find(x=>x.id===m)||null,n={id:m,competencia:m,situacao:'Fechada',em:new Date().toISOString(),por:APP.uid||'local',
+  itens:c.aprov.map(i=>({id:i.id,tipo:i.tipo,funcionarioId:i.f.id,data:i.data,min:i.min,falta:i.falta,valor:+i.dec.valor})),
+  resumo:c.fs.map(f=>{const l=linhasEspelho(f,m+'-01',fimMes(m)),t=k=>soma(l,r=>r[k]);return{funcionarioId:f.id,previsto:t('previsto'),trab:t('trab'),bruto:t('bruto'),desc:t('desc'),faltas:t('falta'),exced:t('exced')}}),hist:((at||{}).hist||[]).concat([{acao:'fechou',em:new Date().toISOString(),por:APP.uid||'local'}])};
+ try{await gravar(CF,n,at);await registrarLog(ROTA,m,'criou',null,{competencia:m,descontos:n.itens.length});return''}catch(e){return msgErro(e)}
+}
+async function reabrirMes(m,motivo){
+ const at=fechDe(m);if(!at)return'O mês não está fechado.';if(!edita()||!veValor())return'Seu perfil não reabre o mês.';if(folhaFechada(m))return'A folha deste mês está fechada. Reabra a folha primeiro.';
+ const n={...at,situacao:'Reaberta',hist:(at.hist||[]).concat([{acao:'reabriu',motivo:motivo||'',em:new Date().toISOString(),por:APP.uid||'local'}])};
+ try{await gravar(CF,n,at);await registrarLog(ROTA,m,'alterou',{situacao:'Fechada'},{situacao:'Reaberta'},{situacao:'Situação do mês'});return''}catch(e){return msgErro(e)}
+}
+function abaFech(){
+ const m=mesU();if(!controlado(m))return `${nota()}<div class="painel"><div class="filtros pg-filtros"><input type="month" data-u="mes" value="${m}" aria-label="Mês"></div><div class="vazio"><b>O controle não valia em ${fMes(m)}</b>A folha deste mês segue a regra antiga.</div></div>`;
+ const c=conferenciaMes(m),fc=fechDe(m),ff=folhaFechada(m);
+ const et=[['Apuração das marcações',c.marc+' marcações lidas',c.marc>0],['Cálculo da jornada diária',c.fs.length+' funcionários calculados',true],['Apuração da jornada semanal','Semanas de segunda a domingo',true],['Inconsistências',c.inc?c.inc+' dia(s) com marcação faltando':'Nenhuma marcação faltando',!c.inc],
+  ['Conferência do Departamento Pessoal',c.pend?c.pend+' dia(s) a conferir':'Tudo conferido',!c.pend],['Justificativas',DATA[CA].filter(a=>!a.cancelado&&a.data.startsWith(m)).length+' ajuste(s) registrados',!c.pend],['Aprovação dos descontos',c.abertos.length?c.abertos.length+' desconto(s) sem decisão':c.aprov.length+' aprovado(s)',!c.abertos.length],
+  ['Fechamento da jornada',fc?'Fechada em '+fDataHora(fc.em)+' por '+nomeUsuario(fc.por):c.acabou?'Pronta para fechar quando não houver pendência':'O mês ainda não terminou',!!fc],['Folha de pagamento',ff?'Folha fechada: os descontos aprovados entraram':'A folha usa só os descontos aprovados aqui',!!ff]];
+ return `${nota()}<div class="painel"><div class="filtros pg-filtros"><input type="month" data-u="mes" value="${m}" aria-label="Mês"><span style="flex:1"></span>${edita()?(fc?`<button type="button" class="btn" data-a="reabrir">Reabrir ${fMes(m)}</button>`:`<button type="button" class="btn pri" data-a="fechar" ${c.acabou&&!c.pend&&!c.abertos.length?'':'disabled'}>Fechar ${fMes(m)}</button>`):''}${pode('folha')?'<a class="btn" href="#/folha">Ir para a folha</a>':''}</div>
+ <ol class="jn-et">${et.map(([t,s,ok],i)=>`<li class="${ok?'ok':'at'}"><i>${ok?'✓':i+1}</i><div><b>${t}</b><span>${esc(s)}</span></div></li>`).join('')}</ol></div>`;
+}
+/* ---------- relatórios ---------- */
+const COL_ESP=[{k:'data',l:'Data',t:'data'},{k:'dia',l:'Dia'},{k:'prevH',l:'Horário previsto'},{k:'entrada',l:'Entrada'},{k:'saidaIntervalo',l:'Saída almoço'},{k:'retornoIntervalo',l:'Retorno'},{k:'saida',l:'Saída'},{k:'trab',l:'Trabalhado',t:'hm'},{k:'bruto',l:'Déficit bruto',t:'hm'},{k:'atr',l:'Atraso',t:'hm'},{k:'sai',l:'Saída antecip.',t:'hm'},{k:'desc',l:'Descontável',t:'hm'},{k:'sit',l:'Situação'},{k:'just',l:'Justificativa ou conferência'}];
+const CP=[{k:'nome',l:'Funcionário'},{k:'matricula',l:'Matrícula'},{k:'setor',l:'Setor'}],pf=f=>({nome:f.nome,matricula:f.matricula||'',setor:f.setor||''}),H=(k,l)=>({k,l,t:'hm'}),N=(k,l)=>({k,l,t:'num'});
+const porDia=(fs,ds,cond,cols,linha)=>({cols:[{k:'data',l:'Data',t:'data'},...CP,...cols],rows:[].concat(...ds.map(d=>fs.map(f=>dia(f,d)).filter(x=>(x.vale||x.n)&&cond(x)).map(x=>({data:d,...pf(x.f),...linha(x)}))))});
+const RELS={
+ espelho:['Espelho de ponto',(fs,ds)=>({cols:[...(fs.length>1?CP:[]),...COL_ESP,...(veValor()?[{k:'valor',l:'Desconto aprovado',t:'moeda'}]:[])],rows:[].concat(...fs.map(f=>linhasEspelho(f,ds[0],ds[ds.length-1]).map(r=>{const{x,...o}=r;return{...pf(f),...o}})))})],
+ frequencia:['Frequência',(fs,ds)=>({cols:[...CP,N('prev','Dias previstos'),N('pres','Dias trabalhados'),N('faltas','Faltas'),N('just','Dias justificados'),{k:'pct',l:'Frequência'}],rows:fs.map(f=>{const u=ds.map(d=>dia(f,d)).filter(x=>x.prev&&!x.futuro&&x.vale),p=u.filter(x=>x.n).length;return{...pf(f),prev:u.length,pres:p,faltas:u.filter(x=>x.falta).length,just:u.filter(x=>x.abonado).length,pct:u.length?fNum(p/u.length*100,1)+'%':'—'}})})],
+ atrasos:['Atrasos',(fs,ds)=>porDia(fs,ds,x=>x.prev&&(x.dev.e>5||x.dev.ib>5||x.atr>0),[H('e','Atraso na entrada'),H('ib','Atraso no retorno'),H('atr','Descontável'),{k:'sit',l:'Situação'}],x=>({e:x.dev.e,ib:x.dev.ib,atr:x.atr,sit:x.sit}))],
+ saidas:['Saídas antecipadas',(fs,ds)=>porDia(fs,ds,x=>x.prev&&(x.dev.s>5||x.dev.ia>5||x.sai>0)&&!x.falta,[H('ia','Antes do almoço'),H('s','No fim do dia'),H('sai','Descontável'),{k:'sit',l:'Situação'}],x=>({ia:x.dev.ia,s:x.dev.s,sai:x.sai,sit:x.sit}))],
+ faltas:['Faltas',(fs,ds)=>porDia(fs,ds,x=>x.falta||x.abonado,[{k:'sit',l:'Situação'},{k:'just',l:'Justificativa'}],x=>({sit:x.sit,just:x.ajs.map(a=>TIPOS[a.tipo]+': '+a.motivo).join('; ')}))],
+ descontos:['Descontos',(fs,ds)=>{const ms=[...new Set(ds.map(d=>d.slice(0,7)))];return{cols:[{k:'data',l:'Data',t:'data'},...CP,{k:'desc',l:'Motivo'},H('min','Tempo'),{k:'valor',l:'Calculado',t:'moeda'},{k:'ap',l:'Aprovado',t:'moeda'},{k:'st',l:'Situação'},{k:'por',l:'Decidido por'}],rows:!veValor()?[]:[].concat(...fs.map(f=>[].concat(...ms.map(m=>itensDesconto(f,m)))).map(l=>l.filter(i=>i.data>=ds[0]&&i.data<=ds[ds.length-1]).map(i=>({data:i.data,...pf(i.f),desc:i.desc,min:i.min,valor:i.valor,ap:i.st==='Aprovado'?+i.dec.valor:'',st:i.st,por:i.dec?nomeUsuario(i.dec.por):''}))))}}],
+ diaria:['Cumprimento das 8h24 diárias',(fs,ds)=>porDia(fs,ds,x=>x.prev&&!x.futuro,[H('prev','Previsto'),H('trab','Trabalhado'),H('bruto','Déficit bruto'),{k:'ok',l:'Cumpriu'}],x=>({prev:x.prev,trab:x.trab,bruto:x.andamento?0:x.bruto,ok:x.andamento?'Em andamento':x.cumpriu?(x.tolerado?'Sim (tolerância)':'Sim'):x.abonado?'Justificado':x.incompleto?'A conferir':'Não'}))],
+ semanal:['Cumprimento das 42 horas semanais',(fs,ds)=>{const ss=[...new Set(ds.map(segDe))];return{cols:[{k:'sem',l:'Semana de',t:'data'},...CP,H('prev','Previsto'),H('trab','Trabalhado'),H('bruto','Déficit bruto'),H('desc','Descontável'),N('faltas','Faltas'),{k:'pct',l:'Cumprimento'}],rows:[].concat(...ss.map(g=>fs.map(f=>semana(f,g)).filter(s=>s.valeAlgum||s.trab).map(s=>({sem:g,...pf(s.f),prev:s.previstoTotal,trab:s.trabUteis,bruto:s.bruto,desc:s.desc,faltas:s.faltas,pct:fNum(s.pct,1)+'%'}))))}}],
+ horas:['Horas não trabalhadas',(fs,ds)=>({cols:[...CP,H('prev','Previsto'),H('trab','Trabalhado'),H('bruto','Déficit bruto'),H('abono','Abonado ou compensado'),H('desc','Descontável')],rows:fs.map(f=>{const u=ds.map(d=>dia(f,d)).filter(x=>x.prev&&!x.futuro&&x.vale),t=k=>soma(u,x=>x[k]);return{...pf(f),prev:t('prev'),trab:t('trab'),bruto:t('bruto'),abono:t('abono')+t('comp'),desc:t('desc')}})})],
+ pendentes:['Marcações pendentes',(fs,ds)=>porDia(fs,ds,x=>x.incompleto,[...K4.map(k=>({k,l:NK[k]})),{k:'sit',l:'O que falta'}],x=>({...x.m,sit:x.sit}))],
+ inconsistencias:['Inconsistências',(fs,ds)=>porDia(fs,ds,x=>x.pend.length||x.inc.length,[{k:'marc',l:'Marcações'},{k:'oq',l:'O que conferir'}],x=>({marc:K4.map(k=>x.m[k]||'—').join(' · '),oq:[...x.pend,...x.inc].join('; ')}))],
+ folha:['Resumo para fechamento da folha',(fs,ds)=>{const m=ds[0].slice(0,7);return{cols:[...CP,H('trab','Trabalhado'),N('faltas','Faltas descontadas'),{k:'vF',l:'Valor das faltas',t:'moeda'},N('dsr','Descansos descontados'),{k:'vD',l:'Valor dos descansos',t:'moeda'},H('min','Atrasos e saídas'),{k:'vM',l:'Valor dos atrasos',t:'moeda'},{k:'tot',l:'Total aprovado',t:'moeda'}],rows:!veValor()?[]:fs.map(f=>{const r=folha(f.id,m)||ZERO;return{...pf(f),trab:soma(diasDe(m+'-01',fimMes(m)),d=>dia(f,d).trab),faltas:r.faltas,vF:r.vFaltas,dsr:r.dsr,vD:r.vDsr,min:r.min,vM:r.vMin,tot:round2(r.vFaltas+r.vDsr+r.vMin)}})}}]
+};
+function relatorio(id){
+ const [a,b]=periodoE(),todos=doMes(b.slice(0,7)),fs=filtra(todos).filter(f=>!U.func||f.id===U.func),r=RELS[id][1](fs,diasDe(a,b));
+ return{...r,titulo:RELS[id][0]+' · '+(a===a.slice(0,7)+'-01'&&b===fimMes(a.slice(0,7))?fMes(a):fData(a)+' a '+fData(b))+(U.func?' · '+nomeF(U.func):'')};
+}
+function abaRel(){
+ if(U.rel==='espelho'&&U.func&&!F(U.func))U.func='';const r=relatorio(U.rel),val=(c,v)=>v===''||v==null?'':c.t==='hm'?(v?hm(v):'—'):c.t==='moeda'?fMoeda(v):c.t==='data'?fData(v):esc(String(v));
+ return `${nota()}<div class="painel"><div class="filtros pg-filtros"><select data-u="rel" aria-label="Relatório">${Object.entries(RELS).map(([k,x])=>`<option value="${k}" ${k===U.rel?'selected':''}>${esc(x[0])}</option>`).join('')}</select><input type="date" data-u="de" value="${periodoE()[0]}" aria-label="De"><input type="date" data-u="ate" value="${periodoE()[1]}" aria-label="Até">${selFunc(doMes(periodoE()[1].slice(0,7)),'Todos os funcionários')}${selSetor()}<span style="flex:1"></span>${['ver','pdf','xlsx'].map(x=>`<button type="button" class="btn min" data-a="expRel" data-id="${x}">${ic(x==='ver'?'doc':'baixar')}${{ver:'Visualizar',pdf:'PDF',xlsx:'Excel'}[x]}</button>`).join('')}</div>
+ ${tab(r.cols.map(c=>c.l),r.rows.slice(0,150).map(l=>r.cols.map(c=>val(c,l[c.k]))),null,'Nada a mostrar neste período.')}${r.rows.length>150?`<p class="ajuda" style="padding:10px 14px">Mostrando 150 de ${r.rows.length} linhas. O PDF e o Excel trazem todas.</p>`:''}</div>`;
+}
+/* ---------- horários e regras ---------- */
+function erroHorario(h){
+ const t=[h.e,h.ia,h.ib,h.s].map(min1);if(t.some(v=>v==null))return'Preencha os quatro horários.';if(t.some((v,i)=>i&&v<=t[i-1]))return'Os horários precisam estar em ordem.';if(!/^\d{4}-\d{2}-\d{2}$/.test(h.desde||''))return'Informe a partir de quando vale.';
+ const i=t[2]-t[1];if(i<60)return'O almoço precisa ter pelo menos 1 hora (CLT, art. 71).';if(i>120)return'O almoço pode ter no máximo 2 horas, salvo acordo coletivo (CLT, art. 71).';
+ const m=(t[1]-t[0])+(t[3]-t[2]),q=minDia(h.desde);if(m!==q)return'Este horário dá '+hm(m)+' por dia. A jornada precisa dar exatamente '+hm(q)+'.';
+ for(let k=h.desde.slice(0,7);k<=mesAtual();k=addDias(fimMes(k),1).slice(0,7))if(fechDe(k))return'O mês de '+fMes(k)+' está fechado. Use uma data depois dele.';return'';
+}
+async function salvarCfgJ(n,desc){
+ if(!edita())return'Seu perfil não muda as regras.';const a=cfg();const r={...n,id:'cfg',alteradoEm:new Date().toISOString(),alteradoPor:APP.uid||'local'};
+ try{await gravar(CC,r,a);await registrarLog(ROTA,'cfg','alterou',a?{regra:'anterior'}:null,{regra:desc},{regra:'Regras da jornada'});MEMO_DIA.clear();return''}catch(e){return msgErro(e)}
+}
+const PADRAO=()=>({id:'cfg',inicio:hoje(),horarios:[],isentos:[],feriados:[]});
+function abaCfg(){
+ const c=cfg()||PADRAO(),ed=edita(),ano=+hoje().slice(0,4),fer=[];for(const a of [ano,ano+1])for(const d of diasDe(a+'-01-01',a+'-12-31')){const n=feriadoJ(d);if(n&&d>=hoje())fer.push([d,n,(c.feriados||[]).some(x=>x.data===d)])}
+ const g=(c.horarios||[]).filter(h=>!h.func&&!h.setor).sort((a,b)=>a.desde<b.desde?1:-1)[0]||{e:'07:00',ia:'11:00',ib:'13:00',s:'17:24'},ts=DATA.funcionarios.filter(f=>f.situacao!=='Desligado'&&!ehPrestador(f.tipoContratacao)).sort((a,b)=>a.nome.localeCompare(b.nome));
+ return `<div class="painel"><div class="filtros"><b>Horário de trabalho</b></div>${ed?`<div class="filtros pg-filtros">${[['e','Entrada',g.e],['ia','Saída para o almoço',g.ia],['ib','Retorno do almoço',g.ib],['s','Saída',g.s]].map(([k,l,v])=>`<label class="jn-obs">${l}<br><input type="time" id="jh_${k}" value="${v}"></label>`).join('')}<label class="jn-obs">Vale a partir de<br><input type="date" id="jh_desde" value="${hoje()}"></label>
+  <label class="jn-obs">Para quem<br><select id="jh_q"><option value="">Todos</option>${setores().map(s=>`<option value="s:${esc(s)}">Setor ${esc(s)}</option>`).join('')}${ts.map(f=>`<option value="f:${esc(f.id)}">${esc(f.nome)}</option>`).join('')}</select></label><button type="button" class="btn pri" data-a="salvaHor">Salvar horário</button></div><p class="ajuda" id="jhErr" role="alert" style="padding:0 14px;color:var(--pe,#b42318)"></p>`:''}
+ ${tab(['Vale desde','Para quem','Horário','Por dia',''],(c.horarios||[]).slice().sort((a,b)=>a.desde<b.desde?1:-1).map(h=>[fData(h.desde),esc(h.func?nomeF(h.func):h.setor?'Setor '+h.setor:'Todos'),h.e+' às '+h.ia+' e '+h.ib+' às '+h.s,hm((min1(h.ia)-min1(h.e))+(min1(h.s)-min1(h.ib))),ed&&(h.func||h.setor)&&h.desde>hoje()?`<button type="button" class="btn min" data-a="tiraHor" data-id="${esc(h.id)}">Tirar</button>`:'']),null,'Nenhum horário cadastrado.')}</div>
+ <div class="grupo-t">Início do controle</div><div class="painel"><div class="filtros pg-filtros"><input type="date" id="jcIni" value="${c.inicio||''}" ${ed?'':'disabled'} aria-label="Início do controle">${ed?'<button type="button" class="btn" data-a="salvaIni">Salvar data</button>':''}<span class="jn-obs">A partir desta data, dia de trabalho sem marcação vira falta a conferir.</span></div></div>
+ <div class="grupo-t">Quem não segue esta jornada</div><div class="painel"><div class="filtros pg-filtros">${ed?`<select id="jcIs" aria-label="Funcionário">${ts.filter(f=>!(c.isentos||[]).includes(f.id)).map(f=>`<option value="${esc(f.id)}">${esc(f.nome)}${f.setor?' · '+esc(f.setor):''}</option>`).join('')}</select><button type="button" class="btn" data-a="isenta">Tirar do controle</button>`:''}<span class="jn-obs">Para quem tem outra escala (vigia, 12x36, trabalho externo). Prestadores já ficam de fora.</span></div>
+ ${tab(['Funcionário',''],DATA.funcionarios.filter(f=>(c.isentos||[]).includes(f.id)).map(f=>[pessoaH(f),ed?`<button type="button" class="btn min" data-a="volta" data-id="${esc(f.id)}">Voltar para o controle</button>`:'']),null,'Todos seguem a jornada de segunda a sexta.')}</div>
+ <div class="grupo-t">Feriados</div><div class="painel">${ed?'<div class="filtros pg-filtros"><input type="date" id="jfD" aria-label="Data do feriado"><input type="text" id="jfN" placeholder="Nome (ex.: aniversário da cidade)" aria-label="Nome do feriado"><button type="button" class="btn" data-a="addFer">Incluir feriado</button></div>':''}${tab(['Data','Feriado',''],fer.map(([d,n,meu])=>[fData(d)+' · '+SEMANA[dt(d).getDay()],esc(n),meu&&ed?`<button type="button" class="btn min" data-a="tiraFer" data-id="${d}">Tirar</button>`:'']),null,'')}</div>
+ <div class="grupo-t">Regras usadas na conta</div><div class="painel"><ul class="jn-regras"><li>Jornada de 8h24 por dia (504 min) e 42 h por semana (2.520 min), de segunda a sexta. O almoço não conta.</li><li>Tolerância: até 5 min por marcação e 10 min no dia (CLT, art. 58, § 1º). Passou disso, conta todo o tempo que faltou.</li><li>Valor da hora: salário ÷ 210 (Decreto 13.173/2026). Falta: salário ÷ 30.</li><li>Descanso semanal: só em semana com falta sem justificativa, uma vez por semana, com aprovação à parte.</li><li>Dia com marcação faltando não gera desconto: vira pendência.</li><li>Tempo a mais não vira hora extra aqui: fica guardado e vai para a conferência do DP.</li><li>Em 16/12/2027 a lei baixa para 40 h: será preciso cadastrar o horário novo.</li></ul></div>`;
+}
+/* ---------- a tela ---------- */
+const ABAS=[['painel','Painel','grafico',abaPainel],['semana','Semana','calendario',abaSemana],['espelho','Espelho','doc',abaEspelho],['ajustes','Ajustes','editar',abaAjustes],['descontos','Descontos','folha',abaDescontos],['fechamento','Fechamento','escudo',abaFech],['relatorios','Relatórios','grafico',abaRel],['horarios','Horários','relogio',abaCfg]];
+function tela(el0){
+ if(!APP.carregado){el0.innerHTML='<div class="carrega">Carregando…</div>';return}
+ const r=lerRota(),ab=ABAS.find(a=>a[0]===r.id)||ABAS[0],at=document.activeElement,foco=at&&el0.contains(at)&&at.id?{id:at.id,p:at.selectionStart}:null;
+ let corpo;try{corpo=ab[3]()}catch(e){console.error('jornada',e);corpo='<div class="vazio"><b>Não foi possível montar esta tela</b>Recarregue a página. Se continuar, avise o administrador.</div>'}
+ el0.innerHTML=`<div class="cab"><div><h1>Controle de jornada</h1><p>8h24 por dia, 42 horas por semana, de segunda a sexta: atrasos, faltas, justificativas e descontos.</p></div><div class="acoes">${edita()?`<button type="button" class="btn pri" data-a="ajuste">${ic('mais')}Novo ajuste</button>`:''}${pode('pontoGestao')?`<a class="btn" href="#/pontoGestao">${ic('relogio')}Gestão do ponto</a>`:''}</div></div>
+ <nav class="pg-abas" aria-label="Áreas do controle de jornada">${ABAS.map(([k,l,i])=>`<a href="#/${ROTA}/${k}" class="${k===ab[0]?'on':''}" ${k===ab[0]?'aria-current="page"':''}>${ic(i)}${l}</a>`).join('')}</nav><div id="jnCorpo" data-aba="${ab[0]}">${corpo}</div>`;
+ const on=el0.querySelector('.pg-abas a.on');if(on&&on.parentNode.scrollWidth>on.parentNode.clientWidth)on.parentNode.scrollLeft=on.offsetLeft-on.parentNode.offsetLeft-20;
+ if(foco){const n=document.getElementById(foco.id);if(n){n.focus();try{if(foco.p!=null)n.setSelectionRange(foco.p,foco.p)}catch(e){}}}
+ if(!el0.dataset.jn){el0.dataset.jn='1';
+  el0.addEventListener('click',e=>{if(lerRota().mod!==ROTA)return;const b=e.target.closest('[data-a]');if(!b||(b.tagName==='TR'&&e.target.closest('a,button')))return;acao(b.dataset.a,b.dataset.id,b.dataset.d,b)});
+  const muda=e=>{if(lerRota().mod!==ROTA)return;const t=e.target;if(!t.dataset||!t.dataset.u)return;if(e.type==='input'&&t.type!=='search')return;if(e.type==='change'&&t.type==='search')return;U[t.dataset.u]=t.value;if(t.dataset.u==='mes'){U.de='';U.ate=''}renderTela()};
+  el0.addEventListener('change',muda);el0.addEventListener('input',muda)}
+}
+async function fazer(p,ok){const er=await p;if(er)toast(er,'erro');else if(ok)toast(ok,'ok');renderTela();return er}
+async function acao(a,id,d,b){
+ const v=s=>{const e=document.querySelector(s);return e?e.value:''};
+ if(a==='kpi'){U.kpi=id;renderTela();return}
+ if(a==='verFunc'){U.func=id;U.mes=(lerRota().id==='semana'?semU():diaU()).slice(0,7);U.de=U.ate='';JBNAV.ir('#/'+ROTA+'/espelho');return}
+ if(a==='semAnt'||a==='semProx'){U.sem=addDias(semU(),a==='semAnt'?-7:7);renderTela();return}
+ if(a==='espSem'){U.de=segDe(hoje());U.ate=addDias(U.de,6);U.mes=U.de.slice(0,7);renderTela();return}
+ if(a==='limpaPer'){U.de=U.ate='';renderTela();return}
+ if(a==='ajuste'){modalAjuste(id||U.func,d||'');return}
+ if(a==='cancelaAj'){if(await confirmar('Cancelar este ajuste?','Ele deixa de valer na conta, mas continua guardado no histórico com o seu nome.',{ok:'Cancelar ajuste',perigo:true}))await fazer(cancelarAjuste(id,'cancelado na tela'),'Ajuste cancelado.');return}
+ if(a==='decidir'){modalDecidir(id);return}
+ if(a==='expEsp'||a==='expRel'){const f=F(U.func);let r;if(a==='expEsp'){const[x,y]=periodoE();r={cols:[...COL_ESP,...(veValor()?[{k:'valor',l:'Desconto aprovado',t:'moeda'}]:[])],rows:linhasEspelho(f,x,y).map(l=>{const{x:_,...o}=l;return o}),titulo:'Espelho de ponto · '+f.nome+' · '+fData(x)+' a '+fData(y)}}else r=relatorio(U.rel);
+  if(!r.rows.length){toast('Nada a exportar neste período.');return}
+  const t=k=>soma(r.rows,l=>l[k]);exportar(id,r.titulo,r.cols,r.rows,r.titulo,a==='expEsp'?{extras:[{tipo:'quadro',titulo:'Resumo do período',itens:[['Matrícula',f.matricula||'—'],['Cargo e setor',[f.cargo,f.setor].filter(Boolean).join(' · ')||'—'],['Jornada contratual','8h24 por dia, 42 h por semana'],['Previsto',hm(t('previsto'))],['Trabalhado',hm(t('trab'))],['Déficit bruto',hm(t('bruto'))],['Atrasos',hm(t('atr'))],['Saídas antecipadas',hm(t('sai'))],['Faltas sem justificativa',String(t('falta'))],['Saldo negativo (descontável)',hm(t('desc'))],['Além da jornada, para conferência',hm(t('exced'))]]}]}:{});return}
+ if(a==='fechar'){const m=mesU();if(await confirmar('Fechar a jornada de '+fMes(m)+'?','Os descontos aprovados ficam travados e vão para a folha. Para mudar depois, será preciso reabrir.',{ok:'Fechar o mês'}))await fazer(fecharMes(m),'Mês fechado.');return}
+ if(a==='reabrir'){const m=mesU();if(await confirmar('Reabrir a jornada de '+fMes(m)+'?','Os descontos voltam a poder mudar. Fica registrado quem reabriu.',{ok:'Reabrir',perigo:true}))await fazer(reabrirMes(m,''),'Mês reaberto.');return}
+ const c=clone(cfg()||PADRAO());
+ if(a==='salvaHor'){const q=v('#jh_q'),h={id:novoId(),e:v('#jh_e'),ia:v('#jh_ia'),ib:v('#jh_ib'),s:v('#jh_s'),desde:v('#jh_desde'),func:q.startsWith('f:')?q.slice(2):'',setor:q.startsWith('s:')?q.slice(2):''},er=erroHorario(h);if(er){document.querySelector('#jhErr').textContent=er;return}
+  c.horarios=(c.horarios||[]).filter(x=>!(x.desde===h.desde&&(x.func||'')===h.func&&(x.setor||'')===h.setor)).concat([h]);await fazer(salvarCfgJ(c,'horário '+h.e+' '+h.ia+' '+h.ib+' '+h.s+' desde '+fData(h.desde)),'Horário salvo.');return}
+ if(a==='tiraHor'){c.horarios=c.horarios.filter(x=>x.id!==id);await fazer(salvarCfgJ(c,'horário futuro retirado'),'Horário retirado.');return}
+ if(a==='salvaIni'){const n=v('#jcIni');if(!n){toast('Informe a data.','erro');return}if(DATA[CF].some(x=>x.situacao==='Fechada')&&n!==c.inicio){toast('Já existe mês fechado: o início não pode mais mudar.','erro');return}c.inicio=n;await fazer(salvarCfgJ(c,'início em '+fData(n)),'Data salva.');return}
+ if(a==='isenta'){const n=v('#jcIs');if(!n)return;c.isentos=[...new Set([...(c.isentos||[]),n])];await fazer(salvarCfgJ(c,'fora do controle: '+nomeF(n)),'Funcionário fora do controle.');return}
+ if(a==='volta'){c.isentos=(c.isentos||[]).filter(x=>x!==id);await fazer(salvarCfgJ(c,'voltou ao controle: '+nomeF(id)),'Funcionário de volta ao controle.');return}
+ if(a==='addFer'){const D=v('#jfD'),n=v('#jfN').trim();if(!D||!n){toast('Informe a data e o nome.','erro');return}if(fechDe(D.slice(0,7))){toast('O mês está fechado.','erro');return}c.feriados=(c.feriados||[]).filter(x=>x.data!==D).concat([{data:D,nome:n}]);await fazer(salvarCfgJ(c,'feriado '+fData(D)+' '+n),'Feriado incluído.');return}
+ if(a==='tiraFer'){if(fechDe(id.slice(0,7))){toast('O mês está fechado.','erro');return}c.feriados=(c.feriados||[]).filter(x=>x.data!==id);await fazer(salvarCfgJ(c,'feriado retirado '+fData(id)),'Feriado retirado.')}
+}
+TELAS_V[ROTA]=tela;
+try{if(window.JB_PONTO&&JB_PONTO.porNoMenu)JB_PONTO.porNoMenu(ROTA,'Controle de jornada','pontoGestao','relogio','jornada 8h24 42 horas semana atraso falta desconto abono atestado justificativa espelho compensacao dsr almoco fechamento frequencia','8h24 por dia e 42 h por semana: painel, semana, espelho, ajustes, descontos e fechamento para a folha.')}catch(e){console.warn('jornada: menu',e)}
+/* a jornada prevista para as outras telas (sugestão da próxima marcação, espelho antigo): undefined = segue a regra de sempre */
+function esperado(f,iso){
+ if(!ativo()||!f||!controla(f)||!horarioDe(f,iso))return undefined;const P=previsto(f,iso);return P.min?{e:P.e,s:P.s,i:P.ib-P.ia,min:P.min}:null;
+}
+window.JB_JORNADA={ativo,inicio,controlado,previsto,dia,semana,itensDesconto,folha,fechado:m=>!!fechDe(m),conferenciaMes,salvarAjuste,cancelarAjuste,decidir,fecharMes,reabrirMes,salvarCfg:salvarCfgJ,erroHorario,feriado:feriadoJ,esperado,relatorio:(id,o)=>{Object.assign(U,o||{});return relatorio(id)},relatorios:Object.keys(RELS),TIPOS};
 })();
 </script>
 
@@ -49076,7 +49616,7 @@ const gravarUlt=v=>{try{localStorage.setItem(CHAVE,v)}catch(e){}};
 const norm=t=>(typeof semAcento==='function'?semAcento(String(t||'')):String(t||'')).trim().toLowerCase();
 /* telas comuns a todos os setores e telas do Setor Pessoal registradas fora do DP */
 const COMUNS=['setores','documento','breve','grupo','ficha','instalar','resumo-dia','setor-variacoes'];
-const DP_EXTRA=['pontoFacial','pontoGestao','dpvariacoes'];
+const DP_EXTRA=['pontoFacial','pontoGestao','jornada','dpvariacoes'];
 function rotaOrigem(){const r=lerRota();if(r.mod==='documento'&&typeof DOC_VER!=='undefined'&&DOC_VER&&DOC_VER.origem)return DOC_VER.origem;return r.mod||''}
 function doDP(mod){if(!mod)return false;if(DP_EXTRA.includes(mod))return true;if(COMUNS.includes(mod))return false;
  if(/^setor-/.test(mod))return false;return !(typeof ROTAS_SETOR!=='undefined'&&ROTAS_SETOR.includes(mod))}
@@ -67614,7 +68154,7 @@ html.vis-vc body.vc-dp .vdp-trilha a,html.vis-vc body.vc-dp .vdp-trilha b{displa
    Outros blocos do DP (partes 2 e 3) acrescentam telas pelo gancho window.JB_VIDRO_DP.reg(rota, função). */
 (()=>{
 if(typeof TELAS_V==='undefined'||typeof aplicarVidro!=='function'||typeof JBNAV==='undefined'||typeof lerRota!=='function'||typeof AREAS_MS==='undefined'||typeof msAbrirAba!=='function')return;
-const ROTAS=['painel','alertas','ia','dpvariacoes','lancar','funcionarios','ficha','dependentes','documentos','contratos','importar','alteracoes','termos','disciplinar','relatdocs','advertencias','direitos','pontoGestao','cadastrarRosto','ponto','pontoFacial','diario','horasExtras','folha','holerite','quinzena','extrato','vales','producao','adicionais','despesas','relatorios','conferencia','feriasctrl','feriasvenc','ferias','afastamentos','desligamentos','admissoes','exames','alimentacao','diarias','config','usuarios','instalar','diagnostico','central','doc'];
+const ROTAS=['painel','alertas','ia','dpvariacoes','lancar','funcionarios','ficha','dependentes','documentos','contratos','importar','alteracoes','termos','disciplinar','relatdocs','advertencias','direitos','pontoGestao','jornada','cadastrarRosto','ponto','pontoFacial','diario','horasExtras','folha','holerite','quinzena','extrato','vales','producao','adicionais','despesas','relatorios','conferencia','feriasctrl','feriasvenc','ferias','afastamentos','desligamentos','admissoes','exames','alimentacao','diarias','config','usuarios','instalar','diagnostico','central','doc'];
 const ligado=()=>document.documentElement.matches('.vis-vc');   /* a classe só entra pela V154 (aplicarVidro) */
 const seguro=(f,pad)=>{try{const v=f();return v==null?pad:v}catch(e){return pad}};
 /* V246: a pesquisa compara o que está escrito na tela: espaço fixo (R$ 18.800,00), "dia(s)" = "dias", "R$150" = "R$ 150" e espaços repetidos não atrapalham */
@@ -67626,7 +68166,7 @@ const area=g=>AREAS_MS.find(a=>a.g===g)||null;
 
 /* ---------- cores por tela (gradientes do desenho) ---------- */
 const TOM={painel:'purple',alertas:'red',dpvariacoes:'blue',ia:'purple',funcionarios:'purple',ficha:'purple',dependentes:'purple',admissoes:'purple',exames:'teal',alteracoes:'green',importar:'teal',
- ponto:'blue',pontoGestao:'red',cadastrarRosto:'red',diario:'slate',horasExtras:'blue',lancar:'orange',producao:'orange',vales:'green',adicionais:'slate',
+ ponto:'blue',pontoGestao:'red',jornada:'blue',cadastrarRosto:'red',diario:'slate',horasExtras:'blue',lancar:'orange',producao:'orange',vales:'green',adicionais:'slate',
  folha:'green',conferencia:'green',holerite:'green',quinzena:'orange',extrato:'green',despesas:'purple',feriasctrl:'orange',feriasvenc:'orange',ferias:'orange',direitos:'orange',
  afastamentos:'teal',desligamentos:'slate',documentos:'slate',contratos:'pink',central:'pink',advertencias:'red',disciplinar:'red',termos:'slate',doc:'slate',relatdocs:'slate',
  relatorios:'slate',config:'slate',usuarios:'slate',instalar:'slate',diagnostico:'slate',alimentacao:'green',diarias:'green'};
@@ -67641,7 +68181,7 @@ const GKEY={'Início':'inicio','Pessoas':'pessoas','Folha de pagamento':'folha',
 const clicado=m=>{try{const it=MITENS[MI_AT];return !!(it&&it.m===m)}catch(e){return false}};
 function chaveAba(r){
  const m=r.mod;
- if(m==='pontoGestao'||m==='cadastrarRosto'||m==='pontoFacial')return 'ponto';
+ if(m==='pontoGestao'||m==='jornada'||m==='cadastrarRosto'||m==='pontoFacial')return 'ponto';
  if(m==='exames'&&!clicado('exames'))return 'pessoas';   /* sem clicar numa aba: no desenho, Exames (ASO) é uma tela de Pessoas; vindo de Afastamentos, marca Afastamentos */
  let g='';try{const a=msAreaDe(m);g=a?a.g:''}catch(e){}
  if(!g&&m==='ficha')g='Pessoas';
@@ -67961,7 +68501,7 @@ let obs=null,agendado=false,tent=0,nVest=0,msVest=0,msMax=0;
 /* Gestão do ponto e Cadastros faciais são do Setor Pessoal, mas o programa as trata como "do setor" e o seletor do alto diz "Setores": com a chave, diz Setor Pessoal.
    Um observador do próprio seletor refaz o nome se o programa redesenhar o seletor; ao desligar a chave, volta o nome de sempre. */
 let OBCHIP=null;
-const MODSETOR=['pontoGestao','cadastrarRosto'];
+const MODSETOR=['pontoGestao','cadastrarRosto','jornada'];
 function chipAplicar(){
  if(!ligado()||!MODSETOR.includes(lerRota().mod))return;
  const b=document.getElementById('c2snome');if(!b)return;
