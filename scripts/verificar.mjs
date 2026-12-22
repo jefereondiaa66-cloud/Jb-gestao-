@@ -3249,6 +3249,12 @@ teste('programa', 'V297: ficha padrão (desenho da V291) na requisição, compra
   assert.ok(b.includes('const resto=secs.filter(q=>!q.ok)'), 'quadro desconhecido continua na tela');
 });
 
+teste('navegacao', 'V298: fechar o comprovante ou o lançamento devolve à tela de onde ele foi aberto; janela Vendas de hoje com o nome do cliente', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes('fecharOrigem:function(h,reg)') && (app.match(/JBNAV\.fecharOrigem\(/g) || []).length >= 3, 'os três fechamentos usam a origem');
+  assert.ok(app.includes('const linV=x=>linVd(x&&x.v?x.v:x);'), 'a janela lê a própria venda');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

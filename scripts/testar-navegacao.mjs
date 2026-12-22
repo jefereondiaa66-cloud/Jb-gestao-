@@ -182,9 +182,8 @@ for (const s of setores) {
   while (!(await desligado()) && guarda++ < pilha.length + 5) {
     await page.evaluate(() => { const b = [...document.querySelectorAll('[data-jb-voltar]')].find(x => !x.disabled); if (b) b.click(); }); await w(230); volta.push(await hash());
   }
-  // posição que é a janela de um registro (#/tela/id): ao voltar nela o Voltar fecha a janela primeiro (fica na lista) e só depois recua
-  const mods = await page.evaluate(() => Object.keys(MODS));
-  const esperado = []; pilha.slice(0, -1).reverse().forEach((x, i, l) => { esperado.push(x); const p = x.replace(/^#\//, '').split('/'); if (p[1] && mods.includes(p[0]) && l[i + 1] !== '#/' + p[0]) esperado.push('#/' + p[0]); });
+  // V298: fechar a janela de um registro devolve à tela de onde ele foi aberto, ou seja, à posição anterior: um clique, uma posição
+  const esperado = pilha.slice(0, -1).reverse();
   const linear = JSON.stringify(volta) === JSON.stringify(esperado);
   ok(linear && !rep && (await est()).i === 0 && await hash() === '#/setores', `${s}: entrada ${entrada}, ${partes[pi].length} telas abertas` + (partes.length > 1 ? ` (parte ${pi + 1} de ${partes.length}, ${alvos.length} no total)` : '') + `, ${pilha.length} posições; Voltar ${volta.length}× até Setores, uma por clique`);
   if (rep) console.log('     repetida:', pilha.filter((x, i) => i && x === pilha[i - 1]).join(' '));

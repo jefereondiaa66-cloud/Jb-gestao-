@@ -3445,6 +3445,10 @@ var JBNAV=(function(){
   /* fechar o que abriu por cima da lista (janela do registro): volta se a lista é a posição anterior; senão troca, sem empilhar */
   fechar:function(h){h=norm(h);if(pend){fila=h;return}if(h===location.hash)return;sujo=false;if(P[I-1]&&P[I-1].h===h)atravessar(-1);else substituir(h)},
   render:function(d){emRender+=d},limpo:function(){sujo=false},
+  /* V298: fechar um lançamento devolve a pessoa à tela de onde ela abriu (painel do setor, lista, movimentações…).
+     Sem tela anterior, ou se a anterior é um formulário ou a prévia de documento, vai para a lista h.
+     reg = começo do endereço do registro: se a tela atual não é a dele (comprovante aberto por cima, ex.: menu ⋮ › Visualizar), fica onde está. */
+  fecharOrigem:function(h,reg){var a=P[I-1],r=a&&rota(a.h);if(reg&&location.hash.indexOf(reg)!==0)return;if(pend||!a||a.h===location.hash||ehFormulario(r)||r.mod==='documento'){this.fechar(h);return}sujo=false;atravessar(-1)},
   podeVoltar:function(){return I>0},
   estado:function(){return{i:I,pilha:P.map(function(x){return x.h+(x.cam?'*':'')}),sujo:sujo,pendente:!!pend,comEstado:temEstado}}};
 })();
@@ -8684,7 +8688,7 @@ function resumoModulo(mod,rows){
 function abrirGaveta(html){if(typeof janGuardarAtual==='function')janGuardarAtual();$('#camada').innerHTML='';const v=document.createElement('div');v.className='veu';v.innerHTML=`<div class="gaveta" role="dialog" aria-modal="true">${html}</div>`;v.addEventListener('mousedown',e=>{if(e.target===v)fecharRota()});$('#camada').appendChild(v);document.addEventListener('keydown',escFecha);return v}
 function escFecha(e){if(e.key==='Escape'&&!document.querySelector('.modal'))fecharRota()}
 function fecharGaveta(){if(GAV&&GAV.jan&&typeof janAoFechar==='function')janAoFechar(GAV);if(typeof animarSaida==='function')animarSaida($('#camada .veu'));$('#camada').innerHTML='';GAV=null;document.removeEventListener('keydown',escFecha)}
-function fecharRota(forcar){if(!forcar&&GAV&&GAV.sujo&&GAV.jan&&typeof janPerguntarFechar==='function'){janPerguntarFechar();return}if(!forcar&&GAV&&GAV.sujo){confirmaSairGaveta().then(ok=>{if(ok){if(GAV)GAV.sujo=false;fecharRota(true)}});return}const r=lerRota();fecharGaveta();if(r.id)JBNAV.fechar('#/'+r.mod)}
+function fecharRota(forcar){if(!forcar&&GAV&&GAV.sujo&&GAV.jan&&typeof janPerguntarFechar==='function'){janPerguntarFechar();return}if(!forcar&&GAV&&GAV.sujo){confirmaSairGaveta().then(ok=>{if(ok){if(GAV)GAV.sujo=false;fecharRota(true)}});return}const r=lerRota();fecharGaveta();if(r.id){if(r.id==='novo')JBNAV.fechar('#/'+r.mod);else JBNAV.fecharOrigem('#/'+r.mod)}}
 function rotulo(f,st){return typeof f.l==='function'?f.l(st):f.l}
 /* campo obrigatório: req:1 vale sempre; req:função(registro) vale só quando a função devolver verdadeiro */
 const reqF=(f,st)=>typeof f.req==='function'?!!f.req(st):!!f.req;
@@ -53065,7 +53069,9 @@ inicioVendasV=function(c,s){
  const rel=(a,b)=>{if(pode('relvendas')&&typeof abrirRelV==='function')abrirRelV('rv_periodo',{rapido:'pers',ini:a,fim:b,cliente:'',produto:'',vendedor:''});else irListaV('vendas',{data_de:a,data_ate:b})};
  const acK={dia:()=>rel(h,h),mes:()=>rel(ini,h),hoje:()=>irListaV('vendas',{_vssit:'Feitos hoje'}),abertos:()=>irListaV('vendas',{_vssit:'Pedidos em aberto'}),fin:()=>irListaV('vendas',{_vssit:'Finalizados neste mês'}),orc:()=>{JBNAV.ir('#/orcamentos')}};
  /* V238: os dois números "de hoje" abrem a janela do dia (a mesma de todos os setores) com o Vidro claro; o botão "Ver" faz o que o número fazia */
- const linV=v=>({href:'#/venda/'+v.id,g:'venda',ic:ehPedido(v)?'recibo':'carrinho',t:'Nº '+fNumV(v.numero)+' · '+nomeV(v),s:[fData(v.data),ehPedido(v)?'pedido':'venda',String(v.status||'').toLowerCase()].filter(Boolean).join(' · '),v:fMoeda(v.total),cls:cancV(v)?'a-pe':finalizadaV(v)?'a-ok':'a-at',dot:1});
+ /* V298: a lista do dia vem de vendasFatV ({v:venda,…}); a janela usa a própria venda (antes o nome saía "Consumidor final") */
+ const linV=x=>linVd(x&&x.v?x.v:x);
+ const linVd=v=>({href:'#/venda/'+v.id,g:'venda',ic:ehPedido(v)?'recibo':'carrinho',t:'Nº '+fNumV(v.numero)+' · '+nomeV(v),s:[fData(v.data),ehPedido(v)?'pedido':'venda',String(v.status||'').toLowerCase()].filter(Boolean).join(' · '),v:fMoeda(v.total),cls:cancV(v)?'a-pe':finalizadaV(v)?'a-ok':'a-at',dot:1});
  const abrV=(titulo,L,verRot,verFn)=>()=>JB_HOJE.abrir({ico:'recibo',titulo,sub:fData(h),tot:{v:fMoeda(tot(L)),t:L.length?L.length+(L.length===1?' lançamento':' lançamentos'):'nenhum lançamento'},
   itens:L.slice().sort((a,b)=>(+b.numero||0)-(+a.numero||0)).map(linV),vazio:'Nada lançado hoje.',ver:{rot:verRot,ico:'olho',fn:verFn},acao:pode('venda','e')?{href:'#/venda/nova',rot:'Nova venda',ico:'mais'}:null});
  const HJV={dia:abrV('Vendas de hoje',dia,pode('relvendas')?'Ver relatório':'Todas as vendas',acK.dia),hoje:abrV('Pedidos e vendas de hoje',hojeFeitos,'Ver a lista',acK.hoje)};
@@ -67740,7 +67746,7 @@ function primeiro(mod,id){
  const fazer=J&&typeof J.fazerDoc==='function'?J.fazerDoc(mod,id):()=>C.doc(mod,r);
  const d=destino('#/'+mod+'/'+id);if(!d)return false;
  if(typeof GAV!=='undefined'&&GAV&&!GAV.sujo&&typeof fecharGaveta==='function')fecharGaveta();   /* o formulário aberto de outro lançamento sai de baixo do comprovante */
- return abrir({fazer,...opcoesDestino(d),...extraV265(mod,id),aoFechar:()=>JBNAV.fechar('#/'+mod)});
+ return abrir({fazer,...opcoesDestino(d),...extraV265(mod,id),aoFechar:()=>JBNAV.fecharOrigem('#/'+mod,'#/'+mod+'/')});
 }
 /* V265: lançamentos da Produção ganham o histórico de alterações, a origem (secador) e os botões Cancelar com motivo e Ficha da fornada */
 function extraV265(mod,id,ext){const X=seguro(()=>typeof window.V265_EXTRAS_COMP==='function'?window.V265_EXTRAS_COMP(mod,id):null,null);const e=ext||{};
@@ -67751,7 +67757,7 @@ function primeiroOp(O,v){
  ULT_OP=location.hash;
  if(/\/nov[oa]$/i.test(HASH_ANT||''))return false;   /* acabou de ser criada (finalizar venda, confirmar pedido): quem abre é a janela de impressão */
  const fazer=()=>typeof ehLenhaV==='function'&&ehLenhaV(v)&&typeof docEntregaLenhaV==='function'?docEntregaLenhaV(v):docOpV(v);
- return abrir({fazer,ver:()=>fechar(false),verRot:'Ver lançamento',topo:'Comprovante da '+O.sing,aoFechar:()=>JBNAV.fechar(O.lista)});
+ return abrir({fazer,ver:()=>fechar(false),verRot:'Ver lançamento',topo:'Comprovante da '+O.sing,aoFechar:()=>JBNAV.fecharOrigem(O.lista,O.rota)});
 }
 /* 3.3 linha de movimentação (qualquer setor), ou de lançamento da Produção */
 function abrirMov(r,ext){
@@ -77293,6 +77299,18 @@ if(typeof detalhePedidoV==='function'){const d0=detalhePedidoV;detalhePedidoV=fu
    itens:{re:/^Produtos e valores$/,n:L.length,html:itensOp(v,'Negociado','Produtos','Total','min')},topo:[/^Produtos e valores$/,/^Disponibilidade/,/^Carregamento/,/^Contas a receber/],lado:[/^Cliente/,/^Dados do ped/],
    abas:[['Nota fiscal',/^(Documento fiscal|Nota fiscal)/],['Situação',/^Situação ao longo/],['Histórico',/^Histórico de altera/]]})}
  catch(e){console.warn('V297 pedido',e)}return r}}
+})();
+</script>
+<script id="v298-kpi-cabe">
+/* V298 (22/12/2026): valor de cartão nunca quebra no meio ("R$ 15.480,0 / 0"): fica numa linha só e diminui a letra só quando não cabe. Só aparência. */
+(function(){'use strict';
+const NUM=/^[-−+]?\s*(R\$\s*)?[-−]?[\d.]+(,\d+)?\s*(%|t|L|kg|m³|mil|h)?$/;let t=0;
+function ajusta(){t=0;const L=[...document.querySelectorAll('#conteudo .hero .kpi .v,#conteudo .kpis .kpi .v')].filter(e=>e.offsetWidth&&!e.children.length&&NUM.test(e.textContent.trim()));
+ L.forEach(e=>{e.style.removeProperty('font-size');e.style.setProperty('white-space','nowrap','important')});
+ const m=L.map(e=>{const g=document.createRange();g.selectNodeContents(e);return[e,g.getBoundingClientRect().width,e.clientWidth,parseFloat(getComputedStyle(e).fontSize)]});
+ m.forEach(([e,w,c,f])=>{if(w>c+.5&&c>0)e.style.setProperty('font-size',Math.max(11,Math.floor(f*c/w*10)/10-.2)+'px','important')})}
+const pede=()=>{if(!t)t=requestAnimationFrame(()=>{try{ajusta()}catch(e){t=0}})};
+const liga=()=>{const c=document.getElementById('conteudo');if(!c)return void setTimeout(liga,400);new MutationObserver(pede).observe(c,{childList:true,subtree:true});addEventListener('resize',pede);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(pede);pede()};liga();
 })();
 </script>
 </body>

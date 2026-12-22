@@ -81,7 +81,7 @@ try {
 
   console.log('Abastecimento (Setor de Combustível): o comprovante vem primeiro');
   await page.evaluate(() => { marcarSetor('combustivel'); JBNAV.ir('#/setor-combustivel'); }); await espera(500);
-  await ir('#/consumos/c1');
+  await ir('#/consumos'); await ir('#/consumos/c1');
   await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
   let p = await painel();
   ok(p && !(await page.$('#camada .gaveta')), 'abre o comprovante, e o formulário não abre junto');
@@ -107,7 +107,7 @@ try {
   ok(await page.evaluate(() => location.hash === '#/consumos' && !document.querySelector('#camada .gaveta') && !document.querySelector('.cpv-veu')), 'fechar o lançamento volta para a lista');
 
   console.log('Lançamento que se edita (Financeiro): Ver lançamento x Editar');
-  await ir('#/fTitulos/t1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
+  await ir('#/fTitulos'); await ir('#/fTitulos/t1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
   p = await painel();
   ok(p && p.botoes.includes('Ver lançamento') && p.botoes.includes('Editar') && /Concession[áa]ria Exemplo/.test(p.t), 'comprovante do lançamento do Financeiro tem Ver lançamento e Editar');
   const ord = await page.evaluate(() => { const o = [...document.querySelectorAll('.cpv-pe button')].map((b) => b.textContent.trim()); return o.indexOf('Ver lançamento') < o.indexOf('Editar'); });
@@ -122,25 +122,25 @@ try {
   ok(g.hash === '#/fTitulos/t1' && g.salvar && !g.editar && g.livres > 3, '"Editar" dentro do lançamento libera os campos e mostra Salvar');
   await page.evaluate(() => fecharRota(true)); await espera(500);
   ok(await page.evaluate(() => location.hash === '#/fTitulos' && !document.querySelector('#camada .gaveta') && !document.querySelector('.cpv-veu')), 'fechar o lançamento volta para a lista');
-  await ir('#/fTitulos/t1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
+  await ir('#/fTitulos'); await ir('#/fTitulos/t1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
   await page.click('[data-cpv-ed]'); await page.waitForSelector('#camada .gaveta', { timeout: 8000 }); await espera(300);
   g = await page.evaluate(() => ({ painel: !!document.querySelector('.cpv-veu'), salvar: !!document.querySelector('#camada [data-acao="salvar"]'), editar: !!document.querySelector('#camada [data-acao="editarV214"]') }));
   ok(!g.painel && g.salvar && !g.editar, '"Editar" do comprovante abre direto o formulário de sempre, editável');
   await page.evaluate(() => fecharRota(true)); await espera(400);
 
   console.log('Fechar, Esc e voltar');
-  await ir('#/consumos/c1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
+  await ir('#/consumos'); await ir('#/consumos/c1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
   await page.click('[data-cpv-x]'); await espera(500);
   ok(await page.evaluate(() => location.hash === '#/consumos' && !document.querySelector('.cpv-veu')), 'o X do comprovante volta para a lista');
-  await ir('#/consumos/c1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
+  await ir('#/consumos'); await ir('#/consumos/c1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
   await page.keyboard.press('Escape'); await espera(500);
   ok(await page.evaluate(() => location.hash === '#/consumos' && !document.querySelector('.cpv-veu')), 'Esc fecha o comprovante e volta para a lista');
-  await ir('#/consumos/c1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
+  await ir('#/consumos'); await ir('#/consumos/c1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
   await page.evaluate(() => JBNAV.voltar()); await espera(600);
   ok(await page.evaluate(() => !document.querySelector('.cpv-veu') && location.hash !== '#/consumos/c1'), 'o botão Voltar do navegador fecha o comprovante');
 
   console.log('Imprimir, PDF e voltar ao comprovante');
-  await ir('#/consumos/c1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
+  await ir('#/consumos'); await ir('#/consumos/c1'); await page.waitForSelector('.cpv-veu .cpv-papel', { timeout: 8000 });
   await page.click('[data-cpv-doc]'); await page.waitForSelector('#fvdDoc', { timeout: 8000 });
   const dc = await page.evaluate(() => ({ hash: location.hash, painel: !!document.querySelector('.cpv-veu'), cupom: !!document.querySelector('#fvdDoc.cupom') }));
   ok(dc.hash === '#/documento' && !dc.painel && dc.cupom, '"Cupom / A4" abre o documento completo (cupom 80/58 mm ou A4)');
