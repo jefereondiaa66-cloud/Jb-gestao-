@@ -25,7 +25,7 @@ Pedido escrito do Jeferson (22/12/2026), só estes dois relatórios, só leitura
 - O segundo é o `rc_lenha_saldo` (V185/V203) com o nome pedido. Mesmos saldos da conta do fornecedor no Financeiro; ganhou período, saldo inicial
   ("Saldo anterior a pagar" entra aqui) e as modalidades separadas em dinheiro, mercadoria (cimento, tijolos, combustível, EPIs) e ajustes.
 
-## V291: SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES igual ao extrato impresso
+## V292: SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES igual ao extrato impresso
 
 O dono mandou a foto do extrato em papel e pediu o relatório igual. Com um fornecedor no filtro, sai o extrato dele (resumo, forma de pagamento,
 entregas e pagamentos um a um com o saldo, créditos); com todos, a lista e o extrato de cada um em sequência no documento. Posição de hoje, desde o
