@@ -2225,6 +2225,16 @@ teste('producao-v266', 'V266: cada operação da Produção com o seu ambiente (
   assert.ok(app.includes("['sen','Entrada no secador'],['ssa','Saída do secador']") && app.includes("&&(!U.fornada||r.fornada===U.fornada)"), 'Movimentações com entrada e saída do secador e filtro por fornada');
   assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
 });
+teste('producao-v283', 'V283: Enforna, Desenforna, Embarcado e Relatório diário como módulos próprios; embarque é saída do tijolo pronto e a contagem de paletes não mexe em saldo', () => {
+  const app = ler('app/jb-gestao.html');
+  const bl = (id) => { const i = app.indexOf('<script id="' + id + '">'); assert.ok(i > 0, 'bloco ' + id); return app.slice(i, app.indexOf('</script>', i)); };
+  const a = bl('producao-v283-base'), b = bl('producao-v283');
+  for (const [r, l] of [['pdiario', 'Relatório diário'], ['pfornadas', 'Enforna'], ['pdesenf', 'Desenforna'], ['ppronto', 'Tijolos prontos'], ['pembarque', 'Embarcado']]) assert.ok(new RegExp("\\{r:'#/" + r + "',m:'" + r + "',ic:'[^']+',l:'" + l + "'").test(app), 'módulo ' + l);
+  assert.ok(a.includes("rec.tipo='pronto';rec.mov='Saída';rec.embarque=true"), 'embarque baixa o pátio pela saída de sempre');
+  assert.ok(a.includes("rec.tipo='patio'") && !/movs\.filter\([^)]*patio/.test(app), 'contagem de paletes não entra no saldo');
+  assert.ok(!/\bapagar\(|gravarRegistro\(|\bgravar\(/.test(b), 'as telas novas não gravam nada sozinhas');
+  assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(a + b), 'navegação só pelo JBNAV');
+});
 teste('producao-maquinas', 'V202: Produção com máquinas, boquilhas e manutenção da fábrica (dentro da coleção da Produção), máquina e boquilha opcionais na maromba e na parada, nomes do cadastro nos responsáveis, linha do tempo da carga e relatórios novos, sem mexer no que existia', () => {
   const app = ler('app/jb-gestao.html');
   const i = app.indexOf('<script id="prod-maq-v202">'); assert.ok(i >= 0, 'bloco V202');
@@ -2238,7 +2248,7 @@ teste('producao-maquinas', 'V202: Produção com máquinas, boquilhas e manuten�
   assert.ok(bloco.includes("if(f&&f.t==='txt'){f.t='lista';f.op=()=>nomesPessoas();"), 'operador e responsável continuam texto, com a lista de nomes');
   assert.ok(app.includes("const T=window.PROD_MAQ_V202?seguro(()=>PROD_MAQ_V202.linhaTempo(c),[]):[]") && app.includes("['maromba','Máquinas e paradas']"), 'linha do tempo da carga e Consultas por máquina');
   for (const id of ['rp_maq', 'rp_boq', 'rp_manut', 'rp_fornos_cmp', 'rp_resp']) assert.ok(bloco.includes("id:'" + id + "'"), 'relatório ' + id);
-  assert.ok(app.includes("['per','Perdas'],['man','Manutenção']],   /* V204") && app.includes("if(podeV('pmanut'))(DATA.pmanut||[]).forEach(m=>{") && app.includes("const LISTAS=['pmaromba','pparadas','psecmov','pfornadas','pdesenf','pprontomov','pmanut'];"), 'V204: manutenção nas Movimentações, com comprovante, e com o resumo antes do formulário');
+  assert.ok(app.includes("['per','Perdas'],['man','Manutenção']],   /* V204") && app.includes("if(podeV('pmanut'))(DATA.pmanut||[]).forEach(m=>{") && app.includes("const LISTAS=['pmaromba','pparadas','psecmov','pfornadas','pdesenf','pprontomov','pmanut','pembarque'];"), 'V204: manutenção nas Movimentações, com comprovante, e com o resumo antes do formulário');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   if (ci) assert.ok(ci.includes('node scripts/testar-producao-navegacao.mjs'), 'teste no navegador roda na conferência automática');
 });

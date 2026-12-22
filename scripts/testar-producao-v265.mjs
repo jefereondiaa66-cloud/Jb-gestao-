@@ -85,12 +85,12 @@ try {
     /* 1. abas na ordem do fluxo, rotas antigas abrindo */
     await ir(page, '#/setor-producao');
     const abas = await page.evaluate(() => [...document.querySelectorAll('.sv-abas .dir-aba')].map((a) => a.textContent.trim()));
-    const ordem = ['Painel geral', 'Lançar', 'Maromba', 'Controle por grade', 'Secador', 'Queima', 'Tijolo pronto', 'Máquinas', 'Movimentações', 'Consultas', 'Relatórios', 'Configurações'];
+    const ordem = ['Painel geral', 'Relatório diário', 'Lançar', 'Maromba', 'Secador', 'Enforna', 'Queima', 'Desenforna', 'Tijolos prontos', 'Embarcado', 'Controle por grade', 'Máquinas', 'Movimentações', 'Consultas', 'Relatórios', 'Configurações'];
     ok(abas.join('|') === ordem.join('|'), 'abas na ordem do fluxo: ' + abas.join(' | '));
     for (const r of ['#/pfornadas', '#/pdesenf', '#/psecagem', '#/psecmov', '#/pmaromba', '#/plenha']) {
       await ir(page, r);
       const s = await page.evaluate(() => ({ sub: [...document.querySelectorAll('.pm-sub a')].map((a) => a.textContent.trim()), corpo: !!document.querySelector('#svCorpo .sec-cab, #svCorpo table, #svCorpo .vazio') }));
-      ok(s.corpo && s.sub.includes('Painel'), `rota antiga ${r} abre, com o Painel da etapa nas subtelas (${s.sub.join(', ')})`);
+      ok(s.corpo && (s.sub.includes('Painel') || /^#\/(pfornadas|pdesenf)$/.test(r)), `rota antiga ${r} abre, com o Painel da etapa nas subtelas (${s.sub.join(', ')})`);
     }
 
     /* 2. Queima · painel */
@@ -202,7 +202,7 @@ try {
     /* 8. Painel geral: fluxo e conferência */
     await ir(page, '#/setor-producao');
     const fl = await page.evaluate(() => { const f = document.querySelector('.v265-fluxo'); return f ? { et: f.querySelectorAll('.v265-et').length, cf: f.querySelectorAll('.v265-cl').length, t: f.innerText } : null; });
-    ok(!!fl && fl.et === 4 && fl.cf === 4, 'Painel geral: as 4 etapas do fluxo e a conferência entre elas');
+    ok(!!fl && fl.et === 5 && fl.cf === 4, 'Painel geral: as 5 etapas do fluxo e a conferência entre elas');
     await page.click('.v265-fluxo [data-ch="conf_sec_enf"]'); await esperar(page, 300);
     ok(await page.evaluate(() => /Saída do secador × enforna/.test((document.querySelector('.v265-veu') || {}).textContent || '')), 'tocar na conferência abre o dia a dia');
     await page.keyboard.press('Escape'); await esperar(page, 200);
