@@ -785,6 +785,12 @@ teste('lenha', 'V173: preço do combustível para o fornecedor de lenha vem do c
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   if (ci) assert.ok(ci.includes('node scripts/testar-preco-fornecedor-lenha.mjs'), 'teste no navegador roda na conferência automática');
 });
+teste('lenha', 'V287: Lenha mais simples: só arruma o que aparece primeiro, não grava lançamento e volta à tela completa por uma chave', () => {
+  const app = ler('app/jb-gestao.html'); const i = app.indexOf('<script id="v287-lenha-simples">'); assert.ok(i > 0, 'bloco'); const b = app.slice(i, app.indexOf('</script>', i));
+  assert.ok(b.includes('CFG.lenhaCompleta===true') && b.includes('Voltar à tela completa da Lenha'), 'chave para voltar');
+  assert.ok(!/gravar\(|apagar\(|\.delete\(|finVenda|custoMedio/.test(b), 'não grava lançamento nem recalcula');
+  assert.ok(b.includes("const EM_ABERTO=['rc_pagar','rc_vencidas'];"), 'contas em aberto sem corte de período');
+});
 teste('lenha', 'V175: início da Lenha mostra em “Contas a pagar” o total de cada fornecedor (um por linha, mesmos números do Ver contas, só leitura; Combustível sem mudança)', () => {
   const app = ler('app/jb-gestao.html');
   const a = app.indexOf('function inicioConsumoV(c,s){'); const ini = app.slice(a, app.indexOf('JB_MES.ligar(c,s);', a));

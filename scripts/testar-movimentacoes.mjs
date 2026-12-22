@@ -220,7 +220,7 @@ try {
   /* ---------- Lenha ---------- */
   console.log('Lenha');
   await ir('#/setor-lenha', '#svCorpo');
-  ok(await page.locator('#conteudo .sv-abas a[href="#/movLenha"]').count() === 1, 'o módulo Movimentações está no menu do Setor da Lenha');
+  ok(await page.locator('#conteudo .cl-menu a[href="#/movLenha"]').count() === 1, 'o módulo Movimentações está no menu do Setor da Lenha');
   await ir('#/movLenha', '[data-mvg] [data-mvgr]');
   await foto('04-lenha');
   const ln = await page.evaluate(() => { const chip = (g) => { const b = document.querySelector(`[data-mvgr="${g}"] em`); return b ? +b.textContent : -1; };

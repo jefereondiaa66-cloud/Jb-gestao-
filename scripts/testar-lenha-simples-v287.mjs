@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+// V287 (22/12/2026) · Setor da Lenha mais simples: o dia a dia na frente, o resto em "Mais funções", nada some, mesmos números,
+// contas em aberto sem corte de período e volta à tela completa com um toque. Programa REAL com banco simulado e dados fictícios.
+// Uso: node scripts/construir.mjs && node scripts/testar-lenha-simples-v287.mjs
+import { readFileSync, existsSync, statSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { RAIZ } from './construir.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const servidorFalso = readFileSync(join(RAIZ, 'scripts/lib/servidor-falso.mjs'), 'utf8').replace(/^export /m, '');
+const FOTOS = process.env.FOTOS || '';
+if (FOTOS) mkdirSync(FOTOS, { recursive: true });
+let falhas = 0;
+const ok = (c, m) => { console.log(`  ${c ? '✔' : '✘'} ${m}`); if (!c) falhas++; };
+const docs = [
+  ['acesso', 'u_DONO', { id: 'u_DONO', nome: 'Dono', papel: 'admin', ativo: true }],
+  ['produtos', 'p_lenha', { id: 'p_lenha', setor: 'lenha', nome: 'Lenha', unidade: 'm³', controlaEstoque: 'Sim', situacao: 'Ativo' }],
+  ['locais', 'l_forno', { id: 'l_forno', setor: 'lenha', nome: 'Forno 1', tipo: 'Forno', situacao: 'Ativo' }],
+  ['fornecedores', 'f_v', { id: 'f_v', setor: 'lenha', nome: 'VASCO', tipoPessoa: 'Física', situacao: 'Ativo' }],
+  ['fornecedores', 'f_e', { id: 'f_e', setor: 'lenha', nome: 'EDUARDO', tipoPessoa: 'Física', situacao: 'Ativo' }],
+  ['fornecedores', 'f_n', { id: 'f_n', setor: 'lenha', nome: 'NOVATO', tipoPessoa: 'Física', situacao: 'Ativo' }],
+  ['fornecedores', 'f_p', { id: 'f_p', setor: 'lenha', nome: 'PAULO AFONSO', tipoPessoa: 'Física', situacao: 'Ativo' }],
+  ['produtos', 'p_s10', { id: 'p_s10', setor: 'combustivel', nome: 'Diesel S10', unidade: 'L', controlaEstoque: 'Sim', situacao: 'Ativo', tipoItem: 'Combustível', tipoComb: 'Diesel' }],
+  ['fornecedores', 'f_posto', { id: 'f_posto', setor: 'combustivel', nome: 'Posto Exemplo', tipoPessoa: 'Jurídica', situacao: 'Ativo' }],
+];
+const http = createServer((req, res) => {
+  const u = decodeURIComponent(req.url.split('?')[0]);
+  const p = join(RAIZ, u === '/' ? 'saida/claude.html' : u);
+  if (!p.startsWith(RAIZ) || !existsSync(p) || statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': p.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' });
+  res.end(readFileSync(p));
+});
+await new Promise((r) => http.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${http.address().port}`;
+const browser = await chromium.launch();
+try {
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+  const page = await ctx.newPage();
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(String(e && e.message)));
+  page.on('dialog', (d) => d.accept());
+  await page.addInitScript(({ codigo, docs }) => {
+    const criar = (0, eval)('(' + codigo.replace(/^function criarServidorFalso/m, 'function') + ')');
+    const srv = criar({ admins: ['u_DONO'] });
+    docs.forEach(([c, i, d]) => srv.estado.gravarDireto(c, i, d));
+    window.__srv = srv;
+    const vazio = { doc: () => ({ get: async () => ({ exists: false, data: () => undefined }), onSnapshot: () => () => {} }), collection: () => { const q = { where: () => q, get: async () => ({ docs: [] }), onSnapshot: () => () => {} }; return q; } };
+    const user = { me: async () => ({ id: 'u_DONO', name: 'Dono', avatarUrl: '', isOwner: true, canEdit: true }), id: async () => 'u_DONO', isOwner: () => true, canEdit: () => true, profiles: async (ids) => Object.fromEntries(ids.map((i) => [i, { name: '' }])) };
+    window.claude = { use: async (n) => (n === 'db' ? vazio : n === 'user' ? user : n === 'mcp' ? srv.mcp : null) };
+  }, { codigo: servidorFalso, docs });
+  await page.goto(base + '/saida/claude.html');
+  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    window.T = {
+      esperar: async (f, ms = 9000) => { const fim = Date.now() + ms; while (Date.now() < fim) { try { if (f()) return true; } catch (e) {} await new Promise((r) => setTimeout(r, 40)); } throw new Error('esperou demais: ' + f); },
+      dorme: (ms) => new Promise((r) => setTimeout(r, ms)),
+      confirmarJanela: async () => { await T.esperar(() => document.querySelector('.veu .modal [data-r="1"], .veu .modal [data-ok]')); const b = document.querySelector('.veu .modal [data-r="1"]') || document.querySelector('.veu .modal [data-ok]'); b.click(); await T.dorme(150); },
+      sincronizado: async () => { await T.esperar(() => !APP.central || APP.central.estado().pendentes === 0, 12000); await T.dorme(300); },
+      comprar: async (setor, forn, prod, qtd, preco, extra) => {
+        SV = setor; const R = novoRascunhoV(OP.compra, setor); Object.assign(R, { parteId: forn, itens: [{ produtoId: prod, qtd, preco }], condicao: 'A prazo', vencimento: extra && extra.venc || hoje(), forma: 'Boleto' }, setor === 'lenha' ? { lenhaLocal: 'chao' } : {}, extra && extra.r || {});
+        RASC_V.compra = R; const antes = DATA.compras.length;
+        for (let k = 0; k < 4 && !(location.hash === '#/compra/nova' && document.querySelector('#vdOk')); k++) { location.hash = '#/compra/nova'; await T.dorme(900); }
+        await T.esperar(() => document.querySelector('#vdOk')); document.querySelector('#vdOk').click();
+        await T.esperar(() => document.querySelector('.veu .modal [data-r="1"]') || DATA.compras.length > antes); if (document.querySelector('.veu .modal [data-r="1"]')) await T.confirmarJanela();
+        await T.esperar(() => DATA.compras.length > antes); await T.dorme(300); return DATA.compras.slice().sort((a, b) => (+b.numero || 0) - (+a.numero || 0))[0];
+      },
+    };
+  });
+  const ini = await page.evaluate(async () => {
+    const out = [];
+    out.push((await T.comprar('lenha', 'f_v', 'p_lenha', 25.73, 65, { venc: addDias(hoje(), -3) })).total);
+    out.push((await T.comprar('lenha', 'f_v', 'p_lenha', 27.65, 65, { venc: addDias(hoje(), -2) })).total);
+    out.push((await T.comprar('lenha', 'f_e', 'p_lenha', 28.56, 80)).total);
+    out.push((await T.comprar('lenha', 'f_v', 'p_lenha', 27.53, 65)).total);
+    out.push((await T.comprar('lenha', 'f_p', 'p_lenha', 20, 60, { venc: addDias(hoje(), 5) })).total);
+    await T.sincronizado();
+    return out;
+  });
+  ini.push(await page.evaluate(async () => (await T.comprar('combustivel', 'f_posto', 'p_s10', 100, 6)).total));
+  ini.push(await page.evaluate(async () => (await T.comprar('combustivel', 'f_posto', 'p_s10', 50, 6)).total));
+  await page.evaluate(() => T.sincronizado());
+  const ir = async (h, ms = 1500) => { await page.evaluate((h) => { SV = 'lenha'; JBNAV.ir(h); }, h); await page.waitForTimeout(ms); };
+  const menu = () => page.evaluate(() => [...document.querySelectorAll('.cl-menu .cl-grupo')].map((g) => ({ g: g.querySelector('h4').textContent, r: [...g.querySelectorAll('a')].map((a) => a.getAttribute('href')) })));
+  const trocar = async () => { await page.evaluate(() => document.querySelector('.ls287-troca').click()); await page.waitForTimeout(2000); };
+  // uma entrega do mês passado ainda em aberto
+  await page.evaluate(async () => { const v = DATA.compras.find((c) => c.setor === 'lenha' && c.numero === 1); await gravar('compras', { ...v, data: mesMenos(mesAtual(), 1) + '-10' }, v); await T.sincronizado(); });
+  const antes = await page.evaluate(() => JSON.stringify(DATA.compras));
+  await ir('#/setor-lenha', 2000);
+  const simples = await menu();
+  ok(simples.map((g) => g.g).join() === 'Lançar,Consultar,Relatórios,Mais funções', 'menu em quatro grupos: ' + simples.map((g) => g.g).join(', '));
+  ok(simples.slice(0, 3).flatMap((g) => g.r).length <= 13, 'no máximo 13 funções na frente');
+  const ini2 = await page.evaluate(() => ({ b: [...document.querySelectorAll('.ls287-b a')].map((a) => a.textContent.trim()).join(), contas: !!document.querySelector('.ls287-topo .cpf175'), ult: /Últimas compras/.test(document.querySelector('.ls287-topo').textContent), fechado: !document.querySelector('.ls287-num').open, mais: document.querySelector('.ls287-num').textContent, larg: document.documentElement.scrollWidth <= innerWidth + 1, uma: [...document.querySelectorAll('.sv-corpo .hero .kpi .v')].filter((e) => e.offsetParent).every((e) => e.getClientRects().length && e.scrollWidth <= e.clientWidth + 1 && e.offsetHeight < 45) }));
+  ok(ini2.b === 'Chegou lenha,Queimou lenha,Pagar fornecedor,Levar para a fábrica', 'quatro botões no alto: ' + ini2.b);
+  ok(ini2.contas && ini2.ult && ini2.fechado, 'contas a pagar e últimas compras na frente; “Ver mais números” fechado');
+  ok(/Lenha a pagar/.test(ini2.mais) && /Consumo hoje/.test(ini2.mais) && /Últimos consumos/.test(ini2.mais) && /Pendências/.test(ini2.mais), 'os outros quadros continuam em “Ver mais números”');
+  ok(ini2.larg && ini2.uma, 'celular: valores numa linha só e sem rolagem lateral');
+  await ir('#/relvendas');
+  const rel = await page.evaluate(() => ({ p: [...document.querySelectorAll('.rel-itens>[data-rel]')].map((a) => a.dataset.rel).join(), n: document.querySelectorAll('.rel-itens [data-rel]').length, t: RELS_V.filter((r) => pode(r.m) && (!r.s || r.s({ ...UIRV, setor: 'lenha' }))).length + 1 }));
+  ok(rel.p === 'rc_lenha_saldo,rc_lenha_pag,rc_fornecedores,rc_local,rx_mov', 'cinco relatórios principais');
+  ok(rel.n === rel.t, 'todos os relatórios continuam na lista (' + rel.n + ')');
+  const falta = await page.evaluate(() => round2(DATA.compras.filter((v) => v.setor === 'lenha').reduce((s, v) => s + finVenda(v).saldo, 0)));
+  await page.evaluate(() => document.querySelector('[data-rel=rc_pagar]').click()); await page.waitForTimeout(900);
+  ok(await page.evaluate((f) => UIRV.rapido === 'tudo' && document.querySelector('#conteudo').textContent.replace(/\s/g, ' ').includes(fMoeda(f).replace(/\s/g, ' ')), falta), 'Contas a pagar traz a entrega do mês passado: o total é tudo o que falta pagar');
+  await page.evaluate(() => document.querySelector('[data-rel=rc_compras]').click()); await page.waitForTimeout(900);
+  ok(await page.evaluate(() => UIRV.rapido === 'mes'), 'os outros relatórios continuam em “Este mês”');
+  await ir('#/setor-lenha', 2000); await trocar();
+  const completa = await menu();
+  ok(completa.length === 7 && !(await page.evaluate(() => document.querySelector('.ls287-b,.ls287-num'))), 'voltar à tela completa: menu e início como antes');
+  const S = new Set(simples.flatMap((g) => g.r)), C = new Set(completa.flatMap((g) => g.r));
+  ok(S.size === C.size && [...C].every((r) => S.has(r)), 'nenhuma função some da tela simples (' + C.size + ')');
+  await trocar();
+  ok((await menu()).length === 4, 'e de novo à tela simples');
+  await page.evaluate(() => { APP.papel = 'gerente'; APP.isOwner = false; }); await ir('#/compras', 900); await ir('#/setor-lenha', 2000);
+  ok(await page.evaluate(() => !document.querySelector('.ls287-troca')), 'só o administrador troca');
+  ok(await page.evaluate((a) => JSON.stringify(DATA.compras) === a, antes), 'nenhuma compra mudou');
+  await page.evaluate(() => { SV = 'combustivel'; JBNAV.ir('#/setor-combustivel'); }); await page.waitForTimeout(1500);
+  ok(await page.evaluate(() => !document.querySelector('.ls287,.ls287-mais')), 'Combustível sem mudança');
+  ok(!erros.length, 'sem erro de JavaScript ' + erros.join('; '));
+} finally { await browser.close(); http.close(); }
+console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo.'); process.exit(falhas ? 1 : 0);
