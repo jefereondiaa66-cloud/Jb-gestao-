@@ -177,3 +177,12 @@ só medindo nele (aba Implantação › "Desempenho neste aparelho").
 - Cada tentativa de preparo tem prazo; a tela mostra o andamento e, se nada abrir, avisa.
 - Rosto não achado na olhada comum: clareia a imagem e procura em outros tamanhos. Os limites que dizem de quem é o rosto não mudaram.
 - Teste: `node scripts/testar-ponto-iphone.mjs` (Chromium imitando iPhone sem placa de vídeo; não é um iPhone de verdade).
+
+## V279 (21/12/2026): marcação sem internet
+
+- Toda marcação é guardada no aparelho (`localStorage`, chave `jb-ponto-fila:`) antes de ser enviada e só sai quando o banco confirma. A foto pequena vai junto.
+- Envio automático a cada 15 s, quando a internet volta e quando a página abre. Reenviar o mesmo registro não duplica (gatilho `seg.ponto_proteger`).
+- Outro aparelho já tinha a mesma marcação: a segunda entra separada (`rep`), pendente de conferência, sem mudar o dia.
+- Relógio do aparelho diferente do servidor por mais de 2 minutos: evento `relogio`, pendente de conferência.
+- A página precisa já estar aberta: sem internet não dá para abrir nem entrar. Sessão vencida (2 h sem contato com o servidor, 12 h no total): envia depois do novo login.
+- Teste: `node scripts/testar-ponto-sem-internet.mjs`.

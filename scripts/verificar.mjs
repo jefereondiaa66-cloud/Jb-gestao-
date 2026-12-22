@@ -195,7 +195,7 @@ teste('programa', 'ponto facial (V126/V127): reconhecimento com versão fixa, ca
   const pz = /<script id="ponto-facial-v126">([\s\S]*?)<\/script>/.exec(app)[1];
   assert.ok(!/toDataURL/.test(pz), 'o ponto facial não guarda imagem dentro do banco');
   assert.equal(pz.split('assets.upload(').length - 1, 1, 'a única foto enviada é a da marcação (guardarFoto); o cadastro facial continua sem foto');
-  assert.match(pz, /if\(querFoto\(\)\)guardarFoto\(m,/, 'a foto só é guardada depois que a marcação foi gravada (a marcação nunca espera pela foto)');
+  assert.match(pz, /try\{await gravar\(COL_M,m,null\)\}[\s\S]*tirarDaFila\(m\.id\);[\s\S]*if\(pf&&querFoto\(\)\)guardarFoto\(m,pf\)/, 'a foto só é guardada depois que a marcação foi gravada (a marcação nunca espera pela foto)');
   assert.match(pz, /\['pontos','Pontos do funcionário','pessoas'\]/, 'a gestão do ponto tem a aba "Pontos do funcionário"');
   assert.match(pz, /foto:true\}/, 'a foto da marcação vem ligada e pode ser desligada em Configurações');
   assert.match(pz, /CONFIRMAR MARCAÇÃO/, 'a marcação só é gravada com o toque em CONFIRMAR MARCAÇÃO');
@@ -211,13 +211,20 @@ teste('programa', 'ponto facial (V126/V127): reconhecimento com versão fixa, ca
     assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261115200000_seg_ponto_marcacoes.down.sql')), 'a migração do ponto precisa do arquivo de reversão');
   }
 });
+teste('programa', 'ponto facial (V279): sem internet a marcação fica guardada no aparelho e só sai de lá quando o banco confirma', () => {
+  const app = ler('app/jb-gestao.html');
+  const pz = /<script id="ponto-facial-v126">([\s\S]*?)<\/script>/.exec(app)[1];
+  assert.ok(pz.indexOf('const it=porNaFila(m,pf)') > 0 && pz.indexOf('const it=porNaFila(m,pf)') < pz.indexOf('await comPrazo(enviarItem(it||'), 'guarda no aparelho antes de enviar');
+  assert.ok(pz.includes('if(localStorage.getItem(ch)===t)return true'), 'só diz que guardou depois de conferir que guardou');
+  assert.ok(pz.includes("titulo:'Ponto guardado. Falta enviar.'"), 'a tela não diz "registrado" sem o banco confirmar');
+});
 teste('programa', 'ponto facial (V163): os MEI (prestadores de serviços) também batem o ponto facial, sem jornada e fora do Diário do DP', () => {
   const app = ler('app/jb-gestao.html');
   const pz = /<script id="ponto-facial-v126">([\s\S]*?)<\/script>/.exec(app)[1];
   assert.ok(pz.includes('const prest=f=>!!f&&ehPrestador(f.tipoContratacao);'), 'quem é prestador de serviços');
   assert.ok(pz.includes("const ativos=()=>DATA.funcionarios.filter(f=>f.situacao!=='Desligado');"), 'prestador ativo entra no reconhecimento, nas listas e no cadastro facial');
   assert.ok(!/ehPrestador\(f\.tipoContratacao\)\)(return\{ok:false|\{toast)/.test(pz) && !pz.includes("&&!ehPrestador(f.tipoContratacao)&&podeGerir()"), 'marcar, cadastrar o rosto e o atalho da ficha não recusam mais o prestador');
-  assert.ok(pz.includes('if(prest(F(fid)))return false;') && pz.includes('if(lancaDiario()&&!prest(F(fid)))') && pz.includes('if(anulada(m)||prest(F(m.funcionarioId)))continue;'),
+  assert.ok(pz.includes('if(prest(F(fid)))return false;') && pz.includes('if(lancaDiario()&&!prest(F(fid)))') && pz.includes('if(lancaDiario()&&!prest(F(m.funcionarioId))&&') && pz.includes('if(anulada(m)||prest(F(m.funcionarioId))||'),
     'a marcação do prestador nunca vai para o Diário do DP (espelho, horas extras e folha são dos empregados)');
   assert.ok(pz.includes('esp=p?null:esperadoDia(f,data)') && pz.includes('if(c&&p)c={...c,esperado:0,atraso:0,antecipada:0,extra:0,noturno:0};'), 'prestador sem jornada prevista, atraso, hora além da jornada nem ausência');
   assert.ok(pz.includes("Assinatura do(a) ${p?'prestador(a) de serviços':'trabalhador(a)'}: ") && pz.includes("[p?'Contratante':'Empregador',"), 'termo de ciência e comprovante com o texto do prestador');

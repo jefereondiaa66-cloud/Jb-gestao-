@@ -46968,7 +46968,7 @@ img.pg-ft-x{opacity:.15}
 .pz-k .pz-baixo{bottom:var(--pk-rod);gap:10px;padding-bottom:12px}
 .pz-k .pz-status b{font-size:26px;letter-spacing:-.01em}
 .pz-k .pz-status span{font-size:15.5px}
-.pz-k .pk-off{display:block;max-width:560px;padding:10px 14px;border-radius:12px;background:rgba(229,72,77,.18);border:1px solid rgba(229,72,77,.65);font:600 14px/1.35 Inter,system-ui,sans-serif;text-align:center}
+.pz-k .pk-off{display:block;max-width:560px;padding:10px 14px;border-radius:12px;background:rgba(242,179,61,.16);border:1px solid rgba(242,179,61,.6);font:600 14px/1.35 Inter,system-ui,sans-serif;text-align:center}
 .pz-k .pz-manual{border-color:rgba(255,255,255,.22);background:rgba(6,22,27,.62)}
 .pz-k .pz-manual.pz-forte{border-color:var(--pk-claro);background:var(--pk-claro);color:#06161b}
 .pz-k .pk-rodape{display:flex;align-items:center;justify-content:center;gap:18px;position:absolute;left:0;right:0;bottom:0;height:var(--pk-rod);padding:0 14px env(safe-area-inset-bottom,0px);box-sizing:border-box;border-top:1px solid rgba(255,255,255,.08);background:rgba(6,22,27,.86);font:500 12px/1 Inter,system-ui,sans-serif;color:rgba(255,255,255,.74);white-space:nowrap;z-index:1}
@@ -47161,25 +47161,27 @@ const limite=()=>cfgP().rigor==='alto'?.44:.48;
 const confianca=d=>Math.max(0,Math.min(100,Math.round((1-d/.6)*100)));   // só para mostrar: 0,6 ou mais = 0%
 
 /* ---------- relógio: a hora do servidor do site corrige o relógio do aparelho ---------- */
-const REL={dif:0,medida:null,quando:0};
+const REL={dif:0,medida:null,quando:0,em:0};
 async function medirRelogio(){
  if(!window.JB_NUVEM||Date.now()-REL.quando<60000)return;
  REL.quando=Date.now();
  try{const t0=Date.now();const r=await fetch('versao.json?relogio='+t0,{cache:'no-store'});const t1=Date.now();
-  const s=Date.parse(r.headers.get('date')||'');if(!Number.isFinite(s)||t1-t0>15000)return;
-  const d=s+500-(t0+t1)/2;REL.medida=d;REL.dif=Math.abs(d)>60000?d:0}catch(e){}
+  const s=Date.parse(r.headers.get('date')||'');if(!Number.isFinite(s)||t1-t0>15000)return true;
+  const d=s+500-(t0+t1)/2;REL.medida=d;REL.em=t1;REL.dif=Math.abs(d)>60000?d:0;return true}catch(e){return false}
 }
 const agora=()=>new Date(Date.now()+REL.dif);
 
 /* ---------- as marcações do dia ---------- */
-let IX=null;
+let IX=null,FILA=new Map(),FILA_V=0;   // FILA: marcações guardadas neste aparelho (V279)
 function ix(){
- const b=DATA[COL_M],e=DATA[COL_E],di=DATA.diario;if(IX&&IX.b===b&&IX.e===e&&IX.di===di)return IX;
- const anul=new Map(),conf=new Map(),fotos=new Map();for(const x of e){if(x.tipo==='tratamento'&&x.marcacaoId)(x.acao==='anulada'?anul:conf).set(x.marcacaoId,x);else if(x.tipo==='foto'&&x.marcacaoId&&x.foto&&x.foto.id)fotos.set(x.marcacaoId,x.foto.id)}
- const dia=new Map();for(const m of b){const k=m.funcionarioId+'|'+m.data;let a=dia.get(k);if(!a)dia.set(k,a=[]);a.push(m)}
+ const b=DATA[COL_M],e=DATA[COL_E],di=DATA.diario;if(IX&&IX.b===b&&IX.e===e&&IX.di===di&&IX.fv===FILA_V)return IX;
+ const anul=new Map(),conf=new Map(),fotos=new Map(),susp=new Set();for(const x of e){if(x.tipo==='relogio'&&x.marcacaoId)susp.add(x.marcacaoId);else if(x.tipo==='tratamento'&&x.marcacaoId)(x.acao==='anulada'?anul:conf).set(x.marcacaoId,x);else if(x.tipo==='foto'&&x.marcacaoId&&x.foto&&x.foto.id)fotos.set(x.marcacaoId,x.foto.id)}
+ const dia=new Map(),tem=FILA.size?new Set(b.map(m=>m.id)):null;
+ /* V279: as marcações guardadas neste aparelho (ainda não enviadas) contam para a próxima sugestão e para não repetir */
+ for(const m of FILA.size?b.concat([...FILA.values()].map(i=>i.m).filter(m=>!tem.has(m.id))):b){const k=m.funcionarioId+'|'+m.data;let a=dia.get(k);if(!a)dia.set(k,a=[]);a.push(m)}
  dia.forEach(a=>a.sort((x,y)=>String(x.em).localeCompare(String(y.em))));
  const reg=new Map();for(const r of di){if(!TIPOS_PRESENCA.includes(r.tipo))continue;const k=r.funcionarioId+'|'+r.data,a=reg.get(k);if(!a||(!(a.entrada||a.saida)&&(r.entrada||r.saida)))reg.set(k,r)}
- return IX={b,e,di,anul,conf,fotos,dia,reg};
+ return IX={b,e,di,fv:FILA_V,anul,conf,fotos,susp,dia,reg};
 }
 const marcsDia=(fid,data)=>ix().dia.get(fid+'|'+data)||[];
 const regDiario=(fid,data)=>ix().reg.get(fid+'|'+data)||null;
@@ -47204,13 +47206,17 @@ async function guardarFoto(m,pf){
  }catch(e){console.warn('ponto: foto da marcação não guardada',e&&e.code)}
 }
 /* pendente de tratamento: registro manual (sem reconhecimento) que o DP ainda não conferiu nem anulou */
-const pendente=m=>m.origem==='manual'&&!anulada(m)&&!conferida(m);
+const relogioSuspeito=m=>ix().susp.has(m.id);
+const pendente=m=>(m.origem==='manual'||!!m.rep||relogioSuspeito(m))&&!anulada(m)&&!conferida(m);
+const motivoPend=m=>m.rep?'Outro aparelho já tinha registrado essa mesma marcação':relogioSuspeito(m)?'Feita sem internet e com o relógio do aparelho diferente do servidor':'Registro sem reconhecimento';
+/* feita sem internet (ou com a conexão caindo): chegou ao servidor mais de 3 minutos depois do toque */
+const semNet=m=>!!m.semNet||(!!m.srv&&Date.parse(m.srv)-Date.parse(m.em)>180000);
 /* a situação do dia de uma pessoa: o registro tratado do Diário (quando o ponto lança lá) e, no que faltar,
    as marcações originais. Marcação anulada não conta; marcação que o DP apagou do Diário depois de lançada também não. */
 function estadoDia(fid,data){
  const r=lancaDiario()?regDiario(fid,data):null,ms=marcsDia(fid,data),st={funcionarioId:fid,data,reg:r,ms,em:{},m:{}};
  for(const k of ORDEM){let v=(r&&r[k])||'',m=null;
-  for(const x of ms){if(x.k!==k||anulada(x))continue;if(r&&r.pontoIds&&r.pontoIds[k]===x.id&&!r[k])continue;m=x}
+  for(const x of ms){if(x.k!==k||anulada(x)||(x.rep&&!conferida(x)))continue;if(r&&r.pontoIds&&r.pontoIds[k]===x.id&&!r[k])continue;m=x}
   if(!v&&m)v=m.hora;st[k]=v;
   if(m&&m.hora===v){st.m[k]=m;const t=Date.parse(m.em);if(Number.isFinite(t))st.em[k]=t}}
  st.n=ORDEM.filter(k=>st[k]).length;return st;
@@ -47288,17 +47294,103 @@ function evento(tipo,dados){
 }
 /* a marcação original: entra uma vez e não muda mais. O código é fixo por pessoa, dia e tipo: dois toques
    ou dois aparelhos ao mesmo tempo viram o mesmo registro, e o banco recusa o segundo. */
-async function registrarMarcacao(fid,k,c,ag,extra){
+function montarMarcacao(fid,k,c,ag,extra){
  const uid=APP.uid||'local',ex=extra||{},n=marcsDia(fid,c.data).filter(x=>x.k===k).length;
  const m={id:'pm'+c.data.replace(/-/g,'')+idLimpo(fid)+'-'+k+(n?'-'+(n+1):''),funcionarioId:fid,setor:setorF(fid),data:c.data,k,hora:hhmm(ag),em:ag.toISOString(),
   origem:ex.origem||'facial',fase:cfgP().fase,por:uid,camera:CAM.lado==='user'?'frente':'traseira',conf:ex.conf||null,vivo:ex.vivo||null,motivo:ex.motivo||null,
   relogioCorrigidoSeg:REL.dif?Math.round(REL.dif/1000):null,modelo:FONTE.versao};
+ if(ex.semNet)m.semNet=true;
+ return m;
+}
+async function registrarMarcacao(fid,k,c,ag,extra){
+ const m=montarMarcacao(fid,k,c,ag,extra);
  await gravar(COL_M,m,null);
  ULT.set(fid,ag.getTime());
  let noDiario=null;
  if(lancaDiario()&&!prest(F(fid))){try{noDiario=await lancarNoDiario(fid,c.data,[m],true)}catch(e){noDiario=false;console.warn('ponto: marcação gravada, mas o Diário não recebeu',e&&e.code)}}
  return{...m,noDiario};
 }
+/* ---------- V279 (21/12/2026) · marcação sem internet ----------
+   Toda marcação é guardada neste aparelho ANTES de ser enviada e só sai daqui quando o banco confirma. Sem internet ela
+   fica guardada, com a hora do toque, e vai sozinha quando a conexão volta. Reenviar não duplica: o código da marcação é
+   fixo e o conteúdo enviado é sempre o mesmo (o banco aceita o igual e recusa o diferente). */
+const CH_FILA='jb-ponto-fila:',PAGINA=Math.random().toString(36).slice(2);
+const VOANDO=new Map();let NET_RUIM=false,ENVIANDO=false;
+function gravarFila(it){
+ const ch=CH_FILA+it.m.id,{enviado,...x}=it;
+ for(const y of it.foto?[x,{...x,foto:null}]:[x]){try{const t=JSON.stringify(y);localStorage.setItem(ch,t);if(localStorage.getItem(ch)===t)return true}catch(e){}}
+ return false;
+}
+function lerFila(){
+ const n=new Map();try{for(let i=0;i<localStorage.length;i++){const ch=localStorage.key(i);if(!ch||!ch.startsWith(CH_FILA))continue;
+  try{const it=JSON.parse(localStorage.getItem(ch));if(it&&it.m&&it.m.id)n.set(it.m.id,FILA.get(it.m.id)||it)}catch(e){}}}catch(e){return}
+ FILA=n;FILA_V++;
+}
+function tirarDaFila(id){try{localStorage.removeItem(CH_FILA+id)}catch(e){}if(FILA.delete(id))FILA_V++}
+const paraTexto=b=>new Promise((ok,no)=>{const l=new FileReader();l.onload=()=>ok(l.result);l.onerror=()=>no(l.error);l.readAsDataURL(b)});
+const paraFoto=t=>{const s=atob(String(t).split(',')[1]||''),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Blob([u],{type:'image/jpeg'})};
+/* devolve o item guardado, ou null se o aparelho não deixou guardar (aí a tela não pode dizer que guardou) */
+function porNaFila(m,pf){
+ const it={m,dev:Date.now(),mono:performance.now(),pg:PAGINA,foto:null};
+ if(!gravarFila(it))return null;
+ FILA.set(m.id,it);FILA_V++;
+ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+ if(pf)it.enviado={foto:Promise.resolve(pf).then(async b=>{if(b&&FILA.get(m.id)===it){it.foto=await paraTexto(b);if(FILA.get(m.id)===it)gravarFila(it)}return b}).catch(()=>null)};
+ return it;
+}
+function enviarItem(it,suspeito){
+ const m=it.m;if(VOANDO.has(m.id))return VOANDO.get(m.id);
+ const q=(async()=>{
+  try{await gravar(COL_M,m,null)}
+  catch(e){if(!(e&&e.code==='JB409'))throw e;
+   /* outro aparelho pode ter criado o arquivo do mês neste instante: tenta juntar nele. Recusou de novo: já existe outra igual */
+   await APP.db.doc(COL_M+'/'+chaveBucket(COL_M,m)).update({items:{[m.id]:limpa(m)}})}
+  if(suspeito)await gravar(COL_E,{id:'rl'+m.id,ts:m.em,uid:m.por,tipo:'relogio',fase:m.fase,marcacaoId:m.id,funcionarioId:m.funcionarioId,data:m.data},null);
+  ULT.set(m.funcionarioId,Math.max(ULT.get(m.funcionarioId)||0,Date.parse(m.em)));
+  const pf=it.enviado&&it.enviado.foto||(it.foto?Promise.resolve().then(()=>paraFoto(it.foto)):null);
+  tirarDaFila(m.id);
+  let noDiario=null;
+  if(lancaDiario()&&!prest(F(m.funcionarioId))&&!suspeito&&!m.rep){try{noDiario=await lancarNoDiario(m.funcionarioId,m.data,[m],true)}catch(e){noDiario=false;console.warn('ponto: marcação gravada, mas o Diário não recebeu',e&&e.code)}}
+  if(pf&&querFoto())guardarFoto(m,pf);
+  return{...m,noDiario};
+ })().finally(()=>VOANDO.delete(m.id));
+ VOANDO.set(m.id,q);q.catch(()=>{});return q;
+}
+const RECUSAS=['JB409','permission_denied','not_granted','invalid_argument','transform_error'];
+async function enviarFila(){
+ if(ENVIANDO||!FILA.size||!APP.carregado||!APP.db||navigator.onLine===false||!pode(ROTA,'e'))return;
+ ENVIANDO=true;const antes=FILA.size;
+ try{
+  /* antes de enviar, confere a internet e a hora do servidor */
+  const t0=Date.now();REL.quando=0;
+  if(window.JB_NUVEM&&!await comPrazo(medirRelogio(),8000).catch(()=>false)){NET_RUIM=true;return}
+  const mediu=REL.em>=t0;
+  for(const it of [...FILA.values()].sort((a,b)=>String(a.m.em).localeCompare(String(b.m.em)))){
+   if(VOANDO.has(it.m.id))continue;
+   /* o relógio do aparelho mudou enquanto estava sem internet? A marcação vale, mas vai para a conferência */
+   const susp=(mediu&&Math.abs(it.dev+REL.medida-Date.parse(it.m.em))>120000)||(it.pg===PAGINA&&(performance.now()-it.mono)-(Date.now()-it.dev)>120000);
+   try{await comPrazo(enviarItem(it,susp),30000);NET_RUIM=false}
+   catch(e){const c=e&&e.code;console.warn('ponto: marcação guardada ainda não enviada',c);
+    if(c==='JB409'){
+     /* o banco já tem outra marcação desse tipo, feita em outro aparelho: a desta pessoa não se perde, vai separada para a conferência */
+     const n={...it,m:{...it.m,id:it.m.id+'-r'+Math.random().toString(36).slice(2,7),rep:true},erro:null};delete n.enviado;
+     if(!it.m.rep&&gravarFila(n)){FILA.set(n.m.id,n);tirarDaFila(it.m.id);setTimeout(enviarFila,500)}
+     continue}
+    if(RECUSAS.includes(c)){it.erro=c;continue}
+    if(c!=='revoked')NET_RUIM=true;break}
+  }
+  if(!FILA.size)NET_RUIM=false;
+ }finally{ENVIANDO=false;pintarTerminal();
+  if(antes!==FILA.size){try{if(K.vivo&&!FILA.size&&!K.painel&&!K.pronto&&seg()>K.ate){status('Marcações enviadas',antes===1?'A marcação guardada já está no sistema.':'As '+antes+' marcações guardadas já estão no sistema.');K.msgAte=seg()+4000}
+   if(lerRota().mod===ROTA_G)renderTela()}catch(e){}}}
+}
+const textoFila=()=>FILA.size===1?'1 marcação guardada neste aparelho':FILA.size+' marcações guardadas neste aparelho';
+lerFila();
+setInterval(enviarFila,15000);setTimeout(enviarFila,4000);
+window.addEventListener('online',()=>{NET_RUIM=false;setTimeout(enviarFila,1500)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(enviarFila,800)});
+window.addEventListener('storage',e=>{if(!e.key||e.key.startsWith(CH_FILA))lerFila()});
+
 /* leva para o Diário do DP as marcações do dia que ainda não foram lançadas lá. Só preenche campo vazio:
    o que o DP já escreveu ou corrigiu fica como está. Pode ser chamada de novo sem duplicar nada. */
 async function lancarNoDiario(fid,data,extras,soEstas){
@@ -47306,7 +47398,7 @@ async function lancarNoDiario(fid,data,extras,soEstas){
  if(prest(F(fid)))return false;
  /* soEstas: na confirmação entra só a marcação que acabou de ser feita; as antigas do dia que estiverem fora do
     Diário (falha de rede, registro apagado pelo DP) ficam para o "Lançar agora" da gestão, que mostra antes o que vai entrar */
- const ja=marcsDia(fid,data),ms=(soEstas?(extras||[]):ja.concat((extras||[]).filter(x=>!ja.some(y=>y.id===x.id)))).filter(m=>!anulada(m));
+ const ja=marcsDia(fid,data).filter(x=>!FILA.has(x.id)&&!((x.rep||relogioSuspeito(x))&&!conferida(x))),ms=(soEstas?(extras||[]):ja.concat((extras||[]).filter(x=>!ja.some(y=>y.id===x.id)))).filter(m=>!anulada(m));
  const ant=regDiario(fid,data),uid=APP.uid||'local',em=new Date().toISOString(),campos={},ids={};
  for(const k of ORDEM){const m=ms.filter(x=>x.k===k).pop();if(!m)continue;
   if(ant&&ant.pontoIds&&ant.pontoIds[k]===m.id)continue;
@@ -47325,7 +47417,7 @@ async function lancarNoDiario(fid,data,extras,soEstas){
 /* marcações válidas que ainda não estão no Diário (só quando o ponto lança lá) */
 function foraDoDiario(){
  if(!lancaDiario())return[];const out=[],visto=new Set();
- for(const m of DATA[COL_M]){if(anulada(m)||prest(F(m.funcionarioId)))continue;const r=regDiario(m.funcionarioId,m.data);if(r&&r.pontoIds&&Object.values(r.pontoIds).includes(m.id))continue;
+ for(const m of DATA[COL_M]){if(anulada(m)||prest(F(m.funcionarioId))||((m.rep||relogioSuspeito(m))&&!conferida(m)))continue;const r=regDiario(m.funcionarioId,m.data);if(r&&r.pontoIds&&Object.values(r.pontoIds).includes(m.id))continue;
   if(m.fase!=='oficial'&&!cfgP().lancarDiario)continue;
   const ult=marcsDia(m.funcionarioId,m.data).filter(x=>x.k===m.k&&!anulada(x)).pop();if(ult!==m)continue;
   const k=m.funcionarioId+'|'+m.data;if(!visto.has(k)){visto.add(k);out.push({fid:m.funcionarioId,data:m.data})}}
@@ -47767,14 +47859,14 @@ function status(t,sub,aro,fase){const a=el('#pzSt'),b=el('#pzSub');if(a&&a.textC
 /* V273 · o que o terminal mostra no alto e no rodapé: pronto, lendo, registrando, câmera e internet. Só informação
    de operação: nada de dado administrativo na tela pública. */
 const TERMINAL=(()=>{try{let t=localStorage.getItem('jb-ponto-terminal');if(!/^T-[A-Z0-9]{4}$/.test(t||'')){const L='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';t='T-';for(let i=0;i<4;i++)t+=L[Math.floor(Math.random()*L.length)];localStorage.setItem('jb-ponto-terminal',t)}return t}catch(e){return 'T-0000'}})();
-const comInternet=()=>navigator.onLine!==false;
+const comInternet=()=>navigator.onLine!==false&&!NET_RUIM;
 function pintarTerminal(){
  if(!K.v)return;const fase=K.v.dataset.fase||'espera',cam=camViva(),net=comInternet();
- const p=el('#pkTerm');if(p){const [t,c]=!net?['Sem internet','erro']:K.ocupado?['Registrando','lendo']:fase==='cam'?['Câmera indisponível','erro']:!cam?['Abrindo a câmera','lendo']:fase==='espera'?['Pronto','ok']:fase==='ok'?['Ponto registrado','ok']:fase==='aviso'||fase==='erro'?['Atenção','aviso']:['Lendo','lendo'];
+ const p=el('#pkTerm');if(p){const [t,c]=!net&&!K.ocupado?['Sem internet · pode marcar','aviso']:K.ocupado?['Registrando','lendo']:fase==='cam'?['Câmera indisponível','erro']:!cam?['Abrindo a câmera','lendo']:fase==='espera'?['Pronto','ok']:fase==='ok'?['Ponto registrado','ok']:fase==='aviso'||fase==='erro'?['Atenção','aviso']:['Lendo','lendo'];
   const tx=p.querySelector('b');if(tx&&tx.textContent!==t)tx.textContent=t;p.dataset.s=c}
  const a=el('#pkCamS');if(a){const t=cam?'Câmera ligada':fase==='cam'?'Câmera indisponível':'Câmera abrindo';const tx=a.querySelector('b');if(tx.textContent!==t)tx.textContent=t;a.dataset.s=cam?'ok':fase==='cam'?'erro':'lendo'}
  const n=el('#pkNet');if(n){const t=net?'Conectado':'Sem internet';const tx=n.querySelector('b');if(tx.textContent!==t)tx.textContent=t;n.dataset.s=net?'ok':'erro'}
- const o=el('#pkOff');if(o)o.hidden=net;
+ const o=el('#pkOff');if(o){const n2=FILA.size,t=!net?'Sem internet: pode marcar normalmente. O ponto fica guardado e é enviado quando a conexão voltar.'+(n2?' '+textoFila()+'.':''):n2&&!K.ocupado?textoFila()+'. Enviando…':'';if(o.textContent!==t)o.textContent=t;o.hidden=!t}
 }
 window.addEventListener('online',()=>{pintarTerminal()});window.addEventListener('offline',()=>{pintarTerminal()});
 function destacar(sim){const b=el('#pzManual');if(b)b.classList.toggle('pz-forte',!!sim)}
@@ -47785,9 +47877,9 @@ function caixaNaTela(cx){
  b.style.left=x+'px';b.style.top=y+'px';b.style.width=w+'px';b.style.height=h+'px';b.hidden=false;
 }
 /* resultado por cima da câmera. ms = some sozinho; sem ms, fica até tocar num botão */
-function painel(tipo,{titulo,nome,hora,msg,botoes},ms){
+function painel(tipo,{titulo,nome,hora,msg,botoes,selo},ms){
  const p=el('#pzRes');if(!p)return;p.className='pz-res'+(tipo==='ok'?'':' pz-'+tipo);
- p.innerHTML=`<div class="pz-sinal">${tipo==='ok'?CHECK:tipo==='erro'?XIS:EXCL}</div><span class="pk pk-selo">${tipo==='ok'?'Confirmado':tipo==='erro'?'Não confirmado':'Atenção'}</span><div class="pz-rt" role="alert">${esc(titulo)}</div>${nome?`<div class="pz-rn">${esc(nome)}</div>`:''}${hora?`<div class="pz-rh">${esc(hora)}</div>`:''}
+ p.innerHTML=`<div class="pz-sinal">${tipo==='ok'?CHECK:tipo==='erro'?XIS:EXCL}</div><span class="pk pk-selo">${selo?esc(selo):tipo==='ok'?'Confirmado':tipo==='erro'?'Não confirmado':'Atenção'}</span><div class="pz-rt" role="alert">${esc(titulo)}</div>${nome?`<div class="pz-rn">${esc(nome)}</div>`:''}${hora?`<div class="pz-rh">${esc(hora)}</div>`:''}
   ${(Array.isArray(msg)?msg:[msg]).filter(Boolean).map(m=>`<div class="pz-rm">${esc(m)}</div>`).join('')}
   ${botoes&&botoes.length?`<div class="pz-rb">${botoes.map((b,i)=>`<button type="button" data-b="${i}"${i?' class="pz-b2"':''}>${esc(b[0])}</button>`).join('')}</div>`:''}`;
  p.hidden=false;K.fixo=!ms;K.ate=ms?seg()+ms:Infinity;K.botoes=botoes||null;caixaNaTela(null);K.v.dataset.fase=tipo==='erro'&&/câmera/i.test(titulo)?'cam':tipo;pintarTerminal();
@@ -47820,7 +47912,7 @@ function abrirQuiosque(modo,deNovo){
    <div class="pz-tb"><button type="button" class="pz-ib" id="pzCam" aria-label="Alternar entre a câmera traseira e a da frente" title="Alternar câmera">${SETAS}<span class="pz-vc-cam"></span></button><button type="button" class="pz-ib" id="pzMenu" aria-label="Menu" title="Menu">${ICO_MENU}</button></div></header>
   <div class="pk pk-term" id="pkTerm" role="status" data-s="lendo"><i></i><b>Abrindo a câmera</b></div>
   <div class="pz-fase" id="pzFase" hidden></div>
-  <div class="pz-baixo"><div class="pk pk-off" id="pkOff" role="alert" hidden>Sem internet: a marcação não será confirmada agora. Procure a responsável pelo ponto.</div><div class="pz-status" aria-live="polite"><b id="pzSt">Abrindo a câmera…</b><span id="pzSub"></span></div>
+  <div class="pz-baixo"><div class="pk pk-off" id="pkOff" role="alert" hidden></div><div class="pz-status" aria-live="polite"><b id="pzSt">Abrindo a câmera…</b><span id="pzSub"></span></div>
    <section class="pz-card" id="pzCard" hidden></section>
    <button type="button" class="pz-manual" id="pzManual">Registrar sem reconhecimento</button></div>
   <footer class="pk pk-rodape"><span id="pkCamS" data-s="lendo"><i></i><b>Câmera abrindo</b></span><span id="pkNet" data-s="ok"><i></i><b>Conectado</b></span><span class="pk-tid">Terminal ${esc(TERMINAL)}</span></footer>
@@ -47906,10 +47998,19 @@ async function confirmarMarcacao(){
   const c=conferir(p.fid,ag);
   if(!c.ok){esconderCard();som('aviso');avisoMarc(f,c);return}
   const quer=p.op[p.ki],esc0=c.escolhas.find(x=>x.k===quer.k&&x.data===quer.data)||c.escolhas[0],k=esc0.k;
-  id='pm'+esc0.data.replace(/-/g,'')+idLimpo(p.fid)+'-'+k;
-  const m=await comPrazo(registrarMarcacao(p.fid,k,{data:esc0.data},ag,{origem:p.manual?'manual':'facial',motivo:p.manual?p.manual.motivo:null,vivo:p.vivo,
-   conf:p.manual?null:{d:arred(p.d),segundo:arred(p.segundo),pct:confianca(p.d)}}),20000);
-  if(querFoto())guardarFoto(m,p.foto||(camViva()?fotografar(el('video'),null):null));
+    const semRede=!comInternet(),pf=querFoto()?(p.foto||(camViva()?fotografar(el('video'),null):null)):null;
+  const m=montarMarcacao(p.fid,k,{data:esc0.data},ag,{origem:p.manual?'manual':'facial',motivo:p.manual?p.manual.motivo:null,vivo:p.vivo,semNet:semRede,
+   conf:p.manual?null:{d:arred(p.d),segundo:arred(p.segundo),pct:confianca(p.d)}});
+  id=m.id;
+  const it=porNaFila(m,pf);let guardada=false;
+  if(semRede){if(!it){const e=new Error('sem espaço');e.code='unavailable';throw e}guardada=true;setTimeout(enviarFila,300)}
+  else{try{await comPrazo(enviarItem(it||{m,enviado:pf?{foto:Promise.resolve(pf)}:null}),10000)}
+   catch(e){if(!it)throw e;if(RECUSAS.includes(e&&e.code)){tirarDaFila(m.id);throw e}
+    console.warn('ponto: sem resposta do servidor; a marcação ficou guardada',e&&e.code);guardada=true;NET_RUIM=true}}
+  if(guardada&&FILA.has(m.id)){
+   K.ultimo.set(p.fid,seg());K.avisado.set(p.fid,seg());esconderCard();som(true);
+   painel('aviso',{selo:'Guardado neste aparelho',titulo:'Ponto guardado. Falta enviar.',nome:f.nome+' · '+NOME_K(m.k),hora:m.hora,
+    msg:['Está sem internet. O envio é automático quando a conexão voltar. Não precisa marcar de novo.',p.manual?'Registro sem reconhecimento: a responsável vai conferir.':'',oficial()?'':'Fase de testes: registro de acompanhamento.']},4000);return}
   K.ultimo.set(p.fid,seg());K.avisado.set(p.fid,seg());esconderCard();som(true);
   painel('ok',{titulo:'Ponto registrado com sucesso',nome:f.nome+' · '+NOME_K(m.k),hora:m.hora,
    msg:[m.data!==isoDe(agora())?'Da jornada que começou em '+fData(m.data)+'.':'',p.manual?'Registro sem reconhecimento: a responsável vai conferir.':'',oficial()?'':'Fase de testes: registro de acompanhamento.']},p.manual||m.data!==isoDe(agora())?3500:2200);   // V273: confirmação comum fica 2,2 s na tela (era 3,5 s) para a fila andar
@@ -48286,6 +48387,7 @@ const optFunc=(vazio)=>`<option value="">${esc(vazio)}</option>${funcsG().map(f=
 const pessoa=f=>`<span class="pg-pessoa">${avatarFunc(f)}<span><b>${esc(f.nome)}</b><small>${esc([f.matricula?'Matrícula '+f.matricula:'',f.setor,prest(f)?'Prestador de serviços':''].filter(Boolean).join(' · '))}</small></span></span>`;
 const hora=h=>h?`<span class="pg-hora">${esc(h)}</span>`:'<span class="pg-hora pg-vazia">—</span>';
 const tagRosto=d=>!d?tag('Sem cadastro','pe'):rostoAtivo(d)?tag('Cadastrado','ok'):tag('Desativado','at');
+const tagNet=m=>semNet(m)?' '+tag('sem internet','in'):'';
 const sitMarc=m=>anulada(m)?['Anulada','pe']:pendente(m)?['Pendente de tratamento','at']:conferida(m)?['Conferida','ok']:['Válida','ok'];
 const hms=iso=>{const d=new Date(iso);return Number.isFinite(d.getTime())?pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()):''};
 const diasEntre=(a,b)=>{const out=[];if(!/^\d{4}-\d{2}-\d{2}$/.test(a)||!/^\d{4}-\d{2}-\d{2}$/.test(b)||a>b)return out;const d=dt(a);for(let i=0;i<400;i++){const s=isoDe(d);if(s>b)break;out.push(s);d.setDate(d.getDate()+1)}return out};
@@ -48311,7 +48413,7 @@ function situacaoDia(st,f,ehHoje){
  if(!esperadoDia(f,st.data))return['Sem jornada neste dia',''];
  return ehHoje?['Ainda não marcou','']:['Sem marcação','pe'];
 }
-const cabG=(sub)=>`<div class="cab"><div><h1>Gestão do ponto</h1><p>${esc(sub)}</p></div><div class="acoes"><a class="btn pri" href="#/${ROTA}">${ic('camera')}Abrir o ponto facial</a>${pode('ponto')?`<a class="btn" href="#/ponto">${ic('relogio')}Espelho de ponto</a>`:''}</div></div>`;
+const cabG=(sub)=>`<div class="cab"><div><h1>Gestão do ponto</h1><p>${esc(sub)}</p></div><div class="acoes"><a class="btn pri" href="#/${ROTA}">${ic('camera')}Abrir o ponto facial</a>${pode('ponto')?`<a class="btn" href="#/ponto">${ic('relogio')}Espelho de ponto</a>`:''}${FILA.size?`<button type="button" class="btn" data-a="enviarFila" title="${esc([...FILA.values()].slice(0,8).map(i=>nomeF(i.m.funcionarioId)+' ('+NOME_K(i.m.k)+' às '+i.m.hora+')').join(', '))}">${ic('relogio')}Enviar ${FILA.size} guardada${FILA.size>1?'s':''} neste aparelho</button>`:''}</div></div>`;
 const faixaFase=()=>oficial()?'':`<div class="aviso at"><span><b>Fase de testes e acompanhamento.</b> As marcações desta fase servem para acompanhar o funcionamento e ainda não são o registro oficial de jornada.${cfgP().lancarDiario?' Elas estão sendo lançadas também no Diário do DP.':' Elas não entram no Diário do DP nem na folha.'}</span></div>`;
 
 /* ---------- Controle do dia ---------- */
@@ -48360,7 +48462,7 @@ function abaPontos(){
   return `<div class="pg-dia" data-dia="${d}"><div class="pg-dia-c"><b>${fData(d)}</b><small>${DIAS[dt(d).getDay()]}</small>${x.oc.length?tag(x.oc.join(', '),'in'):x.presDiario?tag('Presença lançada no Diário do DP','in'):tag(s[0],s[1])}
     <span class="pg-tot">${x.c?'Trabalhado '+fHm(x.c.trab)+(x.c.atraso?' · atraso '+fHm(x.c.atraso):'')+(x.c.extra?' · além da jornada '+fHm(x.c.extra):''):''}</span></div>
    ${!x.tem?'':`<div class="pg-mks">${ORDEM.map(k=>{const m=x.st.m[k],v=x.st[k];
-    if(m)return `<button type="button" class="pg-mk" data-a="comprovante" data-id="${esc(m.id)}" aria-label="${esc(NOME_K(k)+' às '+v+': ver a marcação')}">${imgFoto(m)}<small>${esc(CURTO[k])}</small><b>${esc(hms(m.em)||v)}</b>${m.origem==='manual'?tag(pendente(m)?'manual · conferir':'manual','at'):''}</button>`;
+    if(m)return `<button type="button" class="pg-mk" data-a="comprovante" data-id="${esc(m.id)}" aria-label="${esc(NOME_K(k)+' às '+v+': ver a marcação')}">${imgFoto(m)}<small>${esc(CURTO[k])}</small><b>${esc(hms(m.em)||v)}</b>${m.origem==='manual'?tag(pendente(m)?'manual · conferir':'manual','at'):pendente(m)?tag('conferir','at'):''}</button>`;
     if(v)return `<div class="pg-mk">${semFoto()}<small>${esc(CURTO[k])}</small><b>${esc(v)}</b>${tag('lançado pelo DP','in')}</div>`;
     return `<div class="pg-mk pg-mk-v"><small>${esc(CURTO[k])}</small><b>—</b></div>`}).join('')}</div>`}</div>`}).join('');
  return `${faixaFase()}<div class="painel"><div class="filtros pg-filtros"><button type="button" class="btn min" data-a="trocarFunc">${ic('esquerda')}Todos os funcionários</button><select data-f="func" aria-label="Funcionário">${optFunc('Escolher outro funcionário')}</select>
@@ -48401,18 +48503,18 @@ async function registrarTermo(fid){
 /* ---------- Histórico de marcações ---------- */
 function marcsFiltradas(){
  const H=isoDe(agora()),ini=UIG.ini||H.slice(0,8)+'01',fim=UIG.fim||H,ids=new Set(funcsG().map(f=>f.id));
- return DATA[COL_M].filter(m=>m.data>=ini&&m.data<=fim&&(APP.papel!=='gestor'||ids.has(m.funcionarioId))&&(!UIG.func||m.funcionarioId===UIG.func)&&(!UIG.setor||(m.setor||setorF(m.funcionarioId))===UIG.setor)&&(!UIG.origem||(UIG.origem==='pendente'?pendente(m):UIG.origem==='anulada'?anulada(m):m.origem===UIG.origem)))
+ return DATA[COL_M].filter(m=>m.data>=ini&&m.data<=fim&&(APP.papel!=='gestor'||ids.has(m.funcionarioId))&&(!UIG.func||m.funcionarioId===UIG.func)&&(!UIG.setor||(m.setor||setorF(m.funcionarioId))===UIG.setor)&&(!UIG.origem||(UIG.origem==='pendente'?pendente(m):UIG.origem==='semnet'?semNet(m):UIG.origem==='anulada'?anulada(m):m.origem===UIG.origem)))
   .sort((a,b)=>String(b.em).localeCompare(String(a.em)));
 }
 const COLS_MARC=[{k:'data',l:'Data',t:'data'},{k:'hora',l:'Hora'},{k:'nome',l:'Funcionário'},{k:'matricula',l:'Matrícula'},{k:'setor',l:'Setor'},{k:'tipo',l:'Tipo'},{k:'origem',l:'Origem'},{k:'conf',l:'Confiança'},{k:'nsr',l:'NSR'},{k:'fase',l:'Fase'},{k:'situacao',l:'Situação'},{k:'obs',l:'Observação'}];
 const linhaMarc=m=>{const f=F(m.funcionarioId)||{},t=ix().anul.get(m.id)||ix().conf.get(m.id);
  return{data:m.data,hora:hms(m.em)||m.hora,nome:f.nome||'(removido)',matricula:f.matricula||'',setor:m.setor||f.setor||'',tipo:NOME_K(m.k),origem:ORIGEM[m.origem]||m.origem,conf:m.conf&&m.conf.pct!=null?m.conf.pct+'%':'',nsr:m.nsr!=null?String(m.nsr):'',
-  fase:m.fase==='oficial'?'Definitivo':'Testes',situacao:sitMarc(m)[0],obs:[m.origem==='manual'?(MOTIVOS.find(x=>x[0]===m.motivo)||[])[1]:'',t&&t.justificativa?'Tratamento: '+t.justificativa:'',m.relogioCorrigidoSeg?'Relógio do aparelho corrigido':''].filter(Boolean).join(' · ')}};
+  fase:m.fase==='oficial'?'Definitivo':'Testes',situacao:sitMarc(m)[0],obs:[semNet(m)?'Feita sem internet'+(m.srv?', enviada em '+fDataHora(m.srv):''):'',m.rep||relogioSuspeito(m)?motivoPend(m):'',m.origem==='manual'?(MOTIVOS.find(x=>x[0]===m.motivo)||[])[1]:'',t&&t.justificativa?'Tratamento: '+t.justificativa:'',m.relogioCorrigidoSeg?'Relógio do aparelho corrigido':''].filter(Boolean).join(' · ')}};
 function abaHistorico(){
  const H=isoDe(agora()),ini=UIG.ini||H.slice(0,8)+'01',fim=UIG.fim||H,ms=marcsFiltradas(),f=UIG.func?F(UIG.func):null,dias=f?diasEntre(ini,fim).filter(d=>d<=H).reverse().slice(0,62):[];
  return `${faixaFase()}<div class="painel"><div class="filtros pg-filtros"><select data-f="func" aria-label="Funcionário">${optFunc('Todos os funcionários')}</select><select data-f="setor" aria-label="Setor">${optSet()}</select>
   <input type="date" data-f="ini" value="${esc(ini)}" max="${H}" aria-label="De"><input type="date" data-f="fim" value="${esc(fim)}" max="${H}" aria-label="Até">
-  <select data-f="origem" aria-label="Origem ou situação">${[['','Todas as marcações'],['facial','Reconhecimento facial'],['manual','Sem reconhecimento'],['pendente','Pendentes de tratamento'],['anulada','Anuladas']].map(([v,l])=>`<option value="${v}" ${UIG.origem===v?'selected':''}>${l}</option>`).join('')}</select>
+  <select data-f="origem" aria-label="Origem ou situação">${[['','Todas as marcações'],['facial','Reconhecimento facial'],['manual','Sem reconhecimento'],['pendente','Pendentes de tratamento'],['semnet','Feitas sem internet'],['anulada','Anuladas']].map(([v,l])=>`<option value="${v}" ${UIG.origem===v?'selected':''}>${l}</option>`).join('')}</select>
   <span style="flex:1"></span><button type="button" class="btn min" data-a="expHist" data-x="ver">${ic('doc')}Visualizar</button><button type="button" class="btn min" data-a="expHist" data-x="pdf">${ic('baixar')}PDF</button><button type="button" class="btn min" data-a="expHist" data-x="xlsx">${ic('baixar')}Excel</button></div>
  ${f?`<div style="padding:12px 14px;border-bottom:1px solid var(--linha)">${pessoa(f)}</div>
   <div class="tabwrap"><table class="tbl cartao" id="pgTabDias"><thead><tr><th>Data</th><th>Entrada</th><th>Saída intervalo</th><th>Retorno</th><th>Saída</th><th class="num">Trabalhado</th><th class="num">Atraso</th><th class="num">Além da jornada</th><th>Situação</th></tr></thead><tbody>
@@ -48422,7 +48524,7 @@ function abaHistorico(){
   <div class="filtros" style="border-top:1px solid var(--linha)"><b style="font-size:13.5px">Marcações originais do período</b></div>`:''}
  ${ms.length?`<div class="tabwrap"><table class="tbl cartao" id="pgTabMarc"><thead><tr><th>Data</th><th>Hora</th>${f?'':'<th>Funcionário</th>'}<th>Tipo</th><th>Origem</th><th>Confiança</th><th>NSR</th><th>Situação</th><th></th></tr></thead><tbody>
   ${ms.slice(0,400).map(m=>{const s=sitMarc(m);return `<tr data-marc="${esc(m.id)}"><td data-l="Data">${fData(m.data)}</td><td data-l="Hora"><span class="pg-hora">${esc(hms(m.em)||m.hora)}</span></td>${f?'':`<td data-l="Funcionário">${esc(nomeF(m.funcionarioId))}</td>`}<td data-l="Tipo">${esc(NOME_K(m.k))}</td>
-   <td data-l="Origem">${esc(ORIGEM[m.origem]||m.origem)}${m.fase!=='oficial'?' '+tag('teste','in'):''}</td><td data-l="Confiança">${m.conf&&m.conf.pct!=null?m.conf.pct+'%':'—'}</td><td data-l="NSR">${m.nsr!=null?m.nsr:'—'}</td><td data-l="Situação">${tag(s[0],s[1])}</td>
+   <td data-l="Origem">${esc(ORIGEM[m.origem]||m.origem)}${m.fase!=='oficial'?' '+tag('teste','in'):''}${tagNet(m)}</td><td data-l="Confiança">${m.conf&&m.conf.pct!=null?m.conf.pct+'%':'—'}</td><td data-l="NSR">${m.nsr!=null?m.nsr:'—'}</td><td data-l="Situação">${tag(s[0],s[1])}</td>
    <td><span class="acoes"><button type="button" class="btn min" data-a="comprovante" data-id="${esc(m.id)}">Comprovante</button>${podeGerir()&&!anulada(m)?`<button type="button" class="btn min" data-a="tratar" data-id="${esc(m.id)}">Tratar</button>`:''}</span></td></tr>`}).join('')}</tbody></table></div>${ms.length>400?`<p class="ajuda" style="padding:10px 14px">Mostrando as 400 mais recentes de ${ms.length}. Use os filtros ou exporte para ver todas.</p>`:''}`
   :'<div class="vazio"><b>Nenhuma marcação no período</b>As marcações confirmadas no ponto facial aparecem aqui, na hora.</div>'}</div>
  <p class="ajuda" style="margin-top:10px">A marcação original nunca é alterada nem apagada. Para corrigir, use "Tratar": a marcação pode ser conferida ou anulada, com justificativa e o nome de quem tratou. Ajustes de horário são feitos no Diário do DP, com aprovação.</p>`;
@@ -48430,7 +48532,7 @@ function abaHistorico(){
 function comprovante(id){
  const m=DATA[COL_M].find(x=>x.id===id);if(!m)return;const f=F(m.funcionarioId)||{},e=(CFG&&CFG.empresa)||{},s=sitMarc(m),p=prest(F(m.funcionarioId));
  const linhas=[[p?'Contratante':'Empregador',(e.razao||e.fantasia||'—')+(e.cnpj?' · CNPJ '+e.cnpj:'')],[p?'Prestador de serviços':'Trabalhador',(f.nome||'(removido)')+(f.matricula?' · matrícula '+f.matricula:'')],['Data',fData(m.data)],['Hora da marcação',hms(m.em)||m.hora],['Tipo',NOME_K(m.k)],
-  ['Origem',(ORIGEM[m.origem]||m.origem)+(m.conf&&m.conf.pct!=null?' · confiança '+m.conf.pct+'%':'')],['Número sequencial (NSR)',m.nsr!=null?String(m.nsr):'aguardando o servidor'],['Hora do servidor',m.srv?fDataHora(m.srv)+':'+pad(new Date(m.srv).getSeconds()):'—'],['Código de verificação',m.hash?String(m.hash).slice(0,32):'—'],['Foto do momento',fotoDe(m)?'Guardada':'Sem foto'],['Situação',s[0]+(m.fase!=='oficial'?' · fase de testes':'')]];
+  ['Origem',(ORIGEM[m.origem]||m.origem)+(m.conf&&m.conf.pct!=null?' · confiança '+m.conf.pct+'%':'')],['Número sequencial (NSR)',m.nsr!=null?String(m.nsr):'aguardando o servidor'],['Hora do servidor',m.srv?fDataHora(m.srv)+':'+pad(new Date(m.srv).getSeconds()):'—'],...(semNet(m)?[['Envio','Feita sem internet; guardada no aparelho e enviada depois']]:[]),['Código de verificação',m.hash?String(m.hash).slice(0,32):'—'],['Foto do momento',fotoDe(m)?'Guardada':'Sem foto'],['Situação',s[0]+(m.fase!=='oficial'?' · fase de testes':'')]];
  const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
  v.innerHTML=`<div class="modal" role="dialog" aria-modal="true" style="max-width:520px"><h3>Comprovante de marcação de ponto</h3>${imgFoto(m,'pg-ft pg-fotoG')}<dl class="pg-comp">${linhas.map(([a,b])=>`<dt>${esc(a)}</dt><dd${a==='Código de verificação'?' class="pg-mono"':''}>${esc(b)}</dd>`).join('')}</dl>
   <p class="ajuda" style="clear:both;margin-top:12px">Comprovante de controle interno. Não é o Comprovante de Registro de Ponto do Trabalhador da Portaria MTP 671/2021 (que exige programa registrado e assinatura eletrônica).</p>
@@ -48445,7 +48547,7 @@ function tratar(id){
  const m=DATA[COL_M].find(x=>x.id===id);if(!m||!podeGerir()||anulada(m))return;
  const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
  v.innerHTML=`<div class="modal" role="dialog" aria-modal="true" style="max-width:520px"><h3>Tratar marcação</h3>
-  <p style="font-size:13.5px;line-height:1.5"><b>${esc(nomeF(m.funcionarioId))}</b> · ${esc(NOME_K(m.k))} em ${fData(m.data)} às ${esc(m.hora)} · ${esc(ORIGEM[m.origem]||m.origem)}</p>
+  <p style="font-size:13.5px;line-height:1.5"><b>${esc(nomeF(m.funcionarioId))}</b> · ${esc(NOME_K(m.k))} em ${fData(m.data)} às ${esc(m.hora)} · ${esc(ORIGEM[m.origem]||m.origem)}${m.rep||relogioSuspeito(m)?'<br>'+esc(motivoPend(m))+'.':''}</p>
   <div class="campos" style="grid-template-columns:1fr;margin:10px 0"><div class="cmp"><label for="pgTrA">O que fazer</label><select id="pgTrA"><option value="conferida">Conferir: a marcação está correta</option><option value="anulada">Anular: a marcação não vale (pessoa errada, engano, teste)</option></select></div>
   <div class="cmp"><label for="pgTrJ">Justificativa</label><textarea id="pgTrJ" rows="3" maxlength="400" placeholder="Obrigatória para anular"></textarea></div></div>
   <p class="ajuda">Fica registrado quem tratou e quando. A marcação original continua guardada no histórico.</p>
@@ -48488,7 +48590,7 @@ const RELS={
   b(mes,fs,H){return porDia(mes,fs,H,(x,d)=>!x.tem&&!!x.esp&&d<H&&!x.presDiario,[{k:'previstoE',l:'Jornada prevista'},{k:'obs',l:'Ocorrência no Diário do DP'}],(x)=>({previstoE:fHm(x.esp.e)+' às '+fHm(x.esp.s),obs:x.oc.join(', ')||'Sem justificativa lançada'}))}},
  pendentes:{n:'Marcações pendentes de tratamento',d:'Registros sem reconhecimento ainda não conferidos, dias com marcação faltando e ajustes aguardando aprovação.',
   b(mes,fs,H){const ids=new Set(fs.map(f=>f.id)),rows=[];
-   DATA[COL_M].filter(m=>String(m.data).startsWith(mes)&&ids.has(m.funcionarioId)&&pendente(m)).forEach(m=>rows.push({data:m.data,nome:nomeF(m.funcionarioId),setor:m.setor||'',pend:'Registro sem reconhecimento a conferir',det:NOME_K(m.k)+' às '+m.hora+' · '+((MOTIVOS.find(x=>x[0]===m.motivo)||[])[1]||'')}));
+   DATA[COL_M].filter(m=>String(m.data).startsWith(mes)&&ids.has(m.funcionarioId)&&pendente(m)).forEach(m=>rows.push({data:m.data,nome:nomeF(m.funcionarioId),setor:m.setor||'',pend:m.rep||relogioSuspeito(m)?motivoPend(m):'Registro sem reconhecimento a conferir',det:NOME_K(m.k)+' às '+m.hora+' · '+((MOTIVOS.find(x=>x[0]===m.motivo)||[])[1]||'')}));
    for(const f of fs)for(const d of diasDoMes(mes)){if(d>=H)break;const x=diaCalc(f,d);if(x.c&&x.c.incompleto)rows.push({data:d,nome:f.nome,setor:f.setor||'',pend:'Dia com marcação faltando',det:ORDEM.filter(k=>x.st[k]).map(k=>CURTO[k]+' '+x.st[k]).join(' · ')})}
    DATA.diario.filter(r=>String(r.data).startsWith(mes)&&ids.has(r.funcionarioId)&&r.statusAjuste==='Pendente de aprovação').forEach(r=>rows.push({data:r.data,nome:nomeF(r.funcionarioId),setor:r.setor||'',pend:'Ajuste aguardando aprovação',det:(r.tipo||'')+(r.justificativa?': '+r.justificativa:'')}));
    return{cols:[{k:'data',l:'Data',t:'data'},{k:'nome',l:'Funcionário'},{k:'setor',l:'Setor'},{k:'pend',l:'Pendência'},{k:'det',l:'Detalhe'}],rows:rows.sort((a,b)=>a.data.localeCompare(b.data)||a.nome.localeCompare(b.nome))}}},
@@ -48684,6 +48786,7 @@ async function acaoG(a,id,x){
  if(a==='tratar'){tratar(id);return}
  if(a==='senha'){await criarSenha(!!R.senha);renderTela();return}
  if(a==='integridade'){conferirIntegridade();return}
+ if(a==='enviarFila'){enviarFila().then(()=>{toast(FILA.size?([...FILA.values()].some(i=>i.erro)?'O servidor recusou o envio: confira se este usuário tem permissão para registrar ponto. As marcações continuam guardadas.':'Ainda sem conexão com o servidor. As marcações continuam guardadas neste aparelho.'):'Marcações enviadas.',FILA.size?'erro':'ok');renderTela()});return}
  if(a==='lancarDiario'){const fd=foraDoDiario();if(!fd.length){renderTela();return}
   const lista=fd.slice(0,8).map(d=>nomeF(d.fid)+', '+fData(d.data)+' ('+marcsDia(d.fid,d.data).filter(m=>!anulada(m)).map(m=>CURTO[m.k]+' '+m.hora).join(', ')+')').join(' · ')+(fd.length>8?' · e mais '+(fd.length-8)+' dia(s)':'');
   if(!await confirmar('Lançar no Diário do DP?','Entram no Diário só os horários que ainda não estão lá: '+lista+'. Se algum destes dias foi apagado do Diário de propósito, não lance: anule a marcação em Histórico › Tratar.',{ok:'Lançar no Diário'}))return;
@@ -48749,6 +48852,7 @@ window.JB_PONTO={aberto:()=>K.vivo||!!CAD,travada:()=>K.vivo?K.travada:!!lerTrav
  comparar,codificar,decodificar,dist,ver,achar,carregarIA,pronta:()=>IA_PRONTA,modoIA:()=>MODO,motorIA:()=>MOTOR,limites:()=>({LIMITE:limite(),FIRME,MARGEM,PARECIDO,TAM_MIN}),
  camera:()=>({ligada:camViva(),abrindo:!!CAM.p,lado:CAM.lado,cameras:CAM.n,medidas:CAM.med.slice()}),medidas:()=>({modo:MODO,achar:MED.achar.slice(),ver:MED.ver.slice(),identificar:MED.identificar.slice(),quedasOperario:MED.quedas}),
  abrir:abrirQuiosque,fechar:fecharQuiosque,abrirCadastro,rostos:()=>R.docs.map(d=>({id:d.id,capturas:d.cods.length,ativo:rostoAtivo(d),termo:!!d.termo})),senha:()=>!!R.senha,relatorio:(k,mes,fid)=>{const a={rel:UIG.rel,mes:UIG.mes,func:UIG.func};Object.assign(UIG,{rel:k,mes:mes||'',func:fid||''});try{return relAtual()}finally{Object.assign(UIG,a)}},
+ fila:()=>[...FILA.values()].map(i=>({...i.m})),enviarFila,semNet,pendente,
  _derrubar:()=>{MED.quedas++;pararOper()}};
 })();
 </script>
