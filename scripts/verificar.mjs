@@ -3232,6 +3232,13 @@ teste('programa', 'V282: salário-família desabilitado no Setor Pessoal (some d
   assert.ok(app.includes("...(SAL_FAMILIA_ATIVO?[{k:'salarioFamilia'"), 'campo escondido no cadastro do dependente');
 });
 
+teste('almoxarifado', 'V291: ficha da entrada no desenho do setor (cartões, itens primeiro, abas) com todos os botões de antes', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('function detalheE(c,e){'), f = app.indexOf('async function excluirE(e){', i); const b = app.slice(i, f);
+  assert.ok(i > 0 && f > i && b.includes('en-ks') && b.indexOf('Itens recebidos</h3>') < b.indexOf('data-enpn="c"'), 'cartões no alto e itens antes da conferência');
+  ['id="edDoc"', 'id="edExc"', 'id="edFin"', '/editar', 'data-tpg', 'data-tab', 'a03Galeria(cf.arq', 'historicoHtml('].forEach((x) => assert.ok(b.includes(x), 'mantém ' + x));
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
