@@ -123,9 +123,10 @@ ok(r.nome === 'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES', 'nome exato pedido
   ok(r.ordem[0] === 'rc_lenha_saldo' && r.ordem.indexOf('rc_lenha_saldo') < r.ordem.indexOf('rc_pagar'), `é o primeiro do grupo “Fornecedores e pagamentos” (${r.ordem.join(' > ')})`);
 
   /* 1b. V293: dia da semana à esquerda da data para todos; descrição curta só para a Viviane */
-  const v = await page.evaluate(() => { const le = () => controleLenhaFornV('f_a').rows.map((x) => [x.data, x.desc, x.pago, x.saldo]); const n = APP.nome; const antes = le(); APP.nome = 'Viviane Teste'; const viv = le(); APP.nome = 'Bayron Teste'; const bay = le(); APP.nome = n; return { antes, viv, bay, sem: diaDataL('2026-12-22') }; });
+  const v = await page.evaluate(() => { const le = () => controleLenhaFornV('f_a').rows.map((x) => [x.data, x.desc, x.pago, x.saldo]); const n = APP.nome; const antes = le(); APP.nome = 'Viviane Teste'; const viv = le(); APP.nome = 'Bayron Teste'; const bay = le(); APP.nome = n; const aj = () => controleLenhaFornV('f_c').rows.map((x) => x.desc).filter((x) => /juste/.test(x)).join(); const ajB = aj(); APP.nome = 'Viviane Teste'; const ajV = aj(); APP.nome = n; return { ajB, ajV, antes, viv, bay, sem: diaDataL('2026-12-22') }; });
   ok(v.sem === 'Terça 22/12/2026' && v.antes.every((x) => /^(Domingo|Segunda|Terça|Quarta|Quinta|Sexta|Sábado) \d\d\/\d\d\/\d{4}$/.test(x[0])), `dia da semana ao lado da data (${v.antes[0][0]})`);
   ok(v.antes.some((x) => /^Lenha · entrega nº/.test(x[1])) && JSON.stringify(v.antes) === JSON.stringify(v.bay), 'os outros usuários continuam vendo o número da entrega e a conta');
+  ok(v.ajV === 'Ajuste de saldo' && v.ajB === 'Ajuste de saldo (sem dinheiro)', `ajuste de saldo: curto só para a Viviane (${v.ajV} / ${v.ajB})`);
   ok(v.viv.some((x) => x[1] === 'Lenha') && !v.viv.some((x) => /entrega nº|Caixa/.test(x[1])) && v.viv.some((x) => /^Combustível · /.test(x[1])) && v.viv.every((x, i) => x[2] === v.antes[i][2] && x[3] === v.antes[i][3]), `Viviane: descrição curta, combustível completo, mesmos valores (${v.viv.map((x) => x[1]).join(' | ')})`);
 
   /* 2. na tela */

@@ -34,4 +34,4 @@ início (saiu o filtro de período). Cimento, tijolos e loja só aparecem para q
 ## V293: dia da semana e descrição curta no extrato
 
 No extrato do fornecedor, o dia da semana vem à esquerda da data, para todos. Só no usuário da Viviane a descrição é curta: "Lenha" (sem o número da
-entrega) e a forma de pagamento sem a conta. Combustível continua completo; os valores são os mesmos.
+entrega) a forma de pagamento sem a conta e "Ajuste de saldo" sem o "(sem dinheiro)". Combustível continua completo; os valores são os mesmos.
