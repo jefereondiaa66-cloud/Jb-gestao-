@@ -3197,6 +3197,13 @@ teste('vendas', 'V281: vendedor vê só as vendas dele (filtro no servidor), só
   assert.match(m, /revoke all on function public\.jb_venda_numero\(text\) from public, anon;/);
 });
 
+teste('programa', 'V282: salário-família desabilitado no Setor Pessoal (some das telas e não entra no holerite nem na folha), sem apagar dados', () => {
+  const app = ler('app/jb-gestao.html');
+  assert.ok(app.includes('const SAL_FAMILIA_ATIVO=false;'), 'chave desligada');
+  assert.ok(/function salarioFamiliaDe\(fid,bruto,ref\)\{\s*if\(!SAL_FAMILIA_ATIVO\)return\{valor:0,cotas:0\}/.test(app), 'cálculo desligado');
+  assert.ok(app.includes("...(SAL_FAMILIA_ATIVO?[{k:'salarioFamilia'"), 'campo escondido no cadastro do dependente');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

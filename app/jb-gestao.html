@@ -3555,6 +3555,9 @@ const ic=(n,extra='')=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 
 /* ================= estado global ================= */
 const APP={modo:'carregando',db:null,user:null,assets:null,downloads:null,uid:null,nome:'',avatar:'',isOwner:false,canEdit:false,papel:'consulta',setorGestor:'',acessoEstado:'carregando',pronto:false};
+/* V282 (22/12/2026): o dono mandou desabilitar o salário-família no Setor Pessoal. false = a opção some das telas e nada é
+   calculado no holerite nem na folha. Nenhum dado é apagado e folha já fechada não muda. Para voltar: true. */
+const SAL_FAMILIA_ATIVO=false;
 const DATA={funcionarios:[],alteracoes:[],exames:[],sensivel:[],contratos:[],ferias:[],afastamentos:[],admissoes:[],desligamentos:[],documentos:[],advertencias:[],diario:[],horasExtras:[],producao:[],alimentacao:[],diarias:[],vales:[],adicionais:[],despesas:[],folhas:[],quinzenas:[],log:[],comprovantes:[],diagnostico:[],uso:[],dependentes:[],docsEmitidos:[]};
 let CFG=null, USUARIOS={papeis:{}}, PREFS={lidas:{}};
 /* padrão de cores de todos (config/aparencia): dono = quem pode trocar; tema = o padrão atual */
@@ -4697,7 +4700,7 @@ vales:{titulo:'Vales e adiantamentos',sing:'vale',ic:'recibo',desc:'Vales, adian
  despesa:r=>r.natureza==='Não desconta (por conta da empresa)'?{competencia:String(r.data).slice(0,7),categoria:'Benefícios',funcionarioId:r.funcionarioId,setor:r.setor||setorF(r.funcionarioId),descricao:r.tipo+' (não descontado) em '+fData(r.data),valorPrevisto:round2(+r.valor||0),valorRealizado:round2(+r.valor||0),situacao:'Pago',dataPagamento:r.data}:null}
 ,
 
-dependentes:{titulo:'Dependentes',sing:'dependente',ic:'pessoas',desc:'Dependentes de cada funcionário, para a dedução do IRRF e para o salário-família.',
+dependentes:{titulo:'Dependentes',sing:'dependente',ic:'pessoas',desc:'Dependentes de cada funcionário, para a dedução do IRRF'+(SAL_FAMILIA_ATIVO?' e para o salário-família':'')+'.',
  fields:[
   {k:'funcionarioId',l:'Funcionário',t:'sel',req:1,op:()=>optsFunc(),s:'Dependente'},
   {k:'nome',l:'Nome do dependente',t:'txt',req:1,s:'Dependente'},
@@ -4705,18 +4708,18 @@ dependentes:{titulo:'Dependentes',sing:'dependente',ic:'pessoas',desc:'Dependent
   {k:'parentesco',l:'Parentesco',t:'sel',req:1,op:['Filho ou filha','Enteado ou enteada','Cônjuge ou companheiro','Tutelado ou curatelado','Pai ou mãe','Outro'],s:'Dependente'},
   {k:'cpf',l:'CPF do dependente',t:'cpf',sens:1,aj:'A Receita exige CPF de dependente de qualquer idade para a dedução.',s:'Dependente'},
   {k:'irrf',l:'Conta como dependente no IRRF',t:'chk',op:['Sim'],aj:'Marque quando a pessoa pode ser deduzida no imposto de renda.',s:'Direitos'},
-  {k:'salarioFamilia',l:'Dá direito a salário-família',t:'chk',op:['Sim'],aj:'Filho ou equiparado com menos de 14 anos, ou inválido de qualquer idade, para quem recebe até o limite da tabela.',s:'Direitos'},
+  ...(SAL_FAMILIA_ATIVO?[{k:'salarioFamilia',l:'Dá direito a salário-família',t:'chk',op:['Sim'],aj:'Filho ou equiparado com menos de 14 anos, ou inválido de qualquer idade, para quem recebe até o limite da tabela.',s:'Direitos'}]:[]),
   {k:'invalidez',l:'Inválido (sem limite de idade)',t:'chk',op:['Sim'],s:'Direitos'},
   {k:'obs',l:'Observações',t:'area',w2:1,s:'Direitos'}],
  cols:[colFunc,{k:'nome',l:'Dependente',v:r=>'<b>'+esc(r.nome)+'</b>'},{k:'parentesco',l:'Parentesco'},
   {k:'nascimento',l:'Nascimento',t:'data'},
   {k:'_idade',l:'Idade',t:'num',v:r=>{const i=idadeEm(r.nascimento);return i==null?'—':i+' anos'},o:r=>idadeEm(r.nascimento)||0},
   {k:'_ir',l:'IRRF',v:r=>(r.irrf&&r.irrf.Sim)?tag('Deduz','ok'):tag('Não deduz','')},
-  {k:'_sf',l:'Salário-família',v:r=>{if(!(r.salarioFamilia&&r.salarioFamilia.Sim))return tag('Não','');const i=idadeEm(r.nascimento);
-   return (r.invalidez&&r.invalidez.Sim)?tag('Sim · invalidez','ok'):(i!=null&&i<14)?tag('Sim','ok'):tag('Perdeu a idade','at')},o:r=>0}],
+  ...(SAL_FAMILIA_ATIVO?[{k:'_sf',l:'Salário-família',v:r=>{if(!(r.salarioFamilia&&r.salarioFamilia.Sim))return tag('Não','');const i=idadeEm(r.nascimento);
+   return (r.invalidez&&r.invalidez.Sim)?tag('Sim · invalidez','ok'):(i!=null&&i<14)?tag('Sim','ok'):tag('Perdeu a idade','at')},o:r=>0}]:[])],
  filtros:[{k:'funcionarioId',l:'Funcionário',op:()=>optsFunc()},{k:'parentesco',l:'Parentesco',op:['Filho ou filha','Enteado ou enteada','Cônjuge ou companheiro','Tutelado ou curatelado','Pai ou mãe','Outro']}],
  setorDe:r=>setorF(r.funcionarioId),ordem:['nascimento','desc'],
- padrao:()=>({parentesco:'Filho ou filha',irrf:{Sim:true},salarioFamilia:{Sim:true}}),
+ padrao:()=>({parentesco:'Filho ou filha',irrf:{Sim:true},...(SAL_FAMILIA_ATIVO?{salarioFamilia:{Sim:true}}:{})}),
  validar(st){const e={};
   if(st.nascimento&&st.nascimento>hoje())e.nascimento='Data no futuro.';
   if(st.cpf&&!cpfValido(st.cpf))e.cpf='CPF inválido.';
@@ -4897,7 +4900,7 @@ function telaFolha(el){
   <div><div class="vl">${tt.pessoas}</div><div class="rt">Pessoas na folha</div></div>
  </div>
  ${(()=>{const usou=fechada?!!fc.legal:fechamentoLegal();
-  if(usou)return `<div class="aviso in" style="margin-bottom:12px"><b>Cálculo legal no fechamento${fechada?'':' ligado'}.</b> Para quem tem carteira, a folha ${fechada?'descontou':'desconta'} INSS e IRRF e ${fechada?'pagou':'paga'} adicional noturno e salário-família pelo mesmo cálculo do holerite, com a tabela de ${esc(fMes((fechada&&fc.parametrosLegais&&fc.parametrosLegais.vigencia)||LG().vigencia||''))}.</div>`;
+  if(usou)return `<div class="aviso in" style="margin-bottom:12px"><b>Cálculo legal no fechamento${fechada?'':' ligado'}.</b> Para quem tem carteira, a folha ${fechada?'descontou':'desconta'} INSS e IRRF e ${fechada?'pagou':'paga'} adicional noturno${SAL_FAMILIA_ATIVO||tt.salFamilia?' e salário-família':''} pelo mesmo cálculo do holerite, com a tabela de ${esc(fMes((fechada&&fc.parametrosLegais&&fc.parametrosLegais.vigencia)||LG().vigencia||''))}.</div>`;
   if(fechada)return '';
   return legalLigado()?`<div class="aviso at" style="margin-bottom:12px">As tabelas legais estão ligadas só no holerite. O fechamento <b>não</b> desconta INSS nem IRRF. ${pode('config')?'Para descontar, confira as tabelas com o contador e ligue “Descontar INSS e IRRF no fechamento” em <a href="#/config">Configurações › Tabelas legais</a>.':''}</div>`:''})()}
  <div class="kpis">${kp(fMoeda(tt.fixo),'Salário fixo')}${kp(fMoeda(tt.diarias),'Diárias')}${kp(fMoeda(tt.producao),'Produção')}${kp(fMoeda(tt.extras),'Horas extras')}${tt.insalubridade?kp(fMoeda(tt.insalubridade),'Insalubridade'):''}${tt.noturno?kp(fMoeda(tt.noturno),'Adicional noturno'):''}${tt.salFamilia?kp(fMoeda(tt.salFamilia),'Salário-família'):''}${tt.inss?kp(fMoeda(tt.inss),'INSS descontado','pe'):''}${tt.irrf?kp(fMoeda(tt.irrf),'IRRF descontado','pe'):''}${tt.fgts?kp(fMoeda(tt.fgts),'FGTS da empresa (8%)'):''}${kp(fMoeda(tt.descFaltas+tt.descAtrasos),'Faltas e atrasos',(tt.descFaltas+tt.descAtrasos)?'at':'')}${kp(fMoeda(tt.vales),'Vales a descontar',tt.vales?'at':'')}${tt.refeicao?kp(fMoeda(tt.refeicao),'Desconto refeição','at'):''}${kp(fMoeda(tt.jaPago),'Já pago no mês')}</div>
@@ -4908,12 +4911,12 @@ function telaFolha(el){
   <div class="kpis">${kp(fMoeda(round2(P.base+A.base)),'Base com carteira (salário devido)')}${kp(fMoeda(round2(P.comFator+A.comFator)),'Com carteira × 1,29','dest')}${kp(fMoeda(round2(P.semCarteira+A.semCarteira)),'Sem carteira (bruto, sem fator)')}${kp(fMoeda(cu),'Produção → custo (Mão de obra)')}${kp(fMoeda(de),'Administrativo → despesa')}</div>
   <div class="ajuda" style="margin:-6px 0 12px">Os 29% guardam 13º (8,33%), férias + 1/3 (11,11%) e FGTS (9,56%) que a cerâmica vai pagar no futuro. Rescisões, detalhe e o ano inteiro: <a href="javascript:void 0" data-relcf="r24">custo do mês</a> · <a href="javascript:void 0" data-relcf="r26">mês a mês</a>.</div>`}catch(e){console.warn('custo folha',e);return ''}})()}
  <div class="grupo-t">Pagamento por pessoa</div>
- <div class="painel tabwrap">${it.length?`<table class="tbl cartao tbl-folha"><thead><tr><th>Pessoa</th><th>Remuneração</th><th class="num">Fixo</th><th class="num">Diárias</th><th class="num">Produção</th><th class="num">Extras</th>${(tt.legais||tt.noturno||tt.insalubridade)?'<th class="num">Adicionais e sal.-família</th>':''}<th class="num">Faltas</th><th class="num">Vales</th>${tt.refeicao?'<th class="num">Refeição</th>':''}${tt.legais?'<th class="num">INSS</th><th class="num">IRRF</th>':''}<th class="num">Já pago</th><th class="num">A pagar</th><th></th></tr></thead><tbody>
+ <div class="painel tabwrap">${it.length?`<table class="tbl cartao tbl-folha"><thead><tr><th>Pessoa</th><th>Remuneração</th><th class="num">Fixo</th><th class="num">Diárias</th><th class="num">Produção</th><th class="num">Extras</th>${(tt.legais||tt.noturno||tt.insalubridade)?'<th class="num">Adicionais'+(SAL_FAMILIA_ATIVO||tt.salFamilia?' e sal.-família':'')+'</th>':''}<th class="num">Faltas</th><th class="num">Vales</th>${tt.refeicao?'<th class="num">Refeição</th>':''}${tt.legais?'<th class="num">INSS</th><th class="num">IRRF</th>':''}<th class="num">Já pago</th><th class="num">A pagar</th><th></th></tr></thead><tbody>
   ${it.map(i=>`<tr><td data-l="Pessoa"><b>${esc(i.nome)}</b>${i.matricula?'<div style="font-size:12px;color:var(--suave)">'+esc(i.matricula)+(i.setor?' · '+esc(i.setor):'')+'</div>':''}</td>
    <td data-l="Remuneração">${esc(i.forma)}${(i.falta||[]).length?'<div style="font-size:12px;color:var(--at,#9a6b00)">cadastro incompleto</div>':''}</td>
    <td data-l="Fixo" class="num">${col(i.fixo)}</td><td data-l="Diárias" class="num">${col(i.diarias)}</td>
    <td data-l="Produção" class="num">${col(i.producao)}</td><td data-l="Extras" class="num">${col(i.extras)}</td>
-   ${(tt.legais||tt.noturno||tt.insalubridade)?`<td data-l="Adicionais e sal.-família" class="num">${col(round2((+i.noturno||0)+(+i.insalubridade||0)+(+i.salFamilia||0)))}</td>`:''}
+   ${(tt.legais||tt.noturno||tt.insalubridade)?`<td data-l="Adicionais${SAL_FAMILIA_ATIVO||tt.salFamilia?' e sal.-família':''}" class="num">${col(round2((+i.noturno||0)+(+i.insalubridade||0)+(+i.salFamilia||0)))}</td>`:''}
    <td data-l="Faltas" class="num">${col(round2(i.descFaltas+i.descAtrasos),1)}</td><td data-l="Vales" class="num">${col(i.descVales,1)}</td>${tt.refeicao?`<td data-l="Refeição" class="num">${col(+i.descRefeicao||0,1)}${i.qtdRefeicao?'<div style="font-size:11.5px;color:var(--suave)">'+(i.txtRefeicao||txtRefeicoes({qtd:i.qtdRefeicao},true))+'</div>':''}</td>`:''}
    ${tt.legais?`<td data-l="INSS" class="num">${i.legal?col(i.inss,1)+'<div style="font-size:11.5px;color:var(--suave)">base '+fMoeda(i.baseInss)+'</div>':'<span style="color:var(--fraco)">sem carteira</span>'}</td><td data-l="IRRF" class="num">${i.legal?col(i.irrf,1)+(i.deps?'<div style="font-size:11.5px;color:var(--suave)">'+i.deps+' dep.</div>':''):'—'}</td>`:''}
    <td data-l="Já pago" class="num">${col(i.jaPago,1)}</td><td data-l="A pagar" class="num"><b>${fMoeda(i.total)}</b></td>
@@ -5998,7 +6001,7 @@ function ferramentasIA(){
     porCategoria:porCat,porSetor,
     nota:'Previsto é o que foi lançado; realizado é o que foi marcado como pago. Um lançamento registrado não é um pagamento feito.'}}});
 
- if(pode('holerite'))T.push({name:'holerite',description:'Retorna o holerite de uma pessoa numa competência: proventos e descontos linha a linha, INSS com a memória por faixa, IRRF com o critério usado, salário-família, FGTS do mês e o líquido a receber. Use para quanto a pessoa recebe líquido, quanto desconta de INSS ou de imposto de renda.',
+ if(pode('holerite'))T.push({name:'holerite',description:'Retorna o holerite de uma pessoa numa competência: proventos e descontos linha a linha, INSS com a memória por faixa, IRRF com o critério usado, FGTS do mês e o líquido a receber. Use para quanto a pessoa recebe líquido, quanto desconta de INSS ou de imposto de renda.',
   inputSchema:{type:'object',properties:{nome:{type:'string'},mes:{type:'string',description:'AAAA-MM'}},required:['nome']},
   execute:i=>{const f=iaFunc(i.nome);if(!f)return{erro:'Não encontrei essa pessoa.'};
    const H=holerite(f.id,iaMes(i.mes));
@@ -6007,7 +6010,7 @@ function ferramentasIA(){
     descontos:H.descontos.map(x=>({descricao:x.d,referencia:x.ref,valor:x.v})),
     bruto:H.bruto,totalDescontos:H.totalDescontos,liquido:H.liquido,
     baseINSS:H.baseInss,inss:H.inss.valor,baseIRRF:H.baseIrrf,irrf:H.irrf.valor,criterioIRRF:H.irrf.criterio,
-    dependentesNoIRRF:H.deps,salarioFamilia:H.salarioFamilia.valor,fgtsDoMes:H.fgts,
+    dependentesNoIRRF:H.deps,...(SAL_FAMILIA_ATIVO?{salarioFamilia:H.salarioFamilia.valor}:{}),fgtsDoMes:H.fgts,
     tabelasVigencia:H.vigencia,tabelasLigadas:!H.semTabela,
     nota:notaSalario()||'Calculado pelas tabelas cadastradas no sistema. Não inclui médias de variáveis, sindical, pensão nem convenção coletiva, e não substitui a folha da contabilidade.'}}});
 
@@ -6958,17 +6961,17 @@ const VERIF=[
  nota:'Só você tem esses números. Enquanto faltar, a folha e os direitos desta pessoa saem menores que o real.'},
 
 {id:'legal',n:'Tabelas legais e dependentes',area:'Cálculo',sev:'media',
- oque:'Confere se a vigência das tabelas de INSS e IRRF está atrasada, se as faixas estão em ordem crescente e se há dependente marcado para salário-família que já passou da idade.',
+ oque:'Confere se a vigência das tabelas de INSS e IRRF está atrasada, se as faixas estão em ordem crescente'+(SAL_FAMILIA_ATIVO?' e se há dependente marcado para salário-família que já passou da idade':'')+'.',
  run(){const a=[];const L=LG();
   if(L.vigencia&&L.vigencia<mesMenos(mesAtual(),12))a.push({txt:'As tabelas legais estão com vigência de '+fMes(L.vigencia)+'. Tabela de INSS e IRRF muda todo ano: confirme com o contador.',mod:'config',id:'legal'});
   const ord=k=>{const f=(L[k]||[]).map(x=>+x.ate||0);for(let i=1;i<f.length;i++){if(f[i]&&f[i-1]&&f[i]<=f[i-1])return true}return false};
   if(ord('inss'))a.push({txt:'As faixas do INSS não estão em ordem crescente: o cálculo sai errado.',mod:'config',id:'legal'});
   if(ord('irrf'))a.push({txt:'As faixas do IRRF não estão em ordem crescente: o cálculo sai errado.',mod:'config',id:'legal'});
-  (DATA.dependentes||[]).forEach(d=>{const i=idadeEm(d.nascimento);
+  if(SAL_FAMILIA_ATIVO)(DATA.dependentes||[]).forEach(d=>{const i=idadeEm(d.nascimento);
    if(vSim(d.salarioFamilia)&&!vSim(d.invalidez)&&i!=null&&i>=(+L.salFamiliaIdade||14))
     a.push({txt:nomeF(d.funcionarioId)+': dependente '+d.nome+' tem '+i+' anos e continua marcado para salário-família',mod:'dependentes',id:d.id,novo:{salarioFamilia:{Sim:false}}})});
   return a},
- corrigir:'Desmarcar o salário-família de quem passou da idade'},
+ ...(SAL_FAMILIA_ATIVO?{corrigir:'Desmarcar o salário-família de quem passou da idade'}:{})},
 
 {id:'cpf',n:'CPF inválido no cadastro',area:'Cadastro',sev:'media',
  oque:'Passa o dígito verificador em todos os CPFs cadastrados. CPF errado quebra o eSocial e a conferência com a contabilidade.',
@@ -7889,6 +7892,7 @@ const depsDe=fid=>(DATA.dependentes||[]).filter(d=>d.funcionarioId===fid);
 const vSim=v=>!!(v&&(v===true||v.Sim));
 const depsIRRF=fid=>depsDe(fid).filter(d=>vSim(d.irrf)).length;
 function salarioFamiliaDe(fid,bruto,ref){
+ if(!SAL_FAMILIA_ATIVO)return{valor:0,cotas:0};   // V282
  const L=LG();if(!(+L.salFamiliaCota>0))return{valor:0,cotas:0};
  if(round2(bruto)>(+L.salFamiliaLimite||0))return{valor:0,cotas:0,acimaDoLimite:true};
  const cotas=depsDe(fid).filter(d=>vSim(d.salarioFamilia)&&(vSim(d.invalidez)||(idadeEm(d.nascimento,ref)!=null&&idadeEm(d.nascimento,ref)<(+L.salFamiliaIdade||14)))).length;
@@ -7976,7 +7980,7 @@ function telaHolerite(el){
   <tr><th class="dir-rot">IRRF pela tabela</th><td>${veSensivel()?fMoeda(H.irrf.imposto):'•••'} (${fNum(H.irrf.aliquota,1)}% menos parcela a deduzir de ${fMoeda(H.irrf.parcela)})</td></tr>
   ${H.irrf.redutor?`<tr><th class="dir-rot">Redutor da Lei 15.270/2025</th><td>−${veSensivel()?fMoeda(H.irrf.redutor):'•••'}</td></tr>`:''}
   <tr><th class="dir-rot">IRRF a descontar</th><td><b>${veSensivel()?fMoeda(H.irrf.valor):'•••'}</b></td></tr>
-  <tr><th class="dir-rot">Salário-família</th><td>${H.salarioFamilia.cotas?H.salarioFamilia.cotas+' cota(s) · '+fMoeda(H.salarioFamilia.valor):H.salarioFamilia.acimaDoLimite?'sem direito: remuneração acima do limite de '+fMoeda(LG().salFamiliaLimite):'nenhum dependente na idade'}</td></tr>
+  ${SAL_FAMILIA_ATIVO?`<tr><th class="dir-rot">Salário-família</th><td>${H.salarioFamilia.cotas?H.salarioFamilia.cotas+' cota(s) · '+fMoeda(H.salarioFamilia.valor):H.salarioFamilia.acimaDoLimite?'sem direito: remuneração acima do limite de '+fMoeda(LG().salFamiliaLimite):'nenhum dependente na idade'}</td></tr>`:''}
   <tr><th class="dir-rot">FGTS do mês (depósito da empresa, não desconta)</th><td>${veSensivel()?fMoeda(H.fgts):'•••'} · ${+LG().fgts||0}% sobre ${veSensivel()?fMoeda(H.baseFgts):'•••'}</td></tr>
   <tr><th class="dir-rot">Tabelas usadas</th><td>vigência ${esc(H.vigencia||'não informada')} — cadastradas em Configurações</td></tr>
  </tbody></table></div>
@@ -9526,7 +9530,7 @@ function resumoLanc(f,mes,q){
   :`<div class="bloco"><h3>Quinzena</h3><p class="ex-vazio">Esta pessoa não recebe por quinzena. Para incluir, marque “Recebe por quinzena?” no cadastro.</p></div>`}
   <div class="bloco"><h3>Folha de ${esc(fMes(mes))}<a href="#/folha">Abrir</a></h3>
    <ul class="lc-ul">${lin('Salário fixo',im.fixo)}${lin('Diárias',im.diarias,false,im.diasTrab?im.diasTrab+' dia(s)':'')}${lin('Produção',im.producao)}${lin('Horas extras',im.extras)}
-    ${lin('Insalubridade',+im.insalubridade||0)}${lin('Adicional noturno e salário-família',round2((+im.noturno||0)+(+im.salFamilia||0)))}${lin('Faltas e atrasos',round2(im.descFaltas+im.descAtrasos),true)}
+    ${lin('Insalubridade',+im.insalubridade||0)}${lin('Adicional noturno'+(SAL_FAMILIA_ATIVO||+im.salFamilia?' e salário-família':''),round2((+im.noturno||0)+(+im.salFamilia||0)))}${lin('Faltas e atrasos',round2(im.descFaltas+im.descAtrasos),true)}
     ${lin('INSS',+im.inss||0,true)}${lin('IRRF',+im.irrf||0,true)}${lin('Vales e adiantamentos',im.descVales,true)}${lin('Desconto refeição',+im.descRefeicao||0,true,im.qtdRefeicao?(im.txtRefeicao||txtRefeicoes({qtd:im.qtdRefeicao},true)):'')}${lin('Já pago no mês',im.jaPago,true)}
     <li class="tot"><span>A pagar no fechamento</span><b>${fMoeda(im.total)}</b></li></ul>
    ${pendMes&&im.producao?`<p class="aviso in" style="margin:0 14px 10px">A produção da folha inclui ${fMoeda(pendMes)} ainda pendente de aprovação.</p>`:''}
@@ -12831,7 +12835,7 @@ function docFolha(mes,it,tt,fc){
  D.arquivo='Folha_'+mes;D.paisagem=true;D.rodape='Fechamento da folha · '+mesLongo(mes);
  if(sit==='Aberta')D.estimativa='Folha ainda aberta: valores sujeitos a mudança até o fechamento';
  const rfP=!!tt.refeicao;   /* V160: coluna do desconto refeição só quando há refeição no mês */
- const head=['Funcionário','Remuneração','Fixo','Diárias','Produção','Extras',...(adP?['Adic./S.-fam.']:[]),'(–) Faltas','(–) Vales',...(rfP?['(–) Refeição']:[]),...(lgP?['(–) INSS','(–) IRRF']:[]),'(–) Já pago','A pagar'];
+ const head=['Funcionário','Remuneração','Fixo','Diárias','Produção','Extras',...(adP?[SAL_FAMILIA_ATIVO||tt.salFamilia?'Adic./S.-fam.':'Adicionais']:[]),'(–) Faltas','(–) Vales',...(rfP?['(–) Refeição']:[]),...(lgP?['(–) INSS','(–) IRRF']:[]),'(–) Já pago','A pagar'];
  const body=it.map(i=>[i.nome+(i.matricula?' ('+i.matricula+')':''),i.forma||'',fMoeda(i.fixo),fMoeda(i.diarias),fMoeda(i.producao),fMoeda(i.extras),
   ...(adP?[fMoeda((+i.noturno||0)+(+i.insalubridade||0)+(+i.salFamilia||0))]:[]),fMoeda(-(i.descFaltas+i.descAtrasos)),fMoeda(-i.descVales),...(rfP?[fMoeda(-(+i.descRefeicao||0))]:[]),
   ...(lgP?[fMoeda(-(+i.inss||0)),fMoeda(-(+i.irrf||0))]:[]),fMoeda(-i.jaPago),fMoeda(i.total)]);
@@ -45794,11 +45798,11 @@ function telaConfig(el){
   <div class="acoes" style="margin-top:12px"><button class="btn pri" id="bBackup">${ic('baixar')}Baixar backup (JSON)</button><label class="btn" style="cursor:pointer">Receber dados de outra pessoa<input type="file" accept="application/json,.json" id="bMesclar" hidden></label><label class="btn" style="cursor:pointer">Restaurar backup (substitui)<input type="file" accept="application/json,.json" id="bRestore" hidden></label><button class="btn perigo" id="bLimpaLog">Apagar histórico mais antigo que o prazo</button></div>
   <p style="color:var(--suave);font-size:12.5px;margin:10px 0 0"><b>Receber dados de outra pessoa</b> junta o arquivo dela com o que já existe aqui, sem apagar nada: registros novos entram e, quando o mesmo registro existe nos dois lados, fica a versão alterada mais recentemente. <b>Restaurar backup</b> é diferente: troca os registros pelos do arquivo.</p>
   <p style="color:var(--suave);font-size:12.5px;margin:10px 0 0">O backup inclui cadastros, configurações e os lançamentos carregados. Arquivos anexados não entram no backup. ${veSensivel()?'Como você tem acesso a dados sensíveis, o backup inclui CPF, salários e dados bancários: guarde-o em local protegido.':''}</p>`,'LGPD: mantenha só o necessário. O histórico de alterações nunca guarda os valores de campos sensíveis.')}
- ${sec('Tabelas legais: INSS, IRRF, salário-família e FGTS',`
+ ${sec('Tabelas legais: INSS, IRRF'+(SAL_FAMILIA_ATIVO?', salário-família':'')+' e FGTS',`
   <div class="aviso ${R.legal&&R.legal.ativo?'in':'at'}"><label class="inline" style="font-size:13.5px"><input type="checkbox" data-c="legal.ativo" ${R.legal&&R.legal.ativo?'checked':''}> <b>Usar estas tabelas no sistema</b></label>
    <div style="margin-top:4px">Ligado, o <b>Holerite</b> calcula INSS, IRRF e FGTS e mostra o líquido.</div></div>
   <div class="aviso ${R.legal&&R.legal.noFechamento?'in':'at'}" style="margin-top:10px"><label class="inline" style="font-size:13.5px"><input type="checkbox" data-c="legal.noFechamento" ${R.legal&&R.legal.noFechamento?'checked':''} ${R.legal&&R.legal.ativo?'':'disabled'}> <b>Descontar INSS e IRRF no fechamento da folha</b></label>
-   <div style="margin-top:4px">Ligado (junto com a opção acima), o fechamento passa a usar o mesmo cálculo do holerite para quem tem carteira: <b>adicional noturno, salário-família, INSS e IRRF</b>, e lança INSS retido, IRRF e FGTS em Despesas. Confira as tabelas com o contador antes de ligar. <b>Folhas já fechadas não mudam</b>: cada uma guarda a regra e as tabelas que usou, e o Autodiagnóstico lista quanto as antigas teriam descontado.</div></div>
+   <div style="margin-top:4px">Ligado (junto com a opção acima), o fechamento passa a usar o mesmo cálculo do holerite para quem tem carteira: <b>adicional noturno, ${SAL_FAMILIA_ATIVO?'salário-família, ':''}INSS e IRRF</b>, e lança INSS retido, IRRF e FGTS em Despesas. Confira as tabelas com o contador antes de ligar. <b>Folhas já fechadas não mudam</b>: cada uma guarda a regra e as tabelas que usou, e o Autodiagnóstico lista quanto as antigas teriam descontado.</div></div>
   <div class="campos">${inp('legal.vigencia','Vigência das tabelas (AAAA-MM)','month','Troque quando o governo publicar a tabela nova.')}${inp('legal.salarioMinimo','Salário mínimo','number')}${inp('legal.fgts','FGTS (% sobre a remuneração)','number')}${inp('legal.vtPercentual','Vale-transporte: desconto máximo (%)','number','6% do salário, art. 9º do Decreto 95.247/1987.')}</div>
   <h3 class="grupo-t">INSS do empregado (faixas progressivas)</h3>
   <div class="tabwrap"><table class="tbl"><thead><tr><th>Até o salário de</th><th>Alíquota (%)</th><th></th></tr></thead><tbody>
@@ -45817,9 +45821,9 @@ function telaConfig(el){
   <div class="campos" style="margin-top:12px">${inp('legal.irrfDependente','Dedução por dependente','number')}${inp('legal.irrfSimplificado','Desconto simplificado mensal','number','O sistema usa o que der menos imposto: as deduções ou o simplificado.')}</div>
   <h3 class="grupo-t">Redutor do IRRF (Lei 15.270/2025)</h3>
   <div class="campos">${inp('legal.redutorTeto','Isento até','number')}${inp('legal.redutorValor','Redução até esse valor','number')}${inp('legal.redutorFim','Redução decresce até','number')}${inp('legal.redutorA','Fórmula: constante','number')}${inp('legal.redutorB','Fórmula: fator','number','Redução = constante − fator × remuneração tributável.')}</div>
-  <h3 class="grupo-t">Salário-família</h3>
-  <div class="campos">${inp('legal.salFamiliaCota','Cota por filho','number')}${inp('legal.salFamiliaLimite','Limite de remuneração','number')}${inp('legal.salFamiliaIdade','Idade limite do filho','number')}</div>
-  <p class="ajuda" style="margin-top:10px"><b>Confira com o seu contador antes de ligar.</b> Os valores vêm pré-carregados com as tabelas de 2026 (Portaria Interministerial MPS/MF 13/2026 para INSS e salário-família; Leis 15.191/2025 e 15.270/2025 para o IRRF), mas tabela errada gera desconto errado, e a responsabilidade do que é descontado do empregado é da empresa. A convenção coletiva também pode mudar o que entra na base.</p>`,
+  ${SAL_FAMILIA_ATIVO?`<h3 class="grupo-t">Salário-família</h3>
+  <div class="campos">${inp('legal.salFamiliaCota','Cota por filho','number')}${inp('legal.salFamiliaLimite','Limite de remuneração','number')}${inp('legal.salFamiliaIdade','Idade limite do filho','number')}</div>`:''}
+  <p class="ajuda" style="margin-top:10px"><b>Confira com o seu contador antes de ligar.</b> Os valores vêm pré-carregados com as tabelas de 2026 (Portaria Interministerial MPS/MF 13/2026 para INSS${SAL_FAMILIA_ATIVO?' e salário-família':''}; Leis 15.191/2025 e 15.270/2025 para o IRRF), mas tabela errada gera desconto errado, e a responsabilidade do que é descontado do empregado é da empresa. A convenção coletiva também pode mudar o que entra na base.</p>`,
   'Com estas tabelas o sistema calcula o líquido no holerite. Ele continua sem eSocial, sem guias e sem médias de variáveis: não substitui a folha da contabilidade.')}
  ${sec('Usuários e permissões','<div id="usuarios"></div>')}
  <div class="barra-salvar" id="cBarra" ${RASC_SUJO?'':'hidden'}><div><b>Você tem alterações não salvas.</b><span class="sub2">Nada vai para o sistema enquanto você não salvar.</span></div><span class="acoes"><button type="button" class="btn" id="cDesc2">Descartar</button><button type="button" class="btn pri" id="cSalvar2">Salvar alterações</button></span></div>`;
@@ -72095,7 +72099,7 @@ const SUB={
  alteracoes:'O cadastro só muda quando você manda aplicar. A data e o motivo ficam registrados.',
  exames:'Quando foi feito, quando vence e onde está o ASO.',
  admissoes:'Cada admissão anda por etapas: documentos, exame, contrato, cadastro facial e primeiro dia.',
- dependentes:'Dependente para salário-família e dedução no IRRF.',
+ dependentes:'Dependente para '+(SAL_FAMILIA_ATIVO?'salário-família e ':'')+'dedução no IRRF.',
  advertencias:'Registro disciplinar com o fato, a testemunha e a assinatura.',
  contratos:'Contrato com prazo e aviso antes do vencimento.',
  documentos:'Arquivo do funcionário com data de emissão e vencimento.',
@@ -72582,12 +72586,12 @@ G.reg('alteracoes',vestirAlteracoes);
 const sim=v=>!!(v&&(v===true||v.Sim));
 const paren=r=>{const p=String(r.parentesco||'');if(/filh|ente/i.test(p))return['Filho','azul','fil'];if(/c[oô]njuge|compan/i.test(p))return['Cônjuge','roxo','con'];return[p||'Outro','cinza','out']};
 function vestirDependentes(c,r){
- listaMod(c,{mod:'dependentes',mes:false,titulo:'Dependentes',desc:'Filhos e dependentes de cada funcionário, para salário-família e dedução no IRRF.',novo:'Novo dependente',data:x=>x.nascimento||'',
-  nInd:3,ind:(rows,todas)=>{const fs=new Set(todas.map(x=>x.funcionarioId));const sf=new Set(todas.filter(x=>sim(x.salarioFamilia)).map(x=>x.funcionarioId));return[{pri:1,rot:'Dependentes',val:todas.length,sub:plural(fs.size,'funcionário','funcionários')},{rot:'Salário-família',cor:'#16a34a',val:sf.size,sub:'funcionários com direito'},{rot:'Dedução IRRF',cor:'#2563eb',val:todas.filter(x=>sim(x.irrf)).length,sub:'dependentes que deduzem'}]},
-  tabTit:'Dependentes',pills:[['','Todos',()=>true],['fil','Filhos',x=>paren(x)[2]==='fil'],['con','Cônjuges',x=>paren(x)[2]==='con'],['sf','Salário-família',x=>sim(x.salarioFamilia)]],
-  cols:[{l:'Parentesco'},{l:'Dependente'},{l:'Funcionário'},{l:'Quem lançou'},{l:'Nascimento'},{l:'Salário-família'},{l:'IRRF'}],
-  linha:x=>{const p=paren(x);return[dot(p[0],p[1]),'<b>'+E(x.nome||'—')+'</b>',E(nomeDe(x.funcionarioId)),E(quem(x.criadoPor||x.lancadoPor)),E(String(x.nascimento||'').slice(0,4)||'—',),sim(x.salarioFamilia)?'sim':'—','<b>'+(sim(x.irrf)?'deduz':'—')+'</b>']},
-  exp:{nome:'Dependentes',titulo:'Dependentes',cols:[{k:'n',l:'Dependente'},{k:'f',l:'Funcionário'},{k:'p',l:'Parentesco'},{k:'a',l:'Nascimento',t:'data'},{k:'s',l:'Salário-família'},{k:'i',l:'IRRF'}],row:x=>({n:x.nome,f:nomeDe(x.funcionarioId),p:x.parentesco,a:x.nascimento,s:sim(x.salarioFamilia)?'sim':'',i:sim(x.irrf)?'deduz':''})},
+ listaMod(c,{mod:'dependentes',mes:false,titulo:'Dependentes',desc:'Filhos e dependentes de cada funcionário, para '+(SAL_FAMILIA_ATIVO?'salário-família e ':'')+'dedução no IRRF.',novo:'Novo dependente',data:x=>x.nascimento||'',
+  nInd:SAL_FAMILIA_ATIVO?3:2,ind:(rows,todas)=>{const fs=new Set(todas.map(x=>x.funcionarioId));const sf=new Set(todas.filter(x=>sim(x.salarioFamilia)).map(x=>x.funcionarioId));return[{pri:1,rot:'Dependentes',val:todas.length,sub:plural(fs.size,'funcionário','funcionários')},...(SAL_FAMILIA_ATIVO?[{rot:'Salário-família',cor:'#16a34a',val:sf.size,sub:'funcionários com direito'}]:[]),{rot:'Dedução IRRF',cor:'#2563eb',val:todas.filter(x=>sim(x.irrf)).length,sub:'dependentes que deduzem'}]},
+  tabTit:'Dependentes',pills:[['','Todos',()=>true],['fil','Filhos',x=>paren(x)[2]==='fil'],['con','Cônjuges',x=>paren(x)[2]==='con'],...(SAL_FAMILIA_ATIVO?[['sf','Salário-família',x=>sim(x.salarioFamilia)]]:[])],
+  cols:[{l:'Parentesco'},{l:'Dependente'},{l:'Funcionário'},{l:'Quem lançou'},{l:'Nascimento'},...(SAL_FAMILIA_ATIVO?[{l:'Salário-família'}]:[]),{l:'IRRF'}],
+  linha:x=>{const p=paren(x);return[dot(p[0],p[1]),'<b>'+E(x.nome||'—')+'</b>',E(nomeDe(x.funcionarioId)),E(quem(x.criadoPor||x.lancadoPor)),E(String(x.nascimento||'').slice(0,4)||'—',),...(SAL_FAMILIA_ATIVO?[sim(x.salarioFamilia)?'sim':'—']:[]),'<b>'+(sim(x.irrf)?'deduz':'—')+'</b>']},
+  exp:{nome:'Dependentes',titulo:'Dependentes',cols:[{k:'n',l:'Dependente'},{k:'f',l:'Funcionário'},{k:'p',l:'Parentesco'},{k:'a',l:'Nascimento',t:'data'},...(SAL_FAMILIA_ATIVO?[{k:'s',l:'Salário-família'}]:[]),{k:'i',l:'IRRF'}],row:x=>({n:x.nome,f:nomeDe(x.funcionarioId),p:x.parentesco,a:x.nascimento,s:sim(x.salarioFamilia)?'sim':'',i:sim(x.irrf)?'deduz':''})},
   rodD:rows=>rows.length+' dependentes',ordem:(a,b)=>nomeDe(a.funcionarioId).localeCompare(nomeDe(b.funcionarioId),'pt-BR')});
 }
 G.reg('dependentes',vestirDependentes);

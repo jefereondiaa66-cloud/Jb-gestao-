@@ -188,7 +188,7 @@ try {
   await ir('dependentes', 1500);
   const DP = await ev(() => ({ n: DATA.dependentes.length, sf: new Set(DATA.dependentes.filter((d) => d.salarioFamilia === true || (d.salarioFamilia && d.salarioFamilia.Sim)).map((d) => d.funcionarioId)).size, ir: DATA.dependentes.filter((d) => d.irrf === true || (d.irrf && d.irrf.Sim)).length }));
   const kdp = await kp('.vdp-l-dependentes');
-  ok(kdp[0][1] === String(DP.n) && kdp[1][1] === String(DP.sf) && kdp[2][1] === String(DP.ir), `dependentes ${DP.n}, salário-família ${DP.sf}, IRRF ${DP.ir}`);
+  ok(kdp.length === 2 && kdp[0][1] === String(DP.n) && kdp[1][1] === String(DP.ir), `dependentes ${DP.n}, IRRF ${DP.ir}, sem o cartão de salário-família (V282)`);
 
   console.log('\n8. Cargos (dados novos e aditivos) e Importar planilha');
   await ev(() => JB_VIDRO_DP.abrirAba('Pessoas', 'config', 'Cargos')); await page.waitForTimeout(1600);
