@@ -3184,6 +3184,18 @@ teste('combustivel-extracao', 'V269: o combustível do barro lançado no Setor d
   if (ci) assert.ok(ci.includes('node scripts/testar-combustivel-extracao-v269.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('vendas', 'V281: vendedor vê só as vendas dele (filtro no servidor), só lança no próprio nome e o número da venda não repete', () => {
+  const app = ler('app/jb-gestao.html'), nv = ler('nuvem/jb-nuvem.js');
+  assert.ok(nv.includes('window.JB_SO_MINHAS_VENDAS = d.soMinhasVendas === true;'), 'a nuvem avisa o programa');
+  assert.ok(app.includes("maxL=await ultimoNumSrvV(doc,maxL);") && app.includes("rpc('jb_venda_numero',{p_tipo:t})"), 'número pelo servidor');
+  assert.ok(app.includes('if(soMinhasVendasV()&&APP.uid)'), 'lista de vendedores só com o próprio');
+  const m = ler('supabase/migrations/20261222150000_seg_vendedor_so_as_dele.sql');
+  assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261222150000_seg_vendedor_so_as_dele.down.sql')), 'reversão descrita');
+  assert.ok(!/\bdrop\b/i.test(m.replace(/--.*$/gm, '')), 'a migração só acrescenta');
+  assert.match(m, /not \(c\.raiz in \(''vendas'', ''orcamentos''\) and seg\.vendedor_restrito\(\)\)/, 'sem leitura direta');
+  assert.match(m, /revoke all on function public\.jb_venda_numero\(text\) from public, anon;/);
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

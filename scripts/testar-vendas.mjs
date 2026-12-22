@@ -227,6 +227,8 @@ const escolherCli = (s, v) => page.evaluate(([s, v]) => { const e = document.que
     const conta = await page.evaluate(() => { const s = document.getElementById('vdConta'); const o = s && [...s.options].find((x) => x.value); if (o) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); } return o ? o.value : ''; });
     await page.waitForTimeout(150);
     const antes = await page.evaluate(() => DATA.vendas.length);
+    await page.evaluate(() => { const s = document.getElementById('vdVend'); if (s && !s.value) { s.value = [...s.options].find((o) => o.value).value; s.dispatchEvent(new Event('change', { bubbles: true })); } });   // vendedor obrigatório desde 21/12/2026
+    await page.waitForTimeout(150);
     await page.click('#vdOk');
     await confirmarDialogo(page);
     await page.waitForSelector('.vs-imp', { timeout: 12000 }).catch(() => {});
@@ -304,6 +306,7 @@ const escolherCli = (s, v) => page.evaluate(([s, v]) => { const e = document.que
     ok(await page.evaluate(() => location.hash === '#/venda/nova' && RASC_V.venda && RASC_V.venda.parteId === 'c1' && RASC_V.venda.itens.map((i) => i.produtoId).join(',') === 'p2'), 'V123: os itens e o cliente do orçamento vão para a Nova venda');
     await page.evaluate(() => { const s = document.getElementById('vdConta'); const o = s && [...s.options].find((x) => x.value); if (o) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); } }); await page.waitForTimeout(150);
     await page.evaluate(() => { const v = document.getElementById('vdVenc'); if (v && !v.value) { v.value = addDias(hoje(), 10); v.dispatchEvent(new Event('input', { bubbles: true })); v.dispatchEvent(new Event('change', { bubbles: true })); } }); await page.waitForTimeout(150);
+    await page.evaluate(() => { const s = document.getElementById('vdVend'); if (s && !s.value) { s.value = [...s.options].find((o) => o.value).value; s.dispatchEvent(new Event('change', { bubbles: true })); } }); await page.waitForTimeout(150);
     await page.click('#vdOk');
     await confirmarDialogo(page).catch(() => {});
     await page.waitForFunction(() => /#\/venda\/(?!nova)[^/]+$/.test(location.hash) || !!document.querySelector('.vs-imp'), null, { timeout: 12000 }).catch(() => {});

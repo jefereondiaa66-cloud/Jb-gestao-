@@ -6,6 +6,7 @@
 //      responsáveis do setor e o Caixa; não recebe compromisso de pessoal nem MEI; só vê os setores dele;
 //      cadastra terceiro novo e o cadastro aparece; terceiro lançado por outra pessoa chega sem recarregar;
 //   B. quem só tem o Almoxarifado vê os funcionários (só nome e função) e as máquinas; só vê o setor dele;
+//   D. (V281) o vendedor vê só as vendas dele, só lança no próprio nome e a numeração segue a do servidor;
 //   C. o administrador vê todos os setores e não depende da função nova.
 // Dados FICTÍCIOS. Requer Playwright. Uso: node scripts/construir.mjs && node scripts/testar-acesso-setores.mjs
 import { readFileSync, existsSync, statSync } from 'node:fs';
@@ -36,15 +37,24 @@ const BANCO = [
     { id: 'tt2', tipo: 'titulo', numero: 2, descricao: 'Combustível da entrega', categoria: 'Combustível para entrega', setorOrigem: 'Geral (Financeiro)', valor: 20, vencimento: M + '-20', data: M + '-02' },
     { id: 'm1', tipo: 'mei', nome: 'MEI Exemplo', cnpj: '00.000.000/0001-00', data: M + '-02' },
   ])],
+  ['produtos', 'tj', { id: 'tj', nome: 'Tijolo Exemplo', setor: 'vendas', unidade: 'milheiro', situacao: 'Ativo', preco: 780 }],
+  ['clientes', 'cl1', { id: 'cl1', codigo: 'C0001', razao: 'Cliente Exemplo', tipoPessoa: 'Física', situacao: 'Ativo' }],
+  ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => ['vendas', M + '-s' + n, { chave: M + '-s' + n, items: n === 0 ? {
+    vA: venda('vA', 3, 'u_VEND', 'Lennon'), vB: venda('vB', 8, 'vendedor-osvaldo', 'Osvaldo') } : { ['x' + n]: venda('x' + n, 20 + n, 'vendedor-osvaldo', 'Osvaldo') } }]),
 ];
+function venda(id, numero, vendedor, vendedorNome) {
+  return { id, numero, setor: 'vendas', data: M + '-05', hora: '08:00', clienteId: 'cl1', cliente: { nome: 'Cliente Exemplo' }, itens: [{ produtoId: 'tj', nome: 'Tijolo Exemplo', unidade: 'milheiro', qtd: 1, preco: 780, total: 780 }],
+    subtotal: 780, desconto: 0, frete: 0, outros: 0, total: 780, forma: 'PIX', condicao: 'À vista', vencimento: M + '-05', pagamentos: [], status: 'Concluída', fiscal: { status: 'Pendente' }, vendedor, vendedorNome, criadoPor: vendedor, criadoEm: M + '-05T11:00:00.000Z' };
+}
 /* o que o servidor de verdade libera (supabase/migrations/*seg_compartilhar_setores.sql), resumido para o teste */
-const MODULO = { funcionarios: 'dp', sensivel: 'dp_sensivel', locais: 'compras', produtos: 'compras', fin: 'financeiro', acesso: 'config', alm: 'almox' };
-const EXTRA = { locais: ['producao', 'almox', 'barro'] };
+const MODULO = { funcionarios: 'dp', sensivel: 'dp_sensivel', locais: 'compras', produtos: 'compras', fin: 'financeiro', acesso: 'config', alm: 'almox', vendas: 'vendas', clientes: 'vendas' };
+const EXTRA = { locais: ['producao', 'almox', 'barro'], produtos: ['vendas'] };
 const LEIT_ITEM = (v) => v.tipo === 'terceiro' ? ['compras'] : v.tipo === 'responsavel' ? ({ 'Óleo e combustível': ['compras'], 'Almoxarifado / Cozinha': ['almox'] }[v.aba] || [])
   : v.tipo === 'conta' ? ['compras', 'vendas', 'almox', 'paletes', 'barro'] : v.tipo === 'titulo' && /combust/i.test(v.categoria || '') ? ['compras'] : [];
 const PESSOAS = {
   combustivel: { uid: 'u_COMB', admin: false, modulos: ['compras'], acesso: { papel: 'estoquista', setoresVenda: ['combustivel'] } },
   almox: { uid: 'u_ALMOX', admin: false, modulos: ['almox'], acesso: { papel: 'estoquista', setoresVenda: [] } },
+  vendedor: { uid: 'u_VEND', nome: 'Lennon', admin: false, restrito: true, modulos: ['vendas'], acesso: { papel: 'vendedor', setoresVenda: ['vendas'] } },
   dono: { uid: 'u_DONO', admin: true, modulos: [], acesso: { papel: 'admin' } },
 };
 
@@ -75,9 +85,9 @@ async function entrarComo(quem) {
   await page.addInitScript(({ BANCO, P, MODULO, EXTRA, leitItem }) => {
     const LEIT_ITEM = (0, eval)('(' + leitItem + ')');
     const banco = new Map(BANCO.map(([c, i, d]) => [c + '/' + i, { colecao: c, id: i, dados: d }]));
-    banco.set('acesso/' + P.uid, { colecao: 'acesso', id: P.uid, dados: Object.assign({ id: P.uid, nome: 'Pessoa de teste', ativo: true }, P.acesso) });
+    banco.set('acesso/' + P.uid, { colecao: 'acesso', id: P.uid, dados: Object.assign({ id: P.uid, nome: P.nome || 'Pessoa de teste', ativo: true }, P.acesso) });
     const raiz = (c) => c.split('/')[0];
-    const le = (c) => P.admin || P.modulos.includes(MODULO[raiz(c)]) || (EXTRA[raiz(c)] || []).some((m) => P.modulos.includes(m)) || (raiz(c) === 'acesso' && c === 'acesso');
+    const le = (c) => !(P.restrito && raiz(c) === 'vendas') && (P.admin || P.modulos.includes(MODULO[raiz(c)]) || (EXTRA[raiz(c)] || []).some((m) => P.modulos.includes(m)) || (raiz(c) === 'acesso' && c === 'acesso'));
     const visiveis = () => [...banco.values()].filter((d) => le(d.colecao) && (raiz(d.colecao) !== 'acesso' || d.id === P.uid))
       .sort((a, b) => (a.colecao + '/' + a.id < b.colecao + '/' + b.id ? -1 : 1)).map((d) => JSON.parse(JSON.stringify(d)));
     const compartilhados = () => {
@@ -90,7 +100,10 @@ async function entrarComo(quem) {
       if (P.modulos.includes('almox') && !le('funcionarios')) { parciais.push('funcionarios');
         banco.forEach((d) => { if (d.colecao !== 'funcionarios') return; const x = d.dados;
           docs.push({ colecao: 'funcionarios', id: d.id, dados: { id: x.id, nome: x.nome, matricula: x.matricula, situacao: x.situacao, cargo: x.cargo, setor: x.setor, departamento: x.departamento, admissao: x.admissao } }); }); }
-      return { parciais, docs: JSON.parse(JSON.stringify(docs)) };
+      if (P.restrito) { parciais.push('vendas');
+        banco.forEach((d) => { if (d.colecao !== 'vendas') return; const it = Object.fromEntries(Object.entries(d.dados.items || {}).filter(([, v]) => v && v.vendedor === P.uid));
+          if (Object.keys(it).length) docs.push({ colecao: 'vendas', id: d.id, dados: Object.assign({}, d.dados, { items: it }) }); }); }
+      return { soMinhasVendas: !!P.restrito, parciais, docs: JSON.parse(JSON.stringify(docs)) };
     };
     const mesclar = (a, b) => { const o = Object.assign({}, a || {}); Object.keys(b || {}).forEach((k) => { const v = b[k];
       if (v && typeof v === 'object' && !Array.isArray(v) && o[k] && typeof o[k] === 'object' && !Array.isArray(o[k])) o[k] = mesclar(o[k], v); else o[k] = v; }); return o; };
@@ -103,7 +116,7 @@ async function entrarComo(quem) {
         const d = le(c) ? banco.get(c + '/' + i) : null; return Promise.resolve({ data: d ? JSON.parse(JSON.stringify(d)) : null, error: null }); } }; return q; };
     const rpc = async (nome, a) => {
       window.__srv.chamadas.push(nome);
-      if (nome === 'jb_eu') return { data: { uid: P.uid, nome: 'Pessoa de teste', usuario: P.uid, admin: P.admin, permissoes: Object.fromEntries(P.modulos.map((m) => [m, { ler: true, criar: true, editar: true, excluir: false }])) }, error: null };
+      if (nome === 'jb_eu') return { data: { uid: P.uid, nome: P.nome || 'Pessoa de teste', usuario: P.uid, admin: P.admin, permissoes: Object.fromEntries(P.modulos.map((m) => [m, { ler: true, criar: true, editar: true, excluir: false }])) }, error: null };
       if (nome === 'jb_compartilhados') return { data: compartilhados(), error: null };
       if (nome === 'jb_atualizar' || nome === 'jb_gravar') {
         const k = a.p_colecao + '/' + a.p_id, at = banco.get(k);
@@ -112,6 +125,7 @@ async function entrarComo(quem) {
         window.__srv.gravacoes.push({ colecao: a.p_colecao, id: a.p_id });
         banco.set(k, { colecao: a.p_colecao, id: a.p_id, dados: novo }); return { data: 1, error: null };
       }
+      if (nome === 'jb_venda_numero') { let n = 0; if (a.p_tipo === 'vendas') banco.forEach((d) => { if (d.colecao === 'vendas') Object.values(d.dados.items || {}).forEach((v) => { if (v) n = Math.max(n, +v.numero || 0); }); }); return { data: n, error: null }; }
       if (nome === 'jb_inv') return { data: { acesso: false }, error: null };
       if (nome === 'jb_nomes') return { data: {}, error: null };
       if (nome === 'jb_sinal') return { data: { ok: true }, error: null };
@@ -173,6 +187,24 @@ try {
     ok(await page.evaluate(() => (DATA.fResp || []).some((r) => r.nome === 'Responsável Almoxarifado') && !(DATA.cTerceiros || []).length), 'responsável do Almoxarifado aparece; terceiros do Combustível não');
     const s = await setores();
     ok(s.includes('almox') && !s.includes('combustivel') && !s.includes('lenha') && !s.includes('financeiro'), 'só aparece o setor dele: ' + JSON.stringify(s));
+    ok(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + [...new Set(erros)].slice(0, 3).join(' | ') : ''));
+    await ctx.close();
+  }
+
+  console.log('D. Vendedor: só as vendas dele (V281)');
+  {
+    const { page, ctx, erros, setores } = await entrarComo('vendedor');
+    ok(await page.evaluate(() => DATA.vendas.length === 1 && DATA.vendas[0].id === 'vA'), 'só a venda dele chega ao navegador: ' + JSON.stringify(await page.evaluate(() => DATA.vendas.map((v) => v.id))));
+    ok(await page.evaluate(() => DATA.clientes.length === 1), 'os clientes continuam aparecendo (para não cadastrar repetido)');
+    ok(JSON.stringify(await setores()) === '["vendas"]' || (await setores()).includes('vendas'), 'o Setor de Vendas aparece');
+    ok(await page.evaluate(() => JSON.stringify(listaVendedoresV()) === '[["u_VEND","Lennon"]]'), 'na Nova venda só há o nome dele');
+    ok(await page.evaluate(async () => (await reservarNumeroV(OP.venda)) === 32), 'o número da venda nova segue o maior de todos (32), não o das vendas dele (4)');
+    await page.evaluate(async (m) => { const v = Object.assign({}, DATA.vendas[0], { id: 'nova1', data: m + '-06', numero: 32 }); await gravar('vendas', v, null); }, M);
+    await page.waitForTimeout(2300);
+    ok(await page.evaluate(() => { let n = 0, meu = 0; window.__srv.banco.forEach((d) => { if (d.colecao === 'vendas') Object.values(d.dados.items).forEach((v) => { n++; if (v.id === 'nova1') meu++; }); }); return n === 14 && meu === 1; }), 'gravar num registro do mês que tem vendas de outros não apaga nenhuma');
+    ok(await page.evaluate(() => DATA.vendas.length === 2), 'a venda nova aparece para ele');
+    for (const t of ['#/vendas', '#/nova-venda', '#/relvendas', '#/receber', '#/clientes']) { await page.evaluate((x) => JBNAV.ir(x), t); await page.waitForTimeout(500);
+      ok(await page.evaluate(() => !/Osvaldo/.test(document.body.innerText)), 'nada de outro vendedor em ' + t); }
     ok(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + [...new Set(erros)].slice(0, 3).join(' | ') : ''));
     await ctx.close();
   }

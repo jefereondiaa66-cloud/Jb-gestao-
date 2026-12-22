@@ -13795,7 +13795,13 @@ const ROT_OP={acrescimoLitro:'Acréscimo por litro (custo)',numero:'Número',set
 
 /* ---------- número: sequência única por tipo, reservada com trava curta no banco ---------- */
 async function reservarNumeroV(O){O=O||OP.venda;return reservarSeqV(O.numDoc,Math.max(0,...listaOp(O).map(v=>+v.numero||0)))}
+/* V281: na nuvem o último número vem do servidor (o vendedor só enxerga as vendas dele; contar pela tela repetiria número) */
+const soMinhasVendasV=()=>window.JB_SO_MINHAS_VENDAS===true;
+async function ultimoNumSrvV(doc,maxL){const t=(/^numeracao\/(vendas|orcamentos|cargas|recibos)$/.exec(doc)||[])[1];
+ if(!t||!window.JB_NUVEM_API||typeof window.JB_NUVEM_API.rpc!=='function')return maxL;
+ try{return Math.max(maxL,+(await window.JB_NUVEM_API.rpc('jb_venda_numero',{p_tipo:t}))||0)}catch(e){if(soMinhasVendasV())throw e;return maxL}}
 async function reservarSeqV(doc,maxL){
+ maxL=await ultimoNumSrvV(doc,maxL);
  const ref=APP.db.doc(doc);
  if(typeof ref.acquire!=='function')return maxL+1;
  const h=(APP.uid||'local')+':'+novoId();
@@ -13830,6 +13836,9 @@ function normNomeV(n){const k=String(n||'').trim().toLowerCase().normalize('NFD'
 const VENDEDORES_FIXOS_V=['Lennon','Osvaldo','Abner','Maycon','Luiz'];
 /* lista da Nova venda: só os vendedores da cerâmica; o id vem do acesso ou das vendas já lançadas com o mesmo nome */
 function listaVendedoresV(){const acs=typeof ACESSOS!=='undefined'?ACESSOS:[];
+ /* V281: quem vê só as próprias vendas só lança no próprio nome */
+ if(soMinhasVendasV()&&APP.uid){const p=String(APP.nome||nomeUsuario(APP.uid)||'').trim().replace(/^vendedora?\s+/i,'').split(' ')[0];
+  return[[APP.uid,VENDEDORES_FIXOS_V.find(n=>normNomeV(n)===normNomeV(p))||p||'Você']]}
  return VENDEDORES_FIXOS_V.map(n=>{const k=normNomeV(n);const vs=(DATA.vendas||[]).filter(v=>v.vendedor&&normNomeV(v.vendedorNome)===k).sort((x,y)=>String(y.data).localeCompare(String(x.data)));
   const ac=acs.find(a=>a.ativo!==false&&normNomeV(String(a.nome||'').split(' ')[0])===k);
   return[vs[0]?vs[0].vendedor:ac?ac.id:'vendedor-'+k,n]})}

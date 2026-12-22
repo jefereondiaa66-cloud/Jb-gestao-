@@ -106,6 +106,7 @@
       throw traduzErro(r.error);
     }
     var d = r.data || {};
+    window.JB_SO_MINHAS_VENDAS = d.soMinhasVendas === true;   // V281: vendedor que vê só as vendas dele
     return { parciais: Array.isArray(d.parciais) ? d.parciais : [], docs: Array.isArray(d.docs) ? d.docs : [] };
   }
   var conferindoComp = null, compAgendado = null;
