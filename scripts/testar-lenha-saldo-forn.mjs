@@ -162,7 +162,7 @@ ok(r.nome === 'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES', 'nome exato pedido
   await page.evaluate(() => { const b = [...document.querySelectorAll('.veu button, .modal button')].find((x) => /Gerar relatório/.test(x.textContent)); if (b) b.click(); });
   await page.waitForTimeout(1500);
   const doc = await page.evaluate(() => { const el = document.querySelector('.docv, .doc-folha, #docVer, .veu') || document.body; return el.innerText; });
-  ok(/CONTAS A PAGAR DA LENHA/i.test(doc) && /FALTA PAGAR/i.test(doc) && /TODOS OS PAGAMENTOS E FORNECIMENTOS/i.test(doc), 'documento abre com a tabela por fornecedor e a lista de pagamentos');
+  ok(/SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES/i.test(doc) && /FALTA PAGAR/i.test(doc) && /TODOS OS PAGAMENTOS E DÍVIDAS/i.test(doc), 'documento abre com a tabela por fornecedor e a lista de pagamentos');
   if (FOTOS) await page.screenshot({ path: join(FOTOS, 'saldo-fornecedores-documento.png'), fullPage: true });
 
   /* 4b. no celular */
