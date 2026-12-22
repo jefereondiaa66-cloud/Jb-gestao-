@@ -238,6 +238,20 @@ teste('programa', 'ponto facial (V279): sem internet a marcação fica guardada 
   assert.ok(pz.includes('if(localStorage.getItem(ch)===t)return true'), 'só diz que guardou depois de conferir que guardou');
   assert.ok(pz.includes("titulo:'Ponto guardado. Falta enviar.'"), 'a tela não diz "registrado" sem o banco confirmar');
 });
+teste('programa', 'cadastro facial guiado (V299): acompanha o giro da cabeça, não grava cadastro incompleto, toda etapa tem prazo e a voz pode ser desligada', () => {
+  const app = ler('app/jb-gestao.html');
+  const pz = /<script id="ponto-facial-v126">([\s\S]*?)<\/script>/.exec(app)[1];
+  assert.ok(!pz.includes('const PASSOS=') && !pz.includes("'Salvar com '"), 'o roteiro antigo (pedia para virar o rosto sem acompanhar a cabeça e deixava salvar com 3 capturas) saiu');
+  assert.ok(pz.includes("const ETAPAS=[['pos','Posição'],['olhar','Frente'],['centro','Centro'],['esq','Esquerda'],['dir','Direita'],['volta','Retorno'],['fim','Concluir']];"), 'as 7 etapas do roteiro');
+  assert.ok(pz.includes('if(!extra&&!(ETAPAS.slice(0,-1).every(([k])=>c.ok[k])&&c.cods.length>=N_CAPTURAS))return;'), 'cadastro incompleto nunca é gravado');
+  assert.ok(pz.includes('if(!f||!f.desc||f.nota<.6)') && pz.includes('dist(f.desc,c.cods[0])>MESMA') && pz.includes('r.d<PARECIDO') && pz.includes('if(!termo&&cfgP().exigirTermo)'),
+    'as conferências de antes continuam: nota mínima da imagem, mesma pessoa em todas as capturas, rosto parecido com outro cadastro e termo de ciência');
+  assert.ok(pz.includes('const giroReal=(d,enc)=>') && pz.includes('if(!giroReal(d,enc))return{ok:false') && pz.includes('&&giroReal(x,c.q0?c.q0/q.queixo:1)'), 'fotografia girada diante da câmera não vale como movimento da cabeça, nem na olhada nem na imagem capturada');
+  assert.ok(pz.includes('if(ag-c.desde>PRAZO[k]){falhaCad(') && pz.includes("evento('falha',{motivo:'cadastro'") && pz.includes("e.motivo!=='cadastro'&&e.ts>=d30"), 'toda etapa tem prazo; a falha aparece na tela, fica registrada e não entra na conta das falhas de identificação');
+  assert.ok(pz.includes("const CH_VOZ='jb-cad-voz'") && pz.includes("u.lang='pt-BR'") && pz.includes('if(ocupado&&!forte)return false;') && pz.includes('if(ocupado){s.cancel();setTimeout(ir,90)}else ir();'),
+    'voz em português do Brasil, que pode ser desligada, não fala por cima e interrompe a anterior na troca de etapa');
+  assert.ok(app.includes('<style id="cadastro-facial-v299-css">') && !/[."' ]pc-(barra|etapas|seta|selo|falha)/.test(pz), 'estilo próprio do cadastro (nomes pzc-, sem colidir com os de outros setores)');
+});
 teste('programa', 'ponto facial (V163): os MEI (prestadores de serviços) também batem o ponto facial, sem jornada e fora do Diário do DP', () => {
   const app = ler('app/jb-gestao.html');
   const pz = /<script id="ponto-facial-v126">([\s\S]*?)<\/script>/.exec(app)[1];

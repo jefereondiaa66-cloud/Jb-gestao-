@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { RAIZ } from './construir.mjs';
+import { girarRosto, girarFoto, soCabeca, medirGiro, quadrosDaPessoa } from './lib/rosto-virado.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const servidorFalso = readFileSync(join(RAIZ, 'scripts/lib/servidor-falso.mjs'), 'utf8').replace(/^export /m, '');
@@ -61,33 +62,44 @@ const acaoDaLinha = async (page, linha, alvo) => {
 };
 const semErros = (erros) => erros.filter((m) => !/Chart|XLSX|jspdf|jsPDF|Failed to fetch|NetworkError|net::/.test(m));
 
-/* ---------- 0. os quadros da câmera: um rosto grande no meio de 640 × 480 ---------- */
-let quadros;
+/* ---------- 0. os quadros da câmera: um rosto grande no meio de 640 × 480 ----------
+   V299: o cadastro facial acompanha o movimento da cabeça, e foto parada não cadastra ninguém. Por isso a Ana (rosto 0)
+   ganha quadros com a cabeça virando (scripts/lib/rosto-virado.mjs): MOV.frente, MOV.esq e MOV.dir são posições na lista
+   de quadros da câmera simulada. Os rostos 1 e 2 são de outras duas pessoas, como antes. */
+let quadros, MOV;
 {
-  const b0 = await chromium.launch();
+  const b0 = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p0 = await b0.newPage();
   await p0.goto(base + '/_fa/demo/sample3.jpg');
   await p0.addScriptTag({ url: base + '/_fa/dist/face-api.js' });
-  quadros = await p0.evaluate(async (base) => {
+  const r0 = await p0.evaluate(async ({ base, fns, qp }) => {
     const m = base + '/_fa/model/';
     await faceapi.tf.ready();
-    await Promise.all([faceapi.nets.ssdMobilenetv1.loadFromUri(m)]);
-    const out = [];
-    for (const arq of ['sample3.jpg', 'sample6.jpg']) {
-      const im = new Image(); im.src = base + '/_fa/demo/' + arq; await im.decode();
+    await Promise.all([faceapi.nets.ssdMobilenetv1.loadFromUri(m), faceapi.nets.tinyFaceDetector.loadFromUri(m), faceapi.nets.faceLandmark68Net.loadFromUri(m)]);
+    const porFoto = {};
+    for (const arq of ['sample6.jpg', 'sample3.jpg']) {
+      const im = new Image(); im.src = base + '/_fa/demo/' + arq; await im.decode(); porFoto[arq] = [];
       const ds = (await faceapi.detectAllFaces(im, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.6 }))).sort((a, b) => a.box.x - b.box.x);
       for (const d of ds) {
         const b = d.box, lado = Math.max(b.width, b.height), H = lado / 0.5, W = H * 640 / 480;   // rosto com metade da altura do quadro
         const c = document.createElement('canvas'); c.width = 640; c.height = 480;
         const x = c.getContext('2d'); x.fillStyle = '#777'; x.fillRect(0, 0, 640, 480);
         x.drawImage(im, b.x + b.width / 2 - W / 2, b.y + b.height / 2 - H / 2, W, H, 0, 0, 640, 480);
-        out.push(c.toDataURL('image/jpeg', 0.92));
+        porFoto[arq].push(c);
       }
     }
-    return out;
-  }, base);
+    /* a Ana é o primeiro rosto da foto 6 que o simulador consegue virar para os dois lados */
+    const pessoa = (0, eval)('(' + qp + ')'), seis = porFoto['sample6.jpg']; let mov = null, ana = -1;
+    for (let i = 0; i < seis.length && !mov; i++) { mov = await pessoa(seis[i], fns); if (mov) ana = i; }
+    if (!mov) return null;
+    const lista = [seis[ana], ...porFoto['sample3.jpg'], ...seis.filter((_, i) => i !== ana)].map((c) => c.toDataURL('image/jpeg', 0.92));
+    const MOV = { frente: lista.length, esq: lista.length + 1, dir: lista.length + 2, giros: mov.giros };
+    return { quadros: [...lista, mov.frente, mov.esq, mov.dir], MOV };
+  }, { base, fns: { girarRosto: girarRosto.toString(), girarFoto: girarFoto.toString(), soCabeca: soCabeca.toString(), medirGiro: medirGiro.toString() }, qp: quadrosDaPessoa.toString() });
   await b0.close();
-  if (quadros.length < 3) { console.log('não achei 3 rostos nas fotos de exemplo'); process.exit(1); }
+  if (!r0) { console.log('não consegui montar os quadros da cabeça virando a partir das fotos de exemplo'); process.exit(1); }
+  ({ quadros, MOV } = r0);
+  if (MOV.frente < 3) { console.log('não achei 3 rostos nas fotos de exemplo'); process.exit(1); }
 }
 
 const FUNCS = [
@@ -189,6 +201,7 @@ try {
   await page.waitForSelector('#pgTabRostos [data-rosto="f1"]', { timeout: 15000 });
   ok((await page.$$eval('#pgTabRostos [data-rosto]', (b) => b.map((x) => x.dataset.rosto))).join() === 'f1,f2,f3,f4', 'cadastro facial lista os ativos do DP, inclusive o prestador de serviços (MEI, V163), sem o desligado: não há segunda base de funcionários');
   const t0 = Date.now();
+  await rosto(MOV.frente);   // a Ana chega de frente para a câmera
   await acaoDaLinha(page, '[data-rosto="f1"]', '[data-a="cadastrar"]');
   await page.waitForSelector('#pzTermoOk', { timeout: 5000 });
   await page.click('.modal [data-r="1"]');
@@ -199,9 +212,24 @@ try {
   ok(await page.evaluate(() => window.__cam.pedidos[0] === 'environment' && JB_PONTO.camera().lado === 'environment'), 'o cadastro abre na câmera traseira');
   const modoIA = await page.evaluate(() => JB_PONTO.modoIA());
   console.log(`    (reconhecimento rodando em: ${modoIA === 'operario' ? 'operário, fora da tela' : 'na própria tela, sem placa de vídeo no operário'})`);
-  await page.waitForFunction(() => /Cadastro facial concluído/.test((document.querySelector('.pz-cad') || {}).textContent || ''), null, { timeout: 240000 });
+  /* V299 · cadastro guiado: de frente (posição, olhar e centro), cabeça para um lado, para o outro e de volta ao centro */
+  const etapaFeita = (k) => page.waitForFunction((k) => { const c = JB_PONTO.cadastro(); return !!c && c.feitas.includes(k); }, k, { timeout: 120000 });
+  const cadastro = () => page.evaluate(() => JB_PONTO.cadastro());
+  await etapaFeita('centro');
+  await page.waitForFunction(() => JB_PONTO.cadastro().etapa === 'esq', null, { timeout: 15000 });   // a marca de concluído fica um instante na tela antes da próxima etapa
+  let cd = await cadastro();
+  ok(cd.capturas === 2 && cd.etapa === 'esq' && /Etapa 4 de 7/.test(await page.textContent('#pkCadN')) && /Movimente a cabeça para a esquerda/.test(await page.textContent('#pzInstr')), 'de frente: posição, olhar e centro concluídos (2 capturas) e a tela pede "Movimente a cabeça para a esquerda" (Etapa 4 de 7)');
+  await page.waitForTimeout(5000);
+  await page.click('#pzTirar'); await page.waitForTimeout(2500);
+  cd = await cadastro();
+  ok(cd.capturas === 2 && cd.etapa === 'esq' && !(await page.evaluate(() => window.__srv.estado.docs.get('rostos/f1'))), 'rosto parado, como numa fotografia, não passa da etapa de virar a cabeça, nem com o botão "Capturar agora"; nada é gravado');
+  await rosto(MOV.esq); await etapaFeita('esq');
+  await rosto(MOV.dir); await etapaFeita('dir');
+  ok((await cadastro()).capturas === 4, `a cabeça virou para a esquerda e para a direita: uma captura de cada lado (giro medido: ${MOV.giros.esq} e ${MOV.giros.dir})`);
+  await rosto(MOV.frente);
+  await page.waitForFunction(() => /Cadastro facial realizado com sucesso/.test((document.querySelector('.pz-cad') || {}).textContent || ''), null, { timeout: 240000 });
   const r2 = await page.evaluate(() => { const d = window.__srv.estado.docs.get('rostos/f1'); return { d: d && d.dados, arq: window.__arquivos.length }; });
-  ok(!!(r2.d && r2.d.cods && r2.d.cods.length === 5 && r2.d.cods.every((c) => typeof c === 'string' && c.length === 344) && r2.d.ativo === true && r2.d.termo && r2.d.termo.em), `5 capturas automáticas viram 5 códigos no banco, com o termo registrado (${Math.round((Date.now() - t0) / 1000)} s)`);
+  ok(!!(r2.d && r2.d.cods && r2.d.cods.length === 5 && r2.d.cods.every((c) => typeof c === 'string' && c.length === 344) && r2.d.ativo === true && r2.d.termo && r2.d.termo.em), `as 5 capturas do roteiro guiado (frente, centro, esquerda, direita e retorno) viram 5 códigos no banco, com o termo registrado (${Math.round((Date.now() - t0) / 1000)} s)`);
   ok(r2.arq === 0 && !JSON.stringify(r2.d).includes('data:image'), 'nenhuma foto é guardada no cadastro, só os códigos numéricos');
   await page.click('#pzFim');
   await page.waitForFunction(() => !document.querySelector('.pz-cad') && /Cadastrado/.test(document.querySelector('[data-rosto="f1"]').textContent), null, { timeout: 8000 });
