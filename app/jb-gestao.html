@@ -1642,6 +1642,8 @@ a.btn{text-decoration:none}
 .fvd-tb .n{text-align:center;white-space:nowrap}
 .fvd-tb td small{display:block;font-size:10.5px;color:var(--cz)}
 .fvd-tb td.venc{color:#a02a24;font-weight:600}
+html .fvd .fvd-tb td.fvd-pg{color:#C8141F!important;font-weight:600;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.vm-pg{color:#C8141F!important;font-weight:600}
 .fvd-tb tr.tot td{background:var(--bg)!important;font-weight:700}
 .fvd-p{margin:0 0 6px}
 .fvd-nota{font-size:11.2px;color:var(--cz);margin:8px 0 0}
@@ -4766,7 +4768,11 @@ async function salvarArquivo(nome,dados){
 /* V309 (23/12/2026, pedido do Jeferson): coluna com sinal:'+' ou '-' mostra o sinal na frente do valor (entrega + e pagamento -, no extrato da lenha). Só a aparência: o
    valor continua o mesmo, inclusive no Excel. Zero fica sem sinal. */
 const sinalRel=(c,v)=>c&&c.sinal&&+v>0.004?c.sinal+' ':'';
-const zMoedaRel=c=>c&&c.sinal?'"'+c.sinal+' R$" #,##0.00;-"R$" #,##0.00;"R$" 0.00':'"R$" #,##0.00;-"R$" #,##0.00';
+/* V311 (23/12/2026, pedido do Jeferson): valor de pagamento em vermelho. Coluna com pag:1 (ou o quadro com pag:1, nas linhas com "- R$"); na tabela do
+   documento vira vmC (colunas em vermelho). Vale na tela, PDF, Word e Excel; só a cor. */
+const colPagRel=cs=>{const v=(cs||[]).map((c,i)=>c.pag?i:-1).filter(i=>i>=0);return v.length?{vmC:v}:{}};
+const vmDoc=(b,i,x)=>!!b&&!!b.vmC&&b.vmC.includes(i)&&(b.vmSo?/^- R\$/:/R\$/).test(String(x||''));
+const zMoedaRel=c=>c&&c.sinal?(c.pag?'[Red]':'')+'"'+c.sinal+' R$" #,##0.00;-"R$" #,##0.00;"R$" 0.00':'"R$" #,##0.00;-"R$" #,##0.00';
 /* opc (opcional): {filtros:'Período: … · Setor: …'}: os filtros da tela saem no topo do PDF e da planilha */
 function exportar(formato,nome,cols,rows,titulo,opc){
  opc=opc||{};const filtros=String(opc.filtros||'').trim();
@@ -4800,12 +4806,12 @@ function exportar(formato,nome,cols,rows,titulo,opc){
   const D=docLista(titulo||nome,cols,cab,corpo,base,{filtros});
   /* V115: blocos extras do relatório (resumo e tabelas com título) entram depois da tabela principal */
   (opc.extras||[]).forEach((x,i)=>{const n=String(i+1);
-   if(x.tipo==='quadro'){D.blocos.push({tipo:'secao',n,titulo:x.titulo,tabela:{head:['Descrição','Valor'],body:x.itens.map(([l,v])=>[l,v]),...(x.foot?{foot:x.foot}:{}),dir:[1]}});return}
+   if(x.tipo==='quadro'){D.blocos.push({tipo:'secao',n,titulo:x.titulo,tabela:{...(x.pag?{vmC:[1],vmSo:1}:{}),head:['Descrição','Valor'],body:x.itens.map(([l,v])=>[l,v]),...(x.foot?{foot:x.foot}:{}),dir:[1]}});return}
    const T=typeof totaisExtraRel==='function'?totaisExtraRel(x):null;const linha=r=>x.cols.map(c=>{const v=val(c,r);return v==null?'':String(v)});
    D.blocos.push({tipo:'secao',n,titulo:x.titulo});
    /* V295: linha com _sub é o total de um grupo (em negrito); totalRot é o nome da última linha */
    const subs=x.rows.map((r,j)=>r._sub?j:-1).filter(j=>j>=0);
-   D.blocos.push({tipo:'tabela',...(x.cls?{cls:x.cls}:{}),...(subs.length?{subs}:{}),head:x.cols.map(c=>c.l),body:x.rows.length?x.rows.map(linha):[[x.vazio||'Nenhum registro.',...x.cols.slice(1).map(()=>'')]],foot:T&&x.rows.length?linha({...Object.fromEntries(x.cols.map((c,j)=>[c.k,j===0?x.totalRot||'Total':''])),...T}):null,dir:x.cols.map((c,j)=>['moeda','num','hm'].includes(c.t)?j:-1).filter(j=>j>=0),fonte:x.cls==='fvd-ctl'?8.2:typeof fonteTab==='function'?fonteTab(x.cols.length):undefined});
+   D.blocos.push({tipo:'tabela',...colPagRel(x.cols),...(x.cls?{cls:x.cls}:{}),...(subs.length?{subs}:{}),head:x.cols.map(c=>c.l),body:x.rows.length?x.rows.map(linha):[[x.vazio||'Nenhum registro.',...x.cols.slice(1).map(()=>'')]],foot:T&&x.rows.length?linha({...Object.fromEntries(x.cols.map((c,j)=>[c.k,j===0?x.totalRot||'Total':''])),...T}):null,dir:x.cols.map((c,j)=>['moeda','num','hm'].includes(c.t)?j:-1).filter(j=>j>=0),fonte:x.cls==='fvd-ctl'?8.2:typeof fonteTab==='function'?fonteTab(x.cols.length):undefined});
    if(x.nota)D.blocos.push({tipo:'p',texto:x.nota})});
   if((opc.extras||[]).some(x=>x.cols&&x.cols.length>6))D.paisagem=true;
   if(opc.devolver)return D;
@@ -8615,7 +8621,7 @@ function linhasFiltradas(mod){
  if(st.ord){const[k,dir]=st.ord;const c=M.cols.find(x=>x.k===k)||{k};const g=r=>c.o?c.o(r):r[k];rows.sort((a,b)=>{const x=g(a),y=g(b);const n=typeof x==='number'||typeof y==='number'?(+x||0)-(+y||0):String(x??'').localeCompare(String(y??''),'pt-BR',{numeric:true});return dir==='desc'?-n:n})}
  return rows;
 }
-function celula(c,r){if(c.v)return c.v(r);const v=r[c.k];if(c.t==='data')return esc(fData(v));if(c.t==='moeda')return esc(fMoeda(v));if(c.t==='hm')return esc(fHm(v));if(c.t==='num')return esc(v==null||v===''?'':fNum(v,Number.isInteger(+v)?0:2));return esc(v)}
+function celula(c,r){if(c.v)return c.v(r);const v=r[c.k];if(c.t==='data')return esc(fData(v));if(c.t==='moeda')return c.pag&&+v>0.004?`<span class="vm-pg">${esc(fMoeda(v))}</span>`:esc(fMoeda(v));if(c.t==='hm')return esc(fHm(v));if(c.t==='num')return esc(v==null||v===''?'':fNum(v,Number.isInteger(+v)?0:2));return esc(v)}
 function telaLista(el,mod){
  const M=MODS[mod],st=ui(mod);const ed=pode(mod,'e');
  const opcoes=(fl)=>{const o=typeof fl.op==='function'?fl.op():fl.op||[];return o.map(x=>Array.isArray(x)?x:[x,x])};
@@ -10460,12 +10466,12 @@ function htmlTxtDoc(s,editor){
 const htmlVal=(s,editor)=>esc(String(s||'')).replace(/\u0001(\w+)\u0002/g,()=>`<span class="fvd-vz">${editor?'preencher':'__________'}</span>`);
 function htmlTabelaDoc(b,editor){
  const d=i=>(b.dir||[]).includes(i)?'d':'';const foots=b.foots||(b.foot?[b.foot]:[]);
- const linhas=`${b.body.map((r,j)=>`<tr${(b.subs||[]).includes(j)?' class="tot"':''}>${r.map((x,i)=>`<td class="${d(i)}">${htmlVal(x,editor)}</td>`).join('')}</tr>`).join('')}
-  ${foots.map(f=>`<tr class="tot">${f.map((x,i)=>`<td class="${d(i)}">${htmlVal(x,editor)}</td>`).join('')}</tr>`).join('')}`;
+ const linhas=`${b.body.map((r,j)=>`<tr${(b.subs||[]).includes(j)?' class="tot"':''}>${r.map((x,i)=>`<td class="${d(i)}${vmDoc(b,i,x)?' fvd-pg':''}">${htmlVal(x,editor)}</td>`).join('')}</tr>`).join('')}
+  ${foots.map(f=>`<tr class="tot">${f.map((x,i)=>`<td class="${d(i)}${vmDoc(b,i,x)?' fvd-pg':''}">${htmlVal(x,editor)}</td>`).join('')}</tr>`).join('')}`;
  /* resumo de duas colunas (rótulo · valor): título discreto no lugar da barra de cabeçalho */
  if(ehKvDoc(b))return `<div class="fvd-kv">${String(b.head[0]||'').trim()?`<div class="fvd-kv-t">${esc(cabFormalDoc(b.head[0]))}</div>`:''}<table class="fvd-tb kv"><tbody>${linhas}</tbody></table></div>`;
  /* V276: controle da lenha (data, m³, entrega, descrição, pagamento, saldo): no celular cada linha vira duas, para o saldo caber na tela */
- if(b.cls==='fvd-ctl'){const cel=(x,i)=>`<td class="${d(i)} c${i}">${x?`${i===1?'<span class="so-cel">m³ </span>':i===4?'<span class="so-cel">Pago </span>':i===2?'<span class="so-cel">Entrega </span>':''}${htmlVal(x,editor)}`:''}</td>`;
+ if(b.cls==='fvd-ctl'){const cel=(x,i)=>`<td class="${d(i)} c${i}${vmDoc(b,i,x)?' fvd-pg':''}">${x?`${i===1?'<span class="so-cel">m³ </span>':i===4?'<span class="so-cel">Pago </span>':i===2?'<span class="so-cel">Entrega </span>':''}${htmlVal(x,editor)}`:''}</td>`;
   return `<style>.fvd-ctl .so-cel{display:none}.fvd-ctl .c0{white-space:nowrap}
 @media screen and (max-width:700px){.fvd-ctl thead{display:none}.fvd-ctl,.fvd-ctl tbody{display:block!important;width:100%}.fvd-ctl tr{display:grid!important;grid-template-columns:auto auto 1fr auto;gap:2px 10px;padding:9px 6px;border-bottom:1px solid #E3E8ED}
 .fvd-ctl td{display:block!important;border:0!important;padding:0!important;background:none!important;white-space:nowrap}.fvd-ctl td:empty{display:none!important}.fvd-ctl tr.tot{background:#F3F6F9}.fvd-ctl .so-cel{display:inline;color:#6B7480;font-weight:400}
@@ -10537,7 +10543,7 @@ function pdfDoc(D){
   if(kv&&String((b.head||[])[0]||'').trim()){fonte('bold',6.6,PT);doc.text(tx(cabFormalDoc(b.head[0])).toUpperCase(),x,st+6,{charSpace:.9});cor(PT,'setDrawColor');doc.setLineWidth(1.1);doc.line(x,st+11,x+w,st+11);st+=12}
   const pad=fs<8.5?3.4:4.4;const cs={};
   (b.dir||[]).forEach(i=>{cs[i]={...(cs[i]||{}),halign:'right'}});(b.larg||[]).forEach((lw,i)=>{cs[i]={...(cs[i]||{}),cellWidth:lw,halign:'center'}});
-  if(b.cls==='fvd-ctl')[[0,92],[1,40],[2,74],[4,74],[5,66]].forEach(([i,lw])=>{cs[i]={...(cs[i]||{}),cellWidth:lw}});   /* V276: valores inteiros numa linha só */
+  if(b.cls==='fvd-ctl')[[0,92],[1,48],[2,74],[4,74],[5,66]].forEach(([i,lw])=>{cs[i]={...(cs[i]||{}),cellWidth:lw}});   /* V276: valores inteiros numa linha só */
   if(kv){cs[0]={...(cs[0]||{}),cellPadding:{top:pad,bottom:pad,left:0,right:8}};cs[1]={...(cs[1]||{}),cellPadding:{top:pad,bottom:pad,left:8,right:0}}}
   doc.autoTable({theme:'plain',startY:st,margin:{left:x,right:W-x-w,top:TOPO,bottom:70},tableWidth:w,
    head:kv?undefined:[b.head.map(h=>tx(cabFormalDoc(h)))],body:b.body.map(r=>r.map(tx)),foot:ft?ft.map(r=>r.map(tx)):undefined,showFoot:'lastPage',showHead:'everyPage',
@@ -10548,7 +10554,8 @@ function pdfDoc(D){
     if(b.subs&&c.section==='body'&&b.subs.includes(c.row.index)){c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=BG;c.cell.styles.textColor=PT}
     if(kv&&cs[ci]&&cs[ci].cellPadding)c.cell.styles.cellPadding=cs[ci].cellPadding;
     if(kv&&c.section==='body'&&ci===0)c.cell.styles.textColor=CZ;
-    if(c.section==='foot'&&c.row.index===nF-1){c.cell.styles.textColor=PT;if(kv)c.cell.styles.fontSize=fs+1.2}},
+    if(c.section==='foot'&&c.row.index===nF-1){c.cell.styles.textColor=PT;if(kv)c.cell.styles.fontSize=fs+1.2}
+    if(c.section!=='head'&&b.vmC&&vmDoc(b,ci,[].concat(c.cell.raw)[0])){c.cell.styles.textColor=[200,20,31];c.cell.styles.fontStyle='bold'}},
    didDrawCell:c=>{const {x:cx,y:cy,width:cw,height:ch}=c.cell;if(!doc.line)return;
     if(c.section==='head'){cor(PT,'setDrawColor');doc.setLineWidth(1);doc.line(cx,cy+ch,cx+cw,cy+ch)}
     else if(c.section==='body'){cor(L2,'setDrawColor');doc.setLineWidth(.5);doc.line(cx,cy+ch,cx+cw,cy+ch)}
@@ -10664,8 +10671,8 @@ function wordDoc(D){
  const tb=b=>{const kv=ehKvDoc(b);const fs=b.fonte&&b.fonte<8.5?8.5:9.5;const foots=b.foots||(b.foot?[b.foot]:[]);
   return `${kv&&String(b.head[0]||'').trim()?`<p style="margin:8pt 0 0;padding-bottom:3pt;border-bottom:1.5pt solid ${C.pri};color:${C.pri};font-size:7.5pt;font-weight:bold;letter-spacing:1.2pt;text-transform:uppercase">${t(cabFormalDoc(b.head[0]))}</p>`:''}
   <table style="width:100%;border-collapse:collapse;margin:${kv?'0':'6pt'} 0 10pt;font-size:${fs}pt">${kv?'':`<tr>${b.head.map((h,k)=>`<th style="background:${C.hr};color:${C.pri};border-bottom:1.5pt solid ${C.pri};text-align:left;padding:4pt 6pt;font-size:7.5pt;text-transform:uppercase;letter-spacing:.5pt;${al(b,k)}">${t(cabFormalDoc(h))}</th>`).join('')}</tr>`}
-  ${b.body.map((r,j)=>`<tr>${r.map((x,k)=>`<td style="${(b.subs||[]).includes(j)?`font-weight:bold;background:${C.soft};color:${C.pri};`:''}padding:4pt ${kv?'0':'6pt'};border-bottom:1px solid ${C.l2};${kv&&!k?'color:'+C.mut+';':''}${al(b,k)}">${t(x)}</td>`).join('')}</tr>`).join('')}
-  ${foots.map((f,j)=>`<tr>${f.map((x,k)=>`<td style="padding:5pt ${kv?'0':'6pt'};${j?'':'border-top:1.2pt solid '+C.ink+';'}${kv?'':'background:'+C.soft+';'}font-weight:bold;${j===foots.length-1?'color:'+C.pri+';':''}${al(b,k)}">${t(x)}</td>`).join('')}</tr>`).join('')}</table>`};
+  ${b.body.map((r,j)=>`<tr>${r.map((x,k)=>`<td style="${(b.subs||[]).includes(j)?`font-weight:bold;background:${C.soft};color:${C.pri};`:''}padding:4pt ${kv?'0':'6pt'};border-bottom:1px solid ${C.l2};${kv&&!k?'color:'+C.mut+';':''}${vmDoc(b,k,x)?'color:#C8141F;font-weight:bold;':''}${al(b,k)}">${t(x)}</td>`).join('')}</tr>`).join('')}
+  ${foots.map((f,j)=>`<tr>${f.map((x,k)=>`<td style="padding:5pt ${kv?'0':'6pt'};${j?'':'border-top:1.2pt solid '+C.ink+';'}${kv?'':'background:'+C.soft+';'}font-weight:bold;${vmDoc(b,k,x)?'color:#C8141F;':j===foots.length-1?'color:'+C.pri+';':''}${al(b,k)}">${t(x)}</td>`).join('')}</tr>`).join('')}</table>`};
  const quadro=q=>`<table style="width:100%;border-collapse:collapse;border:1px solid ${C.li};margin:0 0 10pt"><tr><td colspan="2" style="padding:7pt 10pt 2pt">${rot(rotFormalDoc(q.rot))}</td></tr>
   ${q.campos.map(([l,x])=>`<tr><td style="padding:2pt 10pt;width:32%;color:${C.fr};font-size:8.5pt">${t(l)}</td><td style="padding:2pt 10pt;font-weight:bold">${t(x)}</td></tr>`).join('')}<tr><td colspan="2" style="height:5pt"></td></tr></table>`;
  const ind=b=>(b.itens||[]).length?`<table style="width:100%;border-collapse:separate;border-spacing:5pt 0;margin:4pt -5pt 12pt"><tr>${b.itens.slice(0,4).map(([l,v],i)=>`<td style="border:1px solid ${i?C.li:C.pri};border-left:3pt solid ${i?C.li:C.acc};background:${i?'#fff':C.pri};padding:6pt 8pt;vertical-align:top"><p style="margin:0;font-size:7pt;font-weight:bold;letter-spacing:.8pt;text-transform:uppercase;color:${i?C.mut:'#B7C6D6'}">${t(l)}</p><p style="margin:2pt 0 0;font-size:12pt;font-weight:bold;color:${i?C.ink:'#fff'}">${t(v)}</p></td>`).join('')}</tr></table>`:'';
@@ -12795,7 +12802,7 @@ function docLista(titulo,cols,cab,corpo,base,opc){
  /* filtros usados na tela (opcional): saem nos parâmetros, no topo do documento */
  const fl=String((opc&&opc.filtros)||'').trim();if(fl)D.quadros[0].campos.push(['Filtros',fl,1]);
  D.arquivo=base;D.paisagem=cols.length>6;D.rodape=String(titulo||'Relatório').split(' · ')[0];
- D.blocos.push({tipo:'tabela',head:cab,body:body.length?body:[[ 'Nenhum registro localizado para os parâmetros informados.',...cab.slice(1).map(()=>'')]],foot,dir,fonte:fonteTab(cols.length)});
+ D.blocos.push({tipo:'tabela',...colPagRel(cols),head:cab,body:body.length?body:[[ 'Nenhum registro localizado para os parâmetros informados.',...cab.slice(1).map(()=>'')]],foot,dir,fonte:fonteTab(cols.length)});
  D.notaFinal='Documento emitido por '+(APP.nome||'usuário do sistema')+' em '+fDataHora(new Date().toISOString())+', conforme os filtros aplicados na consulta.';
  /* relatório de um setor com encarregado principal (Financeiro › Cadastros › Responsáveis): o nome dele sai como responsável */
  const rs=REL_RESP;
@@ -15174,7 +15181,7 @@ function controleLenhaFornV(fid){
  const rows=ev.map(({l})=>{sd=round2(sd+(+l.deb||0)-(+l.cred||0));const m3=l.k==='ent'&&ehM3(l);
   return{data:diaDataL(l.d),m3:m3?l.qtd:'',ent:l.deb!=null?l.deb:'',desc:descExtratoL(l,(l.rot||l.txt)+(l.k==='ent'&&!m3&&l.qtdTxt?' · '+l.qtdTxt:'')),pago:l.cred!=null?l.cred:'',saldo:sd}});
  return{titulo:'Todas as entregas e pagamentos, um a um',cls:'fvd-ctl',total:true,pe:{saldo:sd},rows,vazio:'Nenhum lançamento.',
-  cols:[{k:'data',l:'Data'},{k:'m3',l:'M³',t:'num',casas:3},{k:'ent',l:'Entrega',t:'moeda',sinal:'+'},{k:'desc',l:'Descrição'},{k:'pago',l:'Pagamento',t:'moeda',sinal:'-'},{k:'saldo',l:'Saldo',t:'moeda'}]};
+  cols:[{k:'data',l:'Data'},{k:'m3',l:'M³',t:'num',casas:3},{k:'ent',l:'Entrega',t:'moeda',sinal:'+'},{k:'desc',l:'Descrição'},{k:'pago',l:'Pagamento',t:'moeda',sinal:'-',pag:1},{k:'saldo',l:'Saldo',t:'moeda'}]};
 }
 /* V290: modalidades do relatório de saldos: f = dinheiro que saiu, m = mercadoria, a = ajuste ou desconto (sem dinheiro e sem mercadoria) */
 const MOD_SALDO_L=[['pix','Pix','f'],['din','Dinheiro','f'],['cf','Cheque e outras','f'],['cim','Cimento','m'],['tij','Tijolos','m'],['comb','Combustível','m'],['epi','EPIs e botas','m'],['merc','Loja e outros','m'],['out','Ajustes','a']];
@@ -15204,14 +15211,14 @@ function relSaldosLenhaV(U,contas){
   rows.push({forn:x.nome,...r,saldo:Math.max(0,led),cred:round2(Math.max(0,-led)),_fid:x.fid,_dif:round2(led-(x.saldo-(+x.credito||0))),_doc:()=>docExtratoLenhaFornV(U,x.fid),_docT:'Extrato de '+x.nome})});
  rows.sort((a,b)=>b.saldo-a.saldo||String(a.forn).localeCompare(String(b.forn),'pt-BR'));
  const um=!!U.fornecedor&&rows.length===1,pos='posição de '+fData(hoje());
- const cols=[{k:'forn',l:'Fornecedor'},{k:'quit',l:'Total pago',t:'moeda'},{k:'saldo',l:'Falta pagar',t:'moeda'}];
+ const cols=[{k:'forn',l:'Fornecedor'},{k:'quit',l:'Total pago',t:'moeda',pag:1},{k:'saldo',l:'Falta pagar',t:'moeda'}];
  if(um)return{cols,rows,total:false,extras:partesExtratoLenhaV(U,rows[0]),doc:{arq:'Extrato_'+rows[0].forn,titulo:'Extrato do fornecedor de lenha · '+rows[0].forn+' · '+pos,filtros:'Fornecedor: '+rows[0].forn+' · posição de hoje, desde o início'}};
  return{cols,rows,total:true,extras:rows.flatMap(r=>partesExtratoLenhaV(U,r).map(x=>({...x,titulo:r.forn+' · '+x.titulo,soDoc:true}))),doc:{arq:'Extrato_fornecedores_de_lenha',titulo:'Extrato dos fornecedores de lenha · '+pos,filtros:'Todos os fornecedores · posição de hoje, desde o início'},
   nota:rows.length?'Toque num fornecedor, ou escolha o nome no filtro, para ver o extrato dele. O PDF e a impressão com todos trazem o extrato de cada fornecedor, um depois do outro.':''}}
 /* as três partes do extrato de um fornecedor; a linha r é a de relSaldosLenhaV. Cimento, tijolos e loja só aparecem para quem recebeu */
 function partesExtratoLenhaV(U,r){
  const forma=[['pix','Pix'],['din','Dinheiro'],['cf','Cheque e outras formas'],['cim','Cimento (mercadoria)',1],['tij','Tijolos (mercadoria)',1],['merc','Loja e outras mercadorias',1],['comb','Combustível (descontado)'],['epi','EPIs e botas (descontados)'],['out','Ajustes (baixa por ajuste de saldo e descontos)']].filter(([k,,so])=>!so||r[k]>0.004);
- const quadro={tipo:'quadro',titulo:'Entregas e quanto foi pago, de que forma',itens:[...(Math.abs(r.ini)>0.004?[['Saldo anterior a pagar',(r.ini>0?'+ ':'')+fMoeda(r.ini)]]:[]),['Entregas de lenha (valor bruto)',(r.bruto>0.004?'+ ':'')+fMoeda(r.bruto)],...forma.map(([k,l])=>[l,(+r[k]||0)>0.004?'- '+fMoeda(r[k]):'—'])],
+ const quadro={tipo:'quadro',pag:1,titulo:'Entregas e quanto foi pago, de que forma',itens:[...(Math.abs(r.ini)>0.004?[['Saldo anterior a pagar',(r.ini>0?'+ ':'')+fMoeda(r.ini)]]:[]),['Entregas de lenha (valor bruto)',(r.bruto>0.004?'+ ':'')+fMoeda(r.bruto)],...forma.map(([k,l])=>[l,(+r[k]||0)>0.004?'- '+fMoeda(r[k]):'—'])],
   foot:r.cred>0.004?['Crédito da cerâmica com o fornecedor',fMoeda(r.cred)]:['Saldo final (falta pagar)',fMoeda(r.saldo)]};   /* V277: saldo final embaixo dos ajustes */
  const nota='Posição de hoje ('+fData(hoje())+'), desde o início, igual à conta de cada fornecedor no Financeiro: entregas − total pago = o que falta pagar. “Total pago” é a soma de Pix, dinheiro, cheque e outras formas, combustível, EPIs e botas e ajustes'+(forma.some(f=>f[2])?', e das mercadorias (cimento, tijolos, loja)':'')+'. “Ajustes” inclui baixa por ajuste de saldo (sem dinheiro) e descontos de acerto. Combustível, EPIs e botas não são saída de dinheiro. O detalhe por entrega está em “Controle de pagamentos e formas de quitação”.'+(Math.abs(r._dif)>0.009?' ATENÇÃO: há diferença a conferir de '+fMoeda(r._dif)+' em relação à conta do Financeiro.':'');
  const controle=controleLenhaFornV(r._fid);const out=[quadro];if(controle)out.push({...controle,nota});
@@ -45901,10 +45908,10 @@ window.JB_REL_ABRIR=function(setor,id){const c=window.JB_RELS&&window.JB_RELS[se
 /* V115: blocos extras de um relatório (quadro de resumo ou tabela com título), na tela e nas exportações */
 function totaisExtraRel(x){if(!x.total)return null;const naoSoma=c=>c.semTotal;return {...Object.fromEntries(x.cols.filter(c=>['moeda','num','hm'].includes(c.t)&&!naoSoma(c)).map(c=>[c.k,soma(x.rows,r=>r[c.k])])),...(x.pe||{})}}
 function htmlExtraRel(x){
- if(x.tipo==='quadro')return `<div class="rel-extra"><h3>${esc(x.titulo)}</h3><div class="rel-quadro">${x.itens.map(([l,v,fim])=>`<div class="${fim?'fim':''}"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}${x.foot?`<div class="fim"><span>${esc(x.foot[0])}</span><b>${esc(x.foot[1])}</b></div>`:''}</div></div>`;
+ if(x.tipo==='quadro')return `<div class="rel-extra"><h3>${esc(x.titulo)}</h3><div class="rel-quadro">${x.itens.map(([l,v,fim])=>`<div class="${fim?'fim':''}"><span>${esc(l)}</span><b${x.pag&&/^- R\$/.test(v)?' class="vm-pg"':''}>${esc(v)}</b></div>`).join('')}${x.foot?`<div class="fim"><span>${esc(x.foot[0])}</span><b>${esc(x.foot[1])}</b></div>`:''}</div></div>`;
  const num=c=>['moeda','num','hm'].includes(c.t);const T=totaisExtraRel(x);
  /* V292: o controle da lenha continua tabela também no celular, como no papel (sem "R$" para caber) */
- if(x.cls==='fvd-ctl'&&x.rows.length){const cel=(c,r)=>{const v=r[c.k];return v===''||v==null?'':esc(c.t==='moeda'?sinalRel(c,v)+fNum(+v,2):c.t==='num'?fNum(+v,c.casas||2):c.t==='data'?fData(v):v)};
+ if(x.cls==='fvd-ctl'&&x.rows.length){const cel=(c,r)=>{const v=r[c.k];if(v===''||v==null)return '';const h=esc(c.t==='moeda'?sinalRel(c,v)+fNum(+v,2):c.t==='num'?fNum(+v,c.casas||2):c.t==='data'?fData(v):v);return c.pag?`<span class="vm-pg">${h}</span>`:h};
   const ln=(r,t)=>x.cols.map((c,i)=>`<${t} class="${num(c)?'num':''}">${t==='th'?esc(c.l):cel(c,r)}</${t}>`).join('');
   return `<div class="rel-extra"><h3>${esc(x.titulo)}</h3><div class="ext-ctl"><table><thead><tr>${ln({},'th')}</tr></thead><tbody>${x.rows.map(r=>`<tr>${ln(r,'td')}</tr>`).join('')}</tbody>${T?`<tfoot><tr>${x.cols.map((c,i)=>`<td class="${num(c)?'num':''}">${i===0?'Total':c.k in T?cel(c,T):''}</td>`).join('')}</tr></tfoot>`:''}</table></div>${x.nota?`<span class="ajuda">${esc(x.nota)}</span>`:''}
 <style>.ext-ctl{overflow-x:auto;background:var(--cartao,#fff);border:1px solid rgba(128,128,140,.25);border-radius:14px;padding:4px 10px}.ext-ctl table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.ext-ctl th{font-size:11.5px;text-align:left;opacity:.7;font-weight:600}.ext-ctl th,.ext-ctl td{padding:8px 6px;border-bottom:1px solid rgba(128,128,140,.18)}.ext-ctl .num{text-align:right;white-space:nowrap}.ext-ctl tfoot td{font-weight:700;border-bottom:0}@media(min-width:601px){.ext-ctl td:first-child{white-space:nowrap}}@media(max-width:600px){.ext-ctl{padding:2px 4px}.ext-ctl table{font-size:11px}.ext-ctl th{font-size:9.5px}.ext-ctl th,.ext-ctl td{padding:7px 2px}}</style></div>`}
@@ -77739,7 +77746,7 @@ const tot=L=>r2(L.reduce((n,x)=>n+x.ab,0));
 /* a explicação em uma frase */
 const porque=x=>!x.desde?'':x.antes>0.004?`Em ${x.desde.replace(/^\D+/,'')}, a cerâmica devia ${fMoeda(x.antes)} e pagou ${fMoeda(x.pg)} (${x.forma}): passou ${fMoeda(r2(x.pg-x.antes))}.`:`Em ${x.desde.replace(/^\D+/,'')}, recebeu ${fMoeda(x.pg)} (${x.forma}) sem ter saldo a receber.`;
 const NOTA='O fornecedor fica devendo quando recebe (dinheiro, Pix, cheque, combustível, EPI, mercadoria) mais do que entregou de lenha. O crédito desconta sozinho das próximas entregas dele. Posição de hoje, desde o início, igual à conta do fornecedor no Financeiro.';
-const COLS=[{k:'forn',l:'Fornecedor'},{k:'ent',l:'Entregou em lenha',t:'moeda'},{k:'rec',l:'Recebeu',t:'moeda'},{k:'deve',l:'Deve à cerâmica',t:'moeda'},{k:'pq',l:'Por quê'}];
+const COLS=[{k:'forn',l:'Fornecedor'},{k:'ent',l:'Entregou em lenha',t:'moeda'},{k:'rec',l:'Recebeu',t:'moeda',pag:1},{k:'deve',l:'Deve à cerâmica',t:'moeda'},{k:'pq',l:'Por quê'}];
 function doc(f,L){const pos='posição de '+fData(hoje());
  return exportar(f,'Creditos_com_fornecedores_'+hoje(),COLS,[...L.map(x=>({forn:x.nome,ent:x.entregou,rec:x.recebeu,deve:x.ab,pq:porque(x)})),...(L.length>1?[{forn:'Total',ent:r2(L.reduce((n,x)=>n+x.entregou,0)),rec:r2(L.reduce((n,x)=>n+x.recebeu,0)),deve:tot(L),pq:''}]:[])],TIT+' · '+pos,
   {filtros:'Fornecedores de lenha que devem à cerâmica · '+pos,extras:L.map(x=>({...controleLenhaFornV(x.fid),titulo:x.nome+' · entregas e pagamentos, um a um'}))})}
@@ -77759,10 +77766,10 @@ function detalhe(c,fid){const x=analisar().find(y=>y.fid===fid);const volta=`<p 
  c.innerHTML=volta+cab(esc(x.nome),deve?'Por que este fornecedor deve à cerâmica.':'Este fornecedor não deve nada à cerâmica hoje.',botoes)+
   `<div class="painel lc-p"><div class="lc-t"><small>${deve?'Deve à cerâmica':'Falta a cerâmica pagar'}</small><b>${esc(fMoeda(deve?x.ab:x.falta))}</b></div>
    ${deve&&x.desde?`<p class="lc-pq">${esc(porque(x))}</p>`:''}
-   <dl class="lc-r"><div><dt>Entregou em lenha</dt><dd>+ ${esc(fMoeda(x.entregou))}</dd></div>${x.mods.map(([l,v])=>`<div class="s"><dt>Recebeu em ${esc(l)}</dt><dd>- ${esc(fMoeda(v))}</dd></div>`).join('')}<div><dt>Total recebido</dt><dd>- ${esc(fMoeda(x.recebeu))}</dd></div><div class="f"><dt>${deve?'Recebeu a mais (deve)':'Falta pagar'}</dt><dd>${esc(fMoeda(deve?x.ab:x.falta))}</dd></div></dl>
+   <dl class="lc-r"><div><dt>Entregou em lenha</dt><dd>+ ${esc(fMoeda(x.entregou))}</dd></div>${x.mods.map(([l,v])=>`<div class="s"><dt>Recebeu em ${esc(l)}</dt><dd class="vm-pg">- ${esc(fMoeda(v))}</dd></div>`).join('')}<div><dt>Total recebido</dt><dd class="vm-pg">- ${esc(fMoeda(x.recebeu))}</dd></div><div class="f"><dt>${deve?'Recebeu a mais (deve)':'Falta pagar'}</dt><dd>${esc(fMoeda(deve?x.ab:x.falta))}</dd></div></dl>
    ${Math.abs(x.dif)>0.009?`<p class="lc-pq">Atenção: há diferença a conferir de ${esc(fMoeda(x.dif))} em relação à conta do Financeiro.</p>`:''}</div>
   <h3 class="grupo-t">Histórico: o que entregou e o que recebeu</h3>
-  <div class="painel lc-p">${x.mov.map((m,i)=>({m,i})).reverse().map(({m,i})=>`<div class="lc-m${i===x.ini?' lc-o':''}"><span><small>${esc(m.data)}</small><b>${esc(m.desc)}</b>${i===x.ini?'<em>Aqui passou a dever</em>':''}</span><span class="lc-v"><b>${m.ent!==''?'+ '+esc(fMoeda(m.ent)):'- '+esc(fMoeda(m.pago))}</b>${sal(+m.saldo||0)}</span></div>`).join('')}</div>
+  <div class="painel lc-p">${x.mov.map((m,i)=>({m,i})).reverse().map(({m,i})=>`<div class="lc-m${i===x.ini?' lc-o':''}"><span><small>${esc(m.data)}</small><b>${esc(m.desc)}</b>${i===x.ini?'<em>Aqui passou a dever</em>':''}</span><span class="lc-v"><b${m.ent!==''?'':' class="vm-pg"'}>${m.ent!==''?'+ '+esc(fMoeda(m.ent)):'- '+esc(fMoeda(m.pago))}</b>${sal(+m.saldo||0)}</span></div>`).join('')}</div>
   <p class="ajuda" style="margin-top:10px">Do mais recente para o mais antigo. <b>+</b> é lenha entregue; <b>-</b> é o que o fornecedor recebeu. ${NOTA}</p>`;
  ligar(c,f=>docForn(f,x))}
 PERM[RT]=PERM.relvendas;if(!ROTAS_SETOR.includes(RT))ROTAS_SETOR.push(RT);

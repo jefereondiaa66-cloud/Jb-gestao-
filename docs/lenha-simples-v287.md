@@ -55,3 +55,8 @@ com "-", no resumo e na lista um a um (tela, PDF e Excel). Só a aparência: col
 Pedido do dono (23/12/2026). Quadro no início da Lenha com os fornecedores que receberam mais do que entregaram; `#/lenhaCreditos` lista quem deve e
 `#/lenhaCreditos/<fornecedor>` mostra por quê (frase, resumo e histórico com + e -). PDF e Excel. Só leitura, mesma conta do relatório de saldos
 (`LENHA_CREDITOS_V310`). Teste: `node scripts/testar-lenha-creditos-v310.mjs`.
+
+## V311: pagamentos em vermelho
+
+Pedido do dono (23/12/2026). No extrato do fornecedor e nos créditos, os valores de pagamento saem em vermelho (tela, PDF, Word e Excel); entregas e saldo
+continuam como estavam. Coluna ou quadro com `pag:1` em `exportar`/`htmlExtraRel`; na tabela do documento, `vmC`.
