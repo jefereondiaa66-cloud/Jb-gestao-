@@ -4,7 +4,9 @@
 //   1. sem a chave Vidro claro nada da parte 3 entra; e guarda, de cada tela, os indicadores e as linhas como eram;
 //   2. com a chave: os MESMOS indicadores (mesmo nome, mesmo número) e as MESMAS linhas (mesmas colunas, mesmo texto);
 //      o primeiro indicador em vermelho; cada linha com um quadrado só, depois das colunas, sem ficar por cima do texto e
-//      sem mudar o lugar, o tamanho nem o estilo de nada na linha;
+//      sem mudar o lugar, o tamanho nem o estilo de nada na linha; nas listas em colunas, nenhuma coluna perde largura e
+//      nenhuma linha fica mais alta (o espaço entre as colunas devolve o que o quadrado tomou); o mesmo em 1024, 1366 e
+//      1536 px, e no celular de 360 e 412 px;
 //      a cor do quadrado pela categoria ou pelo tipo do lançamento; nada estoura a tela; o título não fica sob os botões;
 //   3. o que funcionava continua: tocar na linha abre o que abria, o indicador que filtra continua filtrando, pesquisar
 //      redesenha a lista e os quadrados voltam; desligar a chave com a tela aberta devolve a tela de sempre por inteiro;
@@ -123,12 +125,14 @@ const parte3 = (page) => page.evaluate(() => {
   const grupos = [...sv.querySelectorAll('.resumo')].filter((g) => !g.closest('.vd-resumo'));
   const prim = grupos.length && grupos[0].children.length ? grupos[0].children[0] : null;
   const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2; };
-  let sobre = 0, fora = 0, semq = 0, dup = 0, naoUlt = 0;
+  let sobre = 0, fora = 0, semq = 0, dup = 0, naoUlt = 0, torto = 0;
   for (const tr of linhas) {
     const q = [...tr.querySelectorAll(':scope>.val3-ri')]; if (q.length === 0) { semq++; continue; } if (q.length > 1) dup++;
     if ([...tr.cells].some((c) => q[0].compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)) naoUlt++;   /* nenhuma coluna depois do quadrado: as colunas de sempre não mudam de lugar */
     const a = q[0].getBoundingClientRect(); const r = tr.getBoundingClientRect();
     if (a.left < r.left - 1 || a.right > r.right + 1 || a.top < r.top - 1 || a.bottom > r.bottom + 1 || a.right > W + 1) fora++;
+    /* lista empilhada (celular, tablet ou área estreita): o quadrado fica no alto, ao lado do nome; lista em colunas: no meio da linha */
+    { const empilhada = W <= 900 || tr.closest('table').classList.contains('lc-estreito'); const noAlto = a.top - r.top >= 8 && a.top - r.top <= 22; const noMeio = Math.abs((a.top + a.bottom) / 2 - (r.top + r.bottom) / 2) <= 2; if (empilhada ? !noAlto : !noMeio) torto++; }
     /* o quadrado não pode ficar por cima de texto da linha */
     const tx = [...tr.querySelectorAll('td, .alm11-c, .alm11-c *')].filter((e) => vis(e) && !e.children.length && e.textContent.trim());
     if (tx.some((e) => { const b = e.getBoundingClientRect(); return !(b.left >= a.right - 1 || b.right <= a.left + 1 || b.top >= a.bottom - 1 || b.bottom <= a.top + 1); })) sobre++;
@@ -136,7 +140,7 @@ const parte3 = (page) => page.evaluate(() => {
   /* o texto de cada indicador tem de caber no próprio cartão (nem para o lado, nem para baixo) */
   const vaza = grupos.flatMap((g) => [...g.children]).filter((d) => { const r = d.getBoundingClientRect(); return d.scrollWidth > d.clientWidth + 1 || [...d.children].some((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && (b.right > r.right + 1 || b.left < r.left - 1 || b.bottom > r.bottom + 1 || b.top < r.top - 1); }); }).map((d) => d.textContent.replace(/\s+/g, ' ').trim().slice(0, 40));
   return { vaza, kps: sv.classList.contains('val3-kps'), nk1: k1.length, k1prim: !!prim && prim.classList.contains('val3-k1'), k1fundo: k1[0] ? getComputedStyle(k1[0]).backgroundImage : '', ind: grupos.reduce((n, g) => n + g.children.length, 0),
-    linhas: linhas.length, semq, dup, naoUlt, fora, sobre, tons: linhas.slice(0, 12).map((tr) => { const q = tr.querySelector(':scope>.val3-ri'); return q ? q.dataset.valTom : '-'; }),
+    linhas: linhas.length, semq, dup, naoUlt, fora, sobre, torto, tons: linhas.slice(0, 12).map((tr) => { const q = tr.querySelector(':scope>.val3-ri'); return q ? q.dataset.valTom : '-'; }),
     fundoq: linhas.length && linhas[0].querySelector(':scope>.val3-ri') ? getComputedStyle(linhas[0].querySelector(':scope>.val3-ri')).backgroundImage : '', tabelas: sv.querySelectorAll('table.tbl.val3-ic').length };
 });
 /* tira os quadrados por um instante e mede de novo: nenhuma coluna, botão ou texto da linha pode mudar de lugar, de tamanho ou de estilo
@@ -150,9 +154,16 @@ const neutro = (page) => page.evaluate(async () => {
   const com = medir(); const n = sv.querySelectorAll('.val3-ri').length;
   sv.querySelectorAll('.val3-ri').forEach((x) => x.remove());
   const sem = medir();   /* na mesma volta: a passada do bloco só roda depois */
-  await new Promise((z) => setTimeout(z, 250));
+  /* lista em colunas: agora tira também o espaço do quadrado (a lista como é sem a parte 3) e compara a largura de cada coluna e a
+     altura de cada linha. O espaço entre as colunas devolve o que o quadrado tomou: nenhuma coluna pode perder largura. */
+  const emCol = [...sv.querySelectorAll('table.tbl.val3-ic')].filter((t) => { const tr = t.querySelector(':scope>tbody>tr[data-lc]'); return tr && getComputedStyle(tr).display === 'grid'; });
+  const tirar = () => emCol.flatMap((t) => [...t.querySelectorAll(':scope>tbody>tr[data-lc]')].map((tr) => ({ h: Math.round(tr.getBoundingClientRect().height), w: [...tr.cells].map((c) => c.getBoundingClientRect().width), fixo: !t.classList.contains('alm11-tab') })));
+  const c1 = tirar(); emCol.forEach((t) => t.classList.remove('val3-ic', 'val3-gp')); const c0 = tirar();
+  let maisAlta = 0, perda = 0; c1.forEach((x, i) => { const y = c0[i]; if (!y) return; if (x.h > y.h) maisAlta++; if (x.fixo) x.w.forEach((w, j) => { if (y.w[j] - w > perda) perda = y.w[j] - w; }); });
+  await new Promise((z) => setTimeout(z, 300));
   const dif = com.map((x, i) => (x === sem[i] ? -1 : i)).filter((i) => i >= 0);
-  return { n, dif: dif.length, onde: dif.length ? com[dif[0]].slice(0, 160) + ' ≠ ' + String(sem[dif[0]]).slice(0, 160) : '', voltou: sv.querySelectorAll('table.tbl>tbody>tr[data-lc]>.val3-ri').length };
+  return { n, dif: dif.length, onde: dif.length ? com[dif[0]].slice(0, 160) + ' ≠ ' + String(sem[dif[0]]).slice(0, 160) : '', voltou: sv.querySelectorAll('table.tbl>tbody>tr[data-lc]>.val3-ri').length,
+    colunas: c1.length, maisAlta, perda: Math.round(perda * 10) / 10, marcas: sv.querySelectorAll('table.tbl.val3-ic').length };
 });
 const sobreCab = (page) => page.evaluate(() => { const cab = document.querySelector('.sv-corpo .sec-cab'); if (!cab) return false; const h = cab.querySelector('h1'), ac = cab.querySelector('.acoes'); if (!h || !ac || !ac.children.length || !h.offsetParent || !ac.offsetParent) return false; const a = h.getBoundingClientRect(), b = ac.getBoundingClientRect(); return !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1); });
 
@@ -184,9 +195,10 @@ try {
       ok(JSON.stringify(a.lin) === JSON.stringify(depois.lin) && a.colunas === depois.colunas, `${t}: as mesmas linhas, com as mesmas colunas e o mesmo texto (${depois.lin.length})`);
       ok(depois.bot >= a.bot, `${t}: nenhum botão, filtro ou campo saiu (${a.bot} → ${depois.bot})`);
       ok(p.kps && (p.ind === 0 ? p.nk1 === 0 : (p.nk1 === 1 && p.k1prim && /linear-gradient/.test(p.k1fundo))), p.ind ? `${t}: indicadores em cartão, só o primeiro em vermelho` : `${t}: sem indicadores, nada a marcar`);
-      ok(p.semq === 0 && p.dup === 0 && p.naoUlt === 0 && p.fora === 0 && p.sobre === 0, p.linhas ? `${t}: cada linha com um quadrado só, depois das colunas, dentro da linha e sem ficar por cima do texto (${p.linhas})${p.semq + p.dup + p.naoUlt + p.fora + p.sobre ? ' → ' + JSON.stringify({ sem: p.semq, dobro: p.dup, antesDeColuna: p.naoUlt, fora: p.fora, porCima: p.sobre }) : ''}` : `${t}: sem linhas de lista, nada a marcar`);
+      ok(p.semq === 0 && p.dup === 0 && p.naoUlt === 0 && p.fora === 0 && p.sobre === 0 && p.torto === 0, p.linhas ? `${t}: cada linha com um quadrado só, depois das colunas, dentro da linha, no lugar certo (no alto na lista empilhada, no meio na lista em colunas) e sem ficar por cima do texto (${p.linhas})${p.semq + p.dup + p.naoUlt + p.fora + p.sobre + p.torto ? ' → ' + JSON.stringify({ sem: p.semq, dobro: p.dup, antesDeColuna: p.naoUlt, fora: p.fora, porCima: p.sobre, foraDoLugar: p.torto }) : ''}` : `${t}: sem linhas de lista, nada a marcar`);
       if (p.ind) ok(p.vaza.length === 0, `${t}: o texto de cada indicador cabe no próprio cartão${p.vaza.length ? ' → sai do cartão: ' + p.vaza.join(' | ') : ''}`);
-      if (p.linhas) { const z = await neutro(page); ok(z.n === p.linhas && z.dif === 0 && z.voltou === p.linhas, `${t}: o quadrado não muda o lugar, o tamanho nem o estilo de nada na linha; tirado, volta sozinho (${z.voltou})${z.dif ? ' → ' + z.dif + ' linha(s) mudam: ' + z.onde : ''}`); }
+      if (p.linhas) { const z = await neutro(page); ok(z.n === p.linhas && z.dif === 0 && z.voltou === p.linhas && z.marcas >= 1, `${t}: o quadrado não muda o lugar, o tamanho nem o estilo de nada na linha; tirado, volta sozinho (${z.voltou})${z.dif ? ' → ' + z.dif + ' linha(s) mudam: ' + z.onde : ''}`);
+        if (z.colunas) ok(z.maisAlta === 0 && z.perda <= 1, `${t}: lista em colunas, nenhuma coluna perde largura e nenhuma linha fica mais alta por causa do quadrado (${z.colunas} linhas; maior perda ${z.perda} px; ${z.maisAlta} mais altas)`); }
       { const z = await page.evaluate(async () => { const a = JB_VIDRO_ALM.contagem().vestir; await new Promise((r) => setTimeout(r, 700)); const c = JB_VIDRO_ALM.contagem(); return { n: c.vestir - a, ms: c.ms }; });
         ok(z.n <= 2, `${t}: com a tela parada, a passada do visual não fica rodando sem parar (${z.n} em 0,7 s; a última levou ${z.ms} ms)`); }
       ok(!(await sobreCab(page)), `${t}: o título não fica por baixo dos botões`);
@@ -224,6 +236,24 @@ try {
     await ir('#/almFuncionarios', '#svCorpo table.tbl tr[data-lc]');
     await page.evaluate(() => document.querySelector('#svCorpo table.tbl>tbody>tr[data-lc] td.lc-t').click()); await page.waitForTimeout(600);
     ok(/^#\/almFicha\//.test(await hash()), 'tocar no funcionário abre a ficha dele');
+
+    /* outras larguras de tela: notebook pequeno, o notebook mais comum (1366) e tela larga; no celular, o mais estreito e o mais largo */
+    titulo('Outras larguras de tela');
+    const LISTAS = ['almEntradas', 'almMov', 'almEpis', 'almEmprestimos', 'almFuncionarios', 'almFicha/pa1', 'almPagar', 'almItens', 'almFornecedores', 'almEstoque', 'almInventarios'];
+    for (const w of (cel ? [360, 412] : [1024, 1366, 1536])) {
+      await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(300);
+      let linhas = 0, colunas = 0; const ruim = [];
+      for (const t of LISTAS) {
+        await ir('#/' + t, '#svCorpo'); await page.waitForTimeout(450);
+        const p = await parte3(page); linhas += p.linhas;
+        if (p.semq || p.dup || p.naoUlt || p.fora || p.sobre || p.torto) ruim.push(t + ' quadrado ' + JSON.stringify({ sem: p.semq, dobro: p.dup, fora: p.fora, porCima: p.sobre, foraDoLugar: p.torto }));
+        if (p.vaza.length) ruim.push(t + ' indicador vaza: ' + p.vaza.join(' | '));
+        const e = await estouro(); if (e.pagina || e.fora.length) ruim.push(t + ' estoura: ' + e.fora.join(', '));
+        if (p.linhas) { const z = await neutro(page); colunas += z.colunas; if (z.dif) ruim.push(t + ' o quadrado mexe na linha'); if (z.maisAlta || z.perda > 1) ruim.push(t + ' em colunas: ' + z.maisAlta + ' linha(s) mais alta(s), perda de ' + z.perda + ' px'); if (z.voltou !== p.linhas) ruim.push(t + ' o quadrado não voltou'); }
+      }
+      ok(ruim.length === 0 && linhas > 20, `${w} px: quadrados no lugar, indicadores dentro do cartão, nada estoura${cel ? '' : ' e, nas listas em colunas, nenhuma coluna perde largura nem linha fica mais alta'} (${linhas} linhas${cel ? '' : ', ' + colunas + ' em colunas'})${ruim.length ? ' → ' + ruim.slice(0, 4).join(' ; ') : ''}`);
+    }
+    await page.setViewportSize({ width: largura, height: 900 }); await page.waitForTimeout(300);
 
     titulo('Desligar e ligar a chave com a tela aberta');
     for (const t of ['almItens', 'almMov', 'almAjustes']) {

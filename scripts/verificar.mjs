@@ -1455,7 +1455,7 @@ teste('vidro', 'Almoxarifado no visual "Vidro claro" (V305, parte 2, lançamento
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(existsSync(join(RAIZ, 'scripts/testar-vidro-almox-2.mjs')) && ler('docs/vidro-almoxarifado.md').includes('Parte 2'), 'teste de tela e documento da parte 2');
 });
 
-teste('vidro', 'Almoxarifado no visual "Vidro claro" (V306, parte 3, consultas e cadastros): só com a chave, só no setor, só aparência; as colunas e os indicadores de sempre ficam onde estão; nada é gravado', () => {
+teste('vidro', 'Almoxarifado no visual "Vidro claro" (V306 e V307, parte 3, consultas e cadastros): só com a chave, só no setor, só aparência; as colunas e os indicadores de sempre ficam onde estão e não perdem largura; nada é gravado', () => {
   const app = ler('app/jb-gestao.html');
   const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
   const m = /<style id="vidro-alm-3">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'aparência do vidro-alm-3');
@@ -1475,6 +1475,11 @@ teste('vidro', 'Almoxarifado no visual "Vidro claro" (V306, parte 3, consultas e
   assert.deepEqual([...b.matchAll(/(\w+)\.appendChild\((\w+)\)/g)].map((x) => x[1] + '<' + x[2]), ['tr<q'], 'a única peça nova é o quadrado, posto no fim da linha');
   assert.deepEqual([...b.matchAll(/(\w+)\.innerHTML\s*=/g)].map((x) => x[1]), ['q'], 'só escreve dentro do próprio quadrado');
   assert.ok([...b.matchAll(/classList\.toggle\(([^,)]*)/g)].every((x) => /^'val3-[a-z0-9]+'$/.test(x[1].trim())), 'só liga e desliga marcas dele mesmo');
+  /* V307: o quadrado toma 48 px à esquerda da linha; nas listas em colunas o espaço ENTRE as colunas devolve esse tanto, para nenhuma
+     coluna de sempre perder largura. A única coisa escrita no estilo de uma lista é a conta dessa folga. */
+  assert.ok(b.includes("t.style.setProperty('--val3-menos',v)") && [...b.matchAll(/\.style\.(?:setProperty|removeProperty)\(\s*([^,)]+)/g)].every((x) => x[1].trim() === "'--val3-menos'") && !/\.style\.(?!getPropertyValue\(|setProperty\(|removeProperty\()|cssText|setAttribute\(\s*['\"]style/.test(b), 'no estilo das listas só escreve a própria folga (--val3-menos)');
+  assert.ok(b.includes("Math.min(48/(n-1),10)") && b.includes("t.classList.contains('alm11-tab')"), 'a folga devolve os 48 px do quadrado, sem deixar menos de 8 px entre as colunas, e não mexe nas listas de uma coluna só');
+  { const mm = /@media screen and \(min-width:901px\)\{([\s\S]*?)\n\}/.exec(m[1]); assert.ok(mm && /table\.tbl\.val3-ic\.val3-gp:not\(\.lc-estreito\):not\(\.alm11-tab\)>tbody>tr\[data-lc\]\{column-gap:calc\(18px - var\(--val3-menos,0px\)\)!important\}/.test(mm[1]) && css.split('column-gap').length === 2, 'a folga só vale na lista em colunas do computador (acima de 900 px, fora do desenho empilhado)'); }
   /* (o pacote da nuvem não leva docs/ nem .github/: o documento e o teste de tela só se conferem quando é o repositório completo) */
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(existsSync(join(RAIZ, 'scripts/testar-vidro-almox-3.mjs')) && ler('docs/vidro-almoxarifado.md').includes('Parte 3'), 'teste de tela e documento da parte 3');
 });

@@ -1,4 +1,4 @@
-# Almoxarifado no visual "Vidro claro" — parte 1 (V303, 22/12/2026), parte 2 (V305) e parte 3 (V306, 23/12/2026)
+# Almoxarifado no visual "Vidro claro" — parte 1 (V303, 22/12/2026), parte 2 (V305) e parte 3 (V306 e V307, 23/12/2026)
 
 Pedido do dono: o Setor do Almoxarifado igual ao desenho aprovado e **funcionando**, do mesmo jeito que foi
 feito no Setor Pessoal (`docs/vidro-pessoal-dp.md`). Esta é a parte 1: alicerce, Início e telas de produto.
@@ -119,6 +119,19 @@ Contas a pagar, Itens, Grupos, Fornecedores, Responsáveis, Saldo em tabela, Inv
   ou de estilo por causa dele (o teste mede com e sem o quadrado). Tocar nele é tocar na linha.
 - **Parte 1**: o botão Cartões/Lista ganhou os desenhos certos (grade e lista).
 
+### Acerto da V307 (23/12/2026): as colunas das listas não perdem largura
+Na V306 o quadrado tomava 48 px à esquerda da linha e, nas listas em colunas, cada coluna de detalhe ficava de
+10 a 16 px mais estreita. Em algumas larguras de tela (notebook de 1366 px no Saldo em tabela, 1024 px em
+Funcionários, 1536 px em EPIs) o texto de uma coluna quebrava numa linha a mais. Agora:
+- **Lista em colunas (computador, acima de 900 px)**: o espaço ENTRE as colunas devolve os 48 px (de 18 px
+  para, no mínimo, 8 px; a conta sai da quantidade de colunas da própria lista, lida do `--lc-cols`). Cada
+  coluna fica com a largura que tem sem a parte 3, e a regra da V236 que troca a lista para o desenho
+  empilhado decide igual a antes.
+- **Lista empilhada (celular, tablet até 900 px, ou área estreita no computador)**: o quadrado fica no alto,
+  ao lado do nome (antes ficava no meio de um cartão alto). O texto continua alinhado à direita do quadrado,
+  como no desenho; por isso, no celular, uma linha de detalhe comprida pode quebrar uma vez a mais.
+- As listas de uma coluna só (Entradas, Requisições, Movimentações, Ajustes) não precisam da folga.
+
 ### Como sai de cena
 Desligar a chave "Vidro claro" com a tela aberta redesenha a tela (regra que já existia, da V155): não
 sobra cartão, quadrado nem faixa, e a tela volta a ser a de sempre, com os mesmos indicadores e as mesmas
@@ -133,14 +146,16 @@ linhas. Ligar de novo veste na hora. Na impressão da tela o quadrado não sai.
 - Comprovantes, cupons e relatórios impressos não foram mexidos.
 
 ### Testes da parte 3
-- `node scripts/testar-vidro-almox-3.mjs` — 369 conferências, em 1280 px e 390 px, nas 17 telas: guarda os
+- `node scripts/testar-vidro-almox-3.mjs` — 388 conferências (369 na V306), em 1280 px e 390 px, nas 17 telas: guarda os
   indicadores e as linhas de cada tela SEM a chave e confere que COM a chave são os mesmos (mesmo nome,
   mesmo número, mesmas colunas, mesmo texto); o texto de cada indicador cabe no próprio cartão; um quadrado
   por linha, sem ficar por cima do texto e sem mudar o lugar, o tamanho nem o estilo de nada na linha
   (mede com o quadrado, tira, mede de novo, e o quadrado volta sozinho); cores; com a tela parada a passada
   do visual não fica rodando; tocar na linha, filtrar pelo indicador e pesquisar continuam funcionando;
   desligar e ligar a chave com a tela aberta; nada gravado; numa lista comprida, as linhas que chegam depois
-  ("Mostrar mais", página seguinte) também ganham o quadrado.
+  ("Mostrar mais", página seguinte) também ganham o quadrado. Na V307: nas listas em colunas, a largura de
+  cada coluna e a altura de cada linha são medidas com e sem a parte 3 e têm de ser iguais; o quadrado no alto
+  na lista empilhada e no meio na lista em colunas; o mesmo em 1024, 1366 e 1536 px, e no celular de 360 e 412 px.
 - `node scripts/verificar.mjs` — teste "Almoxarifado no visual Vidro claro (V306, parte 3, consultas e cadastros)".
 - Os 25 testes antigos do Almoxarifado (`scripts/testar-almox-*.mjs`) rodam também com a chave ligada.
 
