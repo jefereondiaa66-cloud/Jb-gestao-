@@ -223,6 +223,39 @@ teste('programa', 'JB Ponto (V290): o aplicativo só do ponto usa o mesmo bloco 
     assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261222200000_ponto_app.down.sql')), 'migração com reversão');
   }
 });
+teste('programa', 'JB Ponto (V311): cadastro do rosto pelo aplicativo só para quem o administrador liberar, conferido no banco', () => {
+  const pg = ler('nuvem/ponto.html'), app = ler('app/jb-gestao.html'), cheia = montarPonto(app, pg);
+  const bloco = /<script id="ponto-facial-v126">([\s\S]*?)<\/script>/.exec(app)[1];
+  assert.ok(cheia.includes('<style id="cadastro-facial-v299-css">'), 'o aplicativo leva o estilo do cadastro guiado');
+  /* o cadastro guiado usa do programa: toast, nomeF (aviso de rosto parecido), F, esc, novoId, ic. O aplicativo precisa ter todos */
+  for (const n of ['toast', 'nomeF', 'F', 'esc', 'novoId', 'ic', 'limpa', 'clone']) assert.match(pg, new RegExp('\\bconst (?:[^;\\n]*,)?' + n + '='), 'o aplicativo define ' + n + ', que o cadastro guiado usa');
+  /* no programa nada muda: quem gere continua gerindo; no aplicativo, só o cadastro (novo ou refeito) fica liberado */
+  assert.ok(bloco.includes("const podeCadastrar=()=>podeGerir()||cadApp();") && bloco.includes("if(!f||!podeCadastrar()){toast(f?'Seu perfil não faz cadastro facial.'"), 'abrir o cadastro pede podeCadastrar()');
+  assert.ok(bloco.includes("if(ant&&!rostoAtivo(ant)&&!podeGerir()){toast('O reconhecimento desta pessoa foi desativado no Setor Pessoal."), 'cadastro desativado no Setor Pessoal não é refeito pelo aplicativo');
+  for (const [fn, cond] of [['mudarAtivo', 'if(!d||!podeGerir())return;'], ['apagarRosto', 'if(!d||!podeGerir())return;'], ['registrarTermo', 'if(!f||!d||!podeGerir())return;']]) {
+    const i = bloco.indexOf('async function ' + fn + '('); assert.ok(i > 0 && bloco.slice(i, i + 220).includes(cond), fn + ' continua só com podeGerir()');
+  }
+  assert.ok((bloco.match(/podeCadastrar\(\)/g) || []).length === 2 && (bloco.match(/cadApp\(\)/g) || []).length === 5, 'a liberação do aplicativo só aparece onde foi pensada (abrir o cadastro, o Menu e as duas frases da câmera)');
+  assert.ok(bloco.includes("${cadApp()?it('cadApp',ICO_ROSTO,'Cadastrar rosto'):''}") && bloco.includes("else if(a==='cadApp'){if(cadApp()&&await autorizar('Cadastrar rosto','A tela está travada. Digite a senha do ponto.')){fecharQuiosque();JB_PONTO_APP.cadastro()}}"), 'o Menu só mostra a opção no celular liberado e pede a senha com a tela travada');
+  /* o aplicativo só grava cadastro pelo jb_pt_rosto, nunca a senha do ponto, e não manda o registro administrativo (é o banco que escreve) */
+  assert.ok(pg.includes("const m=/^rostos\\/([^/_][^/]*)$/.exec(String(p||''));if(!m||!d||!Array.isArray(d.cods))throw erro('permission_denied');await gravarRosto(m[1],d)") && pg.includes("delete:async()=>{throw erro('permission_denied')}"), 'gravação de rosto só de uma pessoa, só pelo jb_pt_rosto');
+  assert.ok(pg.includes("if(!cad.pode)throw erro('permission_denied'") && pg.includes("if(rec.tipo==='admin')return;") && (pg.match(/rpc\('jb_pt_rosto'/g) || []).length === 1 && (pg.match(/rpc\('jb_pt_cad'/g) || []).length === 1, 'sem a liberação o aplicativo nem chama o banco');
+  assert.ok(pg.includes("${PT.cadastra()?`<button type=\"button\" class=\"bt sec\" id=\"cadastrar\">Cadastrar rosto</button>`:''}") && pg.includes("if(await JB_PONTO.senhaSeTravado('Cadastrar rosto'))cadastro()"), 'o botão da entrada só aparece para quem pode e respeita a tela travada');
+  assert.ok(!/desativ|reativ|apagarRosto|jb_pt_cadastra|jb_pt_autorizar|jb_pt_desligar/.test(pg.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/Desativado no Setor Pessoal/g, '')), 'o aplicativo não desativa, não reativa, não apaga e não mexe em quem está liberado');
+  /* a chave fica com o administrador, na Gestão do ponto */
+  assert.ok(bloco.includes("/^app(Link|Desligar|Tirar|Por|CadSim|CadNao)$/") && bloco.includes("cadR?'jb_pt_cadastra':'jb_pt_autorizar'") && bloco.includes("'cadastra' in u?"), 'Gestão do ponto: chave "cadastro de rosto" por pessoa, sem quebrar com o banco antigo');
+  if (existsSync(join(RAIZ, 'supabase/migrations'))) {
+    const sql = ler('supabase/migrations/20261223170000_ponto_app_cadastro.sql'), desce = ler('supabase/migrations/20261223170000_ponto_app_cadastro.down.sql'), v290 = ler('supabase/migrations/20261222200000_ponto_app.sql');
+    const fn = (s, n) => new RegExp('create or replace function public\\.' + n + '\\([^)]*\\)[\\s\\S]*?as \\$function\\$([\\s\\S]*?)\\$function\\$').exec(s)[1];
+    assert.ok(sql.includes('add column if not exists cadastra_rosto boolean not null default false'), 'a liberação nasce desligada para todo mundo');
+    const rosto = fn(sql, 'jb_pt_rosto'), i1 = rosto.indexOf('a := seg.pt_entrar(p_codigo);'), i2 = rosto.indexOf('if not seg.pt_cadastra(a.user_id) then'), i3 = rosto.indexOf('insert into public.docs');
+    assert.ok(i1 > 0 && i2 > i1 && i3 > i2 && (rosto.match(/public\.docs \(colecao/g) || []).length === 1, 'jb_pt_rosto confere o celular e a liberação antes de gravar, e grava num lugar só');
+    assert.ok(rosto.includes("'cadastradoPor', v_uid") && rosto.includes("raise exception 'O reconhecimento desta pessoa foi desativado no Setor Pessoal.") && rosto.includes('seg.pt_exige_termo()') && rosto.includes("seg.registrar_evento('ponto_rosto_cadastrado'") && !/delete from|'ativo', false/.test(rosto), 'quem cadastrou é escrito pelo banco; não reativa, não desativa, não apaga; termo e auditoria');
+    assert.ok(fn(sql, 'jb_pt_cadastra').includes("if not seg.eh_admin() then raise exception 'Somente o administrador libera o cadastro de rosto.'"), 'só o administrador liga a chave');
+    assert.ok(!/\bdrop\b|delete from|truncate/i.test(sql) && fn(desce, 'jb_pt_painel') === fn(v290, 'jb_pt_painel') && !/drop table|delete from public\.docs/i.test(desce), 'migração só de acréscimo; a reversão devolve o painel da V290 e não apaga cadastro');
+    for (const n of ['jb_pt_dados', 'jb_pt_marcar', 'jb_pt_evento', 'jb_pt_senha', 'jb_pt_ligar', 'jb_pt_diario', 'jb_pt_sair', 'jb_pt_autorizar', 'jb_pt_desligar']) assert.ok(!new RegExp('function public\\.' + n + '\\(').test(sql), 'a V311 não troca ' + n);
+  }
+});
 teste('programa', 'Controle de jornada (V280): 8h24 por dia, nada descontado sem aprovação e marcação original intocada', () => {
   const app = ler('app/jb-gestao.html');
   const j = /<script id="jornada-v280">([\s\S]*?)<\/script>/.exec(app)[1];

@@ -58,7 +58,8 @@ export function montarNuvem(app, cabecalho) {
 /* V290 · JB Ponto: a página leva o MESMO bloco do ponto facial do programa (estilo e código), sem cópia para manter */
 export function montarPonto(app, pagina) {
   const um = (re, o) => { const m = app.match(re); if (!m) throw new Error('JB Ponto: não achei ' + o + ' em app/jb-gestao.html'); return m[0]; };
-  const css = ['ponto-facial-v126-css', 'ponto-facial-v273-css'].map((id) => um(new RegExp('<style id="' + id + '">[\\s\\S]*?</style>'), id)).join('\n');
+  /* V311: o aplicativo também cadastra rosto (para quem o administrador liberar), então leva o estilo do cadastro guiado */
+  const css = ['ponto-facial-v126-css', 'ponto-facial-v273-css', 'cadastro-facial-v299-css'].map((id) => um(new RegExp('<style id="' + id + '">[\\s\\S]*?</style>'), id)).join('\n');
   const js = um(/<script id="ponto-facial-v126">[\s\S]*?<\/script>/, 'o bloco do ponto');
   const logo = um(/var LOGO_CC='data:[^']+'/, 'a logo') + ';';
   for (const [marca, texto] of [['<!--PONTO-CSS-->', css], ['<!--PONTO-JS-->', js], ['/*LOGO*/', logo]]) {
