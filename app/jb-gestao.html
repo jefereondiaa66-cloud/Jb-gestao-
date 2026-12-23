@@ -10637,7 +10637,7 @@ function pdfDoc(D){
  const B=D.blocos||[];
  for(let i=0;i<B.length;i++){const b=B[i];
   if(ehKvDoc(b)&&ehKvDoc(B[i+1])&&par(b,B[i+1])){i++;continue}
-  if(b.tipo==='p')paragrafo(b.texto);
+  if(b.tipo==='p'){if(D.compacto&&(D.blocos[D.blocos.indexOf(b)-1]||{}).tipo==='secao')y+=8;paragrafo(b.texto)}   /* V321: frase logo depois do título não encosta na linha dele */
   else if(b.tipo==='tabela')tabela(b,{kv:ehKvDoc(b)});
   else if(b.tipo==='imagem')imagem(b);
   else if(b.tipo==='indicadores')indicadores(b);
@@ -15662,6 +15662,8 @@ function telaRelVendasV(el){
   if(UIRV.setor!==s){UIRV.setor=s;['cliente','fornecedor','produto','local','usuario','forma','stvenda','stfin'].forEach(k=>UIRV[k]='');if(!RELS_V.some(r=>r.id===UIRV.id&&(!r.s||r.s(UIRV))))UIRV.id=''}
   if(s==='lenha'&&UIRV.id==='rc_lenha_m3'){UIRV.id='rc_lenha_saldo';UIRV._v287='';setTimeout(()=>JBNAV.subst('#/lenhaMetragem'),0);return}   /* V290: este relatório tem a tela dele */
   if(s==='lenha'&&UIRV.id==='rc_lenha_cred'){UIRV.id='rc_lenha_saldo';UIRV._v287='';setTimeout(()=>JBNAV.subst('#/lenhaCreditos'),0);return}   /* V310: idem */
+  if(s==='vendas'&&!RELS_V.some(r=>r.id===UIRV.id&&(!r.s||r.s(UIRV))))UIRV.id='rv_periodo';   /* V321: a lista abre em Vendas por período; o diário só quando for escolhido */
+  if(s==='vendas'&&UIRV.id==='rv_dia'){UIRV.id='rv_periodo';setTimeout(()=>JBNAV.subst('#/vendasDiario'),0);return}   /* V321: idem */
   if(s==='lenha'&&UIRV.id==='rc_lenha_dia'){UIRV.id='rc_lenha_saldo';UIRV._v287='';setTimeout(()=>JBNAV.subst('#/lenhaDiario'),0);return}   /* V314: idem */
   if(s==='lenha'&&window.LENHA_SIMPLES_V287)LENHA_SIMPLES_V287.antesRel(UIRV);
   telaRelatorios(c,{rels:RELS_V,ui:UIRV,...(s==='vendas'?{saldoForn:['Setor de Vendas']}:{}),...(s==='lenha'?{grupo:r=>REL_GRUPO_LENHA[r.id],grupos:REL_GRUPOS_LENHA}:{}),resp:()=>respDoSetorRel(s),h1:'Relatórios do '+nomeSetorV(s),p:'Só os dados deste setor. Escolha o relatório, o período e os filtros; exporte em PDF, Excel ou CSV, ou visualize para imprimir.'});
@@ -53846,6 +53848,7 @@ const ATALHOS=[
  ['#/produtos','produtos','v','livro','Produtos','Tijolos, telhas e preços'],
  ['#/orcamentos','orcamentos','v','doc','Orçamentos','Fazer e consultar propostas'],
  ['#/simular','simular','v','ctlCalc','Simulação','Fazer as contas sem gravar'],
+ ['#/vendasDiario','vendasDiario','v','planilha','Relatório diário','O que aconteceu no dia'],
  ['#/relvendas','relvendas','v','grafico','Relatórios','Por dia, mês, cliente, produto'],
  ['#/vendas','vendas','v','lupa','Consultar vendas','Achar, ver e reimprimir']];
 inicioVendasV=function(c,s){
@@ -78280,6 +78283,126 @@ window.LENHA_DIARIO_V314=Object.freeze({dados,texto,partes,folha});
 .ld-b h3{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 4px;font-size:16px}.ld-b h3 span{font-size:14px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.ld-vz{margin:6px 0 2px;font-size:14px;color:var(--suave)}.ld-b .ajuda{margin:8px 0 0}.ld-b .lc-m small{margin-top:2px}.ld-a{color:inherit;text-decoration:none}
 @media(max-width:760px){.ld-g{grid-template-columns:minmax(0,1fr)}.ld-ks{grid-template-columns:repeat(2,minmax(0,1fr))}.ld-b h3{flex-wrap:wrap;gap:2px 12px}}
 </style>
+<script id="v321-vendas-diario">
+"use strict";
+/* ================= V321 (23/12/2026) · Relatório diário de vendas =================
+   Pedido do Jeferson: "um relatório igual este [o diário de lenha] no setor de vendas, resumir o que de mais importante aconteceu no dia".
+   Tela #/vendasDiario (ou #/vendasDiario/AAAA-MM-DD): quatro números no alto, o que aconteceu, vendas por vendedor, quanto falta receber e o mês.
+   PDF, Excel, WhatsApp. Só leitura, com as contas que o sistema já faz: vendido = vendasFatV, falta receber = titulosReceberV.
+   O dia é a data da venda ou do recebimento; o que foi digitado no dia com outra data sai à parte. Usa os estilos do relatório da Lenha (ld-*). */
+(()=>{
+const RT='vendasDiario',SV_='vendas',TIT='Relatório diário de vendas';
+const som=(L,k)=>round2(L.reduce((n,x)=>n+(+x[k]||0),0));
+const mil=v=>fNum(+v||0,Number.isInteger(round3(+v||0))?0:Number.isInteger(round3((+v||0)*10))?1:2);const milT=v=>mil(v)+(+v>0&&+v<2?' milheiro':' milheiros');
+const okD=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''))&&!isNaN(new Date(d+'T12:00:00'));
+const diaDe=iso=>{const x=iso?new Date(iso):null;return x&&!isNaN(x)?x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'):''};
+const cliV=v=>(ehPedido(v)?(v.cliente||{}).nome:parteSnap(v).nome)||'Consumidor final';
+/* vendedor com o nome da lista fixa (Luis = Luiz), como no relatório por vendedor */
+const vendV=v=>{const n=String(v.vendedorNome||nomeUsuario(v.vendedor||v.criadoPor)||'').trim(),k=normNomeV(n);return VENDEDORES_FIXOS_V.find(x=>normNomeV(x)===k)||(n&&n!=='Usuário'?n:'Sem vendedor')};
+const milV=v=>round3(soma((v.itens||[]).filter(i=>UN_MILHEIRO(i.unidade)),i=>+i.qtd||0));
+/* quantidade da venda: milheiros; item vendido em outra unidade aparece com a unidade dele */
+const qtdV=v=>{const m=milV(v),o=(v.itens||[]).filter(i=>!UN_MILHEIRO(i.unidade)).map(i=>fQtd(i.qtd)+' '+(i.unidade||'un.'));return[...(m?[mil(m)]:[]),...o].join(' + ')};
+const qtT=m=>/^[\d.,]+$/.test(m)?m+(/^(0,\d+|1|1,\d+)$/.test(m)?' milheiro':' milheiros'):m;
+const valP=p=>p.recebido!=null?+p.recebido:+p.valor||0;
+const vale=p=>!p.estornado&&p.tipo!=='abatimento';
+/* saldo da venda no fim do dia d: o saldo de hoje, mais o que foi recebido depois desse dia */
+const saldoEm=(v,atual,d)=>round2(Math.min(+v.total||0,atual+soma((v.pagamentos||[]).filter(p=>!p.estornado&&String(p.data||'')>d),p=>+p.valor||0)));
+function dados(d){
+ const vs=DATA.vendas.filter(v=>v.setor===SV_);const porNum=(a,b)=>(+a.v.numero||0)-(+b.v.numero||0);
+ const SAL={};titulosReceberV().forEach(t=>{if(t.status!=='Cancelado')SAL[t.v.id]=round2((SAL[t.v.id]||0)+(+t.saldo||0))});
+ const conta=v=>!cancV(v)&&v.id in SAL&&!v.historico;
+ const fat=vendasFatV({ini:d,fim:d}).filter(x=>x.v.setor===SV_).sort(porNum);const doDia=new Set(fat.map(x=>x.id));
+ const ven=fat.map(x=>{const v=x.v,falta=conta(v)?saldoEm(v,SAL[v.id],d):0;const fs=[...new Set((v.pagamentos||[]).filter(p=>vale(p)&&String(p.data||'')<=d).map(p=>p.forma).filter(Boolean))].join(', ');
+  return{id:v.id,num:fNumV(v.numero),cli:x.cli,vend:vendV(v),prod:x.itens.map(i=>i.nome).join(' + '),mil:milV(v),qtd:qtdV(v),v:x.total,falta,pg:falta>0.004?(falta<x.total-0.004?(fs?fs+' e ':'')+'falta '+fMoeda(falta):'A receber'):fs||'Pago'}});
+ const rec=[],des=[],out=[];
+ vs.forEach(v=>{const b={id:v.id,num:fNumV(v.numero),cli:cliV(v),vend:vendV(v)};
+  (v.pagamentos||[]).forEach(p=>{
+   if(vale(p)&&!cancV(v)){if(p.data===d)rec.push({...b,dv:v.data,forma:p.forma||'forma não informada',v:round2(valP(p)),daVenda:doDia.has(v.id)});
+    else if(diaDe(p.em)===d&&v.data!==p.data)out.push({data:p.data,oq:'Recebimento · '+b.cli+' · '+(p.forma||'forma não informada'),v:round2(valP(p))})}
+   if(p.estornado&&diaDe(p.estornado.em)===d)des.push({...b,k:'Estornou',oq:'recebimento de '+fData(p.data),mot:p.estornado.motivo||'',v:round2(valP(p))})});
+  const c=v.cancelamento;if(cancV(v)&&c&&diaDe(c.em)===d)des.push({...b,k:'Cancelou',oq:'venda de '+fData(v.data),mot:c.motivo||'',v:round2(v.total)});
+  (v.devolucoes||[]).forEach(x=>{if(x.data===d)des.push({...b,k:'Devolveu',oq:'venda de '+fData(v.data),mot:x.motivo||'',v:round2(x.valor)})});
+  if(!cancV(v)&&v.data!==d&&diaDe(v.criadoEm)===d)out.push({data:v.data,oq:'Venda · '+b.cli+' · '+milT(milV(v)),v:round2(v.total)})});
+ out.sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+ const gV={};ven.forEach(x=>{const g=gV[x.vend]=gV[x.vend]||{vend:x.vend,n:0,mil:0,v:0};g.n++;g.mil=round3(g.mil+x.mil);g.v=round2(g.v+x.v)});
+ /* quanto falta receber no fim do dia, por cliente; "desde" = venda mais antiga em aberto */
+ const gC={};vs.forEach(v=>{if(!conta(v)||String(v.data||'')>d)return;const s=saldoEm(v,SAL[v.id],d);if(!(s>0.004))return;const k=v.clienteId||'~'+semAcento(cliV(v)).toLowerCase();
+  const g=gC[k]=gC[k]||{cli:cliV(v),vends:[],desde:v.data,n:0,v:0};g.n++;g.v=round2(g.v+s);if(v.data<g.desde)g.desde=v.data;const w=vendV(v);if(!g.vends.includes(w))g.vends.push(w)});
+ const falta=Object.values(gC).map(g=>({...g,vend:g.vends.join(', ')})).sort((a,b)=>b.v-a.v||a.cli.localeCompare(b.cli,'pt-BR'));
+ const mi=d.slice(0,7)+'-01';const M=vendasFatV({ini:mi,fim:d}).filter(x=>x.v.setor===SV_);
+ const recM=round2(soma(vs.filter(v=>!cancV(v)),v=>soma((v.pagamentos||[]).filter(p=>vale(p)&&p.data>=mi&&p.data<=d),valP)));
+ const mM=milheirosV(M),rM=round2(soma(M,x=>soma(x.itens.filter(i=>UN_MILHEIRO(i.unidade)),i=>i.total)-x.descGeral));
+ return{d,ven,rec,des,out,falta,vend:Object.values(gV).sort((a,b)=>b.v-a.v),so:window.JB_SO_MINHAS_VENDAS===true,
+  t:{v:som(ven,'v'),mil:round3(ven.reduce((n,x)=>n+x.mil,0)),rec:som(rec,'v'),falta:som(falta,'v')},mes:{n:M.length,v:round2(soma(M,x=>x.total)),mil:mM,rec:recM,pm:mM>0?round2(rM/mM):0}}}
+const ultVenda=d=>vendasFatV({}).filter(x=>x.v.setor===SV_&&x.data<d).map(x=>x.data).sort().pop()||'';
+const semHoje=D=>{const L=[];if(!D.ven.length)L.push('venda');if(!D.rec.length)L.push('recebimento');if(!L.length)return '';const u=D.ven.length?'':ultVenda(D.d);
+ return 'Neste dia não foi lançado: '+L.join(' nem ')+'.'+(u?' A última venda lançada foi em '+fData(u)+'.':'')};
+const cards=D=>{const h=D.d===hoje();return[['Vendeu',fMoeda(D.t.v)],['Milheiros',mil(D.t.mil)],['Recebeu',fMoeda(D.t.rec)],[h?'Falta receber':'Faltava receber',fMoeda(D.t.falta)]]};
+/* uma linha por fato; o recebimento da própria venda do dia já aparece na linha da venda (coluna Pagamento) */
+const curto=s=>String(s).replace(/(\d\d\/\d\d)\/\d{4}/g,'$1');
+const fatos=D=>[...D.ven.map(x=>({k:'Vendeu',q:x.cli,w:x.vend,p:x.pg,m:x.qtd,v:x.v,id:x.id})),
+ ...D.rec.filter(x=>!x.daVenda).map(x=>({k:'Recebeu',q:x.cli,w:x.vend,p:x.forma+' · venda de '+curto(fData(x.dv)),m:'',v:x.v,id:x.id})),
+ ...D.des.map(x=>({k:x.k,q:x.cli,w:x.vend,p:curto(x.oq),m:'',v:x.v,id:x.id}))];
+const mesL=D=>[['Vendido no mês',milT(D.mes.mil)+' · '+fMoeda(D.mes.v)],['Recebido no mês',fMoeda(D.mes.rec)],...(D.mes.pm?[['Preço médio do milheiro no mês',fMoeda(D.mes.pm)]]:[])];
+const atrasT=D=>{const n=D.out.length;return n?(n===1?'1 lançamento foi digitado':n+' lançamentos foram digitados')+' neste dia com data de outro dia e não '+(n===1?'entra':'entram')+' nos números acima':''};
+const SO='Este acesso vê só as vendas liberadas para ele: os números são só delas.';
+const resumo=D=>[...cards(D),...mesL(D)];
+const mo='moeda';
+const partes=D=>[{titulo:'Vendas do dia',cols:[{k:'num',l:'Venda nº'},{k:'cli',l:'Cliente'},{k:'vend',l:'Vendedor'},{k:'prod',l:'Produto'},{k:'mil',l:'Milheiros',t:'num'},{k:'pg',l:'Pagamento'},{k:'v',l:'Valor',t:mo},{k:'falta',l:'Falta receber',t:mo}],rows:D.ven,total:D.ven.length>1,vazio:'Nenhuma venda com a data deste dia.'},
+ {titulo:'Recebimentos do dia',cols:[{k:'num',l:'Venda nº'},{k:'cli',l:'Cliente'},{k:'vend',l:'Vendedor'},{k:'dv',l:'Data da venda',t:'data'},{k:'forma',l:'Forma'},{k:'v',l:'Valor',t:mo}],rows:D.rec,total:D.rec.length>1,vazio:'Nenhum recebimento com a data deste dia.'},
+ {titulo:'Vendas por vendedor',cols:[{k:'vend',l:'Vendedor'},{k:'n',l:'Vendas',t:'num'},{k:'mil',l:'Milheiros',t:'num'},{k:'v',l:'Valor',t:mo}],rows:D.vend,total:D.vend.length>1,vazio:'Nenhuma venda com a data deste dia.'},
+ {titulo:'Quanto falta receber',cols:[{k:'cli',l:'Cliente'},{k:'vend',l:'Vendedor'},{k:'desde',l:'Venda de',t:'data'},{k:'v',l:'Falta receber',t:mo}],rows:D.falta,total:D.falta.length>1,vazio:'Nada a receber.'},
+ ...(D.des.length?[{titulo:'Cancelamentos e estornos',cols:[{k:'k',l:'O quê'},{k:'oq',l:'De'},{k:'cli',l:'Cliente'},{k:'mot',l:'Motivo'},{k:'v',l:'Valor',t:mo}],rows:D.des}]:[]),
+ ...(D.out.length?[{titulo:'Digitado com outra data',cols:[{k:'data',l:'Data do lançamento',t:'data'},{k:'oq',l:'O quê'},{k:'v',l:'Valor',t:mo}],rows:D.out,nota:'Contam na data de cada um, por isso não entram nos totais do dia.'}]:[])];
+/* documento de uma página, no mesmo desenho do relatório da Lenha */
+function folha(doc,D){let n=0;const S=titulo=>({tipo:'secao',n:String(++n),titulo});const F=fatos(D),nada=semHoje(D);const T=(head,body,dir,foot)=>({tipo:'tabela',head,body,dir,fonte:9.4,...(foot?{foot}:{})});
+ doc.compacto=true;doc.quadros=[];doc.notaFinal='';doc.paisagem=false;doc.tipo=(TIT+' · '+diaDataL(D.d)).toUpperCase();
+ doc.blocos=[{tipo:'indicadores',itens:cards(D)},S('O que aconteceu no dia')];
+ if(F.length)doc.blocos.push(T(['O quê','Cliente','Vendedor','Pagamento','Milheiros','Valor'],F.map(x=>[x.k,x.q,x.w,x.p,x.m,fMoeda(x.v)]),[4,5]));
+ if(nada)doc.blocos.push({tipo:'p',texto:nada});
+ if(D.vend.length)doc.blocos.push(S('Vendas por vendedor'),T(['Vendedor','Vendas','Milheiros','Valor'],D.vend.map(x=>[x.vend,String(x.n),mil(x.mil),fMoeda(x.v)]),[1,2,3],['Total',String(D.ven.length),mil(D.t.mil),fMoeda(D.t.v)]));
+ doc.blocos.push(S('Quanto falta receber'));
+ doc.blocos.push(D.falta.length?T(['Cliente','Vendedor','Venda de','Falta receber'],D.falta.map(x=>[x.cli,x.vend,fData(x.desde),fMoeda(x.v)]),[3],['Total','','',fMoeda(D.t.falta)]):{tipo:'p',texto:'Nada a receber dos clientes.'});
+ doc.blocos.push(S('Vendas no mês'),T(['',''],mesL(D),[1]));
+ if(D.out.length)doc.blocos.push({tipo:'p',texto:'Atenção: '+atrasT(D)+(D.out.length<6?': '+D.out.map(x=>x.oq+' · '+fMoeda(x.v)+' ('+fData(x.data)+')').join('; '):'')+'.'});
+ if(D.so)doc.blocos.push({tipo:'p',texto:SO});
+ return doc}
+function sair(f,d){const D=dados(d);return exportar(f,'Relatorio_diario_de_vendas_'+d,[{k:'a',l:'Resumo do dia'},{k:'b',l:'Total'}],resumo(D).map(([a,b])=>({a,b})),TIT+' · '+fData(d),{filtros:'Dia: '+diaDataL(d),extras:partes(D),montar:doc=>folha(doc,D)})}
+function texto(d){const D=dados(d);const L=['*'+TIT+'*',diaDataL(d),''];cards(D).forEach(([a,b])=>L.push(a+': *'+b+'*'));
+ const F=fatos(D);if(F.length){L.push('','*O que aconteceu*');F.forEach(x=>L.push('• '+x.k+': '+[x.q,x.w,...(x.k==='Vendeu'&&x.m?[qtT(x.m)]:[]),fMoeda(x.v)].join(' · ')+' ('+x.p+')'))}
+ const nd=semHoje(D);if(nd)L.push('',nd);
+ if(D.vend.length>1){L.push('','*Por vendedor*');D.vend.forEach(x=>L.push('• '+x.vend+': '+milT(x.mil)+' · '+fMoeda(x.v)))}
+ if(D.falta.length){L.push('','*Quanto falta receber*');D.falta.forEach(x=>L.push('• '+x.cli+': '+fMoeda(x.v)+' (venda de '+curto(fData(x.desde))+')'))}
+ L.push('','*No mês*');mesL(D).forEach(([a,b])=>L.push('• '+a.replace(/ no mês$/,'')+': '+b));if(D.so)L.push('',SO);
+ return L.join('\n')}
+/* ---------- tela ---------- */
+const lin=(t,s,v,sub,h)=>{const c=`<span><b>${esc(t)}</b>${s?`<small>${esc(s)}</small>`:''}</span><span class="lc-v"><b>${esc(v)}</b>${sub?`<span>${esc(sub)}</span>`:''}</span>`;return h?`<a class="lc-m ld-a" href="${esc(h)}">${c}</a>`:`<div class="lc-m">${c}</div>`};
+const bl=(t,tot,L,vz)=>`<section class="painel lc-p ld-b"><h3>${esc(t)}${tot?`<span>${esc(tot)}</span>`:''}</h3>${L.length?L.join(''):`<p class="ld-vz">${esc(vz)}</p>`}</section>`;
+function tela(c,d){const D=dados(d),h=hoje(),nada=semHoje(D);
+ c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('planilha')}</span><div><h1>${TIT}</h1><p>O que aconteceu nas vendas do dia, em uma página.</p></div></div>
+   <div class="acoes"><button type="button" class="btn pri" data-ld-pdf>${ic('baixar')}PDF</button><button type="button" class="btn" data-ld-env>Enviar e mais ▾</button></div></div>
+  <div class="painel ld-d"><button type="button" class="btn min" data-ld-n="-1" aria-label="Dia anterior">‹</button><label><b>${esc(diaDataL(d))}</b><input type="date" data-ld-dia value="${d}" max="${h}" aria-label="Escolher o dia"></label><button type="button" class="btn min" data-ld-n="1" aria-label="Próximo dia"${d>=h?' disabled':''}>›</button>${d!==h?'<button type="button" class="btn min" data-ld-hoje>Hoje</button>':''}</div>
+  <div class="ld-ks">${cards(D).map(([l,v],i)=>`<div class="painel ld-k"><span>${ic(['recibo','caixa','entrada','carteira'][i])}${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+  <div class="ld-g"><section class="painel lc-p ld-b"><h3>O que aconteceu no dia</h3>${fatos(D).map(x=>`<a class="lc-m ld-a" href="#/venda/${esc(x.id)}"><i class="ld-t t-${({Vendeu:'chegou',Recebeu:'chegou'})[x.k]||'pagou'}">${esc(x.k)}</i><span class="ld-q"><b>${esc(x.q)}</b><small>${esc(x.w+' · '+x.p)}</small></span><span class="lc-v"><b>${esc(fMoeda(x.v))}</b>${x.m?`<span>${esc(qtT(x.m))}</span>`:''}</span></a>`).join('')}${nada?`<p class="ld-vz">${esc(nada)}</p>`:''}</section>
+  ${bl('Quanto falta receber',fMoeda(D.t.falta),D.falta.map(x=>lin(x.cli,x.vend+' · venda de '+fData(x.desde),fMoeda(x.v))),'Nada a receber dos clientes.')}
+  ${D.vend.length?bl('Vendas por vendedor','',D.vend.map(x=>lin(x.vend,x.n+(x.n===1?' venda':' vendas'),fMoeda(x.v),milT(x.mil)))):''}
+  ${bl('Vendas no mês','',mesL(D).map(([l,v])=>lin(l,'',...v.split(' · ').reverse())))}
+  ${D.out.length?`<details class="ld-out"><summary>${esc(atrasT(D))}. Ver quais</summary><section class="painel lc-p ld-b">${D.out.map(x=>lin(x.oq,'data '+fData(x.data),fMoeda(x.v))).join('')}</section></details>`:''}</div>${D.so?`<p class="ajuda">${esc(SO)}</p>`:''}`;
+ const ir=x=>{if(okD(x)&&x<=h)JBNAV.subst('#/'+RT+'/'+x)};
+ c.querySelectorAll('[data-ld-n]').forEach(b=>b.onclick=()=>ir(addDias(d,+b.dataset.ldN)));c.querySelector('[data-ld-dia]').onchange=e=>ir(e.target.value);
+ const hj=c.querySelector('[data-ld-hoje]');if(hj)hj.onclick=()=>ir(h);
+ c.querySelector('[data-ld-pdf]').onclick=()=>sair('pdf',d);
+ const m=c.querySelector('[data-ld-env]');m.onclick=()=>abrirMenuMais(m,[{l:'Visualizar o relatório',fn:()=>sair('ver',d)},{l:'Compartilhar o PDF',fn:()=>sair('compartilhar',d)},
+  {l:'Enviar resumo pelo WhatsApp',fn:()=>{try{window.open('https://wa.me/?text='+encodeURIComponent(texto(d)),'_blank','noopener')}catch(e){toast('Não foi possível abrir o WhatsApp.','erro')}}},
+  {l:'Copiar o resumo',fn:async()=>{try{await navigator.clipboard.writeText(texto(d));toast('Resumo copiado.','ok')}catch(e){toast('Não foi possível copiar aqui.','erro')}}},{l:'Imprimir',fn:()=>sair('imprimir',d)},{l:'Excel',fn:()=>sair('xlsx',d)}])}
+PERM[RT]=PERM.relvendas;if(!ROTAS_SETOR.includes(RT))ROTAS_SETOR.push(RT);if(!ROTAS_MODO.venda.includes(RT))ROTAS_MODO.venda.push(RT);
+TELAS_V[RT]=el=>{if(typeof marcarSetor==='function')marcarSetor(SV_);SV=SV_;shellV(el,RT,c=>{if(!APP.carregado){carregandoV(c);return}const id=String(lerRota().id||'');tela(c,okD(id)&&id<=hoje()?id:hoje())},{setor:SV_})};
+/* primeiro da lista de relatórios e item do menu do setor */
+{const i=RELS_V.findIndex(r=>r.id==='rv_periodo');RELS_V.splice(Math.max(0,i),0,{id:'rv_dia',modo:'venda',n:TIT,m:'relvendas',f:[],s:U=>modoV(U.setor)==='venda',b:()=>({cols:[{k:'a',l:'Resumo do dia'},{k:'b',l:'Total'}],rows:resumo(dados(hoje())).map(([a,b])=>({a,b})),total:false})})}
+{const a0=ABAS_V;ABAS_V=function(s){const a=a0.apply(this,arguments);try{if(modoV(s)==='venda'&&pode(RT)&&!a.some(x=>x.m===RT)){const i=a.findIndex(x=>x.m==='relvendas');a.splice(i<0?a.length:i,0,{r:'#/'+RT,m:RT,ic:'planilha',l:TIT,at:[RT]})}}catch(e){console.warn('V321 menu',e)}return a}}
+window.VENDAS_DIARIO_V321=Object.freeze({dados,texto,partes,folha});
+})();
+</script>
 <style id="v297-ficha-padrao">
 /* V297 (22/12/2026): o desenho da ficha da entrada (V291) vira o padrão das páginas de lançamento parecidas.
    Só aparência; reaproveita as classes .en-* da V291. */

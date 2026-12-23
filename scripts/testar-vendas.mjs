@@ -84,7 +84,7 @@ const escolherCli = (s, v) => page.evaluate(([s, v]) => { const e = document.que
       abas: ABAS_V('vendas').map((a) => a.l),
       ola: !!document.querySelector('.c2-home'),
     }));
-    ok(ini.atalhos.join('|') === 'Nova venda|Clientes|Produtos|Orçamentos|Simulação|Relatórios|Consultar vendas', `7 atalhos grandes, sem "Novo pedido" (V123): ${ini.atalhos.join(', ')}`);
+    ok(ini.atalhos.join('|') === 'Nova venda|Clientes|Produtos|Orçamentos|Simulação|Relatório diário|Relatórios|Consultar vendas', `8 atalhos grandes, sem "Novo pedido" (V123): ${ini.atalhos.join(', ')}`);
     ok(ini.kpis.length === 6 && ini.kpis.includes('Vendas do dia') && ini.kpis.includes('Pedidos em aberto') && ini.kpis.includes('Orçamentos no mês'), `poucos números na tela inicial (${ini.kpis.length})`);
     ok(ini.abas.includes('Nova venda') && ini.abas.includes('Consultar vendas') && ini.abas.includes('Simular venda') && ini.abas.includes('Painel completo') && !ini.abas.includes('Novo pedido'), 'abas com nomes simples, Simulação e Painel completo, sem "Novo pedido"');
     ok(ini.ola, 'a saudação e o cabeçalho de hoje continuam (casca nova)');
