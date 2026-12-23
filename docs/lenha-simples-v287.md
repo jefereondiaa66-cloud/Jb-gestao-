@@ -71,3 +71,9 @@ Pedido do dono (23/12/2026). Tela `#/lenhaDiario` (ou `#/lenhaDiario/AAAA-MM-DD`
 lenha levada para a fábrica, pagamentos, combustível e mercadorias, estoque do dia, saldo de cada fornecedor, estornos e cancelamentos. PDF, Excel e resumo
 para o WhatsApp. O dia é a data do lançamento; o que foi digitado no dia com outra data aparece à parte. Só leitura (`LENHA_DIARIO_V314`).
 Teste: `node scripts/testar-lenha-diario-v314.mjs`.
+
+## V317: Relatório diário de lenha em uma página
+
+Pedido do dono (23/12/2026): mais fácil de ler e mais prático. Tela, PDF e WhatsApp com quatro números no alto, uma lista só ("O que aconteceu no dia"),
+quanto falta pagar e o estoque. O que não houve vira frase, sem tabela vazia. O Excel continua com as partes detalhadas. Técnico: `folha` monta o documento
+pelo gancho `opc.montar` de `exportar`; `m3ok` deixa o PDF mostrar m³.
