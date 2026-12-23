@@ -122,6 +122,13 @@ ok(r.nome === 'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES', 'nome exato pedido
   ok(!/ATENÇÃO/.test(r.um.nota || ''), 'sem diferença a conferir nos dados de teste');
   ok(r.ordem[0] === 'rc_lenha_saldo' && r.ordem.indexOf('rc_lenha_saldo') < r.ordem.indexOf('rc_pagar'), `é o primeiro do grupo “Fornecedores e pagamentos” (${r.ordem.join(' > ')})`);
 
+  /* 1a. V309: + nas entregas e - nos pagamentos; os números não mudam */
+  const sg = await page.evaluate(() => { const R = RELS_V.find((x) => x.id === 'rc_lenha_saldo'); const x = R.b({ setor: 'lenha', ini: '', fim: '', fornecedor: 'f_a' }).extras; const q = Object.fromEntries(x[0].itens); const d = document.createElement('div'); d.innerHTML = htmlExtraRel(x[1]);
+    const doc = docExtratoLenhaFornV({ setor: 'lenha', ini: '', fim: '' }, 'f_a'); const t = doc.blocos.find((b) => b.cls === 'fvd-ctl');
+    return { bruto: q['Entregas de lenha (valor bruto)'], formas: x[0].itens.filter(([l, v]) => !/^(Entregas|Saldo anterior)/.test(l) && v !== '—').map((i) => i[1]), foot: x[0].foot[1], body: [...d.querySelectorAll('tbody tr')].map((r) => [r.children[2].textContent, r.children[4].textContent, r.children[5].textContent]), doc: t.body.map((r) => [r[2], r[4], r[5]]), num: x[1].rows.every((r) => [r.ent, r.pago].every((v) => v === '' || typeof v === 'number')) }; });
+  ok(/^\+ /.test(sg.bruto) && sg.formas.length > 0 && sg.formas.every((v) => /^- /.test(v)) && !/^[+-]/.test(sg.foot), `resumo: entregas com + e pagamentos com - (${sg.bruto} | ${sg.formas.join(' | ')} | saldo ${sg.foot})`);
+  ok([sg.body, sg.doc].every((L) => L.length > 1 && L.every(([e, p, s]) => (e ? /^\+ /.test(e) && !p : /^- /.test(p)) && !/^\+/.test(s))) && sg.num, `um a um: + na entrega, - no pagamento, na tela e no documento (${sg.doc.slice(0, 3).map((x) => x.join('/')).join(' ; ')})`);
+
   /* 1b. V293: dia da semana à esquerda da data para todos; descrição curta só para a Viviane */
   const v = await page.evaluate(() => { const le = () => controleLenhaFornV('f_a').rows.map((x) => [x.data, x.desc, x.pago, x.saldo]); const n = APP.nome; const antes = le(); APP.nome = 'Viviane Teste'; const viv = le(); APP.nome = 'Bayron Teste'; const bay = le(); APP.nome = n; const aj = () => controleLenhaFornV('f_c').rows.map((x) => x.desc).filter((x) => /juste/.test(x)).join(); const ajB = aj(); APP.nome = 'Viviane Teste'; const ajV = aj(); APP.nome = n; return { ajB, ajV, antes, viv, bay, sem: diaDataL('2026-12-22') }; });
   ok(v.sem === 'Terça 22/12/2026' && v.antes.every((x) => /^(Domingo|Segunda|Terça|Quarta|Quinta|Sexta|Sábado) \d\d\/\d\d\/\d{4}$/.test(x[0])), `dia da semana ao lado da data (${v.antes[0][0]})`);

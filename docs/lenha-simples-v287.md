@@ -44,3 +44,8 @@ fornecedor e, no fim, o total geral. Em `exportar`, a linha extra com `_sub` é 
 ## V296: metragem no quadro Compras do mês
 
 No início da Lenha, o quadro "Compras em (mês)" mostra, embaixo do valor, os metros comprados no mês (a mesma conta do relatório de metragem).
+
+## V309: sinal de + e - no extrato do fornecedor
+
+Pedido do dono (23/12/2026). Em SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES, a entrega de lenha (e o saldo anterior a pagar) vem com "+" e o pagamento,
+com "-", no resumo e na lista um a um (tela, PDF e Excel). Só a aparência: coluna com `sinal` em `exportar` e `htmlExtraRel`; nenhum valor muda.

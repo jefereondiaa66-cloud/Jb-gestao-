@@ -4763,13 +4763,17 @@ async function salvarArquivo(nome,dados){
  if(APP.downloads){try{await APP.downloads.save({filename:nome,data:dados});return true}catch(e){if(e&&e.code==='declined')return false;if(e&&e.code==='rate_limited'){toast('Já existe um download aguardando confirmação.');return false}}}
  try{const b=dados instanceof Blob?dados:new Blob([dados]);const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return true}catch(e){toast('Download indisponível neste ambiente.','erro');return false}
 }
+/* V309 (23/12/2026, pedido do Jeferson): coluna com sinal:'+' ou '-' mostra o sinal na frente do valor (entrega + e pagamento -, no extrato da lenha). Só a aparência: o
+   valor continua o mesmo, inclusive no Excel. Zero fica sem sinal. */
+const sinalRel=(c,v)=>c&&c.sinal&&+v>0.004?c.sinal+' ':'';
+const zMoedaRel=c=>c&&c.sinal?'"'+c.sinal+' R$" #,##0.00;-"R$" #,##0.00;"R$" 0.00':'"R$" #,##0.00;-"R$" #,##0.00';
 /* opc (opcional): {filtros:'Período: … · Setor: …'}: os filtros da tela saem no topo do PDF e da planilha */
 function exportar(formato,nome,cols,rows,titulo,opc){
  opc=opc||{};const filtros=String(opc.filtros||'').trim();
  const cab=cols.map(c=>c.l);const doc_=formato==='pdf'||formato==='ver';const vazio=v=>v===''||v==null;
  /* só formata como data o que é data (aaaa-mm-dd ou aaaa-mm); o resto (ex.: "Total") sai como está */
  const ehData=v=>/^\d{4}-\d{2}(-\d{2})?/.test(String(v==null?'':v));
- const val=(c,r)=>{const v=r[c.k];if(c.t==='moeda')return doc_?(vazio(v)?'':fMoeda(v)):(vazio(v)?'':round2(v));if(c.t==='data')return ehData(v)?fData(v):(v==null?'':String(v));if(c.t==='hm')return fHm(v);if(c.t==='num')return doc_?(vazio(v)?'':fNum(v,c.casas!=null?c.casas:Number.isInteger(+v)?0:2)):(vazio(v)?'':(+v||0));return v==null?'':String(v)};
+ const val=(c,r)=>{const v=r[c.k];if(c.t==='moeda')return doc_?(vazio(v)?'':sinalRel(c,v)+fMoeda(v)):(vazio(v)?'':round2(v));if(c.t==='data')return ehData(v)?fData(v):(v==null?'':String(v));if(c.t==='hm')return fHm(v);if(c.t==='num')return doc_?(vazio(v)?'':fNum(v,c.casas!=null?c.casas:Number.isInteger(+v)?0:2)):(vazio(v)?'':(+v||0));return v==null?'':String(v)};
  const corpo=rows.map(r=>cols.map(c=>val(c,r)));
  const base=nome.replace(/[^\w\-]+/g,'_');
  if(formato==='xlsx'){if(!window.XLSX){toast('Biblioteca do Excel não carregou; exportando em CSV.');return exportar('csv',nome,cols,rows,titulo,opc)}
@@ -4787,7 +4791,7 @@ function exportar(formato,nome,cols,rows,titulo,opc){
   const ws=XLSX.utils.aoa_to_sheet([...topo,cab,...rows.map((r,i)=>cols.map((c,j)=>cel(c,r[c.k],corpo[i][j])))]);ws['!cols']=cab.map(()=>({wch:18}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Relatório');
   /* V115: cada bloco extra vira uma aba */
   (opc.extras||[]).forEach((x,i)=>{let aoa;if(x.tipo==='quadro')aoa=[[x.titulo],[],...x.itens.map(([l,v])=>[l,v]),...(x.foot?[x.foot]:[])];
-   else{const T=typeof totaisExtraRel==='function'?totaisExtraRel(x):null;const ln=r=>x.cols.map(c=>{const v=r[c.k];const vz=v===''||v==null;if(c.t==='moeda')return vz?null:{t:'n',v:round2(v),z:'"R$" #,##0.00;-"R$" #,##0.00'};if(c.t==='num')return vz?null:{t:'n',v:+v||0};if(c.t==='data')return ehData(v)?fData(v):(v==null?'':String(v));return v==null?'':String(v)});
+   else{const T=typeof totaisExtraRel==='function'?totaisExtraRel(x):null;const ln=r=>x.cols.map(c=>{const v=r[c.k];const vz=v===''||v==null;if(c.t==='moeda')return vz?null:{t:'n',v:round2(v),z:zMoedaRel(c)};if(c.t==='num')return vz?null:{t:'n',v:+v||0};if(c.t==='data')return ehData(v)?fData(v):(v==null?'':String(v));return v==null?'':String(v)});
     aoa=[[x.titulo],[],x.cols.map(c=>c.l),...x.rows.map(ln),...(T&&x.rows.length?[ln({...Object.fromEntries(x.cols.map((c,j)=>[c.k,j===0?x.totalRot||'Total':''])),...T})]:[]),...(x.nota?[[],[x.nota]]:[])]}
    const w2=XLSX.utils.aoa_to_sheet(aoa);w2['!cols']=(x.cols||[1,2]).map((c,j)=>({wch:j===0?34:20}));XLSX.utils.book_append_sheet(wb,w2,String(x.titulo||'Extra '+(i+1)).replace(/[\\/?*\[\]:]/g,' ').slice(0,31))});
   const out=XLSX.write(wb,{type:'array',bookType:'xlsx'});return salvarArquivo(base+'.xlsx',new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}
@@ -10533,7 +10537,7 @@ function pdfDoc(D){
   if(kv&&String((b.head||[])[0]||'').trim()){fonte('bold',6.6,PT);doc.text(tx(cabFormalDoc(b.head[0])).toUpperCase(),x,st+6,{charSpace:.9});cor(PT,'setDrawColor');doc.setLineWidth(1.1);doc.line(x,st+11,x+w,st+11);st+=12}
   const pad=fs<8.5?3.4:4.4;const cs={};
   (b.dir||[]).forEach(i=>{cs[i]={...(cs[i]||{}),halign:'right'}});(b.larg||[]).forEach((lw,i)=>{cs[i]={...(cs[i]||{}),cellWidth:lw,halign:'center'}});
-  if(b.cls==='fvd-ctl')[[0,92],[1,40],[2,66],[4,66],[5,66]].forEach(([i,lw])=>{cs[i]={...(cs[i]||{}),cellWidth:lw}});   /* V276: valores inteiros numa linha só */
+  if(b.cls==='fvd-ctl')[[0,92],[1,40],[2,74],[4,74],[5,66]].forEach(([i,lw])=>{cs[i]={...(cs[i]||{}),cellWidth:lw}});   /* V276: valores inteiros numa linha só */
   if(kv){cs[0]={...(cs[0]||{}),cellPadding:{top:pad,bottom:pad,left:0,right:8}};cs[1]={...(cs[1]||{}),cellPadding:{top:pad,bottom:pad,left:8,right:0}}}
   doc.autoTable({theme:'plain',startY:st,margin:{left:x,right:W-x-w,top:TOPO,bottom:70},tableWidth:w,
    head:kv?undefined:[b.head.map(h=>tx(cabFormalDoc(h)))],body:b.body.map(r=>r.map(tx)),foot:ft?ft.map(r=>r.map(tx)):undefined,showFoot:'lastPage',showHead:'everyPage',
@@ -15170,7 +15174,7 @@ function controleLenhaFornV(fid){
  const rows=ev.map(({l})=>{sd=round2(sd+(+l.deb||0)-(+l.cred||0));const m3=l.k==='ent'&&ehM3(l);
   return{data:diaDataL(l.d),m3:m3?l.qtd:'',ent:l.deb!=null?l.deb:'',desc:descExtratoL(l,(l.rot||l.txt)+(l.k==='ent'&&!m3&&l.qtdTxt?' · '+l.qtdTxt:'')),pago:l.cred!=null?l.cred:'',saldo:sd}});
  return{titulo:'Todas as entregas e pagamentos, um a um',cls:'fvd-ctl',total:true,pe:{saldo:sd},rows,vazio:'Nenhum lançamento.',
-  cols:[{k:'data',l:'Data'},{k:'m3',l:'M³',t:'num',casas:3},{k:'ent',l:'Entrega',t:'moeda'},{k:'desc',l:'Descrição'},{k:'pago',l:'Pagamento',t:'moeda'},{k:'saldo',l:'Saldo',t:'moeda'}]};
+  cols:[{k:'data',l:'Data'},{k:'m3',l:'M³',t:'num',casas:3},{k:'ent',l:'Entrega',t:'moeda',sinal:'+'},{k:'desc',l:'Descrição'},{k:'pago',l:'Pagamento',t:'moeda',sinal:'-'},{k:'saldo',l:'Saldo',t:'moeda'}]};
 }
 /* V290: modalidades do relatório de saldos: f = dinheiro que saiu, m = mercadoria, a = ajuste ou desconto (sem dinheiro e sem mercadoria) */
 const MOD_SALDO_L=[['pix','Pix','f'],['din','Dinheiro','f'],['cf','Cheque e outras','f'],['cim','Cimento','m'],['tij','Tijolos','m'],['comb','Combustível','m'],['epi','EPIs e botas','m'],['merc','Loja e outros','m'],['out','Ajustes','a']];
@@ -15207,7 +15211,7 @@ function relSaldosLenhaV(U,contas){
 /* as três partes do extrato de um fornecedor; a linha r é a de relSaldosLenhaV. Cimento, tijolos e loja só aparecem para quem recebeu */
 function partesExtratoLenhaV(U,r){
  const forma=[['pix','Pix'],['din','Dinheiro'],['cf','Cheque e outras formas'],['cim','Cimento (mercadoria)',1],['tij','Tijolos (mercadoria)',1],['merc','Loja e outras mercadorias',1],['comb','Combustível (descontado)'],['epi','EPIs e botas (descontados)'],['out','Ajustes (baixa por ajuste de saldo e descontos)']].filter(([k,,so])=>!so||r[k]>0.004);
- const quadro={tipo:'quadro',titulo:'Entregas e quanto foi pago, de que forma',itens:[...(Math.abs(r.ini)>0.004?[['Saldo anterior a pagar',fMoeda(r.ini)]]:[]),['Entregas de lenha (valor bruto)',fMoeda(r.bruto)],...forma.map(([k,l])=>[l,(+r[k]||0)>0.004?fMoeda(r[k]):'—'])],
+ const quadro={tipo:'quadro',titulo:'Entregas e quanto foi pago, de que forma',itens:[...(Math.abs(r.ini)>0.004?[['Saldo anterior a pagar',(r.ini>0?'+ ':'')+fMoeda(r.ini)]]:[]),['Entregas de lenha (valor bruto)',(r.bruto>0.004?'+ ':'')+fMoeda(r.bruto)],...forma.map(([k,l])=>[l,(+r[k]||0)>0.004?'- '+fMoeda(r[k]):'—'])],
   foot:r.cred>0.004?['Crédito da cerâmica com o fornecedor',fMoeda(r.cred)]:['Saldo final (falta pagar)',fMoeda(r.saldo)]};   /* V277: saldo final embaixo dos ajustes */
  const nota='Posição de hoje ('+fData(hoje())+'), desde o início, igual à conta de cada fornecedor no Financeiro: entregas − total pago = o que falta pagar. “Total pago” é a soma de Pix, dinheiro, cheque e outras formas, combustível, EPIs e botas e ajustes'+(forma.some(f=>f[2])?', e das mercadorias (cimento, tijolos, loja)':'')+'. “Ajustes” inclui baixa por ajuste de saldo (sem dinheiro) e descontos de acerto. Combustível, EPIs e botas não são saída de dinheiro. O detalhe por entrega está em “Controle de pagamentos e formas de quitação”.'+(Math.abs(r._dif)>0.009?' ATENÇÃO: há diferença a conferir de '+fMoeda(r._dif)+' em relação à conta do Financeiro.':'');
  const controle=controleLenhaFornV(r._fid);const out=[quadro];if(controle)out.push({...controle,nota});
@@ -45899,7 +45903,7 @@ function htmlExtraRel(x){
  if(x.tipo==='quadro')return `<div class="rel-extra"><h3>${esc(x.titulo)}</h3><div class="rel-quadro">${x.itens.map(([l,v,fim])=>`<div class="${fim?'fim':''}"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}${x.foot?`<div class="fim"><span>${esc(x.foot[0])}</span><b>${esc(x.foot[1])}</b></div>`:''}</div></div>`;
  const num=c=>['moeda','num','hm'].includes(c.t);const T=totaisExtraRel(x);
  /* V292: o controle da lenha continua tabela também no celular, como no papel (sem "R$" para caber) */
- if(x.cls==='fvd-ctl'&&x.rows.length){const cel=(c,r)=>{const v=r[c.k];return v===''||v==null?'':esc(c.t==='moeda'?fNum(+v,2):c.t==='num'?fNum(+v,c.casas||2):c.t==='data'?fData(v):v)};
+ if(x.cls==='fvd-ctl'&&x.rows.length){const cel=(c,r)=>{const v=r[c.k];return v===''||v==null?'':esc(c.t==='moeda'?sinalRel(c,v)+fNum(+v,2):c.t==='num'?fNum(+v,c.casas||2):c.t==='data'?fData(v):v)};
   const ln=(r,t)=>x.cols.map((c,i)=>`<${t} class="${num(c)?'num':''}">${t==='th'?esc(c.l):cel(c,r)}</${t}>`).join('');
   return `<div class="rel-extra"><h3>${esc(x.titulo)}</h3><div class="ext-ctl"><table><thead><tr>${ln({},'th')}</tr></thead><tbody>${x.rows.map(r=>`<tr>${ln(r,'td')}</tr>`).join('')}</tbody>${T?`<tfoot><tr>${x.cols.map((c,i)=>`<td class="${num(c)?'num':''}">${i===0?'Total':c.k in T?cel(c,T):''}</td>`).join('')}</tr></tfoot>`:''}</table></div>${x.nota?`<span class="ajuda">${esc(x.nota)}</span>`:''}
 <style>.ext-ctl{overflow-x:auto;background:var(--cartao,#fff);border:1px solid rgba(128,128,140,.25);border-radius:14px;padding:4px 10px}.ext-ctl table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.ext-ctl th{font-size:11.5px;text-align:left;opacity:.7;font-weight:600}.ext-ctl th,.ext-ctl td{padding:8px 6px;border-bottom:1px solid rgba(128,128,140,.18)}.ext-ctl .num{text-align:right;white-space:nowrap}.ext-ctl tfoot td{font-weight:700;border-bottom:0}@media(min-width:601px){.ext-ctl td:first-child{white-space:nowrap}}@media(max-width:600px){.ext-ctl{padding:2px 4px}.ext-ctl table{font-size:11px}.ext-ctl th{font-size:9.5px}.ext-ctl th,.ext-ctl td{padding:7px 2px}}</style></div>`}
