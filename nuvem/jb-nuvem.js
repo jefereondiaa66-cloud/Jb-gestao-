@@ -187,9 +187,14 @@
       get: async function () { await pronto; return snapDoc(p.colecao, p.id); },
       set: async function (d) {
         await pronto; atividade();
+        var tinha = cache.has(p.colecao + '/' + p.id);   // antes de gravar: este aparelho já conhecia o documento?
         var r = await rpcGravar('jb_gravar', { p_colecao: p.colecao, p_id: p.id, p_dados: clone(d) });
         if (r.error) throw traduzErro(r.error);
         guardar(p.colecao, p.id, clone(d)); avisar(p.colecao, p.id); agendarCompartilhados(p.colecao);
+        /* V308 (23/12/2026): este aparelho achava que estava CRIANDO o documento, mas o banco respondeu com uma versão
+           maior que 1: outro aparelho criou primeiro, no mesmo instante. No bloco do mês o banco junta os lançamentos
+           dos dois (jbcore 10); relê o documento para a tela mostrar também o do outro, sem depender do aviso em tempo real. */
+        if (!tinha && +r.data > 1) recarregarDoc(p.colecao, p.id).catch(function () {});
       },
       update: async function (d) {
         await pronto; atividade();

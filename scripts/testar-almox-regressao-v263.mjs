@@ -520,7 +520,8 @@ try {
   const isoLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const hojeN = isoLocal(new Date());
   const chaveDe = (data, id) => data.slice(0, 7) + '-s' + (hashTxt(id) % 6);
-  const srv = criarServidorFalso({ admins: ['u_A', 'u_B'] });
+  /* JB_BANCO_DE_ANTES=1: o banco simulado volta à regra de antes da jbcore 10 (só para provar que o roteiro pega o defeito) */
+  const srv = criarServidorFalso(Object.assign({ admins: ['u_A', 'u_B'] }, process.env.JB_BANCO_DE_ANTES === '1' ? { emBlocos: [] } : {}));
   const semear = (regs) => { const g = {}; regs.forEach((r) => { const k = chaveDe(r.data, r.id); (g[k] = g[k] || { chave: k, items: {} }).items[r.id] = r; }); Object.entries(g).forEach(([k, d]) => srv.estado.gravarDireto('alm', k, d)); };
   ['u_A', 'u_B'].forEach((u) => srv.estado.gravarDireto('acesso', u, { id: u, nome: 'Usuário ' + u, papel: 'admin', ativo: true }));
   const T0 = '2026-11-01T09:00:00.000Z';
@@ -532,7 +533,7 @@ try {
   /* a ponte: todas as chamadas dos dois aparelhos passam por aqui; "barreira" segura a leitura de um bloco até os dois chegarem */
   const decodificar = (q) => [...String(q || '').matchAll(/convert_from\(decode\('([A-Za-z0-9+/=]*)','base64'\),'UTF8'\)/g)].map((m) => Buffer.from(m[1], 'base64').toString('utf8'));
   const barreira = { chave: null, n: 0, soltar: null, espera: null };
-  const armar = (chave) => { barreira.chave = chave; barreira.n = 0; barreira.espera = new Promise((r) => { barreira.soltar = r; setTimeout(r, 5000); }); };
+  const armar = (chave) => { barreira.chave = chave; barreira.n = 0; barreira.porTempo = false; barreira.espera = new Promise((r) => { barreira.soltar = r; setTimeout(() => { if (barreira.n < 2) barreira.porTempo = true; r(); }, 5000); }); };
   const ponte = async (c) => c.exposeBinding('__srvCall', async (_src, s, f, e) => {
     const q = (e && e.query) || '';
     if (barreira.chave && /from public\.docs d where d\.colecao = /.test(q)) { const [col, id] = decodificar(q); if (col === 'alm' && id === barreira.chave) { barreira.n++; if (barreira.n >= 2) barreira.soltar(); await barreira.espera; } }
@@ -584,11 +585,30 @@ try {
   armar(chaveN);
   const grvMes = (pg, id, nome) => pg.evaluate(async ({ id, nome, d }) => { try { await gravar('almFornecedores', { id, jbt: 'fornecedor', nome, ativo: true, data: d, criadoEm: new Date().toISOString(), criadoPor: APP.uid }, null); return 'ok'; } catch (e) { return 'erro: ' + e.message; } }, { id, nome, d: mesNovo });
   const [ra, rb] = await Promise.all([grvMes(A, idN1, 'Mês novo A'), grvMes(B, idN2, 'Mês novo B')]);
-  await new Promise((r) => setTimeout(r, 1500));
+  await esperarServidor(() => [idN1, idN2].every((i) => itensDo(chaveN)[i]), 3000);
+  await new Promise((r) => setTimeout(r, 600));
   const novos = itensDo(chaveN);
   const quantos = [idN1, idN2].filter((i) => novos[i]).length;
-  conhecido(quantos === 1, `no PRIMEIRO registro de um mês novo, se os dois aparelhos criam o bloco juntos, só um registro sobrevive (ficaram ${quantos} de 2; respostas: ${ra}, ${rb}): quem grava depois reescreve o bloco inteiro`);
+  ok(barreira.n >= 2 && !barreira.porTempo, `os dois aparelhos chegaram JUNTOS à criação do bloco: cada um leu o banco, viu que o bloco não existia e só então os dois criaram (leituras do bloco: ${barreira.n}; liberado por tempo: ${barreira.porTempo ? 'sim' : 'não'})`);
+  /* V308 (jbcore 10): até 22/12/2026 só um dos dois registros sobrevivia (quem gravava depois reescrevia o bloco inteiro).
+     Agora o banco junta os dois quando quem grava não conhecia o bloco. Com o banco de antes esta conferência falha
+     (JB_BANCO_DE_ANTES=1 roda este roteiro com a regra antiga, para provar que ele enxerga o defeito). */
+  ok(quantos === 2 && ra === 'ok' && rb === 'ok', `V308: no PRIMEIRO registro de um mês novo, com os dois aparelhos criando o bloco juntos, os DOIS registros ficam no banco (ficaram ${quantos} de 2; respostas: ${ra}, ${rb})`);
   ok(quantos >= 1, 'pelo menos um dos dois registros do mês novo ficou gravado (nunca o bloco vazio)');
+  ok(novos[idN1] && novos[idN1].nome === 'Mês novo A' && novos[idN2] && novos[idN2].nome === 'Mês novo B', 'cada registro ficou como foi digitado, sem misturar um com o outro');
+  const docN = srv.estado.docs.get('alm/' + chaveN);
+  ok(!!docN && docN.versao === 2 && docN.dados.chave === chaveN, `o bloco ficou um só, com as duas gravações (versão ${docN && docN.versao})`);
+  /* cada aparelho passa a enxergar o registro do outro sem precisar fechar e abrir o sistema */
+  const veDois = (pg) => pg.evaluate(async ({ ids }) => {
+    try { JB_CORE_PONTE.api.sincronizar(); } catch (e) {}
+    const t0 = Date.now();
+    while (Date.now() - t0 < 8000) { const l = (DATA.almFornecedores || []).map((x) => x.id); if (ids.every((i) => l.includes(i))) return true; await new Promise((r) => setTimeout(r, 150)); }
+    return (DATA.almFornecedores || []).map((x) => x.id).filter((i) => ids.includes(i)).join(',') || 'nenhum';
+  }, { ids: [idN1, idN2] });
+  const [va, vb] = [await veDois(A), await veDois(B)];
+  ok(va === true && vb === true, `os dois aparelhos mostram os dois registros do mês novo sem recarregar a página (A: ${va}; B: ${vb})`);
+  const estA = await A.evaluate(() => APP.central.estado()), estB = await B.evaluate(() => APP.central.estado());
+  ok(estA.pendentes === 0 && estB.pendentes === 0 && estA.falhas.length === 0 && estB.falhas.length === 0, `nenhuma gravação ficou presa nem deu erro nos aparelhos (pendentes ${estA.pendentes}/${estB.pendentes}; falhas ${estA.falhas.length}/${estB.falhas.length})`);
   await ctxA.close(); await ctxB.close();
 } catch (e) { ok(false, 'erro no roteiro (parte B): ' + (e && e.stack || e.message)); }
 

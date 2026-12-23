@@ -20,6 +20,33 @@ export function criarServidorFalso(opcoes) {
     return o;
   }
   function registrar(c, i, op, v) { mudancas.push({ seq: ++seq, c: c, i: i, op: op, v: v, em: Date.now() }); }
+  /* jbcore 10 e 11 (V308, 23/12/2026): as mesmas regras de seg.em_blocos e seg.juntar_criacao das migrações
+     supabase/migrations/20261223150000_jbcore_10_… e 20261223164000_jbcore_11_…. Documento em blocos (mapa "items" ou
+     "itens") gravado INTEIRO por quem não conhecia o que já estava no banco: os lançamentos do banco continuam e os
+     novos entram junto. Em qualquer outro caso devolve o documento novo sem mexer.
+     A regra está ligada SÓ no Almoxarifado (coleção "alm"), como no banco de verdade depois da jbcore 11 (pedido do dono:
+     só o Almoxarifado por enquanto). Nas outras coleções gravar troca o documento, como sempre. Para testar a regra em
+     outra coleção, ou o banco de antes, passe opcoes.emBlocos. */
+  var EM_BLOCOS = opcoes.emBlocos || ['alm'];
+  function emBlocos(c) { return EM_BLOCOS.indexOf(String(c).split('/')[0]) >= 0; }
+  function mapa(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function tem(o, x) { return Object.prototype.hasOwnProperty.call(o, x); }
+  function juntarCriacao(antes, novo, asCegas) {
+    if (!mapa(antes) || !mapa(novo)) return novo;
+    var r = novo, juntou = false;
+    ['items', 'itens'].forEach(function (campo) {
+      var a = antes[campo], b = novo[campo];
+      if (!mapa(a) || !mapa(b)) return;
+      /* nada se perderia: todo lançamento vivo de antes também está no documento novo */
+      if (!Object.keys(a).some(function (x) { return a[x] !== null && a[x] !== undefined && !tem(b, x); })) return;
+      /* quem gravou conhecia o bloco (trouxe pelo menos um lançamento dele): vale o que veio, como sempre */
+      if (!asCegas && Object.keys(b).some(function (x) { return tem(a, x); })) return;
+      if (!juntou) r = Object.assign({}, novo);
+      r[campo] = Object.assign({}, a, b); juntou = true;
+    });
+    if (juntou) { var fora = Object.assign({}, antes); delete fora.items; delete fora.itens; r = Object.assign(fora, r); }
+    return r;
+  }
   /* V165: versão de cada produto do estoque (imita seg.estoque_versao e o gatilho docs_estoque_versao) */
   var versoesEst = new Map();
   function chavesEst(p) {
@@ -84,7 +111,11 @@ export function criarServidorFalso(opcoes) {
         };
         if (op.tipo === 'gravar') {
           if (!op.dados || typeof op.dados !== 'object' || Array.isArray(op.dados)) { code = '22023'; throw new Error('dados inválidos'); }
-          ver = gravarDireto(op.colecao, op.id, gatilho(at ? at.dados : null, op.dados)); res = 'aplicada';
+          var dados = op.dados;
+          /* jbcore 10: criação "às cegas" (versao_base 0) de um bloco que outro aparelho acabou de criar junta em vez de trocar;
+             sem versao_base vale a regra da nuvem; com a versão que o aparelho conhecia, troca como sempre */
+          if (at && (op.versao_base === 0 || typeof op.versao_base !== 'number') && emBlocos(op.colecao)) dados = juntarCriacao(at.dados, op.dados, op.versao_base === 0);
+          ver = gravarDireto(op.colecao, op.id, gatilho(at ? at.dados : null, dados)); res = 'aplicada';
         } else if (op.tipo === 'atualizar') {
           if (!at) { code = 'P0002'; throw new Error('documento inexistente'); }
           ver = gravarDireto(op.colecao, op.id, gatilho(at.dados, mesclar(at.dados, op.campos))); res = 'aplicada';
@@ -174,7 +205,7 @@ export function criarServidorFalso(opcoes) {
   }
   var estado = {
     docs: docs, operacoes: operacoes, chamadas: chamadas, falhas: falhas, sinais: [], fiscal: fiscal,
-    gravarDireto: gravarDireto, apagarDireto: apagarDireto, versoesEstoque: versoesEst,
+    gravarDireto: gravarDireto, apagarDireto: apagarDireto, versoesEstoque: versoesEst, juntarCriacao: juntarCriacao, emBlocos: emBlocos,
     contarAplicadas: function () { var n = 0; operacoes.forEach(function (o) { if (o.resultado === 'aplicada') n++; }); return n; }
   };
   var mcp = {
