@@ -49,3 +49,9 @@ No início da Lenha, o quadro "Compras em (mês)" mostra, embaixo do valor, os m
 
 Pedido do dono (23/12/2026). Em SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES, a entrega de lenha (e o saldo anterior a pagar) vem com "+" e o pagamento,
 com "-", no resumo e na lista um a um (tela, PDF e Excel). Só a aparência: coluna com `sinal` em `exportar` e `htmlExtraRel`; nenhum valor muda.
+
+## V310: CRÉDITOS DA CERÂMICA COM FORNECEDORES
+
+Pedido do dono (23/12/2026). Quadro no início da Lenha com os fornecedores que receberam mais do que entregaram; `#/lenhaCreditos` lista quem deve e
+`#/lenhaCreditos/<fornecedor>` mostra por quê (frase, resumo e histórico com + e -). PDF e Excel. Só leitura, mesma conta do relatório de saldos
+(`LENHA_CREDITOS_V310`). Teste: `node scripts/testar-lenha-creditos-v310.mjs`.
