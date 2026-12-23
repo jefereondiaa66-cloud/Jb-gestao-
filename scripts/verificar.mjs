@@ -1413,7 +1413,8 @@ teste('vidro', 'Almoxarifado no visual "Vidro claro" (V303, parte 1): só com a 
   assert.ok(b.includes("const a=abasDoMenu(raiz)[+t.dataset.valAba];if(a)a.click()"), 'a aba da faixa aciona a própria aba do menu (mesma regra de quem vê, mesmo destino)');
   assert.ok(b.includes("const k=raiz.querySelector('.almp-hero [data-almhoje=\"'+t.dataset.valHoje+'\"]');if(k)k.click()"), '"Compras de hoje" e "Saídas de hoje" acionam o indicador de sempre');
   assert.ok(b.includes("sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}))"), 'os grupos em botões mexem no filtro de grupo da tela');
-  assert.ok(existsSync(join(RAIZ, 'scripts/testar-vidro-almox.mjs')) && existsSync(join(RAIZ, 'docs/vidro-almoxarifado.md')), 'teste de tela e documento da parte 1');
+  /* (o pacote da nuvem não leva docs/ nem .github/: o documento e o teste de tela só se conferem quando é o repositório completo) */
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(existsSync(join(RAIZ, 'scripts/testar-vidro-almox.mjs')) && existsSync(join(RAIZ, 'docs/vidro-almoxarifado.md')), 'teste de tela e documento da parte 1');
 });
 
 teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, só nas telas do DP, só aparência e leitura; abrir uma tela não grava nada; as gravações são as de sempre (marcar alerta como lido, checklist do desligamento, dados do cargo e o salvar das janelas)', () => {
