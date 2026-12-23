@@ -123,7 +123,7 @@ try {
       await ir('#/' + t, '#svCorpo');
       const r = await page.evaluate(() => { const raiz = document.querySelector('#conteudo>.alm-ui'); const f = raiz && raiz.querySelector(':scope>.val-faixa'); const menu = raiz ? [...raiz.querySelectorAll(':scope>.sv-topo .sv-abas .dir-aba')] : [];
         const fa = f ? [...f.querySelectorAll('a')] : []; const on = menu.find((a) => a.classList.contains('on')); const fon = fa.find((a) => a.classList.contains('on'));
-        const cab = document.querySelector('.sv-corpo>.sec-cab'); let sobre = false;
+        const cab = document.querySelector('.sv-corpo .sec-cab'); let sobre = false;
         if (cab) { const h = cab.querySelector('h1'), ac = cab.querySelector('.acoes'); if (h && ac && ac.children.length && h.offsetParent && ac.offsetParent) { const a = h.getBoundingClientRect(), b = ac.getBoundingClientRect(); sobre = !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1); } }
         return { corpo: document.body.classList.contains('vc-alm'), tem: !!f, iguais: menu.length > 0 && menu.length === fa.length && menu.every((a, i) => a.getAttribute('href') === fa[i].getAttribute('href')), on: on ? on.getAttribute('href') : '', fon: fon ? fon.getAttribute('href') : '', vis: fon ? fon.getBoundingClientRect().width > 20 : false, tom: cab && cab.querySelector('.sec-ic') ? cab.querySelector('.sec-ic').dataset.valTom || '' : 'sem-cab', sobre }; });
       ok(r.corpo && r.tem && r.iguais, `${t}: faixa com as mesmas abas do menu`);
@@ -225,6 +225,14 @@ try {
       await page.evaluate(() => { document.querySelector('#prL .apr-card [data-ver]').click(); }); await page.waitForTimeout(600);
       const f = await page.evaluate(() => { const v = document.querySelector('.veu,.gaveta,#camada>*'); return v ? v.textContent.replace(/\s+/g, ' ').slice(0, 300) : ''; });
       ok(/Capacete Exemplo/.test(f), 'tocar no cartão abre a ficha do produto, como antes');
+      await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.evaluate(() => { document.querySelectorAll('.veu').forEach((v) => v.remove()); });
+      /* nos cartões, qualquer parte livre do cartão abre a ficha (não só o nome e a foto) */
+      await page.evaluate(() => { document.querySelector('#prL .apr-card .apr-sd').click(); }); await page.waitForTimeout(600);
+      const f2 = await page.evaluate(() => { const v = document.querySelector('.veu,.gaveta,#camada>*'); return v ? v.textContent.replace(/\s+/g, ' ').slice(0, 300) : ''; });
+      ok(/Capacete Exemplo/.test(f2), 'tocar numa parte livre do cartão (o saldo) também abre a ficha');
+      const n0 = await page.evaluate(() => document.querySelectorAll('body>.veu').length);
+      await page.evaluate(() => { document.querySelectorAll('.veu').forEach((v) => v.remove()); document.querySelector('#prL .apr-card .apr-bt').click(); }); await page.waitForTimeout(400);
+      ok(n0 === 1 && await page.evaluate(() => document.querySelectorAll('body>.veu').length) === 1, 'e o espaço entre os botões do cartão também (um toque, uma janela)');
       await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.evaluate(() => { document.querySelectorAll('.veu').forEach((v) => v.remove()); }); }
 
     /* ---------- 5. limpeza, cozinha e fora do setor ---------- */

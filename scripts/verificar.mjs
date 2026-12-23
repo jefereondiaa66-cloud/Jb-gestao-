@@ -1417,6 +1417,44 @@ teste('vidro', 'Almoxarifado no visual "Vidro claro" (V303, parte 1): só com a 
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(existsSync(join(RAIZ, 'scripts/testar-vidro-almox.mjs')) && existsSync(join(RAIZ, 'docs/vidro-almoxarifado.md')), 'teste de tela e documento da parte 1');
 });
 
+teste('vidro', 'Almoxarifado no visual "Vidro claro" (V305, parte 2, lançamentos): só com a chave, só no setor, só aparência; as janelas só mudam dentro do setor; nada é gravado; e o conserto do celular só arruma espaço', () => {
+  const app = ler('app/jb-gestao.html');
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const semMedia = (c) => c.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
+  /* aparência da parte 2 */
+  const m = /<style id="vidro-alm-2">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'aparência do vidro-alm-2');
+  const regras = [...semMedia(m[1]).matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length > 90, 'regras lidas no vidro-alm-2');
+  for (const r of regras) for (const sel of partes(r[1])) assert.ok(/^html\.vis-vc body\.vc-alm(\s|$|:)/.test(sel), 'regra fora da chave e do Almoxarifado: ' + sel);
+  assert.ok(!/display\s*:\s*none|visibility\s*:|pointer-events|opacity\s*:|clip-path|url\(|@import/.test(m[1].replace(/\/\*[\s\S]*?\*\//g, '')), 'nada some da tela, nada travado nem buscado de fora');
+  /* programa da parte 2 */
+  const j = /<script id="vidro-alm-2">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco vidro-alm-2'); const b = j[1];
+  assert.ok(app.indexOf('<script id="vidro-alm-2">') > app.indexOf('<script id="vidro-alm">'), 'roda depois da parte 1');
+  assert.ok(b.includes("const A=window.JB_VIDRO_ALM;") && b.includes("A.reg((raiz,r)=>{vestirLinhas(raiz);if(r.mod==='almEntrada')vestirFichaEntrada(raiz)});"), 'entra pela passada da parte 1 (mesma chave, mesmas telas, mesmo observador)');
+  assert.ok(b.includes("const noSetor=()=>ligado()&&document.body.classList.contains('vc-alm');") && b.includes("const on=noSetor()&&!m.classList.contains('alh-modal');"), 'as janelas só mudam com a chave e dentro do Almoxarifado');
+  assert.ok(b.includes("if(!dentro){try{vestirJanela(v)}catch(e){}return}"), 'fora do setor, ou sem a chave, a janela volta a ser a de antes e não é vigiada');
+  assert.ok(!/classList\.(add|toggle|remove)\(\s*['"]vis-vc|className\s*\+?=[^;\n]*vis-vc/.test(b), 'não liga a chave por conta própria');
+  assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)|JBNAV\./.test(b), 'não navega por conta própria');
+  assert.ok(!/gravar\w*\(|salvar\w*\(|apagar\w*\(|registrarLog\(|\bdelete\s|jbcore|\.central\b|localStorage|sessionStorage/.test(b.replace(/delete pk\.dataset\.valTom/g, '')), 'não grava nem apaga nada (nem no aparelho)');
+  assert.deepEqual([...new Set([...b.matchAll(/(\w+)\.remove\(\)/g)].map((x) => x[1]))].sort(), ['q', 'x'], 'só tira da janela o quadrado e o botão de fechar que ele mesmo pôs');
+  assert.ok([...b.matchAll(/classList\.remove\(([^)]*)\)/g)].every((x) => /^('val2-[a-z]+',?)+$/.test(x[1].replace(/\s/g, ''))), 'só tira classes dele mesmo');
+  assert.ok(!/innerHTML\s*=\s*''|removeChild|replaceWith|outerHTML\s*=|\.value\s*=(?!=)/.test(b), 'não troca peça da tela de antes nem escreve em campo');
+  assert.ok(b.includes("if(sair){e.preventDefault();e.stopPropagation();sair.click()}") && b.includes("const SAIR=/^(Voltar|Fechar|Cancelar|Agora não|Não)$/i;"), 'o botão de fechar só aciona o botão de sair da própria janela');
+  /* a parte 1 abre a porta para as partes seguintes sem mudar a chave */
+  const p1 = /<script id="vidro-alm">([\s\S]*?)<\/script>/.exec(app)[1];
+  assert.ok(p1.includes("EXTRA.forEach(f=>{try{f(raiz,r)}catch(e){console.warn('V303 vidro almoxarifado',e)}});") && p1.indexOf('EXTRA.forEach') > p1.indexOf("if(!on||typeof APP==='undefined'||!APP.carregado||!APP.pronto)return;"), 'as partes seguintes só rodam depois da conferência da chave e da tela');
+  /* conserto do celular: vale com ou sem a chave, só nas telas do Almoxarifado, só em tela estreita e só arrumação de espaço */
+  const c = /<style id="alm-lanc-celular-v305">([\s\S]*?)<\/style>/.exec(app); assert.ok(c, 'conserto do celular');
+  const cs = c[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!cs.replace(/@media\s*\(max-width:\s*\d+px\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '').trim(), 'toda regra do conserto fica dentro de "tela de até N px"');
+  const rc = [...semMedia(c[1]).matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(rc.length >= 4, 'regras lidas no conserto');
+  for (const r of rc) {
+    for (const sel of partes(r[1])) assert.ok(/^\.alm-ui\s/.test(sel), 'regra do conserto fora das telas do Almoxarifado: ' + sel);
+    for (const d of r[2].split(';').map((x) => x.trim()).filter(Boolean)) assert.ok(/^(grid-template-columns|flex-wrap|flex|min-width|max-width|text-align)\s*:/.test(d), 'o conserto só arruma espaço: ' + d);
+  }
+  /* (o pacote da nuvem não leva docs/ nem .github/: o documento e o teste de tela só se conferem quando é o repositório completo) */
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(existsSync(join(RAIZ, 'scripts/testar-vidro-almox-2.mjs')) && ler('docs/vidro-almoxarifado.md').includes('Parte 2'), 'teste de tela e documento da parte 2');
+});
+
 teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, só nas telas do DP, só aparência e leitura; abrir uma tela não grava nada; as gravações são as de sempre (marcar alerta como lido, checklist do desligamento, dados do cargo e o salvar das janelas)', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
