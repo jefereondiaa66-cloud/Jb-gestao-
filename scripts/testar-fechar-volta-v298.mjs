@@ -43,6 +43,20 @@ for (const [nome, width, height] of [['computador', 1366, 768], ['celular', 390,
     await abre(href); await page.keyboard.press('Escape'); await page.waitForTimeout(700); ok(await hash() === setor, `${setor}: Esc volta para o painel (${await hash()})`);
     await ir(lista); await page.locator(`#conteudo tr[data-id="${linha}"]`).first().click(); await page.waitForSelector('.cpv-veu', { timeout: 8000 }); await page.click('[data-cpv-x]'); await page.waitForTimeout(700); ok(await hash() === lista, `aberto pela lista, volta para a lista (${await hash()})`);
   }
+  // V301: os tipos de lançamento de todos os setores, abertos a partir de um painel, voltam para ele
+  const R = await page.evaluate(async () => {
+    const esp = (ms) => new Promise((r) => setTimeout(r, ms)), de = '#/setor-lenha', ruim = []; let n = 0;
+    for (const m of Object.keys(MODS)) {
+      if (!Array.isArray(DATA[m])) continue; let id = (DATA[m][0] || {}).id;
+      if (!id) { id = 'zz1'; let p = {}; try { p = MODS[m].padrao() || {}; } catch (e) { /* sem padrão */ } DATA[m].push({ ...p, id, data: hoje(), inicio: hoje(), fim: hoje(), criadoEm: new Date().toISOString(), criadoPor: 'u_DONO' }); }
+      JBNAV.ir(de); await esp(250); JBNAV.ir('#/' + m + '/' + id); await esp(450);
+      const c = document.querySelector('.cpv-veu'), g = document.querySelector('#camada .gaveta'); if (location.hash === de) continue;
+      n++; if (!c && !g) JBNAV.voltar(); else if (c) document.querySelector('[data-cpv-x]').click(); else fecharRota(true); await esp(450);
+      if (location.hash !== de) { ruim.push(m + ' -> ' + location.hash); JBNAV.ir('#/setores'); await esp(250); }
+    }
+    return { n, ruim };
+  });
+  ok(R.n > 60 && !R.ruim.length, `${R.n} tipos de lançamento voltam para o painel de origem ${R.ruim.join(', ')}`);
   await ir('#/setor-vendas'); const cab = await page.evaluate(() => [...document.querySelectorAll('#conteudo .hero .kpi .v')].filter((e) => e.offsetWidth).map((e) => { const g = document.createRange(); g.selectNodeContents(e); return { t: e.textContent, n: new Set([...g.getClientRects()].map((r) => Math.round(r.top))).size, fora: g.getBoundingClientRect().width > e.clientWidth + 1 }; }));
   ok(cab.length > 3 && cab.every((x) => x.n === 1 && !x.fora), 'valores dos cartões numa linha só, sem passar da borda');
   await page.evaluate(() => document.documentElement.classList.add('vis-vc')); await page.locator('#conteudo a[data-vk="dia"]').locator('visible=true').first().click(); await page.waitForSelector('.alh-modal'); const tx = await page.innerText('.alh-modal');

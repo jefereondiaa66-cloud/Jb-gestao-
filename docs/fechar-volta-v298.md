@@ -6,3 +6,5 @@
 - **Cartões de número:** o valor fica numa linha só; a letra diminui quando não cabe.
 - Só tela: nenhum registro é alterado. Reversão: `git revert` deste commit.
 - Teste: `node scripts/testar-fechar-volta-v298.mjs`.
+
+**V301:** registro com página própria (entrada, saída e inventário do Almoxarifado) aberto pelo endereço da lista (Resumo do dia) abre a página direto; antes o comprovante ficava por cima e, ao fechar, a pessoa continuava na ficha. O teste passou a percorrer todos os tipos de lançamento.
