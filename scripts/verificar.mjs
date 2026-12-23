@@ -3647,6 +3647,22 @@ teste('vidro', 'V302: Setor Pessoal no celular com tudo o que tem no computador;
   assert.ok(app.includes("closest('header.top .c3-rot:not(.c3-novo)')"), 'o + Novo não abre os Módulos');
 });
 
+teste('vidro', 'V316: fora do componente das listas em cartão, nenhuma regra solta com os nomes dele (.lc-t, .lc-m, .lc-v)', () => {
+  // Em 23/12/2026 a tela de créditos da Lenha (V310) trouxe ".lc-t b{font-size:28px}" solto e o nome de TODA lista do programa ficou gigante.
+  const app = ler('app/jb-gestao.html'), soltos = [];
+  for (const [, id, bruto] of app.matchAll(/<style id="([^"]+)">([\s\S]*?)<\/style>/g)) {
+    const css = bruto.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const pedaco of css.split('}')) {
+      const partes = pedaco.split('{'); if (partes.length < 2) continue;
+      for (const sel of partes[partes.length - 2].split(',')) if (/^\.lc-(t|m|v)(?![\w-])/.test(sel.trim())) soltos.push(id + ': ' + sel.trim());
+    }
+  }
+  assert.deepEqual(soltos, [], 'regra que começa por .lc-t, .lc-m ou .lc-v precisa estar presa a um quadro próprio (como .lc-p) ou à tabela das listas');
+  const i = app.indexOf('<style id="v310-lenha-creditos-estilos">'), v310 = app.slice(i, app.indexOf('</style>', i));
+  assert.ok(i > 0 && v310.includes('.lc-p .lc-t b{display:block;font-size:clamp(22px,6.4vw,28px)'), 'o total grande continua na tela de créditos da Lenha');
+  assert.ok(app.includes('html.casca2 .tabwrap.lc-wrap:is(.v82-rola-dir,.v82-rola-esq){-webkit-mask-image:none!important;mask-image:none!important}'), 'lista em cartões sem o esmaecido de rolagem');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
