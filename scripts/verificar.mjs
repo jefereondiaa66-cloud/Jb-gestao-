@@ -264,6 +264,31 @@ teste('programa', 'Controle de jornada (V280): 8h24 por dia, nada descontado sem
   assert.ok(!/gravar\('ponto(Marcacoes|Eventos)'/.test(j) && !j.includes('apagar('), 'o módulo não grava nem apaga marcação');
   if (existsSync(join(RAIZ, 'supabase/migrations'))) assert.match(ler('supabase/migrations/20261222100000_seg_jornada.sql'), /\('jorDescontos', 'folha', true, 'dados', true\)/, 'as coleções da jornada precisam estar em seg.colecoes');
 });
+teste('programa', 'ponto e jornada (V320): o cartão sugere sem criar marcação, sem rosto vira pendência, o tipo é corrigido sem tocar na original e não há hora extra', () => {
+  const app = ler('app/jb-gestao.html');
+  const j = /<script id="jornada-v280">([\s\S]*?)<\/script>/.exec(app)[1], pz = /<script id="ponto-facial-v126">([\s\S]*?)<\/script>/.exec(app)[1];
+  // cartão das 4 batidas: a sugestão só lê; quem grava é o toque em CONFIRMAR MARCAÇÃO
+  const op = pz.slice(pz.indexOf('function almocoPrevisto(fid,data){'), pz.indexOf('/* ---------- gravação ---------- */'));
+  assert.ok(op.length > 1500 && !/gravar\(|registrarMarcacao\(|montarMarcacao\(|bucketPut\(|DATA\[COL_M\]\s*=[^=]/.test(op), 'a sugestão do tipo, a escolha da jornada e a conferência não gravam nem criam marcação');
+  assert.ok(op.includes("if(!al)return['entrada'];"), 'sem marcação e sem horário de almoço conhecido, só a entrada (nada é inventado)');
+  assert.ok(pz.includes('id="pzFalta"') && pz.includes("textoFalta(p.op[p.ki].falta)") && pz.includes('textoFalta(esc0.falta,true)'), 'o cartão e a confirmação avisam o que fica sem marcação');
+  assert.ok(pz.includes("'Você já marcou '+NOME_K(k)+' às '+a.st[k]"), 'a recusa por repetição diz o que já está marcado');
+  // quem não tem rosto: pendência, nunca falta automática
+  const iSem = j.indexOf("if(semR){x.semRosto=true;x.sit='Sem cadastro facial: conferir';x.cor='at';pe('rosto',"), iFalta = j.indexOf('x.falta=x.desc===P.min');
+  assert.ok(iSem > 0 && iFalta > iSem, 'dia sem marcação de quem não tinha rosto vira pendência antes de qualquer conta de falta ou desconto');
+  assert.ok(!/\bcods\b|decodificar|comparar\(/.test(j), 'a jornada não lê os códigos do rosto (dado biométrico): usa só datas e atos registrados');
+  // correção do tipo e ajustes: a marcação original nunca muda
+  assert.ok(j.includes('const bruta={...m},ogBruta={...og};') && j.includes("tipo:'Correção do tipo da marcação'") && j.includes('async function corrigirTipo(fid,d,troca,motivo){'), 'a correção do tipo é um registro à parte, sobre a marcação original');
+  assert.ok(!/gravar\('ponto(Marcacoes|Eventos)'|gravar\(COL_M|DATA\.pontoMarcacoes\s*=[^=]/.test(j) && !j.includes('apagar('), 'o Controle de jornada não grava, não altera e não apaga marcação');
+  assert.ok(j.includes("if(!r.motivo||r.motivo.length<3)return'Escreva o motivo.';") && j.includes("canceladoPor:APP.uid||'local'"), 'todo ajuste exige motivo; cancelar guarda quem cancelou');
+  // regras de negócio intocadas e sem hora extra
+  assert.ok(!/horasExtras|bancoHoras|gravar\('horas/.test(j), 'o Controle de jornada não cria hora extra nem banco de horas');
+  assert.ok(j.includes('const DIA_MIN=504,SEM_MIN=2520;') && j.includes("const divisor=iso=>iso>='2027-12-16'?200:iso>='2026-12-16'?210:220;") && j.includes('x.tolerado=x.bruto>0&&ds.every(v=>v<=5)&&sd<=10;'), 'jornada de 8h24, divisor e tolerância (5 min por marcação, 10 no dia) continuam os mesmos');
+  assert.ok(j.includes("if(a==='fechar'){") && j.includes("await confirmar('Fechar a jornada de '+fMes(m)+'?'") && (j.match(/fecharMes\(m\)/g) || []).length === 2 && j.includes("await fazer(fecharMes(m),'Mês fechado.')"), 'o mês só fecha pelo botão do responsável, depois da confirmação (a função e uma única chamada)');
+  assert.ok(j.includes("if(c.pend){const pd=pendenciasMes(m,c.fs),p0=pd[0];return'Ainda há '"), 'fechamento com pendência é recusado dizendo qual registro falta conferir');
+  // aplicativo JB Ponto: mesma sugestão
+  assert.ok(ler('nuvem/ponto.html').includes('return{e,s,i,min:s-e-i,ia,ib}'), 'o aplicativo JB Ponto conhece o horário do almoço para a mesma sugestão');
+});
 teste('programa', 'ponto facial (V279): sem internet a marcação fica guardada no aparelho e só sai de lá quando o banco confirma', () => {
   const app = ler('app/jb-gestao.html');
   const pz = /<script id="ponto-facial-v126">([\s\S]*?)<\/script>/.exec(app)[1];

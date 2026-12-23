@@ -47017,6 +47017,11 @@ window.RESUMO_DIA_V77={calcular,dinheiro,textoResumo,vis};
 .pz-linha small{display:block;font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#7a6b61}
 .pz-linha b{display:block;margin-top:3px;font:700 20px/1.15 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .pz-troca{margin-top:4px;padding:0;border:0;background:none;color:#A3461F;font:600 12.5px/1.2 Inter,system-ui,sans-serif;text-decoration:underline;cursor:pointer}
+/* V320 · aviso do que fica sem marcação no dia (aparece só quando falta alguma coisa) */
+.pz-falta{margin:0 0 10px;padding:9px 12px;border-radius:12px;border:1px solid #e9c46a;background:#fff6dc;color:#6b4a00;font:600 13.5px/1.35 Inter,system-ui,sans-serif;text-align:left}
+.pz-falta[hidden]{display:none}
+html.vis-vc .pz-q .pz-falta{margin:0 0 16px;border-color:rgba(242,179,61,.45);background:rgba(242,179,61,.12);color:#f2c96a;font-size:16px}
+.pz-k .pz-falta{border-color:rgba(242,179,61,.45);background:rgba(242,179,61,.13);color:#f6cf7a}
 .pz-conf{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:66px;border:0;border-radius:16px;background:#2E9E5B;color:#fff;font:800 20px/1 Inter,system-ui,sans-serif;letter-spacing:.03em;cursor:pointer;box-shadow:0 6px 18px rgba(46,158,91,.4)}
 .pz-conf:active{transform:scale(.985);background:#27884e}
 .pz-conf:disabled{background:#9db7a8;box-shadow:none}
@@ -47292,6 +47297,8 @@ img.pg-ft-x{opacity:.15}
 .pz-k .pz-linha>div{background:rgba(255,255,255,.06)}
 .pz-k .pz-linha small{color:rgba(255,255,255,.62)}
 .pz-k .pz-troca{color:var(--pk-claro)}
+/* V320 · o cartão de confirmação mostra também o dia (funcionário, data, horário e tipo) */
+.pz-k .pz-linha .pz-vc-dia{display:block;margin-top:2px;font:500 12.5px/1.2 Inter,system-ui,sans-serif;color:rgba(255,255,255,.66)}
 .pz-k .pz-conf{min-height:64px;background:var(--pk-verde2);box-shadow:0 10px 24px -8px rgba(26,133,72,.7)}
 .pz-k .pz-conf:active{background:#156d3b}
 .pz-k .pz-conf:disabled{background:#2c4a3a;color:rgba(255,255,255,.7)}
@@ -47691,14 +47698,50 @@ function pareceSaida(st,fid,ag){
  if(j)return (j.fim-ag.getTime())/60000<=j.span*.25;
  return (ag.getTime()-t)/60000>=540*.75;
 }
-/* o que pode ser marcado agora; a primeira opção é a sugerida, a pessoa pode trocar pelas outras */
-function opcoes(st,fid,ag){
- if(!st.entrada)return['entrada'];
- if(st.saida)return[];
- if(st.retornoIntervalo)return['saida'];
- if(st.saidaIntervalo)return['retornoIntervalo','saida'];
- return semIntervalo(fid,st.data)||pareceSaida(st,fid,ag)?['saida','saidaIntervalo']:['saidaIntervalo','saida'];
+/* V320 (23/12/2026) · pedido do dono (prompt "Aprimoramento geral do controle de ponto"): o cartão identifica o próximo passo pelo
+   que já foi marcado no dia e, para quem tem o almoço no Controle de jornada, também pelo relógio. Continuam valendo as quatro
+   marcações, a confirmação pelo toque e a recusa de repetição; nenhuma marcação é criada, completada ou presumida.
+   O almoço previsto do dia, em instantes: só existe para quem tem o horário do intervalo no Controle de jornada;
+   para os outros (prestador, turno especial, jornada só na ficha) a sugestão continua como sempre foi. */
+const ANTES_RET=20*60000;   // a partir de 20 minutos antes do fim do almoço, quem chega está voltando
+function almocoPrevisto(fid,data){
+ const e=esperadoDia(F(fid),data);if(!e||e.ia==null||e.ib==null||!(e.ib>e.ia))return null;
+ const d=dt(data);d.setHours(0,0,0,0);return{ia:d.getTime()+e.ia*60000,ib:d.getTime()+e.ib*60000};
 }
+/* já está no último quarto da jornada prevista (ou depois do fim dela)? */
+function fimDeJornada(fid,data,ag){const j=fimPrevisto(fid,data);return !!(j&&ag&&(j.fim-ag.getTime())/60000<=j.span*.25)}
+/* o que pode ser marcado agora; a primeira opção é a sugerida, a pessoa pode trocar pelas outras.
+   V320 · A sugestão olha o que já foi marcado no dia e, para quem tem o horário do almoço, também o relógio. Nada é criado nem
+   completado sozinho: quem esqueceu uma marcação escolhe o tipo certo da que está fazendo agora, e a que faltou fica para o DP
+   conferir (o cartão avisa qual é). Sem nenhuma marcação no dia, a primeira opção é sempre a entrada. */
+function opcoes(st,fid,ag){
+ if(st.saida)return[];
+ const ult=ORDEM.filter(k=>st[k]).pop(),t=ag?ag.getTime():NaN,al=Number.isFinite(t)?almocoPrevisto(fid,st.data):null;
+ if(!ult){
+  if(!al)return['entrada'];
+  if(fimDeJornada(fid,st.data,ag))return['entrada','saida','retornoIntervalo'];
+  if(t>=al.ib-ANTES_RET)return['entrada','retornoIntervalo','saidaIntervalo'];
+  if(t>=al.ia-ANTES_RET)return['entrada','saidaIntervalo'];
+  return['entrada'];
+ }
+ if(ult==='retornoIntervalo')return['saida'];
+ if(ult==='saidaIntervalo'){
+  /* voltando do almoço ou indo embora? Passado o tempo do intervalo e mais uma hora, e já no fim da jornada, sugere a saída */
+  const ts=msDe(st,'saidaIntervalo');
+  return al&&Number.isFinite(ts)&&t-ts>(al.ib-al.ia)+3600000&&fimDeJornada(fid,st.data,ag)?['saida','retornoIntervalo']:['retornoIntervalo','saida'];
+ }
+ /* só a entrada */
+ if(semIntervalo(fid,st.data)||pareceSaida(st,fid,ag))return al?['saida','saidaIntervalo','retornoIntervalo']:['saida','saidaIntervalo'];
+ if(al&&t>=al.ib-ANTES_RET)return['retornoIntervalo','saidaIntervalo','saida'];     // esqueceu a saída para o almoço e está voltando
+ return al&&t>=al.ia?['saidaIntervalo','saida','retornoIntervalo']:['saidaIntervalo','saida'];
+}
+/* o que fica sem registro na jornada se a pessoa marcar este tipo agora (só para quem marca as 4: tem o almoço no Controle de jornada) */
+function faltam(st,k,fid){
+ if(!st||!almocoPrevisto(fid,st.data))return[];
+ return ORDEM.slice(0,ORDEM.indexOf(k)).filter(x=>!st[x]);
+}
+const juntaE=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' e '+a[a.length-1];
+const textoFalta=(fl,passado)=>fl&&fl.length?(passado?'Ficou faltando: ':'Fica faltando: ')+juntaE(fl.map(NOME_K))+'. O Setor Pessoal vai conferir.':'';
 /* a jornada de hoje ou a de ontem que ainda vale. Continua a de ontem quando ela está aberta e:
    · pela ficha, ela não acabou há muito tempo (fim previsto + 6 h: cobre o turno da noite e a hora extra), ou
    · sem jornada na ficha, a entrada foi há menos de 16 h.
@@ -47708,11 +47751,11 @@ const FOLGA_FIM=6*3600*1000;
 function alvo(fid,ag){
  const H=isoDe(ag),O=isoDe(new Date(ag.getTime()-864e5)),sh=estadoDia(fid,H),so=estadoDia(fid,O),t=ag.getTime();
  const hoje={data:H,st:sh,op:opcoes(sh,fid,ag)};
- if(sh.entrada)return hoje;
+ if(sh.n)return hoje;
  const jo=fimPrevisto(fid,O);
- if(so.entrada&&!so.saida){const d=t-msDe(so,'entrada');
+ if(so.n&&!so.saida){const t0=Math.min(...ORDEM.map(k=>msDe(so,k)).filter(Number.isFinite)),d=t-t0;   // V320: a primeira marcação de ontem (antes, só a entrada)
   if(d>=0&&(jo?t<=jo.fim+FOLGA_FIM:d<NOITE_MS)){const op=opcoes(so,fid,ag);if(op.length)return{data:O,st:so,op,alt:hoje}}}
- if(!so.entrada&&jo&&jo.noite&&t>=jo.ini&&t<=jo.fim+2*3600*1000)return{data:O,st:so,op:['entrada'],alt:hoje};
+ if(!so.n&&jo&&jo.noite&&t>=jo.ini&&t<=jo.fim+2*3600*1000)return{data:O,st:so,op:['entrada'],alt:hoje};
  return hoje;
 }
 const ULT=new Map();   // última marcação feita neste aparelho (a lista local leva um instante para atualizar)
@@ -47721,12 +47764,13 @@ function conferir(fid,ag){
  const f=F(fid);if(!f||f.situacao==='Desligado')return{ok:false,cod:'funcionario',msg:'Funcionário não encontrado. Procure a responsável pelo ponto.'};
  const a=alvo(fid,ag),u=ULT.get(fid)||0,t=ag.getTime(),min=Math.max(1,+cfgP().minIntervalo||2)*60000;
  const ts=[u,...ORDEM.map(k=>msDe(a.st,k))].filter(x=>Number.isFinite(x)&&x>0);
- if(ts.some(x=>Math.abs(t-x)<min)){const k=ORDEM.filter(x=>a.st[x]).pop();
-  return{ok:false,cod:'duplicada',msg:'Já existe uma marcação neste horário.',det:k?NOME_K(k)+' às '+a.st[k]+'. Não precisa marcar de novo.':'Espere alguns minutos para marcar de novo.'}}
+ if(ts.some(x=>Math.abs(t-x)<min)){const k=ORDEM.filter(x=>a.st[x]).pop(),pr=a.op[0],esp=Math.round(min/60000);
+  /* V320 · a recusa diz o que já está marcado, por que não gravou de novo e qual é a próxima marcação do dia */
+  return{ok:false,cod:'duplicada',msg:'Já existe uma marcação neste horário.',det:k?'Você já marcou '+NOME_K(k)+' às '+a.st[k]+'. Não precisa marcar de novo: marcação repetida em menos de '+esp+' minuto'+(esp>1?'s':'')+' não é gravada.'+(pr&&pr!==k?' A próxima marcação do dia é '+NOME_K(pr)+'.':''):'Espere alguns minutos para marcar de novo.'}}
  if(ts.some(x=>x-t>=min)){REL.quando=0;medirRelogio();return{ok:false,cod:'relogio',msg:'Não foi possível registrar. Tente novamente.',det:'O relógio deste aparelho mudou. Se continuar, avise a responsável pelo ponto.'}}
  if(!a.op.length)return{ok:false,cod:'completa',msg:'As marcações de '+(a.data===isoDe(ag)?'hoje':fData(a.data))+' já estão completas.',det:'Se precisar corrigir, procure a responsável pelo ponto.'};
  /* as escolhas do cartão: cada uma com o tipo e o dia da jornada a que pertence */
- return{ok:true,...a,escolhas:[...a.op.map(k=>({k,data:a.data})),...(a.alt?a.alt.op.map(k=>({k,data:a.alt.data})):[])]};
+ return{ok:true,...a,escolhas:[...a.op.map(k=>({k,data:a.data,falta:faltam(a.st,k,fid)})),...(a.alt?a.alt.op.slice(0,1).map(k=>({k,data:a.alt.data,falta:faltam(a.alt.st,k,fid)})):[])]};
 }
 
 /* ---------- gravação ---------- */
@@ -48459,6 +48503,7 @@ function mostrarCard(fid,inf){
    <div class="pz-card2"><button type="button" class="pz-nao" data-c="erro">Reconheceu a pessoa errada</button></div>`;
  else c.innerHTML=`<div class="pz-ok">${inf.manual?EXCL:CHECK}<span>${inf.manual?'Registro sem reconhecimento':prest(f)?'Prestador identificado!':'Funcionário identificado!'}</span></div><div class="pz-quem"><span class="pz-vc-av" aria-hidden="true">${esc((String(f.nome||'?').trim()[0]||'?').toUpperCase())}</span><div><div class="pz-nome">${esc(f.nome)}</div><div class="pz-det">${esc(det)}</div></div></div>
    <div class="pz-linha"><div><small>Horário</small><b id="pzAgora">${hhmm(agora())}</b><span class="pz-vc-dia">${esc(DIAS[agora().getDay()]+', '+pad(agora().getDate())+'/'+pad(agora().getMonth()+1))}</span></div><div><small>Tipo de marcação</small><b id="pzTipo">${esc(rotuloEsc(K.pronto,0))}</b>${K.pronto.op.length>1?`<button type="button" class="pz-troca" data-c="tipo">Não é isso? Trocar</button>`:''}</div></div>
+   <p class="pz-falta" id="pzFalta" role="status"${textoFalta((K.pronto.op[0]||{}).falta)?'':' hidden'}>${esc(textoFalta((K.pronto.op[0]||{}).falta))}</p>
    <button type="button" class="pz-conf" id="pzConf" data-c="confirmar">${CHECK}<span>CONFIRMAR MARCAÇÃO</span></button>
    <p class="pz-vc-nota">Nada é gravado sem este toque · uma pessoa por vez · sem marcação repetida</p>
    <div class="pz-card2"><button type="button" class="pz-nao" data-c="nao">${inf.manual?'Cancelar':'Não sou eu'}</button></div>`;
@@ -48470,14 +48515,16 @@ function esconderCard(){K.pronto=null;const c=el('#pzCard');if(c){c.hidden=true;
 function clicarCard(e){
  const b=e.target.closest('[data-c]'),p=K.pronto;if(!b||!p)return;const a=b.dataset.c;
  if(a==='confirmar'){confirmarMarcacao();return}
- if(a==='tipo'){p.ki=(p.ki+1)%p.op.length;const t=el('#pzTipo');if(t)t.textContent=rotuloEsc(p,p.ki);p.ate=seg()+(p.manual?ESPERA_MANUAL:ESPERA);return}
+ if(a==='tipo'){p.ki=(p.ki+1)%p.op.length;const t=el('#pzTipo');if(t)t.textContent=rotuloEsc(p,p.ki);
+  const fa=el('#pzFalta'),tf=textoFalta(p.op[p.ki].falta);if(fa){fa.textContent=tf;fa.hidden=!tf}   // V320
+  p.ate=seg()+(p.manual?ESPERA_MANUAL:ESPERA);return}
  if(a==='nao'){if(!p.manual)K.ign={fid:p.fid,ate:seg()+6000};esconderCard();K.cand=null;K.n=0;status('Posicione seu rosto','Olhe para a câmera, com o rosto dentro da marca.');acordar(150);return}
  if(a==='acerto'||a==='erro'){evento('teste',{resultado:a,funcionarioId:p.fid,d:arred(p.d),pct:confianca(p.d),ms:p.ms,camera:CAM.lado==='user'?'frente':'traseira'});
   K.ign={fid:p.fid,ate:seg()+6000};esconderCard();som(a==='acerto');
   painel(a==='acerto'?'ok':'aviso',{titulo:a==='acerto'?'Teste registrado: acertou':'Teste registrado: errou',msg:a==='acerto'?'':'Refaça o cadastro facial desta pessoa e da pessoa que apareceu no lugar dela.'},a==='acerto'?1400:4000)}
 }
 const comPrazo=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>{t=setTimeout(()=>{const e=new Error('demorou');e.code='timeout';no(e)},ms)})]).finally(()=>clearTimeout(t))};
-function avisoMarc(f,c){painel('aviso',{titulo:c.msg,nome:f?f.nome:'',msg:c.det},5000)}
+function avisoMarc(f,c){painel('aviso',{titulo:c.msg,nome:f?f.nome:'',msg:c.det},c.cod==='duplicada'?7000:5000)}
 /* o toque em CONFIRMAR MARCAÇÃO: uma gravação por vez; o botão trava no primeiro toque */
 async function confirmarMarcacao(){
  const p=K.pronto;if(!p||K.ocupado||!K.vivo||!p.op.length)return;
@@ -48499,10 +48546,10 @@ async function confirmarMarcacao(){
   if(guardada&&FILA.has(m.id)){
    K.ultimo.set(p.fid,seg());K.avisado.set(p.fid,seg());esconderCard();som(true);
    painel('aviso',{selo:'Guardado neste aparelho',titulo:'Ponto guardado. Falta enviar.',nome:f.nome+' · '+NOME_K(m.k),hora:m.hora,
-    msg:['Está sem internet. O envio é automático quando a conexão voltar. Não precisa marcar de novo.',p.manual?'Registro sem reconhecimento: a responsável vai conferir.':'',oficial()?'':'Fase de testes: registro de acompanhamento.']},4000);return}
+    msg:['Está sem internet. O envio é automático quando a conexão voltar. Não precisa marcar de novo.',textoFalta(esc0.falta,true),p.manual?'Registro sem reconhecimento: a responsável vai conferir.':'',oficial()?'':'Fase de testes: registro de acompanhamento.']},esc0.falta&&esc0.falta.length?6000:4000);return}
   K.ultimo.set(p.fid,seg());K.avisado.set(p.fid,seg());esconderCard();som(true);
   painel('ok',{titulo:'Ponto registrado com sucesso',nome:f.nome+' · '+NOME_K(m.k),hora:m.hora,
-   msg:[m.data!==isoDe(agora())?'Da jornada que começou em '+fData(m.data)+'.':'',p.manual?'Registro sem reconhecimento: a responsável vai conferir.':'',oficial()?'':'Fase de testes: registro de acompanhamento.']},p.manual||m.data!==isoDe(agora())?3500:2200);   // V273: confirmação comum fica 2,2 s na tela (era 3,5 s) para a fila andar
+   msg:[DIAS[ag.getDay()]+', '+fData(isoDe(ag)),m.data!==isoDe(agora())?'Da jornada que começou em '+fData(m.data)+'.':'',textoFalta(esc0.falta,true),p.manual?'Registro sem reconhecimento: a responsável vai conferir.':'',oficial()?'':'Fase de testes: registro de acompanhamento.']},esc0.falta&&esc0.falta.length?5000:p.manual||m.data!==isoDe(agora())?3500:2200);   // V273: confirmação comum fica 2,2 s na tela (era 3,5 s) para a fila andar
  }catch(e){
   console.warn('ponto: marcação não gravada',e&&e.code,e&&e.message);esconderCard();
   /* o banco recusou porque essa marcação já existe (toque repetido ou outro aparelho no mesmo instante) */
@@ -49649,6 +49696,7 @@ function porNoMenu(rota,rotulo,depois,icone,sinon,desc){
 porNoMenu(ROTA,'Ponto facial','','camera','facial rosto reconhecimento face biometria camera celular quiosque bater ponto marcar marcacao entrada saida camera traseira','Câmera em tela cheia: o sistema identifica o funcionário pelo rosto e ele confirma a marcação.');
 porNoMenu(ROTA_G,'Gestão do ponto',ROTA,'relogio','controle de ponto pontos do funcionario fotos marcacoes historico cadastro facial rosto biometria relatorio espelho atraso ausencia hora extra falhas implantacao teste auditoria configuracao','Controle do dia, cadastro facial, histórico, relatórios, implantação, configurações e auditoria do ponto.');
 
+const MARCA_R=new WeakMap();let N_MARCA_R=0;   // V320: um número por versão da lista de cadastros de rosto
 window.JB_PONTO={aberto:()=>K.vivo||!!CAD,travada:()=>K.vivo?K.travada:!!lerTrava(),modo:()=>K.modo,estado:()=>({vivo:K.vivo,cand:K.cand,n:K.n,sem:K.sem,falhas:K.falhas,pronto:K.pronto?{fid:K.pronto.fid,resta:Math.round(K.pronto.ate-seg()),op:K.pronto.op.map(x=>x.k),ki:K.pronto.ki,manual:!!K.pronto.manual}:null,ocupado:K.ocupado,travada:K.travada,rostos:R.pronto}),
  cfg:cfgP,oficial,estadoDia,conferir,alvo,opcoes,registrarMarcacao,lancarNoDiario,foraDoDiario,agora,relogio:REL,diaCalc,prestador:fid=>prest(F(fid)),termo:fid=>textoTermo(F(fid)),
  comparar,codificar,decodificar,dist,ver,achar,pose,giro,giroReal,carregarIA,pronta:()=>IA_PRONTA,modoIA:()=>MODO,motorIA:()=>MOTOR,limites:()=>({LIMITE:limite(),FIRME,MARGEM,PARECIDO,TAM_MIN}),
@@ -49661,7 +49709,8 @@ window.JB_PONTO={aberto:()=>K.vivo||!!CAD,travada:()=>K.vivo?K.travada:!!lerTrav
  /* V304 · a tela "Cadastros faciais" do Vidro claro passa a ter UMA lista só (antes mostrava a dela e, logo abaixo, a de
     sempre). Para isso ela precisa saber se os cadastros já chegaram do banco, se a pessoa pode gerir, de quem são os
     cadastros que sobraram (LGPD) e chamar as MESMAS ações de sempre (cada uma confere a permissão e pede a confirmação). */
- rostosProntos:()=>!!R.pronto,gereRostos:()=>podeGerir(),
+ rostosProntos:()=>!!R.pronto,gereRostos:()=>podeGerir(),rostosMarca:()=>{let v=MARCA_R.get(R.docs);if(!v){v=++N_MARCA_R;MARCA_R.set(R.docs,v)}return v},
+ pendentes:()=>DATA[COL_M].filter(pendente).map(m=>({id:m.id,funcionarioId:m.funcionarioId,data:m.data,k:m.k,hora:m.hora,rep:!!m.rep,manual:m.origem==='manual',motivo:m.motivo||''})),   // V320
  rostosDeInativos:()=>{if(!podeGerir())return[];const at=new Set(ativos().map(f=>f.id));return R.docs.filter(d=>!at.has(d.id)).map(d=>({id:d.id,nome:nomeF(d.id)||'funcionário removido'}))},
  acaoRosto:(a,id)=>['cadastrar','desativar','reativar','apagarRosto','termo'].includes(a)?acaoG(a,id):undefined,senha:()=>!!R.senha,relatorio:(k,mes,fid)=>{const a={rel:UIG.rel,mes:UIG.mes,func:UIG.func};Object.assign(UIG,{rel:k,mes:mes||'',func:fid||''});try{return relAtual()}finally{Object.assign(UIG,a)}},
  porNoMenu,fila:()=>[...FILA.values()].map(i=>({...i.m})),enviarFila,semNet,pendente,
@@ -49692,6 +49741,7 @@ window.JB_PONTO={aberto:()=>K.vivo||!!CAD,travada:()=>K.vivo?K.travada:!!lerTrav
 .jn-et i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 12.5px/1 inherit;font-style:normal;background:var(--papel2,#eee);color:var(--suave)}
 .jn-et li.ok i{background:#dff3e7;color:#14532d}.jn-et li.at i{background:#fbeecb;color:#6d4c00}
 .jn-et b{display:block}.jn-et span{display:block;font-size:13px;color:var(--suave);line-height:1.4}
+.jn-et li>div{flex:1;min-width:0}.jn-et li>a{flex:none;align-self:center}
 .jn-regras{margin:0;padding:4px 18px 14px 32px;font-size:13.5px;line-height:1.55}
 .jn-tot{display:flex;flex-wrap:wrap;gap:8px 22px;padding:12px 14px;border-top:1px solid var(--linha);font-size:13.5px}
 .jn-obs{font-size:12.5px;color:var(--suave);line-height:1.35}
@@ -49701,6 +49751,46 @@ window.JB_PONTO={aberto:()=>K.vivo||!!CAD,travada:()=>K.vivo?K.travada:!!lerTrav
 /* V316 (23/12/2026): no celular, a etiqueta da situação (com quem decidiu e quando) ficava por cima do nome: agora ocupa no máximo metade do cartão e quebra a linha */
 @media screen and (max-width:900px){html.casca2 table.lc.jn-tab td.lc-s{text-align:right}html.casca2 table.lc.jn-tab td.lc-s .jn-obs{max-width:40vw;margin-left:auto;white-space:normal;overflow-wrap:anywhere;text-align:right}}
 #jnCorpo .btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+/* V320 · pendências numa área só: filtro por tipo, conferência em lote, correção do tipo e o que falta para fechar */
+.jn-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.jn-chip{border:1px solid var(--linha);border-radius:999px;background:var(--branco);padding:7px 13px;font:inherit;font-size:13.5px;line-height:1.2;color:var(--tinta);cursor:pointer;min-height:36px}
+.jn-chip b{margin-left:4px;font-variant-numeric:tabular-nums}
+.jn-chip:hover,.jn-chip:focus-visible{border-color:var(--brasa);outline:none}
+.jn-chip.on{border-color:var(--brasa);background:var(--brasa);color:#fff}
+.jn-lotes{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.jn-outras{list-style:none;margin:0;padding:2px 14px 6px}
+.jn-outras li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--linha)}
+.jn-outras li:last-child{border-bottom:0}
+.jn-outras li>div{min-width:0}.jn-outras b{display:block}.jn-outras span{display:block;font-size:13px;color:var(--suave);line-height:1.4;overflow-wrap:anywhere}
+.jn-outras .btn{flex:none}
+.jn-tipos{display:grid;gap:8px;margin:0 0 4px}
+.jn-tp{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.2fr);gap:10px;align-items:center;padding:9px 11px;border:1px solid var(--linha);border-radius:var(--r2);background:var(--branco)}
+.jn-tp b{display:block;font-size:17px;font-variant-numeric:tabular-nums}.jn-tp small{display:block;font-size:12.5px;color:var(--suave);line-height:1.3}
+.jn-lista{max-height:min(46vh,340px);overflow:auto;margin:8px 0;border:1px solid var(--linha);border-radius:var(--r2);background:var(--branco)}
+.jn-li{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-bottom:1px solid var(--linha);cursor:pointer}
+.jn-li:last-child{border-bottom:0}
+.jn-li input{flex:none;width:20px;height:20px;margin:2px 0 0}
+.jn-li b{display:block;font-weight:600;overflow-wrap:anywhere}.jn-li small{display:block;font-size:12.5px;color:var(--suave);line-height:1.35}
+.jn-lsel{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 4px}
+.jn-dica{margin:2px 0 0;font-size:13px;line-height:1.45;color:var(--suave)}
+.jn-mod .jn-link{border:0;background:none;padding:4px 0;font:inherit;font-size:13.5px;color:var(--brasa);text-decoration:underline;cursor:pointer;text-align:left}
+@media(max-width:560px){.jn-tp{grid-template-columns:1fr}.jn-outras li{flex-direction:column;align-items:flex-start}.jn-et li{flex-wrap:wrap}.jn-et li>div{flex-basis:calc(100% - 40px)}.jn-et li>a{margin-left:38px}}
+/* a janela nunca fica maior que a tela: rola por dentro, e o botão Salvar fica sempre alcançável (no celular ele ficava para fora) */
+.modal.jn-mod{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain}
+.modal.jn-mod>.acoes{position:sticky;bottom:-18px;z-index:1;margin:8px -18px -18px;padding:10px 18px 18px;background:inherit;border-radius:0 0 inherit inherit}
+/* celular: a lista começa mais cedo. As oito áreas continuam todas à vista, agora em duas linhas (eram três); o subtítulo sai;
+   os tipos de pendência ficam numa linha que desliza; o botão de lote aparece quando o tipo é escolhido */
+@media screen and (max-width:900px){
+ html.casca2 #conteudo .cab:has(+ nav.pg-abas[data-jn]) .sec-id p,html.casca2 #conteudo .cab:has(+ nav.pg-abas[data-jn])>div>p{display:none!important}
+ html.casca2 #conteudo nav.pg-abas[data-jn]{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px!important;padding:4px!important;overflow:visible}
+ html.casca2 #conteudo nav.pg-abas[data-jn] a{justify-content:center;min-width:0;padding:9px 2px;font-size:12.5px;gap:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ html.casca2 #conteudo nav.pg-abas[data-jn] a svg{display:none}
+ .jn-chips{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin-right:-12px;padding-right:12px}
+ .jn-chips::-webkit-scrollbar{display:none}
+ .jn-chip{flex:none}
+ .jn-lotes.todas{display:none}
+ .jn-lotes .btn{flex:1 1 auto}
+}
 </style>
 <script id="jornada-v280">
 "use strict";
@@ -49714,7 +49804,16 @@ window.JB_PONTO={aberto:()=>K.vivo||!!CAD,travada:()=>K.vivo?K.travada:!!lerTrav
    Regras de cálculo conferidas em 21/12/2026: EC 141/2026 (42 h e 2 repousos desde 16/12/2026; 40 h desde 16/12/2027);
    Decreto 13.173/2026, art. 5º (divisor 210; depois 200); CLT, art. 58, § 1º (5 min por marcação, 10 min por dia) e art. 71
    (intervalo de 1 a 2 h); Lei 605/1949, art. 6º (repouso só se perde com falta injustificada). Portaria e decreto: os dois
-   repousos da semana correspondem, juntos, a um dia de salário. */
+   repousos da semana correspondem, juntos, a um dia de salário.
+   V320 (23/12/2026) · pedido do dono (prompt "Aprimoramento geral do controle de ponto"), sem mudar jornada, tolerância, divisor,
+   desconto ou vínculo, e sem hora extra:
+   · quem não tinha rosto cadastrado no dia não recebe falta nem desconto por não ter marcado: o dia vira pendência para o DP
+     (presença confirmada, justificativa ou falta confirmada), sempre com motivo e com o nome de quem decidiu;
+   · o tipo de uma marcação é corrigido num passo só: a correção é um ajuste (jorAjustes, tipo "tipo") que diz como a marcação
+     original passa a valer; a original não muda e a correção pode ser desfeita;
+   · as exceções ficam numa área só (aba Pendências, no mesmo endereço #/jornada/ajustes), com filtro por tipo e conferência em
+     lote onde é seguro (tempo a mais, dia sem jornada e presença de quem não tinha rosto), sempre com confirmação;
+   · o fechamento diz qual registro falta conferir e por quê, em seis etapas, e continua só pelo comando do responsável. */
 (()=>{
 const ROTA='jornada',CC='jorCfg',CA='jorAjustes',CD='jorDescontos',CF='jorFech';
 const K4=['entrada','saidaIntervalo','retornoIntervalo','saida'],NK={entrada:'Entrada',saidaIntervalo:'Saída para o almoço',retornoIntervalo:'Retorno do almoço',saida:'Saída'};
@@ -49776,28 +49875,62 @@ function ausencia(f,iso){   // férias, afastamento e licença já lançados nas
 }
 
 /* ---------- índices ---------- */
+const rostosProntos=()=>{try{return !!(window.JB_PONTO&&JB_PONTO.rostosProntos&&JB_PONTO.rostosProntos())}catch(e){return false}};
+/* V320 · em que períodos cada pessoa teve rosto cadastrado e ligado, para saber se ela tinha como marcar pelo rosto num dia.
+   Fontes (nenhuma traz dado biométrico): as marcações feitas pelo rosto, os atos do histórico do ponto (cadastro, desativação,
+   exclusão) e, para os perfis que recebem os cadastros, a situação de hoje. Refazer o cadastro muda a data dele: por isso vale
+   a evidência mais antiga de qualquer uma das fontes. */
+function periodosRosto(rp){
+ const P=new Map(),ultM=new Map(),ult=fid=>{const a=P.get(fid);return a?a[a.length-1]:null};
+ const abre=(fid,d)=>{const u=ult(fid);if(u&&!u.ate)return;let a=P.get(fid);if(!a)P.set(fid,a=[]);a.push({de:d,ate:''})},fecha=(fid,d)=>{const u=ult(fid);if(u&&!u.ate)u.ate=d};
+ const evs=[];
+ for(const m of DATA.pontoMarcacoes||[]){if(m.origem!=='facial'||!m.funcionarioId||!m.data)continue;evs.push([Date.parse(m.em)||dt(m.data).getTime(),m.data,m.funcionarioId,1]);if(!(ultM.get(m.funcionarioId)>=m.data))ultM.set(m.funcionarioId,m.data)}
+ for(const e of DATA.pontoEventos||[]){if(e.tipo!=='admin'||!e.funcionarioId||!/^biometria_/.test(e.acao||''))continue;const t=Date.parse(e.ts);if(!Number.isFinite(t))continue;evs.push([t,isoDe(new Date(t)),e.funcionarioId,/apagada|desativada/.test(e.acao)?0:1])}
+ evs.sort((a,b)=>a[0]-b[0]);
+ for(const [,d,fid,on] of evs)on?abre(fid,d):fecha(fid,d);
+ const agora=new Set();
+ if(rp){const at=new Map();try{for(const r of JB_PONTO.rostos())at.set(r.id,r)}catch(e){console.warn('jornada: rostos',e)}
+  for(const f of DATA.funcionarios){const r=at.get(f.id),u=ult(f.id);
+   if(r&&r.ativo){agora.add(f.id);const d=r.em||hoje();if(!u)abre(f.id,d);else if(u.ate)abre(f.id,d<u.ate?u.ate:d);else if(d<u.de&&P.get(f.id).length===1)u.de=d}
+   else if(u&&!u.ate)fecha(f.id,addDias(ultM.get(f.id)||u.de,1))}}     // sem cadastro ligado hoje e sem registro de quando saiu: valeu até a última marcação pelo rosto
+ else for(const [fid,a] of P)if(!a[a.length-1].ate)agora.add(fid);
+ return{P,agora};
+}
 let IDX=null;const MEMO=new Map();
 function idx(){
- const minuto=Math.floor(Date.now()/60000),b=[CFG,DATA.funcionarios,DATA.diario,DATA.pontoMarcacoes,DATA.pontoEventos,DATA.ferias,DATA.afastamentos,DATA[CC],DATA[CA],minuto,(window.JB_PONTO&&JB_PONTO.fila?JB_PONTO.fila().length:0)];
+ const minuto=Math.floor(Date.now()/60000),rp=rostosProntos(),b=[CFG,DATA.funcionarios,DATA.diario,DATA.pontoMarcacoes,DATA.pontoEventos,DATA.ferias,DATA.afastamentos,DATA[CC],DATA[CA],minuto,(window.JB_PONTO&&JB_PONTO.fila?JB_PONTO.fila().length:0),rp,rp&&JB_PONTO.rostosMarca?JB_PONTO.rostosMarca():0];
  if(IDX&&IDX.b.every((x,i)=>x===b[i]))return IDX;
  MEMO.clear();const di=new Map(),aj=new Map();
  for(const r of DATA.diario){const k=r.funcionarioId+'|'+r.data;let a=di.get(k);if(!a)di.set(k,a=[]);a.push(r)}
  for(const r of DATA[CA]){if(r.cancelado)continue;let a=aj.get(r.funcionarioId);if(!a)aj.set(r.funcionarioId,a=[]);a.push(r)}
- return IDX={b,di,aj};
+ return IDX={b,di,aj,ro:periodosRosto(rp)};
 }
+/* a pessoa tinha rosto cadastrado e ligado naquele dia? No dia do próprio cadastro ainda não conta (só hoje, que é a situação de agora). */
+const temRosto=(fid,iso)=>{const H=hoje();return (idx().ro.P.get(fid)||[]).some(p=>(p.de<iso||(p.de===iso&&iso===H))&&(!p.ate||iso<p.ate))};
+const temRostoAgora=fid=>idx().ro.agora.has(fid);
 const ajustesDe=(fid,iso)=>(idx().aj.get(fid)||[]).filter(r=>r.data<=iso&&(r.fim||r.data)>=iso);
 /* as quatro marcações do dia: a original do ponto; no que faltar, a lançada pelo DP no Diário; no que faltar, a marcação esquecida que o DP informou */
 function marcacoes(f,iso,ajs){
- const m={},og={},st=window.JB_PONTO?JB_PONTO.estadoDia(f.id,iso):null,rs=idx().di.get(f.id+'|'+iso)||[];
+ let m={},og={},corr=null;const st=window.JB_PONTO?JB_PONTO.estadoDia(f.id,iso):null,rs=idx().di.get(f.id+'|'+iso)||[];
  for(const k of K4){let v=st&&st[k];if(v){m[k]=v;og[k]=st.m&&st.m[k]?(st.m[k].origem==='manual'?'Sem reconhecimento':'Facial'):'Diário do DP';continue}
-  const r=rs.find(x=>x[k]&&x.statusAjuste!=='Rejeitado');if(r){m[k]=r[k];og[k]='Diário do DP';continue}
-  const a=ajs.find(x=>x.tipo==='esquecimento'&&x.marcas&&x.marcas[k]);if(a){m[k]=a.marcas[k];og[k]='Informada pelo DP'}}
- return{m,og,rs};
+  const r=rs.find(x=>x[k]&&x.statusAjuste!=='Rejeitado');if(r){m[k]=r[k];og[k]='Diário do DP'}}
+ const bruta={...m},ogBruta={...og};
+ /* V320 · correção do tipo da marcação: a original não muda; aqui ela só passa a valer como o tipo certo. Vale a correção mais
+    recente do dia, com todas as trocas de uma vez (dá para inverter duas), e só enquanto a marcação original estiver no mesmo horário. */
+ const tr={},ct=ajs.filter(a=>a.tipo==='tipo'&&a.troca).sort((a,b)=>String(a.criadoEm)<String(b.criadoEm)?1:-1)[0];
+ if(ct)for(const de of K4)if(ct.troca[de]&&m[de]&&(!ct.horas||ct.horas[de]===m[de]))tr[de]=ct.troca[de];
+ if(Object.keys(tr).length){const com=K4.filter(k=>m[k]),dest=new Set(com.map(k=>tr[k]||k));
+  if(dest.size===com.length){const m2={},og2={};for(const k of com){const d=tr[k]||k;m2[d]=m[k];og2[d]=tr[k]&&tr[k]!==k?og[k]+' · tipo corrigido pelo DP (foi marcada como '+NK[k].toLowerCase()+')':og[k]}m=m2;og=og2;corr=tr}}
+ for(const k of K4){if(m[k])continue;const a=ajs.find(x=>x.tipo==='esquecimento'&&x.marcas&&x.marcas[k]);if(a){m[k]=a.marcas[k];og[k]='Informada pelo DP'}}
+ return{m,og,rs,bruta,ogBruta,corr};
 }
 
 /* ---------- tipos de ajuste ---------- */
-const TIPOS={atestado:'Atestado',justificada:'Ausência justificada',atraso:'Atraso ou saída autorizada',esquecimento:'Esquecimento de marcação',externo:'Serviço externo',folga:'Folga autorizada',ferias:'Férias',licenca:'Licença',compensacao:'Compensação autorizada',conferido:'Tempo a mais conferido'};
-const ABONA=['atestado','justificada','atraso','externo','folga','ferias','licenca'];
+const TIPOS={atestado:'Atestado',justificada:'Ausência justificada',atraso:'Atraso ou saída autorizada',esquecimento:'Esquecimento de marcação',externo:'Serviço externo',folga:'Folga autorizada',ferias:'Férias',licenca:'Licença',compensacao:'Compensação autorizada',conferido:'Tempo a mais conferido',
+ presenca:'Presença confirmada sem marcação',falta:'Falta confirmada pelo DP',tipo:'Correção do tipo da marcação'};   // V320
+const ABONA=['atestado','justificada','atraso','externo','folga','ferias','licenca','presenca'];
+/* o que o DP escolhe no "Novo ajuste" (a correção de tipo tem janela própria) */
+const TIPOS_AJ=Object.keys(TIPOS).filter(k=>k!=='tipo');
 
 /* ---------- a conta do dia ----------
    bruto      = o que faltou para a jornada do dia (nunca negativo)
@@ -49809,18 +49942,19 @@ function dia(f,iso){
  r=diaBase(f,iso);MEMO.set(key,r);return r;
 }
 function diaBase(f,iso){
- const H=hoje(),ajs=ajustesDe(f.id,iso),{m,og,rs}=marcacoes(f,iso,ajs),P=previsto(f,iso),n=K4.filter(k=>m[k]).length;
- const x={f,data:iso,prev:P.min||0,P,m,og,n,trab:0,bruto:0,desc:0,tolerado:false,atr:0,sai:0,dev:{e:0,ia:0,ib:0,s:0},abono:0,comp:0,falta:false,incompleto:false,exced:0,inter:null,inc:[],pend:[],ajs,sit:'',cor:''};
+ const H=hoje(),ajs=ajustesDe(f.id,iso),{m,og,rs,bruta,ogBruta,corr}=marcacoes(f,iso,ajs),P=previsto(f,iso),n=K4.filter(k=>m[k]).length;
+ const x={f,data:iso,prev:P.min||0,P,m,og,n,trab:0,bruto:0,desc:0,tolerado:false,atr:0,sai:0,dev:{e:0,ia:0,ib:0,s:0},abono:0,comp:0,falta:false,incompleto:false,exced:0,inter:null,inc:[],pend:[],pc:[],ajs,sit:'',cor:'',bruta,ogBruta,corr};
+ const pe=(c,t)=>{x.pend.push(t);x.pc.push(c)};   // V320: cada pendência com o seu tipo (marc, ordem, rosto, mais, folga)
  const T=K4.map(k=>m[k]?min1(m[k]):null);
  const ordem=T.filter(v=>v!=null).every((v,i,a)=>!i||v>=a[i-1]);
  if(ordem){if(T[0]!=null&&T[1]!=null)x.trab+=T[1]-T[0];if(T[2]!=null&&T[3]!=null)x.trab+=T[3]-T[2]}
  const completo=n===4&&ordem,aus=ausencia(f,iso);
- const naoJust=rs.some(r=>r.tipo==='Falta não justificada'),just=rs.find(r=>['Falta justificada','Afastamento'].includes(r.tipo));
+ const naoJust=rs.some(r=>r.tipo==='Falta não justificada')||ajs.some(a=>a.tipo==='falta'),just=rs.find(r=>['Falta justificada','Afastamento'].includes(r.tipo));   // V320: a falta também pode ser confirmada pelo DP nesta tela
  x.vale=!P.fora&&(iso>=inicio()||naoJust);
  /* dia sem jornada: ninguém deve nada; se trabalhou, vai para a conferência */
  if(!P.min||aus){
   x.prev=0;x.sit=aus||P.motivo;x.folga=true;
-  if(x.trab>0||n){x.exced=x.trab;if(x.vale&&!ajs.some(a=>a.tipo==='conferido'))x.pend.push('Marcação em dia sem jornada ('+x.sit.toLowerCase()+')')}
+  if(x.trab>0||n){x.exced=x.trab;if(x.vale&&!ajs.some(a=>a.tipo==='conferido'))pe('folga','Marcação em dia sem jornada: '+x.sit.toLowerCase())}
   return x;
  }
  if(iso>H){x.sit='Ainda não chegou';x.futuro=true;return x}
@@ -49828,9 +49962,14 @@ function diaBase(f,iso){
  const abMin=soma(ab,a=>+a.min||0),cpMin=soma(ajs.filter(a=>a.tipo==='compensacao'),a=>+a.min||0);
  const abre=iso===H&&!completo;
  if(!n){
-  if(inteiro||just){x.abono=P.min;x.bruto=P.min;x.sit=inteiro?TIPOS[inteiro.tipo]:just.tipo;x.cor='at';x.abonado=true;return x}
+  if(inteiro||just){x.abono=P.min;x.bruto=P.min;x.sit=inteiro?TIPOS[inteiro.tipo]:just.tipo;x.cor='at';x.abonado=true;x.presenca=!!(inteiro&&inteiro.tipo==='presenca');if(x.presenca)x.cor='ok';return x}
+  /* V320 · quem não tinha rosto cadastrado não tinha como marcar: o dia não vira falta nem desconto sozinho; vira pendência para o DP
+     conferir (presença confirmada, justificativa ou falta confirmada). Falta lançada no Diário ou confirmada pelo DP continua valendo. */
+  const semR=!naoJust&&!temRosto(f.id,iso);
+  if(abre&&semR){x.semRosto=true;x.sit='Sem cadastro facial';x.cor='at';return x}
   if(abre&&!naoJust){const ag=new Date().getHours()*60+new Date().getMinutes();x.sit=ag>P.e+5?'Ainda não marcou':'Não começou';x.cor=ag>P.e+5?'at':'';x.ausenteAgora=ag>P.e+5;return x}
   if(!x.vale){x.sit='Antes do início do controle';return x}
+  if(semR){x.semRosto=true;x.sit='Sem cadastro facial: conferir';x.cor='at';pe('rosto','O dia ficou sem marcação e a pessoa não tinha rosto cadastrado');return x}
   x.bruto=P.min;x.abono=Math.min(P.min,abMin);x.comp=Math.min(P.min-x.abono,cpMin);x.desc=P.min-x.abono-x.comp;
   x.falta=x.desc===P.min;x.sit=x.falta?'Falta sem justificativa':x.desc?'Ausência em parte justificada':'Ausência compensada';x.cor=x.desc?'pe':'at';if(!x.falta)x.sai=x.desc;
   return x;
@@ -49840,11 +49979,15 @@ function diaBase(f,iso){
  if(T[1]!=null&&T[2]!=null&&ordem){x.inter=T[2]-T[1];const pi=P.ib-P.ia;
   if(x.inter<60)x.inc.push('Almoço de '+curto(x.inter)+': menos que 1 hora (CLT, art. 71)');else if(x.inter>pi+5)x.inc.push('Almoço passou '+curto(x.inter-pi)+' do previsto')}
  if(!ordem){x.incompleto=true;x.inc.push('Horários fora de ordem')}
- if(abre){x.andamento=true;x.sit=T[1]!=null&&T[2]==null?'Em almoço':'Trabalhando';x.cor=x.dev.e>5?'at':'ok';return x}
+ if(abre){x.andamento=true;x.sit=T[1]!=null&&T[2]==null?'Em almoço':'Trabalhando';x.cor=x.dev.e>5?'at':'ok';
+  /* V320 · o que já foi trabalhado até agora (o período em aberto conta até o minuto atual): só para mostrar; a conta do dia não muda */
+  const ag=new Date().getHours()*60+new Date().getMinutes();x.trabAgora=x.trab;
+  if(ordem){if(T[0]!=null&&T[1]==null&&T[2]==null&&T[3]==null)x.trabAgora+=Math.max(0,ag-T[0]);else if(T[2]!=null&&T[3]==null)x.trabAgora+=Math.max(0,ag-T[2])}
+  return x}
  if(!completo){
   x.incompleto=true;const f4=K4.filter(k=>!m[k]).map(k=>NK[k].toLowerCase());
   if(inteiro){x.incompleto=false;x.bruto=Math.max(0,P.min-x.trab);x.abono=x.bruto;x.sit=TIPOS[inteiro.tipo];x.cor='at';x.abonado=true;return x}
-  x.bruto=Math.max(0,P.min-x.trab);x.sit=f4.length?'Faltou marcar: '+f4.join(', '):'Horários fora de ordem';x.cor='at';if(x.vale)x.pend.push(x.sit);return x;
+  x.bruto=Math.max(0,P.min-x.trab);x.sit=f4.length?'Faltou marcar: '+f4.join(', '):'Horários fora de ordem';x.cor='at';if(x.vale)pe(f4.length?'marc':'ordem',x.sit);return x;
  }
  x.bruto=Math.max(0,P.min-x.trab);x.exced=Math.max(0,x.trab-P.min);
  const ds=Object.values(x.dev),sd=ds.reduce((a,b)=>a+b,0);
@@ -49854,7 +49997,7 @@ function diaBase(f,iso){
  x.desc=x.vale?q:0;x.atr=Math.min(x.desc,x.dev.e+x.dev.ib);x.sai=x.desc-x.atr;
  const mais=[neg(T[0],P.e),pos(T[1],P.ia),neg(T[2],P.ib),pos(T[3],P.s)];
  x.excedConf=x.exced>0&&!(mais.every(v=>v<=5)&&mais.reduce((a,b)=>a+b,0)<=10);
- if(x.vale&&x.excedConf&&!ajs.some(a=>a.tipo==='conferido'))x.pend.push('Trabalhou '+curto(x.exced)+' além da jornada: conferir');
+ if(x.vale&&x.excedConf&&!ajs.some(a=>a.tipo==='conferido'))pe('mais','Trabalhou '+curto(x.exced)+' além da jornada: conferir');
  x.sit=!x.bruto?'Jornada cumprida':x.tolerado?'Cumprida (dentro da tolerância)':q?'Faltaram '+curto(q):'Diferença abonada ou compensada';
  x.cor=!q?'ok':'pe';x.cumpriu=x.bruto===0||x.tolerado;
  return x;
@@ -49896,7 +50039,7 @@ function folha(fid,mes){
 }
 
 /* ---------- quem aparece ---------- */
-const U={dia:'',sem:'',mes:'',func:'',setor:'',busca:'',kpi:'',st:'',rel:'espelho',de:'',ate:''};
+const U={dia:'',sem:'',mes:'',func:'',setor:'',busca:'',kpi:'',st:'',rel:'espelho',de:'',ate:'',cat:'',vinc:''};
 const mesU=()=>U.mes||mesAtual(),diaU=()=>U.dia||hoje(),semU=()=>U.sem||segDe(hoje());
 const pessoas=()=>filtroSetor(DATA.funcionarios,f=>f.setor).filter(f=>controla(f)&&f.situacao!=='Desligado').sort((a,b)=>String(a.nome).localeCompare(String(b.nome)));
 const doMes=mes=>filtroSetor(DATA.funcionarios,f=>f.setor).filter(f=>controla(f)&&(f.situacao!=='Desligado'||(f.dataDesligamento||'')>=mes+'-01')).sort((a,b)=>String(a.nome).localeCompare(String(b.nome)));
@@ -49908,6 +50051,36 @@ const selSetor=()=>`<select data-u="setor" aria-label="Setor"><option value="">T
 const selFunc=(l,vazio)=>`<select data-u="func" aria-label="Funcionário">${vazio?`<option value="">${esc(vazio)}</option>`:''}${l.map(f=>`<option value="${esc(f.id)}" ${f.id===U.func?'selected':''}>${esc(f.nome)}${f.matricula?' · '+esc(f.matricula):''}</option>`).join('')}</select>`;
 const busca=()=>`<input type="search" id="jnBusca" data-u="busca" value="${esc(U.busca)}" placeholder="Procurar nome ou matrícula" aria-label="Procurar funcionário">`;
 const tagX=x=>tag(x.sit,x.cor);
+/* V320 · nomes como aparecem na tela (os documentos exportados continuam com os de sempre) */
+const NT={...NK,saida:'Saída final'};
+const CATS={marc:'Falta de marcação',rosto:'Sem cadastro facial',mais:'Tempo a mais',folga:'Dia sem jornada',ordem:'Horários fora de ordem'};
+/* o que pode ser conferido em lote com segurança: tipo de ajuste que resolve, título e o que acontece */
+const LOTE={mais:['conferido','Conferir tempo a mais em lote','Registra que o DP conferiu o tempo trabalhado além da jornada nos dias marcados. Não vira hora extra nem pagamento: o tempo continua guardado no espelho.'],
+ folga:['conferido','Conferir marcações em dia sem jornada','Registra que o DP conferiu as marcações feitas em sábado, domingo, feriado, férias ou afastamento. Não gera pagamento sozinho.'],
+ rosto:['presenca','Confirmar presença em lote','Para quem trabalhou e ficou sem marcação porque ainda não tinha rosto cadastrado. O dia fica como presença confirmada pelo DP, sem falta e sem desconto. Desmarque quem faltou de verdade e trate à parte.']};
+/* uma linha por pendência (pessoa, dia e tipo) */
+function pendenciasMes(m,fs){
+ const o=[],ate=fimMes(m)>hoje()?hoje():fimMes(m);
+ for(const f of fs)for(const d of diasDe(m+'-01',ate)){const x=dia(f,d);x.pend.forEach((t,i)=>o.push({x,f,data:d,c:x.pc[i]||'marc',t}))}
+ return o;
+}
+const pl=(n,um,varios)=>n+' '+(n===1?um:varios);
+const juntaE=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' e '+a[a.length-1];
+/* "04, 05 e 06/01" (ou com o mês de cada um, se o período pega dois meses) */
+const listaDias=ds=>{const ms=new Set(ds.map(d=>d.slice(5,7)));return ms.size===1?juntaE(ds.map(d=>d.slice(8)))+'/'+ds[0].slice(5,7):juntaE(ds.map(d=>fData(d).slice(0,5)))};
+/* as linhas que a tela mostra: os dias sem marcação de quem não tinha rosto ficam numa linha só por pessoa */
+function linhasPend(pd){
+ const o=[],g=new Map();
+ for(const p of pd){if(p.c!=='rosto'){o.push(p);continue}let r=g.get(p.f.id);if(!r){r={c:'rosto',f:p.f,data:p.data,dias:[],x:p.x,t:''};g.set(p.f.id,r);o.push(r)}r.dias.push(p.data)}
+ for(const r of g.values())r.t=r.dias.length>1?'Sem marcação em '+listaDias(r.dias)+': a pessoa não tinha rosto cadastrado':'O dia ficou sem marcação e a pessoa não tinha rosto cadastrado';
+ return o;
+}
+/* as colunas de uma pendência e o que o toque faz: tratar o dia; se são vários dias da mesma pessoa, conferir todos de uma vez */
+const dataPend=p=>p.dias&&p.dias.length>1?`${p.dias.length} dias <small style="color:var(--suave)">${fData(p.dias[0]).slice(0,5)} a ${fData(p.dias[p.dias.length-1]).slice(0,5)}</small>`:`${fData(p.data)} <small style="color:var(--suave)">${SEMANA[dt(p.data).getDay()].slice(0,3)}</small>`;
+const acaoPend=p=>p.dias&&p.dias.length>1?`data-a="lote" data-id="rosto" data-d="${esc(p.f.id)}"`:`data-a="ajuste" data-id="${esc(p.f.id)}" data-d="${p.data}"`;
+const botaoPend=(p,ed)=>ed?`<button type="button" class="btn pri min" ${acaoPend(p)}>${p.dias&&p.dias.length>1?'Tratar os '+p.dias.length+' dias':'Tratar'}</button>`:'';
+const resumoCats=l=>Object.keys(CATS).map(c=>[c,l.filter(p=>p.c===c).length]).filter(x=>x[1]).map(([c,n])=>n+' de '+CATS[c].toLowerCase()).join(', ');
+const nomesCurtos=l=>{const n=l.slice(0,3).map(f=>String(f.nome||'').split(' ').slice(0,2).join(' '));return n.join(', ')+(l.length>3?' e mais '+(l.length-3):'')};
 const hx=(x,k)=>x.m[k]?`<span title="${esc(x.og[k])}">${esc(x.m[k])}${x.og[k]==='Facial'?'':' *'}</span>`:'<span style="color:var(--fraco)">—</span>';
 const nota=()=>!ativo()?'<div class="jn-nota"><b>O controle ainda não começou.</b> Defina o horário e a data de início na aba Horários.</div>':hoje()<inicio()?`<div class="jn-nota"><b>O controle começa em ${fData(inicio())}.</b> Até lá, as marcações aparecem e são calculadas para acompanhamento, mas ninguém recebe falta nem desconto por não marcar.</div>`:'';
 
@@ -49916,7 +50089,7 @@ function abaPainel(){
  const d=diaU(),ps=pessoas(),xs=ps.map(f=>dia(f,d)),seg=segDe(d),mes=d.slice(0,7),sems=ps.map(f=>semana(f,seg));
  const its=[].concat(...doMes(mes).map(f=>itensDesconto(f,mes)));
  const naoTrab=doMes(mes).map(f=>({f,v:soma(diasDe(mes+'-01',fimMes(mes)>hoje()?hoje():fimMes(mes)),q=>{const x=dia(f,q);return x.vale?x.desc:0})}));
- const L={ativos:xs,presentes:xs.filter(x=>x.andamento&&x.sit!=='Em almoço'||(x.n===4&&!x.incompleto)),atrasados:xs.filter(x=>x.prev&&(x.dev.e>5||x.dev.ib>5)),ausentes:xs.filter(x=>x.falta||x.ausenteAgora&&x.vale),
+ const L={ativos:xs,presentes:xs.filter(x=>x.andamento&&x.sit!=='Em almoço'||(x.n===4&&!x.incompleto)||x.presenca),atrasados:xs.filter(x=>x.prev&&(x.dev.e>5||x.dev.ib>5)),ausentes:xs.filter(x=>x.falta||x.ausenteAgora&&x.vale),
   almoco:xs.filter(x=>x.sit==='Em almoço'),incompleta:xs.filter(x=>x.prev&&(x.incompleto||x.desc>0&&!x.falta)),pendentes:xs.filter(x=>x.pend.length),cumpriram:xs.filter(x=>x.cumpriu)};
  const defs=[['ativos','Funcionários ativos',L.ativos.length,''],['presentes',d===hoje()?'Presentes agora ou já encerraram':'Trabalharam no dia',L.presentes.length,'ok'],['atrasados','Atrasados (mais de 5 min)',L.atrasados.length,'at'],['ausentes','Ausentes',L.ausentes.length,'pe'],['almoco','Em almoço',L.almoco.length,''],
   ['incompleta','Jornada incompleta',L.incompleta.length,'at'],['pendentes','Pendências a conferir',L.pendentes.length,'at'],['cumpriram','Cumpriram as '+hm(minDia(d))+' do dia',L.cumpriram.length,'ok'],['semana','Cumpriram as '+(minDia(d)*5/60)+' h da semana',sems.filter(s=>s.cumpriu42).length,'ok'],
@@ -49932,9 +50105,9 @@ function abaPainel(){
 }
 function tab(cab,ls,ids,vazio,rod,opc){
  if(!ls.length)return `<div class="vazio"><b>${esc(vazio)}</b></div>`;const tit=opc&&opc.tit!=null?opc.tit:-1;
- return `<div class="tabwrap"><table class="tbl cartao jn-tab"><thead><tr>${cab.map((c,j)=>`<th${j===tit?' data-lc-t="1"':''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${ls.map((l,i)=>`<tr ${ids&&ids[i]?`class="clic" data-a="verFunc" data-id="${esc(ids[i])}"`:''}>${l.map((v,j)=>`<td data-l="${esc(cab[j])}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rod||''}`;
+ return `<div class="tabwrap"><table class="tbl cartao jn-tab"><thead><tr>${cab.map((c,j)=>`<th${j===tit?' data-lc-t="1"':''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${ls.map((l,i)=>`<tr ${opc&&opc.attr?opc.attr[i]||'':ids&&ids[i]?`class="clic" data-a="verFunc" data-id="${esc(ids[i])}"`:''}>${l.map((v,j)=>`<td data-l="${esc(cab[j])}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rod||''}`;
 }
-const tabDia=xs=>tab(['Funcionário','Entrada','Saída almoço','Retorno','Saída final','Trabalhado','Faltou','Situação'],xs.map(x=>[pessoaH(x.f),...K4.map(k=>hx(x,k)),x.n?hm(x.trab):'—',x.prev&&x.bruto&&!x.andamento?hm(x.bruto):'—',tagX(x)+[...x.pend.filter(p=>p!==x.sit),...x.inc].map(p=>`<div class="jn-obs">${esc(p)}</div>`).join('')]),xs.map(x=>x.f.id),'Ninguém nesta situação no dia escolhido.');
+const tabDia=xs=>tab(['Funcionário','Entrada','Saída almoço','Retorno','Saída final','Trabalhado','Faltou','Situação'],xs.map(x=>[pessoaH(x.f),...K4.map(k=>hx(x,k)),x.n?(x.andamento&&x.trabAgora!=null?hm(x.trabAgora)+' <small style="color:var(--suave)">até agora</small>':hm(x.trab)):'—',x.prev&&x.bruto&&!x.andamento?hm(x.bruto):'—',tagX(x)+[...x.pend.filter(p=>p!==x.sit),...x.inc].map(p=>`<div class="jn-obs">${esc(p)}</div>`).join('')]),xs.map(x=>x.f.id),'Ninguém nesta situação no dia escolhido.');
 function tabSemana(ss,vazio){
  return tab(['Funcionário','Segunda a sexta','Previsto','Trabalhado','Déficit bruto','Descontável','Cumprimento'],ss.map(s=>[pessoaH(s.f),`<div class="jn-sem">${s.ds.slice(0,5).map(x=>`<div class="jn-d ${x.folga||x.futuro||!x.vale&&!x.n?'':x.cor}" title="${esc(fData(x.data)+': '+x.sit)}"><small>${SEMANA[dt(x.data).getDay()].slice(0,3)}</small>${x.folga?'folga':x.futuro||(!x.n&&!x.vale)?'—':hm(x.trab)}</div>`).join('')}</div>`,
   hm(s.previstoTotal),hm(s.trabUteis),s.bruto?hm(s.bruto):'—',s.desc?`<b>${hm(s.desc)}</b>`:'—',s.previsto&&s.valeAlgum?fNum(s.pct,1)+'%':'—']),ss.map(s=>s.f.id),vazio);
@@ -49984,27 +50157,114 @@ function abaDescontos(){
  ${orf.length?`<div class="grupo-t">Aprovados que perderam o motivo (não entram na folha)</div><div class="painel">${tab(['Funcionário','Data','Valor'],orf.map(d=>[esc(nomeF(d.funcionarioId)),fData(d.data),veValor()?fMoeda(d.valor):'—']),null,'')}</div>`:''}
  <p class="ajuda" style="margin-top:10px">Nada é descontado sozinho: só o que estiver "Aprovado" vai para a folha. Falta vale 1 dia (salário ÷ 30). Atraso e saída valem o tempo exato (salário ÷ ${divisor(m+'-28')} por hora). O descanso semanal é decidido à parte.</p>`;
 }
-/* ---------- Ajustes ---------- */
+/* ---------- Pendências e ajustes (V320: as exceções ficam numa área só; o endereço continua #/jornada/ajustes) ---------- */
+/* o que não é de um dia só: aparece junto, com o caminho para resolver */
+function outrasPendencias(m){
+ const ps=pessoas(),H=hoje(),o=[],ab=[].concat(...doMes(m).map(f=>itensDesconto(f,m))).filter(i=>(i.st==='A decidir'||i.st==='Rever')&&!i.semFixo);
+ if(ab.length)o.push(['Atraso, saída ou falta a decidir',pl(ab.length,'desconto calculado','descontos calculados')+' em '+fMes(m)+' esperando a decisão do DP. Nada é descontado sem aprovação.','#/'+ROTA+'/descontos','Abrir Descontos']);
+ const semR=ps.filter(f=>!temRostoAgora(f.id));
+ if(semR.length)o.push(['Sem cadastro facial',pl(semR.length,'pessoa','pessoas')+' no controle ainda sem rosto cadastrado: '+nomesCurtos(semR)+'. Enquanto isso, dia sem marcação vira pendência para conferir, nunca falta automática.',pode('pontoGestao')?'#/pontoGestao/funcionarios':'','Abrir os cadastros']);
+ const semH=DATA.funcionarios.filter(f=>f.situacao!=='Desligado'&&controla(f)&&!horarioDe(f,H));
+ if(semH.length)o.push(['Horário não configurado',pl(semH.length,'pessoa','pessoas')+' no controle sem horário cadastrado: '+nomesCurtos(semH)+'. Sem horário, a jornada não é calculada. O horário só é cadastrado pelo administrador.','#/'+ROTA+'/horarios','Abrir Horários']);
+ const div=ps.filter(f=>{const h=horarioDe(f,H);return h&&f.entrada&&f.saida&&(f.entrada!==h.e||f.saida!==h.s)});
+ if(div.length)o.push(['Divergência de jornada',pl(div.length,'pessoa','pessoas')+' com horário na ficha diferente do horário do controle: '+nomesCurtos(div)+'. Vale o do controle até o administrador cadastrar um horário próprio.','#/'+ROTA+'/horarios','Abrir Horários']);
+ let pg=[];try{if(window.JB_PONTO&&JB_PONTO.pendentes)pg=JB_PONTO.pendentes().filter(x=>String(x.data).startsWith(m))}catch(e){console.warn('jornada: pendentes do ponto',e)}
+ const dup=pg.filter(x=>x.rep),man=pg.filter(x=>!x.rep),hg=pode('pontoGestao')?'#/pontoGestao/historico':'';
+ if(dup.length)o.push(['Duplicidade',pl(dup.length,'marcação repetida por outro aparelho, guardada','marcações repetidas por outro aparelho, guardadas')+' sem valer na conta até o DP conferir ('+fMes(m)+').',hg,'Abrir a Gestão do ponto']);
+ if(man.length)o.push(['Registro sem reconhecimento',pl(man.length,'marcação feita','marcações feitas')+' sem reconhecimento facial, ou com o relógio do aparelho diferente, a conferir ('+fMes(m)+').',hg,'Abrir a Gestão do ponto']);
+ if(!o.length)return'';
+ return `<div class="grupo-t">Outras pendências do ponto (${o.length})</div><div class="painel"><ul class="jn-outras">${o.map(([t,d,h,b])=>`<li><div><b>${esc(t)}</b><span>${esc(d)}</span></div>${h?`<a class="btn min" href="${h}">${esc(b)}</a>`:''}</li>`).join('')}</ul></div>`;
+}
+const detalheAjuste=r=>[r.tipo==='tipo'&&r.troca?Object.keys(r.troca).map(k=>(r.horas&&r.horas[k]?r.horas[k]+': ':'')+'de '+NT[k]+' para '+NT[r.troca[k]]).join('; '):r.min?curto(+r.min):r.marcas?K4.filter(k=>r.marcas[k]).map(k=>NT[k]+' '+r.marcas[k]).join(', '):r.tipo==='falta'?'Dia inteiro, como falta':ABONA.includes(r.tipo)?'Dia inteiro':'',
+ r.dataComp?'Compensado com o dia '+fData(r.dataComp)+' ('+(r.acordo||'')+')':'',r.motivo,r.cancelado?'Cancelado por '+nomeUsuario(r.canceladoPor)+(r.canceladoEm?' em '+fDataHora(r.canceladoEm):'')+': '+(r.canceladoMotivo||''):''].filter(Boolean).join(' · ');
 function abaAjustes(){
- const m=mesU(),fs=new Set(filtra(doMes(m)).map(f=>f.id)),l=DATA[CA].filter(r=>fs.has(r.funcionarioId)&&r.data<=fimMes(m)&&(r.fim||r.data)>=m+'-01').sort((a,b)=>a.data<b.data?1:-1);
- const pend=[];for(const f of doMes(m)){if(!fs.has(f.id))continue;for(const d of diasDe(m+'-01',fimMes(m)>hoje()?hoje():fimMes(m))){const x=dia(f,d);if(x.pend.length)pend.push(x)}}
- return `${nota()}<div class="painel"><div class="filtros pg-filtros"><input type="month" data-u="mes" value="${m}" aria-label="Mês">${selSetor()}${busca()}<span style="flex:1"></span>${edita()?`<button type="button" class="btn pri" data-a="ajuste">${ic('mais')}Novo ajuste</button>`:''}</div></div>
- <div class="grupo-t">Pendências a conferir (${pend.length})</div><div class="painel">${tab(['Funcionário','Data','Marcações','O que falta conferir',''],pend.map(x=>[pessoaH(x.f),fData(x.data),esc(K4.map(k=>x.m[k]||'—').join(' · ')),esc(x.pend.join('; ')),edita()&&!fechDe(x.data.slice(0,7))?`<button type="button" class="btn min" data-a="ajuste" data-id="${esc(x.f.id)}" data-d="${x.data}">Tratar</button>`:'']),null,'Nenhuma pendência neste mês.')}</div>
- <div class="grupo-t">Ajustes e justificativas do mês (${l.filter(r=>!r.cancelado).length})</div><div class="painel">${tab(['Funcionário','Período','Tipo','Detalhe','Responsável',''],l.map(r=>[esc(nomeF(r.funcionarioId)),fData(r.data)+(r.fim&&r.fim!==r.data?' a '+fData(r.fim):''),tag(TIPOS[r.tipo],r.cancelado?'':'in')+(r.cancelado?' '+tag('Cancelado','pe'):''),
-  esc([r.min?curto(+r.min):r.marcas?K4.filter(k=>r.marcas[k]).map(k=>NK[k]+' '+r.marcas[k]).join(', '):ABONA.includes(r.tipo)?'Dia inteiro':'',r.dataComp?'Compensado com o dia '+fData(r.dataComp)+' ('+(r.acordo||'')+')':'',r.motivo,r.cancelado?'Cancelado: '+(r.canceladoMotivo||''):''].filter(Boolean).join(' · ')),
+ const m=mesU(),lista=filtra(doMes(m)),fs=new Set(lista.map(f=>f.id)),l=DATA[CA].filter(r=>fs.has(r.funcionarioId)&&r.data<=fimMes(m)&&(r.fim||r.data)>=m+'-01').sort((a,b)=>a.data<b.data?1:-1);
+ const todas=pendenciasMes(m,lista),cont=c=>todas.filter(p=>p.c===c).length,cat=CATS[U.cat]&&cont(U.cat)?U.cat:'',pend=linhasPend(todas.filter(p=>!cat||p.c===cat)),fc=fechDe(m),ed=edita()&&!fc;
+ const chips=[['','Todas',todas.length],...Object.keys(CATS).map(c=>[c,CATS[c],cont(c)]).filter(x=>x[2])];
+ const lotes=ed?Object.keys(LOTE).filter(c=>(!cat||c===cat)&&cont(c)).map(c=>`<button type="button" class="btn" data-a="lote" data-id="${c}">${esc(LOTE[c][1])} (${cont(c)})</button>`).join(''):'';
+ return `${nota()}<div class="painel"><div class="filtros pg-filtros"><input type="month" data-u="mes" value="${m}" aria-label="Mês">${selSetor()}${busca()}</div></div>
+ ${fc?`<div class="jn-nota" style="margin-top:12px"><b>Mês fechado</b> em ${fDataHora(fc.em)} por ${esc(nomeUsuario(fc.por))}. Para tratar uma pendência, reabra o mês na aba Fechamento.</div>`:''}
+ <div class="grupo-t">Pendências a conferir (${todas.length})</div>
+ ${todas.length?`<div class="jn-chips" role="group" aria-label="Tipo de pendência">${chips.map(([c,n,q])=>`<button type="button" class="jn-chip ${c===cat?'on':''}" data-a="cat" data-id="${c}" aria-pressed="${c===cat}">${esc(n)}<b>${q}</b></button>`).join('')}</div>`:''}
+ ${lotes?`<div class="jn-lotes${cat?'':' todas'}">${lotes}</div>`:''}
+ <div class="painel">${tab(['Funcionário','Data','Marcações','O que conferir',''],pend.map(p=>[pessoaH(p.f),dataPend(p),p.c==='rosto'?'<span style="color:var(--suave)">sem marcação</span>':esc(K4.map(k=>p.x.m[k]||'—').join(' · ')),tag(CATS[p.c],'at')+`<div class="jn-obs">${esc(p.t)}</div>`,botaoPend(p,ed)]),null,'Nenhuma pendência neste mês.','',{attr:pend.map(p=>ed?'class="clic" '+acaoPend(p):'')})}</div>
+ ${outrasPendencias(m)}
+ <div class="grupo-t">Ajustes e justificativas do mês (${l.filter(r=>!r.cancelado).length})</div><div class="painel">${tab(['Funcionário','Período','Tipo','Detalhe','Responsável',''],l.map(r=>[esc(nomeF(r.funcionarioId)),fData(r.data)+(r.fim&&r.fim!==r.data?' a '+fData(r.fim):''),tag(TIPOS[r.tipo]||r.tipo,r.cancelado?'':'in')+(r.cancelado?' '+tag('Cancelado','pe'):''),
+  esc(detalheAjuste(r)),
   esc(nomeUsuario(r.criadoPor))+`<div class="jn-obs">${fDataHora(r.criadoEm)}</div>`,edita()&&!r.cancelado&&!fechDe(r.data.slice(0,7))?`<button type="button" class="btn min" data-a="cancelaAj" data-id="${esc(r.id)}">Cancelar</button>`:'']),null,'Nenhum ajuste neste mês.')}</div>
- <p class="ajuda" style="margin-top:10px">Férias e afastamentos lançados nas telas próprias do DP já valem aqui, sem lançar de novo. Um ajuste nunca é apagado: ao cancelar, fica guardado quem cancelou e por quê.</p>`;
+ <p class="ajuda" style="margin-top:10px">Férias e afastamentos lançados nas telas próprias do DP já valem aqui, sem lançar de novo. Um ajuste nunca é apagado: ao cancelar, fica guardado quem cancelou e por quê. A marcação original do ponto nunca muda.</p>`;
+}
+/* conferência em lote: mostra os itens, deixa desmarcar, pede o motivo e só grava depois do toque em Registrar */
+function modalLote(c,fid){
+ if(!edita()||!LOTE[c])return;const m=mesU();if(fechDe(m)){toast('O mês está fechado. Reabra antes de conferir.','erro');return}
+ const its=pendenciasMes(m,fid?doMes(m).filter(f=>f.id===fid):filtra(doMes(m))).filter(p=>p.c===c);if(!its.length){toast('Nenhuma pendência deste tipo neste filtro.');return}
+ const [tipo,tit0,exp0]=LOTE[c],uma=!!fid&&c==='rosto',titulo=uma?'Confirmar a presença de '+String(its[0].f.nome).split(' ')[0]:tit0,v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
+ const expl=uma?'Deixe marcados os dias em que a pessoa trabalhou e ficou sem marcação porque ainda não tinha rosto cadastrado. Cada dia fica como presença confirmada pelo DP, sem falta e sem desconto. Desmarque os dias em que ela faltou de verdade e trate à parte.':exp0;
+ const marc=p=>esc(p.x.n?K4.map(k=>p.x.m[k]||'—').join(' · '):'sem marcação')+(p.x.exced?' · '+curto(p.x.exced)+' a mais':'');
+ v.innerHTML=`<div class="modal jn-mod" role="dialog" aria-modal="true" aria-labelledby="jlT"><h3 id="jlT">${esc(titulo)}</h3><p class="jn-dica">${esc(expl)}</p>
+  <div class="jn-lista" role="group" aria-label="Pendências deste tipo">${its.map((p,i)=>`<label class="jn-li"><input type="checkbox" data-i="${i}" checked><span>${uma?`<b>${SEMANA[dt(p.data).getDay()]}, ${fData(p.data)}</b><small>${marc(p)}</small>`:`<b>${esc(p.f.nome)}</b><small>${fData(p.data)} · ${SEMANA[dt(p.data).getDay()]} · ${marc(p)}</small>`}</span></label>`).join('')}</div>
+  <div class="jn-lsel"><button type="button" class="btn min" data-r="todos">Marcar todos</button><button type="button" class="btn min" data-r="nenhum">Desmarcar todos</button><span class="jn-obs" id="jlN"></span></div>
+  <div class="campos"><div class="cmp w2"><label for="jlO">Motivo (vale para todos os marcados)</label><textarea id="jlO" rows="2" maxlength="300"></textarea></div></div>
+  <p class="ajuda" id="jlE" role="alert" style="color:var(--pe,#b42318)"></p>
+  <div class="acoes"><button type="button" class="btn" data-r="0">Cancelar</button><button type="button" class="btn pri" data-r="1" id="jlOk"></button></div></div>`;
+ const q=x=>v.querySelector(x),cx=()=>[...v.querySelectorAll('.jn-li input')],sel=()=>cx().filter(x=>x.checked).map(x=>its[+x.dataset.i]);
+ /* só mexe no botão quando a contagem muda, e só quando muda uma caixa de marcar: trocar o texto do botão no meio do toque
+    (o campo do motivo avisa a mudança bem na hora do toque em Registrar) fazia o primeiro toque se perder */
+ const poe=(e,t)=>{if(e.textContent!==t)e.textContent=t},conta=()=>{const n=sel().length;poe(q('#jlN'),n+' de '+its.length+(its.length===1?' marcado':' marcados'));poe(q('#jlOk'),'Registrar '+n+' ajuste'+(n===1?'':'s'));if(q('#jlOk').disabled!==!n)q('#jlOk').disabled=!n};
+ v.addEventListener('change',e=>{if(e.target&&e.target.matches&&e.target.matches('.jn-li input'))conta()});conta();let gravando=false;
+ v.addEventListener('click',async e=>{if(gravando)return;const b=e.target.closest('[data-r]');if(e.target===v||(b&&b.dataset.r==='0')){v.remove();return}if(!b)return;
+  if(b.dataset.r==='todos'||b.dataset.r==='nenhum'){cx().forEach(x=>{x.checked=b.dataset.r==='todos'});conta();return}
+  const l=sel(),mot=q('#jlO').value.trim();if(!l.length)return;if(mot.length<3){q('#jlE').textContent='Escreva o motivo.';q('#jlO').focus();return}
+  gravando=true;v.querySelectorAll('button,input,textarea').forEach(x=>{x.disabled=true});let n=0;
+  for(const p of l){q('#jlOk').textContent='Registrando '+(n+1)+' de '+l.length+'…';const er=await salvarAjuste({funcionarioId:p.f.id,tipo,data:p.data,motivo:mot});
+   if(er){gravando=false;q('#jlE').textContent=(n?n+' registrado(s). ':'')+'Parou em '+p.f.nome+', '+fData(p.data)+': '+er;q('[data-r="0"]').disabled=false;q('[data-r="0"]').textContent='Fechar';renderTela();return}n++}
+  v.remove();toast(n+' pendência'+(n===1?' conferida':'s conferidas')+'.','ok');renderTela()});
+ document.body.appendChild(v);
+}
+/* corrigir o tipo de uma marcação num passo só. A original fica como foi feita; a correção é um registro à parte (quem, quando e
+   por quê). Uma correção nova no mesmo dia substitui a anterior, que continua guardada como cancelada. */
+async function corrigirTipo(fid,d,troca,motivo){
+ if(!edita())return'Seu perfil não registra ajustes.';const f=F(fid);if(!f)return'Escolha o funcionário.';if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return'Informe a data.';
+ const x=dia(f,d),horas={},tr={};for(const k of K4){if(!x.bruta||!x.bruta[k])continue;horas[k]=x.bruta[k];if(troca&&troca[k]&&troca[k]!==k)tr[k]=troca[k]}
+ const ant=DATA[CA].filter(a=>!a.cancelado&&a.tipo==='tipo'&&a.funcionarioId===fid&&a.data===d),chave=o=>JSON.stringify(Object.entries(o||{}).sort());
+ if(chave(tr)===chave(x.corr))return'Nenhum tipo foi mudado.';
+ const r={funcionarioId:fid,tipo:'tipo',data:d,troca:tr,horas,motivo:String(motivo||'').trim()},novo=Object.keys(tr).length>0;
+ if(novo){const er=erroAjuste(r);if(er)return er}
+ else{if(r.motivo.length<3)return'Escreva o motivo.';if(fechDe(d.slice(0,7)))return'O mês de '+fMes(d.slice(0,7))+' está fechado. Reabra antes de ajustar.'}
+ try{
+  if(novo){const n={id:novoId(),...r,criadoEm:new Date().toISOString(),criadoPor:APP.uid||'local'};await gravar(CA,n,null);await registrarLog(ROTA,n.id,'criou',null,{pessoa:nomeF(fid),tipo:TIPOS.tipo,data:d})}
+  for(const a of ant){const er=await cancelarAjuste(a.id,(novo?'Substituída por uma correção nova: ':'Correção desfeita: ')+r.motivo);if(er)return er}
+  return'';
+ }catch(e){return msgErro(e)}
+}
+function modalTipo(fid,d){
+ if(!edita())return;const f=F(fid),x=f&&d?dia(f,d):null,com=x?K4.filter(k=>x.bruta&&x.bruta[k]):[];
+ if(!f||!com.length){toast('Neste dia não há marcação para corrigir.');return}
+ if(fechDe(d.slice(0,7))){toast('O mês de '+fMes(d.slice(0,7))+' está fechado. Reabra antes de ajustar.','erro');return}
+ const atual=k=>(x.corr&&x.corr[k])||k,v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
+ v.innerHTML=`<div class="modal jn-mod" role="dialog" aria-modal="true" aria-labelledby="jtT"><h3 id="jtT">Corrigir o tipo da marcação</h3>
+  <p style="font-size:14px;line-height:1.5;margin:6px 0 10px"><b>${esc(f.nome)}</b><br>${SEMANA[dt(d).getDay()]}, ${fData(d)}</p>
+  <div class="jn-tipos">${com.map(k=>`<div class="jn-tp"><div><b>${esc(x.bruta[k])}</b><small>marcada como ${esc(NT[k].toLowerCase())}</small></div><label class="jn-obs" for="jt_${k}">vale como</label><select id="jt_${k}" data-k="${k}">${K4.map(o=>`<option value="${o}" ${o===atual(k)?'selected':''}>${esc(NT[o])}</option>`).join('')}</select></div>`).join('')}</div>
+  <div class="campos"><div class="cmp w2"><label for="jtO">Motivo</label><textarea id="jtO" rows="2" maxlength="300" placeholder="Ex.: marcou saída para o almoço na volta"></textarea></div></div>
+  <p class="jn-dica">A marcação original não muda: continua guardada como foi feita. A correção fica registrada com o seu nome, a data, a hora e o motivo, e pode ser desfeita.</p>
+  <p class="ajuda" id="jtE" role="alert" style="color:var(--pe,#b42318)"></p>
+  <div class="acoes"><button type="button" class="btn" data-r="0">Cancelar</button><button type="button" class="btn pri" data-r="1">Salvar a correção</button></div></div>`;
+ v.addEventListener('click',async e=>{const b=e.target.closest('[data-r]');if(e.target===v||(b&&b.dataset.r==='0')){v.remove();return}if(!b)return;
+  const tr={};v.querySelectorAll('select[data-k]').forEach(o=>{tr[o.dataset.k]=o.value});
+  b.disabled=true;const er=await corrigirTipo(fid,d,tr,v.querySelector('#jtO').value);if(er){b.disabled=false;v.querySelector('#jtE').textContent=er;return}v.remove();toast('Tipo da marcação corrigido.','ok');renderTela()});
+ document.body.appendChild(v);
 }
 function modalAjuste(fid,d){
  if(!edita())return;const l=pessoas(),v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
- const f0=F(fid),x0=f0&&d?dia(f0,d):null,t0=x0&&x0.incompleto?'esquecimento':x0&&(x0.excedConf||x0.folga)?'conferido':x0&&x0.falta?'atestado':'atraso';
+ const f0=F(fid),x0=f0&&d?dia(f0,d):null,t0=x0&&x0.semRosto?'presenca':x0&&x0.incompleto?'esquecimento':x0&&(x0.excedConf||x0.folga)?'conferido':x0&&x0.falta?'atestado':'atraso';
+ const DICA={presenca:'O dia fica como presença confirmada pelo DP, sem falta e sem desconto. Nenhuma marcação é criada.',falta:'O dia passa a contar como falta sem justificativa. O desconto continua dependendo da sua aprovação na aba Descontos.',conferido:'Registra que o tempo a mais, ou a marcação em dia sem jornada, foi conferido. Não vira hora extra.',esquecimento:'Informe só o horário que faltou. As marcações que já existem não mudam.'};
  v.innerHTML=`<div class="modal jn-mod" role="dialog" aria-modal="true"><h3>Ajuste ou justificativa</h3><div class="campos">
   <div class="cmp w2"><label for="jaF">Funcionário</label><select id="jaF">${l.map(f=>`<option value="${esc(f.id)}" ${f.id===fid?'selected':''}>${esc(f.nome)}</option>`).join('')}</select></div>
-  <div class="cmp w2"><label for="jaT">Tipo</label><select id="jaT">${Object.entries(TIPOS).map(([k,n])=>`<option value="${k}" ${k===t0?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+  <div class="cmp w2"><label for="jaT">Tipo</label><select id="jaT">${TIPOS_AJ.map(k=>`<option value="${k}" ${k===t0?'selected':''}>${esc(TIPOS[k])}</option>`).join('')}</select><p class="jn-dica" id="jaDica"></p><button type="button" class="jn-link" id="jaTipo" data-r="tipo">A pessoa marcou o tipo errado? Corrigir o tipo da marcação</button></div>
   <div class="cmp"><label for="jaD">Data</label><input type="date" id="jaD" value="${d||hoje()}"></div>
   <div class="cmp" data-so="per"><label for="jaA">Até (se for mais de um dia)</label><input type="date" id="jaA"></div>
   <div class="cmp w2" data-so="min"><label for="jaM">Minutos abonados (deixe vazio para o dia inteiro)</label><input type="number" id="jaM" min="1" max="504" inputmode="numeric"></div>
-  ${K4.map(k=>`<div class="cmp" data-so="marca"><label for="ja_${k}">${NK[k]}</label><input type="time" id="ja_${k}"></div>`).join('')}
+  ${K4.map(k=>`<div class="cmp" data-so="marca"><label for="ja_${k}">${NT[k]}</label><input type="time" id="ja_${k}"></div>`).join('')}
   <div class="cmp" data-so="comp"><label for="jaC">Dia em que trabalhou a mais</label><input type="date" id="jaC"></div>
   <div class="cmp" data-so="comp"><label for="jaCM">Minutos a compensar</label><input type="number" id="jaCM" min="1" max="504" inputmode="numeric"></div>
   <div class="cmp w2" data-so="comp"><label for="jaAc">Acordo que autoriza</label><select id="jaAc"><option value="">Escolha</option><option>Acordo individual escrito (mesmo mês)</option><option>Acordo ou convenção coletiva</option></select></div>
@@ -50012,9 +50272,11 @@ function modalAjuste(fid,d){
   <p class="ajuda" id="jaErr" role="alert" style="color:var(--pe,#b42318)"></p>
   <div class="acoes"><button type="button" class="btn" data-r="0">Cancelar</button><button type="button" class="btn pri" data-r="1">Salvar</button></div></div>`;
  const q=s=>v.querySelector(s),mostra=()=>{const t=q('#jaT').value,o={per:ABONA.includes(t)&&t!=='atraso',min:['atestado','justificada','atraso','externo'].includes(t),marca:t==='esquecimento',comp:t==='compensacao'};v.querySelectorAll('[data-so]').forEach(e=>{e.style.display=o[e.dataset.so]?'':'none'});
-  const f=F(q('#jaF').value),x=f&&q('#jaD').value?dia(f,q('#jaD').value):null;K4.forEach(k=>{const i=q('#ja_'+k),tem=x&&x.m[k];i.disabled=!!tem;i.value=tem?x.m[k]:i.disabled?'':i.value})};
+  const f=F(q('#jaF').value),x=f&&q('#jaD').value?dia(f,q('#jaD').value):null;K4.forEach(k=>{const i=q('#ja_'+k),tem=x&&x.m[k];i.disabled=!!tem;i.value=tem?x.m[k]:i.disabled?'':i.value});
+  q('#jaD').closest('.cmp').classList.toggle('w2',!o.per);q('#jaDica').textContent=DICA[t]||'';q('#jaTipo').style.display=x&&x.bruta&&K4.some(k=>x.bruta[k])&&!fechDe(q('#jaD').value.slice(0,7))?'':'none'};
  ['#jaT','#jaF','#jaD'].forEach(s=>q(s).addEventListener('change',mostra));mostra();
  v.addEventListener('click',async e=>{const b=e.target.closest('[data-r]');if(e.target===v||(b&&b.dataset.r==='0')){v.remove();return}if(!b)return;
+  if(b.dataset.r==='tipo'){const pf=q('#jaF').value,pd=q('#jaD').value;v.remove();modalTipo(pf,pd);return}
   const r={funcionarioId:q('#jaF').value,tipo:q('#jaT').value,data:q('#jaD').value,motivo:q('#jaO').value.trim()},t=r.tipo;
   if(ABONA.includes(t)&&t!=='atraso'&&q('#jaA').value)r.fim=q('#jaA').value;
   if(['atestado','justificada','atraso','externo'].includes(t)&&q('#jaM').value)r.min=+q('#jaM').value;
@@ -50031,7 +50293,21 @@ function erroAjuste(r){
  if(r.fim&&r.min)return'Minutos valem para um dia só. Tire a data final ou os minutos.';
  if(!r.motivo||r.motivo.length<3)return'Escreva o motivo.';
  if(r.min!=null&&!(r.min>0&&r.min<=504))return'Os minutos precisam estar entre 1 e 504.';
- if(DATA[CA].some(a=>!a.cancelado&&a.funcionarioId===r.funcionarioId&&a.tipo===r.tipo&&a.data===r.data&&(a.fim||a.data)===fim&&r.tipo!=='esquecimento'))return'Já existe um ajuste igual para este dia.';
+ if(DATA[CA].some(a=>!a.cancelado&&a.funcionarioId===r.funcionarioId&&a.tipo===r.tipo&&a.data===r.data&&(a.fim||a.data)===fim&&r.tipo!=='esquecimento'&&r.tipo!=='tipo'))return'Já existe um ajuste igual para este dia.';
+ /* V320 · correção do tipo: só sobre marcação que existe, sem repetir tipo e sem deixar os horários fora de ordem */
+ if(r.tipo==='tipo'){const o=dia(f,r.data).bruta||{},tr=r.troca||{},de=Object.keys(tr);
+  if(fim!==r.data)return'A correção de tipo vale para um dia só.';if(!de.length)return'Nenhum tipo foi mudado.';
+  if(de.some(k=>!K4.includes(k)||!K4.includes(tr[k])||!o[k]))return'Essa marcação não existe mais neste dia.';
+  const com=K4.filter(k=>o[k]),dest=com.map(k=>tr[k]||k);if(new Set(dest).size!==dest.length)return'Duas marcações ficaram com o mesmo tipo. Cada tipo só aparece uma vez no dia.';
+  const nv={};com.forEach((k,i)=>{nv[dest[i]]=o[k]});const t=K4.map(k=>nv[k]).filter(Boolean).map(min1);if(t.some((v,i)=>i&&v<t[i-1]))return'Com esses tipos, os horários ficam fora de ordem. A entrada vem antes da saída para o almoço, e assim por diante.';
+  return''}
+ /* V320 · presença confirmada e falta confirmada: só em dia de trabalho que ficou sem nenhuma marcação */
+ if(r.tipo==='presenca'||r.tipo==='falta'){
+  if(fim>hoje())return'A data é futura.';if(r.tipo==='falta'&&fim!==r.data)return'A falta é confirmada um dia de cada vez.';
+  const ds=diasDe(r.data,fim).map(d=>dia(f,d)),com=ds.find(x=>x.n);
+  if(com)return'No dia '+fData(com.data)+' já existe marcação. '+(r.tipo==='presenca'?'Para completar o que faltou, use "Esquecimento de marcação".':'Dia com marcação não é falta do dia inteiro.');
+  if(!ds.some(x=>x.prev))return'Não há dia de trabalho neste período.';
+  if(r.tipo==='falta'&&ds[0].abonado)return'Este dia já tem justificativa registrada. Cancele a justificativa antes de confirmar a falta.'}
  if(r.tipo==='esquecimento'){const x=dia(f,r.data),n=Object.keys(r.marcas||{});if(r.data>hoje())return'A data é futura.';if(!n.length)return'Informe o horário que faltou.';if(n.some(k=>x.m[k]))return'Essa marcação já existe e não pode ser trocada.';
   const t=K4.map(k=>r.marcas[k]||x.m[k]).filter(Boolean).map(min1);if(t.some((v,i)=>i&&v<t[i-1]))return'Os horários ficaram fora de ordem.'}
  if(r.tipo==='compensacao'){if(!r.acordo)return'Informe o acordo que autoriza a compensação.';if(!r.dataComp)return'Informe o dia em que trabalhou a mais.';if(!(r.min>0))return'Informe os minutos.';
@@ -50082,7 +50358,10 @@ function conferenciaMes(m){
 }
 async function fecharMes(m){
  if(!edita()||!veValor())return'Seu perfil não fecha o mês.';if(fechDe(m))return'O mês já está fechado.';if(!controlado(m))return'O controle ainda não valia neste mês.';
- const c=conferenciaMes(m);if(!c.acabou)return'O mês ainda não terminou.';if(c.pend)return'Ainda há '+c.pend+' pendência(s) a conferir.';if(c.abertos.length)return'Ainda há '+c.abertos.length+' desconto(s) sem decisão.';
+ const c=conferenciaMes(m);if(!c.acabou)return'O mês ainda não terminou.';
+ /* V320 · a recusa diz qual registro precisa de análise e por quê */
+ if(c.pend){const pd=pendenciasMes(m,c.fs),p0=pd[0];return'Ainda há '+pd.length+' pendência(s) a conferir. A primeira: '+p0.f.nome+', '+fData(p0.data)+' ('+p0.t.charAt(0).toLowerCase()+p0.t.slice(1)+'). A lista completa está na aba Pendências.'}
+ if(c.abertos.length){const i0=c.abertos[0];return'Ainda há '+c.abertos.length+' desconto(s) sem decisão. O primeiro: '+i0.f.nome+', '+fData(i0.data)+' ('+i0.desc+'). Decida na aba Descontos.'}
  const at=DATA[CF].find(x=>x.id===m)||null,n={id:m,competencia:m,situacao:'Fechada',em:new Date().toISOString(),por:APP.uid||'local',
   itens:c.aprov.map(i=>({id:i.id,tipo:i.tipo,funcionarioId:i.f.id,data:i.data,min:i.min,falta:i.falta,valor:+i.dec.valor})),
   resumo:c.fs.map(f=>{const l=linhasEspelho(f,m+'-01',fimMes(m)),t=k=>soma(l,r=>r[k]);return{funcionarioId:f.id,previsto:t('previsto'),trab:t('trab'),bruto:t('bruto'),desc:t('desc'),faltas:t('falta'),exced:t('exced')}}),hist:((at||{}).hist||[]).concat([{acao:'fechou',em:new Date().toISOString(),por:APP.uid||'local'}])};
@@ -50095,12 +50374,26 @@ async function reabrirMes(m,motivo){
 }
 function abaFech(){
  const m=mesU();if(!controlado(m))return `${nota()}<div class="painel"><div class="filtros pg-filtros"><input type="month" data-u="mes" value="${m}" aria-label="Mês"></div><div class="vazio"><b>O controle não valia em ${fMes(m)}</b>A folha deste mês segue a regra antiga.</div></div>`;
- const c=conferenciaMes(m),fc=fechDe(m),ff=folhaFechada(m);
- const et=[['Apuração das marcações',c.marc+' marcações lidas',c.marc>0],['Cálculo da jornada diária',c.fs.length+' funcionários calculados',true],['Apuração da jornada semanal','Semanas de segunda a domingo',true],['Inconsistências',c.inc?c.inc+' dia(s) com marcação faltando':'Nenhuma marcação faltando',!c.inc],
-  ['Conferência do Departamento Pessoal',c.pend?c.pend+' dia(s) a conferir':'Tudo conferido',!c.pend],['Justificativas',DATA[CA].filter(a=>!a.cancelado&&a.data.startsWith(m)).length+' ajuste(s) registrados',!c.pend],['Aprovação dos descontos',c.abertos.length?c.abertos.length+' desconto(s) sem decisão':c.aprov.length+' aprovado(s)',!c.abertos.length],
-  ['Fechamento da jornada',fc?'Fechada em '+fDataHora(fc.em)+' por '+nomeUsuario(fc.por):c.acabou?'Pronta para fechar quando não houver pendência':'O mês ainda não terminou',!!fc],['Folha de pagamento',ff?'Folha fechada: os descontos aprovados entraram':'A folha usa só os descontos aprovados aqui',!!ff]];
+ const c=conferenciaMes(m),fc=fechDe(m),ff=folhaFechada(m),pd=fc?[]:pendenciasMes(m,c.fs),R='#/'+ROTA+'/',trava=pd.length+c.abertos.length;
+ const res=resumoFech(m,c,fc,pd);
+ /* V320 · seis etapas, na ordem do trabalho: cada uma diz o que falta e leva para onde resolver. Nada fecha sozinho. */
+ const et=[['Conferência das marcações',c.marc+' marcação(ões) lida(s) de '+c.fs.length+' funcionário(s). '+(c.inc?c.inc+' dia(s) com marcação faltando':'Nenhum dia com marcação faltando'),c.marc>0&&!c.inc,c.inc?[R+'ajustes','Ver os dias']:null],
+  ['Tratamento das pendências',pd.length?pd.length+' pendência(s) a conferir: '+resumoCats(pd):'Nenhuma pendência em aberto. '+res.ajustes+' ajuste(s) registrado(s) no mês',!pd.length,pd.length?[R+'ajustes','Abrir as pendências']:null],
+  ['Validação das informações',c.abertos.length?c.abertos.length+' desconto(s) calculado(s) ainda sem decisão do DP':'Nenhum desconto sem decisão. '+c.aprov.length+' aprovado(s) para a folha',!c.abertos.length,c.abertos.length?[R+'descontos','Abrir os descontos']:null],
+  ['Geração dos relatórios','Espelho de cada pessoa e resumo para o fechamento da folha, em PDF ou Excel',true,[R+'relatorios','Abrir os relatórios']],
+  ['Aprovação do responsável',fc?'Aprovado por '+nomeUsuario(fc.por)+' em '+fDataHora(fc.em):!c.acabou?'O mês ainda não terminou':trava?'Depende das etapas 2 e 3':'Tudo pronto. O mês só fecha quando o responsável tocar em "Fechar '+fMes(m)+'"',!!fc],
+  ['Fechamento do período',fc?'Fechado. '+(ff?'A folha já foi fechada com os descontos aprovados':'A folha usa só os descontos aprovados aqui'):'Nada é fechado nem vai para a folha sozinho',!!fc]];
+ const lp=linhasPend(pd),linhas=[...lp.map(p=>[pessoaH(p.f),dataPend(p),tag(CATS[p.c],'at'),esc(p.t),botaoPend(p,edita())]),
+  ...c.abertos.map(i=>[pessoaH(i.f),fData(i.data),tag('Desconto sem decisão','at'),esc(i.desc),edita()&&veValor()?`<button type="button" class="btn pri min" data-a="decidir" data-id="${esc(i.id)}">Decidir</button>`:''])];
+ const falta=!fc&&trava?`<div class="grupo-t">O que falta para fechar ${esc(fMes(m))} (${trava})</div><div class="painel">${tab(['Funcionário','Data','O que precisa de análise','Por quê',''],linhas.slice(0,12),null,'')}${linhas.length>12?`<p class="ajuda" style="padding:10px 14px">Mostrando 12 de ${linhas.length} linhas. O restante está nas abas Pendências e Descontos.</p>`:''}</div>`:'';
  return `${nota()}<div class="painel"><div class="filtros pg-filtros"><input type="month" data-u="mes" value="${m}" aria-label="Mês"><span style="flex:1"></span>${edita()?(fc?`<button type="button" class="btn" data-a="reabrir">Reabrir ${fMes(m)}</button>`:`<button type="button" class="btn pri" data-a="fechar" ${c.acabou&&!c.pend&&!c.abertos.length?'':'disabled'}>Fechar ${fMes(m)}</button>`):''}${pode('folha')?'<a class="btn" href="#/folha">Ir para a folha</a>':''}</div>
- <ol class="jn-et">${et.map(([t,s,ok],i)=>`<li class="${ok?'ok':'at'}"><i>${ok?'✓':i+1}</i><div><b>${t}</b><span>${esc(s)}</span></div></li>`).join('')}</ol></div>`;
+ <ol class="jn-et">${et.map(([t,d,ok,lk],i)=>`<li class="${ok?'ok':'at'}"><i>${ok?'✓':i+1}</i><div><b>${t}</b><span>${esc(d)}</span></div>${lk?`<a class="btn min" href="${lk[0]}">${esc(lk[1])}</a>`:''}</li>`).join('')}</ol>
+ <div class="jn-tot"><span>Registros conferidos: <b>${res.registros}</b></span><span>Pendências resolvidas: <b>${res.resolvidas}</b></span><span>Pendências restantes: <b>${res.restantes}</b></span><span>${fc?'Pessoas com desconto aprovado':'Pessoas com pendência'}: <b>${res.pessoas}</b></span></div></div>${falta}`;
+}
+/* o resumo do fechamento: registros conferidos, pendências resolvidas (ajustes e decisões), pendências restantes e pessoas afetadas */
+function resumoFech(m,c,fc,pd){
+ const ajustes=DATA[CA].filter(a=>!a.cancelado&&a.data.startsWith(m)).length,dec=c.its.filter(i=>i.st==='Aprovado'||i.st==='Dispensado').length;
+ return{registros:c.marc,ajustes,resolvidas:ajustes+dec,restantes:pd.length+c.abertos.length,pessoas:fc?new Set((fc.itens||[]).map(i=>i.funcionarioId)).size:new Set([...pd.map(p=>p.f.id),...c.abertos.map(i=>i.f.id)]).size};
 }
 /* ---------- relatórios ---------- */
 const COL_ESP=[{k:'data',l:'Data',t:'data'},{k:'dia',l:'Dia'},{k:'prevH',l:'Horário previsto'},{k:'entrada',l:'Entrada'},{k:'saidaIntervalo',l:'Saída almoço'},{k:'retornoIntervalo',l:'Retorno'},{k:'saida',l:'Saída'},{k:'trab',l:'Trabalhado',t:'hm'},{k:'bruto',l:'Déficit bruto',t:'hm'},{k:'atr',l:'Atraso',t:'hm'},{k:'sai',l:'Saída antecip.',t:'hm'},{k:'desc',l:'Descontável',t:'hm'},{k:'sit',l:'Situação'},{k:'just',l:'Justificativa ou conferência'}];
@@ -50108,10 +50401,10 @@ const CP=[{k:'nome',l:'Funcionário'},{k:'matricula',l:'Matrícula'},{k:'setor',
 const porDia=(fs,ds,cond,cols,linha)=>({cols:[{k:'data',l:'Data',t:'data'},...CP,...cols],rows:[].concat(...ds.map(d=>fs.map(f=>dia(f,d)).filter(x=>(x.vale||x.n)&&cond(x)).map(x=>({data:d,...pf(x.f),...linha(x)}))))});
 const RELS={
  espelho:['Espelho de ponto',(fs,ds)=>({cols:[...(fs.length>1?CP:[]),...COL_ESP,...(veValor()?[{k:'valor',l:'Desconto aprovado',t:'moeda'}]:[])],rows:[].concat(...fs.map(f=>linhasEspelho(f,ds[0],ds[ds.length-1]).map(r=>{const{x,...o}=r;return{...pf(f),...o}})))})],
- frequencia:['Frequência',(fs,ds)=>({cols:[...CP,N('prev','Dias previstos'),N('pres','Dias trabalhados'),N('faltas','Faltas'),N('just','Dias justificados'),{k:'pct',l:'Frequência'}],rows:fs.map(f=>{const u=ds.map(d=>dia(f,d)).filter(x=>x.prev&&!x.futuro&&x.vale),p=u.filter(x=>x.n).length;return{...pf(f),prev:u.length,pres:p,faltas:u.filter(x=>x.falta).length,just:u.filter(x=>x.abonado).length,pct:u.length?fNum(p/u.length*100,1)+'%':'—'}})})],
+ frequencia:['Frequência',(fs,ds)=>({cols:[...CP,N('prev','Dias previstos'),N('pres','Dias trabalhados'),N('faltas','Faltas'),N('just','Dias justificados'),{k:'pct',l:'Frequência'}],rows:fs.map(f=>{const u=ds.map(d=>dia(f,d)).filter(x=>x.prev&&!x.futuro&&x.vale),p=u.filter(x=>x.n||x.presenca).length;return{...pf(f),prev:u.length,pres:p,faltas:u.filter(x=>x.falta).length,just:u.filter(x=>x.abonado&&!x.presenca).length,pct:u.length?fNum(p/u.length*100,1)+'%':'—'}})})],
  atrasos:['Atrasos',(fs,ds)=>porDia(fs,ds,x=>x.prev&&(x.dev.e>5||x.dev.ib>5||x.atr>0),[H('e','Atraso na entrada'),H('ib','Atraso no retorno'),H('atr','Descontável'),{k:'sit',l:'Situação'}],x=>({e:x.dev.e,ib:x.dev.ib,atr:x.atr,sit:x.sit}))],
  saidas:['Saídas antecipadas',(fs,ds)=>porDia(fs,ds,x=>x.prev&&(x.dev.s>5||x.dev.ia>5||x.sai>0)&&!x.falta,[H('ia','Antes do almoço'),H('s','No fim do dia'),H('sai','Descontável'),{k:'sit',l:'Situação'}],x=>({ia:x.dev.ia,s:x.dev.s,sai:x.sai,sit:x.sit}))],
- faltas:['Faltas',(fs,ds)=>porDia(fs,ds,x=>x.falta||x.abonado,[{k:'sit',l:'Situação'},{k:'just',l:'Justificativa'}],x=>({sit:x.sit,just:x.ajs.map(a=>TIPOS[a.tipo]+': '+a.motivo).join('; ')}))],
+ faltas:['Faltas',(fs,ds)=>porDia(fs,ds,x=>x.falta||x.abonado&&!x.presenca,[{k:'sit',l:'Situação'},{k:'just',l:'Justificativa'}],x=>({sit:x.sit,just:x.ajs.map(a=>TIPOS[a.tipo]+': '+a.motivo).join('; ')}))],
  descontos:['Descontos',(fs,ds)=>{const ms=[...new Set(ds.map(d=>d.slice(0,7)))];return{cols:[{k:'data',l:'Data',t:'data'},...CP,{k:'desc',l:'Motivo'},H('min','Tempo'),{k:'valor',l:'Calculado',t:'moeda'},{k:'ap',l:'Aprovado',t:'moeda'},{k:'st',l:'Situação'},{k:'por',l:'Decidido por'}],rows:!veValor()?[]:[].concat(...fs.map(f=>[].concat(...ms.map(m=>itensDesconto(f,m)))).map(l=>l.filter(i=>i.data>=ds[0]&&i.data<=ds[ds.length-1]).map(i=>({data:i.data,...pf(i.f),desc:i.desc,min:i.min,valor:i.valor,ap:i.st==='Aprovado'?+i.dec.valor:'',st:i.st,por:i.dec?nomeUsuario(i.dec.por):''}))))}}],
  diaria:['Cumprimento das 8h24 diárias',(fs,ds)=>porDia(fs,ds,x=>x.prev&&!x.futuro,[H('prev','Previsto'),H('trab','Trabalhado'),H('bruto','Déficit bruto'),{k:'ok',l:'Cumpriu'}],x=>({prev:x.prev,trab:x.trab,bruto:x.andamento?0:x.bruto,ok:x.andamento?'Em andamento':x.cumpriu?(x.tolerado?'Sim (tolerância)':'Sim'):x.abonado?'Justificado':x.incompleto?'A conferir':'Não'}))],
  semanal:['Cumprimento das 42 horas semanais',(fs,ds)=>{const ss=[...new Set(ds.map(segDe))];return{cols:[{k:'sem',l:'Semana de',t:'data'},...CP,H('prev','Previsto'),H('trab','Trabalhado'),H('bruto','Déficit bruto'),H('desc','Descontável'),N('faltas','Faltas'),{k:'pct',l:'Cumprimento'}],rows:[].concat(...ss.map(g=>fs.map(f=>semana(f,g)).filter(s=>s.valeAlgum||s.trab).map(s=>({sem:g,...pf(s.f),prev:s.previstoTotal,trab:s.trabUteis,bruto:s.bruto,desc:s.desc,faltas:s.faltas,pct:fNum(s.pct,1)+'%'}))))}}],
@@ -50147,20 +50440,20 @@ function abaCfg(){
  return `<div class="painel"><div class="filtros"><b>Horário de trabalho</b></div>${ed?`<div class="filtros pg-filtros">${[['e','Entrada',g.e],['ia','Saída para o almoço',g.ia],['ib','Retorno do almoço',g.ib],['s','Saída',g.s]].map(([k,l,v])=>`<label class="jn-obs">${l}<br><input type="time" id="jh_${k}" value="${v}"></label>`).join('')}<label class="jn-obs">Vale a partir de<br><input type="date" id="jh_desde" value="${hoje()}"></label>
   <label class="jn-obs">Para quem<br><select id="jh_q"><option value="">Todos</option>${setores().map(s=>`<option value="s:${esc(s)}">Setor ${esc(s)}</option>`).join('')}${ts.map(f=>`<option value="f:${esc(f.id)}">${esc(f.nome)}</option>`).join('')}</select></label><button type="button" class="btn pri" data-a="salvaHor">Salvar horário</button></div><p class="ajuda" id="jhErr" role="alert" style="padding:0 14px;color:var(--pe,#b42318)"></p>`:''}
  ${tab(['Vale desde','Para quem','Horário','Por dia',''],(c.horarios||[]).slice().sort((a,b)=>a.desde<b.desde?1:-1).map(h=>[fData(h.desde),esc(h.func?nomeF(h.func):h.setor?'Setor '+h.setor:'Todos'),h.e+' às '+h.ia+' e '+h.ib+' às '+h.s,hm((min1(h.ia)-min1(h.e))+(min1(h.s)-min1(h.ib))),ed&&(h.func||h.setor)&&h.desde>hoje()?`<button type="button" class="btn min" data-a="tiraHor" data-id="${esc(h.id)}">Tirar</button>`:'']),null,'Nenhum horário cadastrado.')}</div>
- <div class="grupo-t">Início do controle</div><div class="painel"><div class="filtros pg-filtros"><input type="date" id="jcIni" value="${c.inicio||''}" ${ed?'':'disabled'} aria-label="Início do controle">${ed?'<button type="button" class="btn" data-a="salvaIni">Salvar data</button>':''}<span class="jn-obs">A partir desta data, dia de trabalho sem marcação vira falta a conferir.</span></div></div>
+ <div class="grupo-t">Início do controle</div><div class="painel"><div class="filtros pg-filtros"><input type="date" id="jcIni" value="${c.inicio||''}" ${ed?'':'disabled'} aria-label="Início do controle">${ed?'<button type="button" class="btn" data-a="salvaIni">Salvar data</button>':''}<span class="jn-obs">A partir desta data, dia de trabalho sem marcação vira falta a conferir. Para quem ainda não tem rosto cadastrado, vira pendência.</span></div></div>
  <div class="grupo-t">Quem não segue esta jornada</div><div class="painel"><div class="filtros pg-filtros">${ed?`<select id="jcIs" aria-label="Funcionário">${ts.filter(f=>!(c.isentos||[]).includes(f.id)).map(f=>`<option value="${esc(f.id)}">${esc(f.nome)}${f.setor?' · '+esc(f.setor):''}</option>`).join('')}</select><button type="button" class="btn" data-a="isenta">Tirar do controle</button>`:''}<span class="jn-obs">Para quem tem outra escala (vigia, 12x36, trabalho externo). Prestadores já ficam de fora.</span></div>
  ${tab(['Funcionário',''],DATA.funcionarios.filter(f=>(c.isentos||[]).includes(f.id)).map(f=>[pessoaH(f),ed?`<button type="button" class="btn min" data-a="volta" data-id="${esc(f.id)}">Voltar para o controle</button>`:'']),null,'Todos seguem a jornada de segunda a sexta.')}</div>
  <div class="grupo-t">Feriados</div><div class="painel">${ed?'<div class="filtros pg-filtros"><input type="date" id="jfD" aria-label="Data do feriado"><input type="text" id="jfN" placeholder="Nome (ex.: aniversário da cidade)" aria-label="Nome do feriado"><button type="button" class="btn" data-a="addFer">Incluir feriado</button></div>':''}${tab(['Data','Feriado',''],fer.map(([d,n,meu])=>[fData(d)+' · '+SEMANA[dt(d).getDay()],esc(n),meu&&ed?`<button type="button" class="btn min" data-a="tiraFer" data-id="${d}">Tirar</button>`:'']),null,'')}</div>
- <div class="grupo-t">Regras usadas na conta</div><div class="painel"><ul class="jn-regras"><li>Jornada de 8h24 por dia (504 min) e 42 h por semana (2.520 min), de segunda a sexta. O almoço não conta.</li><li>Tolerância: até 5 min por marcação e 10 min no dia (CLT, art. 58, § 1º). Passou disso, conta todo o tempo que faltou.</li><li>Valor da hora: salário ÷ 210 (Decreto 13.173/2026). Falta: salário ÷ 30.</li><li>Descanso semanal: só em semana com falta sem justificativa, uma vez por semana, com aprovação à parte.</li><li>Dia com marcação faltando não gera desconto: vira pendência.</li><li>Tempo a mais não vira hora extra aqui: fica guardado e vai para a conferência do DP.</li><li>Em 16/12/2027 a lei baixa para 40 h: será preciso cadastrar o horário novo.</li></ul></div>`;
+ <div class="grupo-t">Regras usadas na conta</div><div class="painel"><ul class="jn-regras"><li>Jornada de 8h24 por dia (504 min) e 42 h por semana (2.520 min), de segunda a sexta. O almoço não conta.</li><li>Tolerância: até 5 min por marcação e 10 min no dia (CLT, art. 58, § 1º). Passou disso, conta todo o tempo que faltou.</li><li>Valor da hora: salário ÷ 210 (Decreto 13.173/2026). Falta: salário ÷ 30.</li><li>Descanso semanal: só em semana com falta sem justificativa, uma vez por semana, com aprovação à parte.</li><li>Dia com marcação faltando não gera desconto: vira pendência.</li><li>Dia sem marcação de quem ainda não tinha rosto cadastrado não vira falta: vira pendência para o DP conferir.</li><li>Corrigir o tipo de uma marcação não muda a marcação original: a correção fica registrada à parte, com responsável e motivo.</li><li>Tempo a mais não vira hora extra aqui: fica guardado e vai para a conferência do DP.</li><li>Em 16/12/2027 a lei baixa para 40 h: será preciso cadastrar o horário novo.</li></ul></div>`;
 }
 /* ---------- a tela ---------- */
-const ABAS=[['painel','Painel','grafico',abaPainel],['semana','Semana','calendario',abaSemana],['espelho','Espelho','doc',abaEspelho],['ajustes','Ajustes','editar',abaAjustes],['descontos','Descontos','folha',abaDescontos],['fechamento','Fechamento','escudo',abaFech],['relatorios','Relatórios','grafico',abaRel],['horarios','Horários','relogio',abaCfg]];
+const ABAS=[['painel','Painel','grafico',abaPainel],['semana','Semana','calendario',abaSemana],['espelho','Espelho','doc',abaEspelho],['ajustes','Pendências','editar',abaAjustes],['descontos','Descontos','folha',abaDescontos],['fechamento','Fechamento','escudo',abaFech],['relatorios','Relatórios','grafico',abaRel],['horarios','Horários','relogio',abaCfg]];
 function tela(el0){
  if(!APP.carregado){el0.innerHTML='<div class="carrega">Carregando…</div>';return}
  const r=lerRota(),ab=ABAS.find(a=>a[0]===r.id)||ABAS[0],at=document.activeElement,foco=at&&el0.contains(at)&&at.id?{id:at.id,p:at.selectionStart}:null;
  let corpo;try{corpo=ab[3]()}catch(e){console.error('jornada',e);corpo='<div class="vazio"><b>Não foi possível montar esta tela</b>Recarregue a página. Se continuar, avise o administrador.</div>'}
  el0.innerHTML=`<div class="cab"><div><h1>Controle de jornada</h1><p>8h24 por dia, 42 horas por semana, de segunda a sexta: atrasos, faltas, justificativas e descontos.</p></div><div class="acoes">${edita()?`<button type="button" class="btn pri" data-a="ajuste">${ic('mais')}Novo ajuste</button>`:''}${pode('pontoGestao')?`<a class="btn" href="#/pontoGestao">${ic('relogio')}Gestão do ponto</a>`:''}</div></div>
- <nav class="pg-abas" aria-label="Áreas do controle de jornada">${ABAS.map(([k,l,i])=>`<a href="#/${ROTA}/${k}" class="${k===ab[0]?'on':''}" ${k===ab[0]?'aria-current="page"':''}>${ic(i)}${l}</a>`).join('')}</nav><div id="jnCorpo" data-aba="${ab[0]}">${corpo}</div>`;
+ <nav class="pg-abas" data-jn="1" aria-label="Áreas do controle de jornada">${ABAS.map(([k,l,i])=>`<a href="#/${ROTA}/${k}" class="${k===ab[0]?'on':''}" ${k===ab[0]?'aria-current="page"':''}>${ic(i)}${l}</a>`).join('')}</nav><div id="jnCorpo" data-aba="${ab[0]}">${corpo}</div>`;
  const on=el0.querySelector('.pg-abas a.on');if(on&&on.parentNode.scrollWidth>on.parentNode.clientWidth)on.parentNode.scrollLeft=on.offsetLeft-on.parentNode.offsetLeft-20;
  if(foco){const n=document.getElementById(foco.id);if(n){n.focus();try{if(foco.p!=null)n.setSelectionRange(foco.p,foco.p)}catch(e){}}}
  if(!el0.dataset.jn){el0.dataset.jn='1';
@@ -50177,12 +50470,16 @@ async function acao(a,id,d,b){
  if(a==='espSem'){U.de=segDe(hoje());U.ate=addDias(U.de,6);U.mes=U.de.slice(0,7);renderTela();return}
  if(a==='limpaPer'){U.de=U.ate='';renderTela();return}
  if(a==='ajuste'){modalAjuste(id||U.func,d||'');return}
+ if(a==='cat'){U.cat=id||'';renderTela();return}
+ if(a==='lote'){modalLote(id,d||'');return}
+ if(a==='tipo'){modalTipo(id,d);return}
  if(a==='cancelaAj'){if(await confirmar('Cancelar este ajuste?','Ele deixa de valer na conta, mas continua guardado no histórico com o seu nome.',{ok:'Cancelar ajuste',perigo:true}))await fazer(cancelarAjuste(id,'cancelado na tela'),'Ajuste cancelado.');return}
  if(a==='decidir'){modalDecidir(id);return}
  if(a==='expEsp'||a==='expRel'){const f=F(U.func);let r;if(a==='expEsp'){const[x,y]=periodoE();r={cols:[...COL_ESP,...(veValor()?[{k:'valor',l:'Desconto aprovado',t:'moeda'}]:[])],rows:linhasEspelho(f,x,y).map(l=>{const{x:_,...o}=l;return o}),titulo:'Espelho de ponto · '+f.nome+' · '+fData(x)+' a '+fData(y)}}else r=relatorio(U.rel);
   if(!r.rows.length){toast('Nada a exportar neste período.');return}
   const t=k=>soma(r.rows,l=>l[k]);exportar(id,r.titulo,r.cols,r.rows,r.titulo,a==='expEsp'?{extras:[{tipo:'quadro',titulo:'Resumo do período',itens:[['Matrícula',f.matricula||'—'],['Cargo e setor',[f.cargo,f.setor].filter(Boolean).join(' · ')||'—'],['Jornada contratual','8h24 por dia, 42 h por semana'],['Previsto',hm(t('previsto'))],['Trabalhado',hm(t('trab'))],['Déficit bruto',hm(t('bruto'))],['Atrasos',hm(t('atr'))],['Saídas antecipadas',hm(t('sai'))],['Faltas sem justificativa',String(t('falta'))],['Saldo negativo (descontável)',hm(t('desc'))],['Além da jornada, para conferência',hm(t('exced'))]]}]}:{});return}
- if(a==='fechar'){const m=mesU();if(await confirmar('Fechar a jornada de '+fMes(m)+'?','Os descontos aprovados ficam travados e vão para a folha. Para mudar depois, será preciso reabrir.',{ok:'Fechar o mês'}))await fazer(fecharMes(m),'Mês fechado.');return}
+ if(a==='fechar'){const m=mesU(),c=conferenciaMes(m),r=resumoFech(m,c,null,pendenciasMes(m,c.fs));
+  if(await confirmar('Fechar a jornada de '+fMes(m)+'?',r.registros+' marcação(ões) conferida(s), '+r.resolvidas+' pendência(s) resolvida(s), '+r.restantes+' restante(s), '+c.aprov.length+' desconto(s) aprovado(s) de '+new Set(c.aprov.map(i=>i.f.id)).size+' pessoa(s). Os descontos aprovados ficam travados e vão para a folha. Para mudar depois, será preciso reabrir.',{ok:'Fechar o mês'}))await fazer(fecharMes(m),'Mês fechado.');return}
  if(a==='reabrir'){const m=mesU();if(await confirmar('Reabrir a jornada de '+fMes(m)+'?','Os descontos voltam a poder mudar. Fica registrado quem reabriu.',{ok:'Reabrir',perigo:true}))await fazer(reabrirMes(m,''),'Mês reaberto.');return}
  const c=clone(cfg()||PADRAO());
  if(a==='salvaHor'){const q=v('#jh_q'),h={id:novoId(),e:v('#jh_e'),ia:v('#jh_ia'),ib:v('#jh_ib'),s:v('#jh_s'),desde:v('#jh_desde'),func:q.startsWith('f:')?q.slice(2):'',setor:q.startsWith('s:')?q.slice(2):''},er=erroHorario(h);if(er){document.querySelector('#jhErr').textContent=er;return}
@@ -50200,9 +50497,9 @@ TELAS_V[ROTA]=tela;
 try{if(window.JB_PONTO&&JB_PONTO.porNoMenu)JB_PONTO.porNoMenu(ROTA,'Controle de jornada','pontoGestao','relogio','jornada 8h24 42 horas semana atraso falta desconto abono atestado justificativa espelho compensacao dsr almoco fechamento frequencia','8h24 por dia e 42 h por semana: painel, semana, espelho, ajustes, descontos e fechamento para a folha.')}catch(e){console.warn('jornada: menu',e)}
 /* a jornada prevista para as outras telas (sugestão da próxima marcação, espelho antigo): undefined = segue a regra de sempre */
 function esperado(f,iso){
- if(!ativo()||!f||!controla(f)||!horarioDe(f,iso))return undefined;const P=previsto(f,iso);return P.min?{e:P.e,s:P.s,i:P.ib-P.ia,min:P.min}:null;
+ if(!ativo()||!f||!controla(f)||!horarioDe(f,iso))return undefined;const P=previsto(f,iso);return P.min?{e:P.e,s:P.s,i:P.ib-P.ia,min:P.min,ia:P.ia,ib:P.ib}:null;
 }
-window.JB_JORNADA={ativo,inicio,controlado,previsto,dia,semana,itensDesconto,folha,fechado:m=>!!fechDe(m),conferenciaMes,salvarAjuste,cancelarAjuste,decidir,fecharMes,reabrirMes,salvarCfg:salvarCfgJ,erroHorario,feriado:feriadoJ,esperado,relatorio:(id,o)=>{Object.assign(U,o||{});return relatorio(id)},relatorios:Object.keys(RELS),TIPOS};
+window.JB_JORNADA={ativo,inicio,controlado,previsto,dia,semana,itensDesconto,folha,fechado:m=>!!fechDe(m),conferenciaMes,salvarAjuste,cancelarAjuste,corrigirTipo,pendencias:m=>pendenciasMes(m,doMes(m)).map(p=>({funcionarioId:p.f.id,data:p.data,c:p.c,t:p.t})),temRosto,decidir,fecharMes,reabrirMes,salvarCfg:salvarCfgJ,erroHorario,feriado:feriadoJ,esperado,relatorio:(id,o)=>{Object.assign(U,o||{});return relatorio(id)},relatorios:Object.keys(RELS),TIPOS};
 })();
 </script>
 
