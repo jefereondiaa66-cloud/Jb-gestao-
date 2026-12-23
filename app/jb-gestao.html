@@ -48197,20 +48197,27 @@ async function pose(fonte){const t0=performance.now(),o=await olhar(fonte,'pose'
    pessoa virou para a ESQUERDA dela (na imagem da câmera, sem espelho, o nariz vai para a direita); negativo, para a
    direita. Numa fotografia (papel ou tela de celular) todos os pontos estão no mesmo plano: girar a foto diante da
    câmera quase não muda a medida. É isso que faz do movimento da cabeça uma prova de que há uma pessoa ali.
-   "queixo" é a altura dos olhos ao queixo, também em distâncias entre os olhos: quando a cabeça gira, os olhos se
-   aproximam na imagem e essa altura não muda, então o número cresce na proporção do giro (ver giroReal). */
+   "alt" e "queixo" são duas alturas do rosto, também em distâncias entre os olhos: dos olhos até o meio entre a base do
+   nariz e o lábio de cima, e dos olhos até o queixo. Quando a cabeça gira, os olhos se aproximam na imagem e essas
+   alturas não mudam, então os dois números crescem na proporção do giro (ver giroReal e encolhe). */
 function giro(pts){
  if(!pts||pts.length<136)return null;
  const md=(a,b)=>{let x=0,y=0;for(let i=a;i<=b;i++){x+=pts[i*2];y+=pts[i*2+1]}const n=b-a+1;return{x:x/n,y:y/n}};
  const E=md(36,41),D=md(42,47),dx=D.x-E.x,dy=D.y-E.y,d=Math.hypot(dx,dy);if(!(d>4))return null;
- const ux=dx/d,uy=dy/d,mx=(E.x+D.x)/2,my=(E.y+D.y)/2,nx=pts[60]-mx,ny=pts[61]-my,lado=(nx*ux+ny*uy)/d,queixo=((pts[17]-my)*ux-(pts[16]-mx)*uy)/d;
- return Number.isFinite(lado)&&queixo>.2?{lado,queixo,desce:(ny*ux-nx*uy)/d,rolo:Math.atan2(uy,ux)*180/Math.PI,olhos:d}:null;
+ const ux=dx/d,uy=dy/d,mx=(E.x+D.x)/2,my=(E.y+D.y)/2,nx=pts[60]-mx,ny=pts[61]-my,lado=(nx*ux+ny*uy)/d,ax=(pts[66]+pts[102])/2-mx,ay=(pts[67]+pts[103])/2-my,alt=(ay*ux-ax*uy)/d,qx=((pts[17]-my)*ux-(pts[16]-mx)*uy)/d;
+ return Number.isFinite(lado)&&alt>.2?{lado,alt,queixo:qx>alt?qx:0,desce:(ny*ux-nx*uy)/d,rolo:Math.atan2(uy,ux)*180/Math.PI,olhos:d}:null;
 }
 /* O giro é de uma cabeça de verdade? Numa cabeça, virar o bastante para o nariz andar "d" encolhe pouco a distância
    entre os olhos (o nariz é saliente: basta girar uns 10 a 20 graus). Numa fotografia girada diante da câmera, o nariz
    quase não anda e, para a medida chegar perto do limite, a foto precisa ficar tão de lado que os olhos se aproximam
    muito. enc = quanto a distância entre os olhos encolheu desde a posição de frente (1 = nada). */
 const giroReal=(d,enc)=>enc>=Math.cos(Math.atan(Math.abs(d)/.28))-.07;
+/* V300 · quanto a distância entre os olhos encolheu desde a posição de frente. Duas réguas: a altura até o nariz/lábio
+   (firme com a boca aberta, mas sobe com o sorriso) e a altura até o queixo (firme com o sorriso, mas desce com a boca
+   aberta). Vale a que mexeu menos: numa pessoa, pelo menos uma das duas fica firme enquanto ela vira a cabeça falando
+   ou sorrindo; numa fotografia girada, as duas encolhem juntas. Medido em filmagem de pessoa real (docs/cadastro-facial-v300.md):
+   só o queixo dava folga zero em alguns quadros e só o nariz/lábio recusava até 24% dos giros de quem sorria na captura de frente. */
+const encolhe=(c,g)=>c.q0?Math.max(c.q0/g.alt,c.j0&&g.queixo?c.j0/g.queixo:0):1;
 /* pausa entre uma olhada e outra, para a imagem da câmera não engasgar (no operário a conta já roda fora da tela) */
 const folga=(t0,min)=>{const g=performance.now()-t0;return Math.round(MODO==='operario'?Math.min(800,Math.max(min,g)):Math.min(1200,Math.max(min,g*2)))};
 let AC=null;
@@ -48815,7 +48822,11 @@ function pintarSeta(c,lado,nivel){const s=lado||'',n=String(lado?nivel||0:0);if(
 const ladoNaTela=(c,k)=>(k==='esq')===c.v.classList.contains('pz-frente')?'e':'d';   // espelhada (câmera da frente): a esquerda da pessoa é a esquerda da tela
 function seloCad(c){const s=c.v.querySelector('#pzcSelo');if(!s)return;s.hidden=false;s.classList.remove('pzc-pop');void s.offsetWidth;s.classList.add('pzc-pop');clearTimeout(c.ts);c.ts=setTimeout(()=>{s.hidden=true},750)}
 function instr(c,t,ajuda){const a=c.v.querySelector('#pzInstr'),b=c.v.querySelector('#pzAjuda');if(a&&a.textContent!==t)a.textContent=t;if(b&&b.textContent!==(ajuda||''))b.textContent=ajuda||''}
-/* orientação curta: aparece na hora; a voz só diz a que ficou na tela por um instante, sem repetir em seguida */
+/* V300 · a orientação curta fica pelo menos 0,9 s na tela. Com a leitura oscilando perto de um limite (câmera ruim, pouca
+   luz), o texto trocava várias vezes por segundo e ninguém conseguia ler. forte=true: resposta a um toque ou a uma
+   captura que não serviu, que aparece na hora. */
+function firmarDica(c,txt,forte){const ag=Date.now();if(txt===c.ajT)return txt;if(!forte&&c.ajT&&ag-c.ajEm<900)return c.ajT;c.ajT=txt;c.ajEm=ag;return txt}
+/* orientação curta: a voz só diz a que ficou na tela por um instante, sem repetir em seguida */
 function dicaCad(c,txt){
  const ag=Date.now();
  if(!txt){c.dica=null;return}
@@ -48827,7 +48838,7 @@ function dicaCad(c,txt){
 }
 /* entra numa etapa: mostra a instrução, zera o prazo e fala (uma vez) */
 function entrarEtapa(c,k){
- c.k=k;c.desde=Date.now();c.min=c.desde+(k==='pos'?350:800);c.bons=0;c.ult=null;c.ruins=0;c.outros=0;c.semRosto=0;c.dica=null;c.cont={n:0,sem:0,escuro:0,plano:0};c.troca=null;
+ c.k=k;c.desde=Date.now();c.min=c.desde+(k==='pos'?350:800);c.bons=0;c.ult=null;c.ruins=0;c.outros=0;c.semRosto=0;c.dica=null;c.ajT='';c.cont={n:0,sem:0,escuro:0,plano:0};c.troca=null;
  faseCad(c,'espera');pintarSeta(c,LADO_T[k]?ladoNaTela(c,k):'',0);pintarEtapas(c);instr(c,TELA_E[k]||'','');
  falar(falaEtapa(c,k),true);
 }
@@ -48851,7 +48862,7 @@ function corpoCad(c){
 /* recomeça da primeira etapa. As capturas desta tentativa são descartadas; o que está gravado no banco não muda */
 function reiniciarCad(c,aviso){
  if(!c.vivo||c.salvando||c.modo==='extra')return;
- clearTimeout(c.tp);calar();c.parado=false;c.ok={};c.cods=[];c.giros=[];c.queixos=[];c.r0=null;c.q0=null;c.tent=0;c.erros=0;c.forcar=false;c.ditas=new Map();c.ultDica=0;c.reinicios=(c.reinicios||0)+1;
+ clearTimeout(c.tp);calar();c.parado=false;c.ok={};c.cods=[];c.giros=[];c.alts=[];c.queixos=[];c.r0=null;c.q0=null;c.j0=0;c.tent=0;c.erros=0;c.forcar=false;c.ditas=new Map();c.ultDica=0;c.reinicios=(c.reinicios||0)+1;
  corpoCad(c);c.pronto=false;c.k='';pintarEtapas(c);faseCad(c,'espera');pintarSeta(c,'',0);
  if(aviso){c.aviso=aviso;c.avisoAte=Date.now()+4000}
  clearTimeout(c.tm);c.tm=setTimeout(()=>passoCad(c),30);
@@ -48900,7 +48911,7 @@ async function abrirCadastro(fid){
    <div class="pzc-barra" id="pzcBarra" role="progressbar" aria-label="Andamento do cadastro facial" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
    <ol class="pz-pontos pzc-etapas" id="pzPontos" aria-label="Etapas do cadastro facial">${ETAPAS.map(([k,t],i)=>`<li data-k="${k}"><b><span>${i+1}</span>${CHECK}</b><em>${t}</em></li>`).join('')}</ol>
    <div id="pzcCorpo"></div></div></div>`;
- const c={v,fid,f,termo,vivo:true,salvando:false,parado:false,pronto:false,tm:null,tp:null,ts:null,k:'',modo:'',ok:{},cods:[],giros:[],queixos:[],r0:null,q0:null,bons:0,ult:null,desde:Date.now(),min:0,ruins:0,outros:0,erros:0,tent:0,semRosto:0,cont:{n:0,sem:0,escuro:0,plano:0},ditas:new Map(),ultDica:0,dica:null,troca:null,aberto:Date.now()};
+ const c={v,fid,f,termo,vivo:true,salvando:false,parado:false,pronto:false,tm:null,tp:null,ts:null,k:'',modo:'',ok:{},cods:[],giros:[],alts:[],queixos:[],r0:null,q0:null,j0:0,bons:0,ult:null,desde:Date.now(),min:0,ruins:0,outros:0,erros:0,tent:0,semRosto:0,cont:{n:0,sem:0,escuro:0,plano:0},ditas:new Map(),ultDica:0,dica:null,troca:null,aberto:Date.now()};
  c.tecla=e=>{if(e.key==='Escape'&&!c.salvando&&!document.querySelector('.pz-dlg')){e.preventDefault();fecharCad()}};
  CAD=c;document.body.appendChild(v);document.body.classList.add('pz-aberto');document.addEventListener('keydown',c.tecla,true);
  corpoCad(c);pintarEtapas(c);pintarVoz(c);manterAcesa();
@@ -48920,14 +48931,14 @@ function poseDaEtapa(c,k,g){
   return Math.abs(d)<=tol?{ok:true,parado:true,cond:q=>Math.abs(q.lado-c.r0)<=tol+.03}:{ok:false,ajuda:k==='extra'?'Olhe de frente para a câmera.':'Volte a olhar diretamente para a câmera.',falta:'Para capturar, olhe de frente para a câmera.'}}
  /* etapas de virar a cabeça: vale o lado pedido e também o outro, se ainda falta (quem confunde os lados não fica preso) */
  const s=d>=GIRO_MIN?'esq':d<=-GIRO_MIN?'dir':'',para=d>0?'esq':'dir',falta='Para capturar, a cabeça precisa estar virada para a '+LADO_T[k]+'.';
- const enc=c.q0?c.q0/g.queixo:1;c.ultEnc=enc;   // quanto a distância entre os olhos encolheu desde a posição de frente
+ const enc=encolhe(c,g);c.ultEnc=enc;   // quanto a distância entre os olhos encolheu desde a posição de frente
  const nivel=Math.max(0,Math.min(3,Math.floor(Math.abs(d)/GIRO_MIN*3))),seta=ladoNaTela(c,c.ok[para]?k:Math.abs(d)>.04?para:k);
- if(!s)return{ok:false,seta,nivel:c.ok[para]?0:nivel,falta,ajuda:Math.abs(d)>.045&&!c.ok[para]?'Vire mais um pouco.':Date.now()-c.desde>5000?'Vire a cabeça devagar para a '+LADO_T[k]+', sem virar o corpo.':''};
+ if(!s)return{ok:false,seta,nivel:c.ok[para]?0:nivel,falta,ajuda:Math.abs(d)>.045&&!c.ok[para]?'Vire mais um pouco.':Date.now()-c.desde>5000?'Vire a cabeça devagar para a '+LADO_T[k]+', sem virar o corpo.':c.v.classList.contains('pz-frente')?'':'É a '+LADO_T[k]+' de quem está diante da câmera. Na tela, o rosto vai para o lado da seta.'};
  if(c.ok[s])return{ok:false,seta:ladoNaTela(c,k),nivel:0,falta,ajuda:'Esse lado já foi. Agora vire para a '+LADO_T[k]+'.'};
  if(Math.abs(d)>GIRO_MAX)return{ok:false,seta,nivel:3,falta:'Para capturar, vire um pouco menos.',ajuda:'Virou demais. Volte um pouco.'};
  /* fotografia girada diante da câmera: os olhos se aproximam demais para tão pouco giro. Não vale como movimento da cabeça */
  if(!giroReal(d,enc))return{ok:false,seta,nivel:2,plano:true,falta:'Para capturar, a pessoa precisa virar a cabeça (não o aparelho nem uma fotografia).',ajuda:'Vire só a cabeça, devagar, com o rosto inteiro na imagem.'};
- return{ok:true,alvo:s,seta,nivel:3,cond:q=>{const x=q.lado-c.r0;return (s==='esq'?x:-x)>=GIRO_MIN-.025&&Math.abs(x)<=GIRO_MAX+.05&&giroReal(x,c.q0?c.q0/q.queixo:1)}};
+ return{ok:true,alvo:s,seta,nivel:3,cond:q=>{const x=q.lado-c.r0;return (s==='esq'?x:-x)>=GIRO_MIN-.025&&Math.abs(x)<=GIRO_MAX+.05&&giroReal(x,encolhe(c,q))}};
 }
 async function passoCad(c){
  if(!c.vivo||c.salvando||c.parado)return;
@@ -48961,7 +48972,7 @@ async function passoCad(c){
   if(c.troca){if(ag>=c.troca.min&&(!falando()||ag>=c.troca.max)){const t=c.troca;c.troca=null;t.fn()}return}
   const g=p&&p.pts?giro(p.pts):null;
   if(p){c.ultNota=p.nota;c.ultTam=p.tam}if(g)c.ultGiro=g.lado;
-  let ajuda='',fase='vendo',bom=false;
+  let ajuda='',fase='vendo',bom=false,forte=false;
   const noEscuro=(!p||!p.meio)&&escuro(vid);
   c.cont.n++;
   if(!p||!p.meio){c.bons=0;c.ult=null;c.cont.sem++;if(noEscuro)c.cont.escuro++;c.semRosto=c.semRosto||ag;if(!p)fase='espera';
@@ -48977,7 +48988,10 @@ async function passoCad(c){
   pintarSeta(c,LADO_T[k]?(E.seta||ladoNaTela(c,k)):'',bom?E.nivel||0:0);
   let pronto=false;
   if(bom){
-   const x=p.cx.x+p.cx.w/2,y=p.cx.y+p.cx.h/2,quieto=!!c.ult&&ag-c.ult.t<1600&&Math.abs(g.lado-c.ult.lado)<=GIRO_PARADO&&Math.abs(x-c.ult.x)<=.04&&Math.abs(y-c.ult.y)<=.04;
+   /* V300 · parado = quase a mesma posição de uma olhada para a outra. Aparelho lento olha poucas vezes por segundo e,
+      nesse intervalo maior, até quem está parado balança mais: a folga cresce com o intervalo (até 2,2 vezes). Com a folga
+      fixa, a filmagem de pessoa real em aparelho lento ficava em "Fique parado por um instante" até o prazo acabar. */
+   const x=p.cx.x+p.cx.w/2,y=p.cx.y+p.cx.h/2,dt=c.ult?ag-c.ult.t:0,fol=Math.min(2.2,Math.max(1,dt/350)),quieto=!!c.ult&&dt<1600&&Math.abs(g.lado-c.ult.lado)<=GIRO_PARADO*fol&&Math.abs(x-c.ult.x)<=.04*fol&&Math.abs(y-c.ult.y)<=.04*fol;
    if(!E.ok){c.bons=0;ajuda=E.ajuda||'';if(E.plano)c.cont.plano++}
    else if(E.parado&&c.ult&&!quieto){c.bons=1;ajuda='Fique parado por um instante.'}
    else{c.bons++;if(c.bons===1)c.naPose=ag;fase='achou';
@@ -48989,6 +49003,7 @@ async function passoCad(c){
   if(c.semRosto&&k!=='pos'&&ag-c.semRosto>PRAZO.semRosto){falhaCad(c,noEscuro?'escuro':'sem_rosto');return}
   /* a captura sai sozinha com a pose certa, ou na hora ao tocar em "Capturar agora" (que não dispensa a pose da etapa) */
   const apertou=c.forcar;c.forcar=false;let tirar=pronto;
+  if(apertou)forte=true;
   if(apertou&&!tirar){
    if(!(p&&p.tam>=.12&&g)){som(false);ajuda='Não achei o rosto. Aponte a câmera para o rosto, de perto e em lugar claro, e toque de novo.'}
    else if(!E.ok){som(false);ajuda=E.falta||E.ajuda||''}
@@ -48998,17 +49013,17 @@ async function passoCad(c){
    faseCad(c,'analisando');
    let f=null;try{f=await ver(vid)}catch(e){console.warn('ponto facial: cadastro',e)}
    if(!c.vivo||c.salvando||c.parado)return;
-   const gf=f&&f.pts?giro(f.pts):null;fase='vendo';
+   const gf=f&&f.pts?giro(f.pts):null;fase='vendo';forte=true;
    if(!f||!f.desc||f.nota<.6){c.bons=0;c.ruins++;ajuda='A imagem não ficou boa. Fique parado, em lugar claro.';if(apertou)som(false)}
    else if(c.cods.length&&dist(f.desc,c.cods[0])>MESMA){c.bons=0;c.outros++;ajuda='O rosto mudou. Só '+primeiro(c.f)+' diante da câmera.';if(apertou)som(false)}
    else if(!gf||(E.cond&&!E.cond(gf))){c.bons=0;ajuda=LADO_T[k]?'Fique um instante com a cabeça virada.':'Fique parado por um instante.'}
    else{
-    c.cods.push(Float32Array.from(f.desc));c.giros.push(gf.lado);c.queixos.push(gf.queixo);
-    if(k==='olhar'){c.r0=gf.lado;c.q0=gf.queixo}else if(k==='centro'){c.r0=(c.giros[0]+gf.lado)/2;c.q0=(c.queixos[0]+gf.queixo)/2}   // a posição de frente desta pessoa, nesta câmera
+    c.cods.push(Float32Array.from(f.desc));c.giros.push(gf.lado);c.alts.push(gf.alt);c.queixos.push(gf.queixo);
+    if(k==='olhar'){c.r0=gf.lado;c.q0=gf.alt;c.j0=gf.queixo}else if(k==='centro'){c.r0=(c.giros[0]+gf.lado)/2;c.q0=(c.alts[0]+gf.alt)/2;c.j0=c.queixos[0]&&gf.queixo?(c.queixos[0]+gf.queixo)/2:(c.queixos[0]||gf.queixo||0)}   // a posição de frente desta pessoa, nesta câmera
     concluirEtapa(c,E.alvo||k);return}
    if(c.outros>=3){falhaCad(c,'outra_pessoa');return}
    if(c.ruins>=6){falhaCad(c,'imagem');return}}
-  if(c.aviso&&Date.now()<c.avisoAte)ajuda=c.aviso;else dicaCad(c,ajuda);
+  if(c.aviso&&Date.now()<c.avisoAte)ajuda=c.aviso;else{ajuda=firmarDica(c,ajuda,forte);dicaCad(c,ajuda)}
   faseCad(c,fase);instr(c,TELA_E[k]||'',ajuda);
  }catch(e){console.warn('ponto facial: cadastro',e);prox=1500;if(c.vivo&&!c.parado&&!c.salvando&&++c.erros>=4)falhaCad(c,'tecnico',{erro:String((e&&e.message)||e).slice(0,160)})}
  finally{c.rodando=false;if(c.vivo&&!c.salvando&&!c.parado){clearTimeout(c.tm);c.tm=setTimeout(()=>passoCad(c),c.denovo?0:prox);c.denovo=false}}

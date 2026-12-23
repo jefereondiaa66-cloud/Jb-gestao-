@@ -77,7 +77,7 @@ let quadros, MOV;
     await faceapi.tf.ready();
     await Promise.all([faceapi.nets.ssdMobilenetv1.loadFromUri(m), faceapi.nets.tinyFaceDetector.loadFromUri(m), faceapi.nets.faceLandmark68Net.loadFromUri(m)]);
     const porFoto = {};
-    for (const arq of ['sample6.jpg', 'sample3.jpg']) {
+    for (const arq of ['sample6.jpg', 'sample3.jpg', 'sample5.jpg']) {
       const im = new Image(); im.src = base + '/_fa/demo/' + arq; await im.decode(); porFoto[arq] = [];
       const ds = (await faceapi.detectAllFaces(im, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.6 }))).sort((a, b) => a.box.x - b.box.x);
       for (const d of ds) {
@@ -88,16 +88,16 @@ let quadros, MOV;
         porFoto[arq].push(c);
       }
     }
-    /* a Ana é o primeiro rosto da foto 6 que o simulador consegue virar para os dois lados */
-    const pessoa = (0, eval)('(' + qp + ')'), seis = porFoto['sample6.jpg']; let mov = null, ana = -1;
-    for (let i = 0; i < seis.length && !mov; i++) { mov = await pessoa(seis[i], fns); if (mov) ana = i; }
-    if (!mov) return null;
-    const lista = [seis[ana], ...porFoto['sample3.jpg'], ...seis.filter((_, i) => i !== ana)].map((c) => c.toDataURL('image/jpeg', 0.92));
+    /* a Ana é o primeiro rosto (das fotos 6 e 5) que o simulador consegue virar para os dois lados */
+    const pessoa = (0, eval)('(' + qp + ')'), seis = porFoto['sample6.jpg'], cands = [...seis, ...porFoto['sample5.jpg']], motivos = []; let mov = null, ana = null;
+    for (let i = 0; i < cands.length && !mov; i++) { const r = await pessoa(cands[i], fns); if (r && !r.erro) { mov = r; ana = cands[i]; } else motivos.push('rosto ' + (i + 1) + ': ' + (r ? r.erro : 'sem resposta')); }
+    if (!mov) return { erro: motivos };
+    const lista = [ana, ...porFoto['sample3.jpg'], ...seis.filter((c) => c !== ana)].map((c) => c.toDataURL('image/jpeg', 0.92));
     const MOV = { frente: lista.length, esq: lista.length + 1, dir: lista.length + 2, giros: mov.giros };
     return { quadros: [...lista, mov.frente, mov.esq, mov.dir], MOV };
   }, { base, fns: { girarRosto: girarRosto.toString(), girarFoto: girarFoto.toString(), soCabeca: soCabeca.toString(), medirGiro: medirGiro.toString() }, qp: quadrosDaPessoa.toString() });
   await b0.close();
-  if (!r0) { console.log('não consegui montar os quadros da cabeça virando a partir das fotos de exemplo'); process.exit(1); }
+  if (!r0 || r0.erro) { console.log('não consegui montar os quadros da cabeça virando a partir das fotos de exemplo'); for (const m of (r0 && r0.erro) || []) console.log('   ' + String(m).slice(0, 900)); process.exit(1); }
   ({ quadros, MOV } = r0);
   if (MOV.frente < 3) { console.log('não achei 3 rostos nas fotos de exemplo'); process.exit(1); }
 }

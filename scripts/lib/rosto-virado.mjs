@@ -100,29 +100,56 @@ export function medirGiro(pts) {
 }
 
 // Monta, dentro de uma página que já tem a face-api carregada (detector pequeno e pontos do rosto), os quadros de uma
-// pessoa para o roteiro do cadastro: de frente, virando para a esquerda DELA e para a direita DELA, em vários graus.
-// A escolha é por medida (a mesma do programa), não por ângulo: a foto de exemplo nem sempre está bem de frente.
+// pessoa para o roteiro do cadastro: de frente, virando para a esquerda DELA e para a direita DELA.
+// A escolha é por medida (a mesma do programa), não por ângulo: a foto de exemplo nem sempre está bem de frente, e a
+// medida muda um pouco de um computador para outro. Por isso cada quadro é PROCURADO: o simulador gira a cabeça até a
+// medida chegar no alvo, com folga dos dois lados dos limites do programa (V300; antes a escolha era numa grade de 5 em
+// 5 graus, com faixas justas, e na verificação automática do GitHub nenhuma foto servia).
+// Alvos (giro medido a partir da posição de frente): virar = 0,20 (o programa aceita de 0,11 a 0,34); virar pouco = 0,078
+// (o programa pede mais entre 0,045 e 0,11); virar demais = 0,46 (o programa pede menos acima de 0,34).
 // Devolve { frente, esq, esqPouco, dir, dirPouco, demais, foto: [...], giros: {...} } com cada quadro em JPEG (data URL),
-// ou null se a foto não serve (rosto que o detector não acompanha de um lado ao outro).
+// ou { erro: 'motivo' } se a foto não serve (rosto que o detector não acompanha de um lado ao outro).
 export async function quadrosDaPessoa(base, fns) {
   const girar = (0, eval)('(' + fns.girarRosto + ')'), foto = (0, eval)('(' + fns.girarFoto + ')'), cabeca = (0, eval)('(' + fns.soCabeca + ')'), medir = (0, eval)('(' + fns.medirGiro + ')');
   const fa = window.faceapi, op = (n) => new fa.TinyFaceDetectorOptions({ inputSize: n, scoreThreshold: 0.5 });
   const olhar = async (c, n) => { const r = (await fa.detectAllFaces(c, op(n)).withFaceLandmarks()).sort((p, q) => q.detection.box.area - p.detection.box.area)[0]; return r ? { nota: r.detection.score, giro: medir(r.landmarks.positions.map((p) => [p.x, p.y])) } : null; };
   const d0 = (await fa.detectAllFaces(base, op(416)).withFaceLandmarks()).sort((p, q) => q.detection.box.area - p.detection.box.area)[0];
-  if (!d0) return null;
-  const pts = d0.landmarks.positions.map((p) => [p.x, p.y]), limpo = cabeca(base, pts), tab = [];
-  for (let g = -55; g <= 55; g += 5) { const c = girar(limpo, pts, g), a = await olhar(c, 224), b = await olhar(c, 320); tab.push({ g, c, a, b, ok: !!(a && b && a.nota >= 0.62 && b.nota >= 0.7 && Math.abs(a.giro - b.giro) <= 0.05) }); }
-  const bons = tab.filter((t) => t.ok); if (bons.length < 6) return null;
-  const fr = bons.slice().sort((p, q) => Math.abs(p.a.giro) - Math.abs(q.a.giro))[0]; if (Math.abs(fr.a.giro) > 0.04) return null;
-  // o lado certo, dentro da faixa (nas duas olhadas do programa: a leve, de 224, e a da captura, de 320), o mais perto do alvo
-  const perto = (alvo, de, ate) => { const s = Math.sign(alvo), l = bons.filter((t) => { const x = (t.a.giro - fr.a.giro) * s, y = (t.b.giro - fr.a.giro) * s; return x >= de && x <= ate && y >= de - 0.02 && y <= ate + 0.02; })
-    .sort((p, q) => Math.abs((p.a.giro - fr.a.giro) - alvo) - Math.abs((q.a.giro - fr.a.giro) - alvo)); return l[0] || null; };
-  const esq = perto(0.2, 0.14, 0.28), dir = perto(-0.2, 0.14, 0.28), esqPouco = perto(0.06, 0.03, 0.085), dirPouco = perto(-0.06, 0.03, 0.085);
-  if (!esq || !dir || !esqPouco || !dirPouco) return null;
-  const demais = tab.filter((t) => t.a && t.a.giro - fr.a.giro > 0.42).sort((p, q) => p.a.giro - q.a.giro)[0] || null;
+  if (!d0) return { erro: 'o detector não achou o rosto na foto' };
+  const pts = d0.landmarks.positions.map((p) => [p.x, p.y]), limpo = cabeca(base, pts), memo = new Map();
+  /* um ângulo do simulador: o quadro e as duas olhadas do programa (a leve, de 224, e a da captura, de 320) */
+  const em = async (g) => { g = Math.max(-62, Math.min(62, Math.round(g * 2) / 2)); if (!memo.has(g)) { const c = girar(limpo, pts, g); memo.set(g, { g, c, a: await olhar(c, 224), b: await olhar(c, 320) }); } return memo.get(g); };
+  const vistos = () => [...memo.values()].filter((t) => t.a).sort((p, q) => p.g - q.g);
+  const resumo = () => [...memo.values()].sort((p, q) => p.g - q.g).map((t) => t.g + '°:' + (t.a ? t.a.giro.toFixed(2) + '/' + t.a.nota.toFixed(2) : '—') + ' ' + (t.b ? t.b.giro.toFixed(2) + '/' + t.b.nota.toFixed(2) : '—')).join(' | ');
+  for (const g of [-40, -30, -20, -10, 0, 10, 20, 30, 40]) await em(g);
+  if (vistos().length < 5) return { erro: 'o detector perde o rosto quando a cabeça vira (viu em ' + vistos().length + ' de 9 ângulos): ' + resumo() };
+  /* gira até a medida da olhada leve chegar em "alvo" (a medida cresce com o ângulo); serve() diz se o quadro presta */
+  const buscar = async (alvo, serve) => {
+    for (let i = 0; i < 7; i++) {
+      const v = vistos(), prontos = v.filter(serve).sort((p, q) => Math.abs(p.a.giro - alvo) - Math.abs(q.a.giro - alvo));
+      if (prontos.length && (i >= 5 || Math.abs(prontos[0].a.giro - alvo) <= 0.015)) return prontos[0];
+      let lo = null, hi = null; for (const t of v) { if (t.a.giro <= alvo && (!lo || t.a.giro > lo.a.giro)) lo = t; if (t.a.giro >= alvo && (!hi || t.a.giro < hi.a.giro)) hi = t; }
+      let g = lo && hi && lo !== hi ? lo.g + (hi.g - lo.g) * (alvo - lo.a.giro) / ((hi.a.giro - lo.a.giro) || 1e-6) : lo ? lo.g + 6 : hi ? hi.g - 6 : 0;
+      g = Math.max(-62, Math.min(62, Math.round(g * 2) / 2));
+      if (memo.has(g)) { const viz = [g + 0.5, g - 0.5, g + 1, g - 1, g + 2, g - 2].find((x) => Math.abs(x) <= 62 && !memo.has(x)); if (viz == null) break; g = viz; }
+      await em(g);
+    }
+    return vistos().filter(serve).sort((p, q) => Math.abs(p.a.giro - alvo) - Math.abs(q.a.giro - alvo))[0] || null;
+  };
+  const boa = (t) => !!t.b && t.a.nota >= 0.55 && t.b.nota >= 0.66;   // quadro que o programa consegue capturar (a captura pede nota 0,6)
+  const fr = await buscar(0, (t) => boa(t) && Math.abs(t.a.giro) <= 0.04 && Math.abs(t.b.giro) <= 0.06);
+  if (!fr) return { erro: 'não achei a posição de frente: ' + resumo() };
+  const r0 = fr.b.giro;   // o programa mede o giro a partir da captura de frente (a olhada de 320)
+  const lado = (s, alvo, de, ate, captura) => buscar(r0 + s * alvo, (t) => { const x = (t.a.giro - r0) * s; if (!(x >= de && x <= ate)) return false; if (!captura) return true; const y = (t.b ? t.b.giro - r0 : NaN) * s; return boa(t) && y >= de - 0.02 && y <= ate + 0.02; });
+  const esq = await lado(1, 0.2, 0.15, 0.26, true), dir = await lado(-1, 0.2, 0.15, 0.26, true);
+  const esqPouco = await lado(1, 0.078, 0.058, 0.098, false), dirPouco = await lado(-1, 0.078, 0.058, 0.098, false);
+  const falta = [!esq && 'virada para a esquerda', !dir && 'virada para a direita', !esqPouco && 'pouco virada para a esquerda', !dirPouco && 'pouco virada para a direita'].filter(Boolean);
+  if (falta.length) return { erro: 'não consegui a cabeça ' + falta.join(', ') + ': ' + resumo() };
+  /* virada demais: além do que o programa aceita (0,34). Se o detector já não acompanha tão longe, vale o quadro mais
+     virado que o simulador faz: o programa perde o rosto e também pede para voltar */
+  const demais = (await lado(1, 0.46, 0.37, 0.62, false)) || (await em(esq.g + 30));
   const url = (c) => c.toDataURL('image/jpeg', 0.92), fotos = [];
-  for (const g of [-45, -30, -15, 15, 30, 45]) { const c = foto(fr.c, g), a = await olhar(c, 224); fotos.push({ g, url: url(c), giro: a ? a.giro - fr.a.giro : null }); }
-  const G = (t) => (t ? +(t.a.giro - fr.a.giro).toFixed(3) : null);
+  for (const g of [-45, -30, -15, 15, 30, 45]) { const c = foto(fr.c, g), a = await olhar(c, 224); fotos.push({ g, url: url(c), giro: a ? a.giro - r0 : null }); }
+  const G = (t) => (t && t.a ? +(t.a.giro - r0).toFixed(3) : null);
   return { frente: url(fr.c), esq: url(esq.c), esqPouco: url(esqPouco.c), dir: url(dir.c), dirPouco: url(dirPouco.c), demais: demais ? url(demais.c) : null, foto: fotos,
-    giros: { frente: +fr.a.giro.toFixed(3), esq: G(esq), esqPouco: G(esqPouco), dir: G(dir), dirPouco: G(dirPouco), demais: G(demais), graus: { frente: fr.g, esq: esq.g, dir: dir.g } } };
+    giros: { frente: +fr.a.giro.toFixed(3), esq: G(esq), esqPouco: G(esqPouco), dir: G(dir), dirPouco: G(dirPouco), demais: G(demais), graus: { frente: fr.g, esq: esq.g, dir: dir.g }, olhadas: memo.size } };
 }

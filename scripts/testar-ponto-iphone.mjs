@@ -32,6 +32,22 @@ const abrirTela = async (semMotor) => {
 };
 try {
   const { page, ctx, cdn } = await abrirTela(false);
+  /* V299 · cadastro facial guiado como no iPhone (processador, fora da tela): a cabeça vira para os dois lados e o cadastro termina */
+  await page.evaluate((f) => { window.__cam.rosto = f; location.hash = '#/pontoGestao/funcionarios'; }, MOV.frente);
+  await page.waitForSelector('#pgTabRostos [data-rosto="f1"]', { timeout: 20000 });
+  await page.evaluate(() => { JB_PONTO.abrirCadastro('f1'); });
+  await page.waitForSelector('#pzTermoOk'); await page.check('#pzTermoOk'); await page.waitForTimeout(800); await page.click('.modal [data-r="1"]');
+  const feitaI = (k) => page.waitForFunction((k) => { const c = JB_PONTO.cadastro(); return !!c && c.feitas.includes(k); }, k, { timeout: 180000 });
+  const tI = Date.now();
+  await feitaI('centro'); await page.evaluate((f) => { window.__cam.rosto = f; }, MOV.esq); await feitaI('esq');
+  await page.evaluate((f) => { window.__cam.rosto = f; }, MOV.dir); await feitaI('dir');
+  await page.screenshot({ path: join(TELAS, 'iphone-cadastro.png') });
+  await page.evaluate((f) => { window.__cam.rosto = f; }, MOV.frente);
+  await page.waitForFunction(() => /realizado com sucesso/.test((document.querySelector('.pz-cad') || {}).textContent || ''), null, { timeout: 180000 });
+  const dI = await page.evaluate(() => ({ d: (window.__srv.estado.docs.get('rostos/f1') || {}).dados, ia: JB_PONTO.modoIA() + ' / ' + JB_PONTO.motorIA(), m: JB_PONTO.medidas() }));
+  const med = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
+  ok(!!(dI.d && dI.d.cods && dI.d.cods.length === 5 && dI.d.roteiro === 'guiado') && dI.ia === 'operario / wasm', 'cadastro guiado no iPhone (' + dI.ia + '): frente, esquerda, direita e centro, 5 códigos gravados em ' + Math.round((Date.now() - tI) / 1000) + ' s (olhada do giro ' + med(dI.m.pose) + ' ms, código do rosto ' + med(dI.m.ver) + ' ms neste computador)');
+  await page.click('#pzFim'); await page.waitForFunction(() => !document.querySelector('.pz-cad'), null, { timeout: 8000 });
   await page.evaluate(() => { window.__cam.rosto = 'vazio'; location.hash = '#/pontoFacial'; });
   await page.waitForSelector('#pzReabrir'); const t0 = Date.now(); await page.click('#pzReabrir');
   await page.waitForFunction(() => JB_PONTO.pronta(), null, { timeout: 90000 });

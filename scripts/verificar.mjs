@@ -246,10 +246,15 @@ teste('programa', 'cadastro facial guiado (V299): acompanha o giro da cabeça, n
   assert.ok(pz.includes('if(!extra&&!(ETAPAS.slice(0,-1).every(([k])=>c.ok[k])&&c.cods.length>=N_CAPTURAS))return;'), 'cadastro incompleto nunca é gravado');
   assert.ok(pz.includes('if(!f||!f.desc||f.nota<.6)') && pz.includes('dist(f.desc,c.cods[0])>MESMA') && pz.includes('r.d<PARECIDO') && pz.includes('if(!termo&&cfgP().exigirTermo)'),
     'as conferências de antes continuam: nota mínima da imagem, mesma pessoa em todas as capturas, rosto parecido com outro cadastro e termo de ciência');
-  assert.ok(pz.includes('const giroReal=(d,enc)=>') && pz.includes('if(!giroReal(d,enc))return{ok:false') && pz.includes('&&giroReal(x,c.q0?c.q0/q.queixo:1)'), 'fotografia girada diante da câmera não vale como movimento da cabeça, nem na olhada nem na imagem capturada');
+  assert.ok(pz.includes('const giroReal=(d,enc)=>') && pz.includes('if(!giroReal(d,enc))return{ok:false') && pz.includes('&&giroReal(x,encolhe(c,q))'), 'fotografia girada diante da câmera não vale como movimento da cabeça, nem na olhada nem na imagem capturada');
   assert.ok(pz.includes('if(ag-c.desde>PRAZO[k]){falhaCad(') && pz.includes("evento('falha',{motivo:'cadastro'") && pz.includes("e.motivo!=='cadastro'&&e.ts>=d30"), 'toda etapa tem prazo; a falha aparece na tela, fica registrada e não entra na conta das falhas de identificação');
   assert.ok(pz.includes("const CH_VOZ='jb-cad-voz'") && pz.includes("u.lang='pt-BR'") && pz.includes('if(ocupado&&!forte)return false;') && pz.includes('if(ocupado){s.cancel();setTimeout(ir,90)}else ir();'),
     'voz em português do Brasil, que pode ser desligada, não fala por cima e interrompe a anterior na troca de etapa');
+  assert.ok(pz.includes('const encolhe=(c,g)=>c.q0?Math.max(c.q0/g.alt,c.j0&&g.queixo?c.j0/g.queixo:0):1;') && pz.includes('const enc=encolhe(c,g);') && pz.includes('alt=(ay*ux-ax*uy)/d,qx=((pts[17]-my)*ux-(pts[16]-mx)*uy)/d'),
+    'V300: a prova de movimento usa duas alturas do rosto (até o nariz/lábio e até o queixo) e vale a que mexeu menos, para não recusar quem vira a cabeça falando ou sorrindo');
+  assert.ok(pz.includes("c.v.classList.contains('pz-frente')?'':'É a '+LADO_T[k]+' de quem está diante da câmera."), 'V300: com a câmera de trás, a tela explica de quem é a esquerda e a direita');
+  assert.ok(pz.includes('fol=Math.min(2.2,Math.max(1,dt/350))') && pz.includes('<=GIRO_PARADO*fol'), 'V300: a folga do "fique parado" cresce com o intervalo entre as olhadas (aparelho lento não fica preso na posição central)');
+  assert.ok(pz.includes('function firmarDica(c,txt,forte)') && pz.includes('ajuda=firmarDica(c,ajuda,forte);dicaCad(c,ajuda)'), 'V300: a orientação curta fica um instante na tela, sem piscar');
   assert.ok(app.includes('<style id="cadastro-facial-v299-css">') && !/[."' ]pc-(barra|etapas|seta|selo|falha)/.test(pz), 'estilo próprio do cadastro (nomes pzc-, sem colidir com os de outros setores)');
 });
 teste('programa', 'ponto facial (V163): os MEI (prestadores de serviços) também batem o ponto facial, sem jornada e fora do Diário do DP', () => {
