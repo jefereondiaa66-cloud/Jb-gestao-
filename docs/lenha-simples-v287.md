@@ -79,3 +79,5 @@ quanto falta pagar e o estoque. O que não houve vira frase, sem tabela vazia. O
 pelo gancho `opc.montar` de `exportar`; `m3ok` deixa o PDF mostrar m³.
 
 V318: cada item do dia em uma linha só (sem nº da carga, preço por m³, destino e custo, que ficam no Excel).
+
+V319: quando não houve chegada ou queima, o número é "0 m³" (antes "Nada").
