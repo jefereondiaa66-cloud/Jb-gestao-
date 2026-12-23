@@ -3274,6 +3274,15 @@ teste('navegacao', 'V298: fechar o comprovante ou o lançamento devolve à tela 
   assert.ok(app.includes('const linV=x=>linVd(x&&x.v?x.v:x);'), 'a janela lê a própria venda');
 });
 
+teste('vidro', 'V302: Setor Pessoal no celular com tudo o que tem no computador; só aparência e só no DP', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<style id="v302-dp-celular">'), f = app.indexOf('</style>', i); const css = app.slice(i, f);
+  assert.ok(i > 0 && css.split('\n').filter((l) => l.startsWith('html')).every((l) => /^html\.vis-vc(\.casca2)? body(\.vc-dp|\.dp-cel|:is\(\.vc-dp,\.dp-cel\))/.test(l)), 'toda regra vale só no Setor Pessoal com o Vidro claro');
+  const j = app.indexOf('<script id="v302-dp-celular-js">'); const b = app.slice(j, app.indexOf('</script>', j));
+  assert.ok(j > 0 && !/gravar\(|apagar\(|registrarLog\(|DATA\.\w+\s*=[^=]/.test(b), 'não grava nem muda dado');
+  assert.ok(app.includes("closest('header.top .c3-rot:not(.c3-novo)')"), 'o + Novo não abre os Módulos');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

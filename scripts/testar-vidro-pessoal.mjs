@@ -375,7 +375,7 @@ const nb = (s) => String(s).replace(/\s+/g, ' ');
     ok(w.sw <= w.iw + 1 && w.fx, `${r}: sem rolagem lateral (${w.sw} ≤ ${w.iw}) e com a faixa`);
   }
   await ir('painel', 1200);
-  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.vdp-inds')).gridTemplateColumns.split(' ').length === 1), 'indicadores em uma coluna no celular');
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.vdp-inds')).gridTemplateColumns.split(' ').length === 2), 'indicadores em duas colunas no celular (V302)');
   await ctx.close();
 } finally { await browser.close(); http.close(); }
 console.log(falhas ? `\n${falhas} verificação(ões) falharam.` : '\nTudo certo.');
