@@ -371,8 +371,80 @@ try {
     if (w.sw > w.iw + 1) sem.push(r + ' ' + w.sw);
   }
   ok(sem.length === 0, 'no celular (390 px) nenhuma tela desta parte tem rolagem lateral' + (sem.length ? ': ' + sem.join(', ') : ''));
-  await page.setViewportSize({ width: 1366, height: 900 });
+
+  /* V304 (pedido do dono: "tem 2 fichas de cadastro, deixa só uma, que mostra quem está cadastrado e quem não está"):
+     em Cadastros faciais aparece UMA lista; a tela de sempre continua montada, sem aparecer, e cada ação dela
+     (cadastrar, refazer, termo, desativar, reativar, apagar) funciona pela lista nova, com a confirmação de sempre. */
+  console.log('\nV304 · Cadastros faciais: uma lista só, situação por extenso e as ações de sempre');
+  const visiveis = () => page.evaluate(() => { const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    return { tabelas: [...document.querySelectorAll('#conteudo table')].filter(vis).length, indicadores: [...document.querySelectorAll('#conteudo .vdp-fk, #conteudo .resumo>div')].filter(vis).length,
+      antiga: vis(document.querySelector('#conteudo>details.vdp-antigo')), montada: !!document.querySelector('#conteudo>details.vdp-antigo #pgTabRostos'), rola: document.documentElement.scrollWidth > innerWidth + 1,
+      tracos: [...document.querySelectorAll('.vdp-ros tr.vdp-ros-sem td:nth-child(3), .vdp-ros tr.vdp-ros-sem td:nth-child(4), .vdp-ros tr.vdp-ros-sem td:nth-child(5)')].filter(vis).length }; });
+  await ir('pontoGestao/funcionarios', 1800);
+  const cel = await visiveis();
+  ok(cel.tabelas === 1 && !cel.antiga && cel.montada && cel.indicadores === 3 && !cel.rola && cel.tracos === 0, `no celular (390 px): uma lista e um quadro de indicadores só; quem não tem cadastro mostra só o nome, a situação e o botão (${JSON.stringify(cel)})`);
+  await page.setViewportSize({ width: 1366, height: 900 }); await ir('pontoGestao', 900); await ir('pontoGestao/funcionarios', 1800);
+  const pc = await visiveis();
+  ok(pc.tabelas === 1 && !pc.antiga && pc.montada && pc.indicadores === 3, `no computador: uma lista e um quadro de indicadores só; a tela de sempre continua montada, sem aparecer (${JSON.stringify(pc)})`);
+  const banco = (id) => page.evaluate((id) => { const d = window.__srv.estado.docs.get('rostos/' + id); return d ? d.dados : null; }, id);
+  const R0 = await page.evaluate(() => { const rs = JB_PONTO.rostos(), ids = DATA.funcionarios.filter((f) => f.situacao !== 'Desligado').map((f) => f.id); const tem = new Set(rs.map((r) => r.id));
+    return { com: rs.filter((r) => r.ativo && ids.includes(r.id)).map((r) => r.id), sem: ids.filter((i) => !tem.has(i)), total: ids.length, semTermo: rs.filter((r) => !r.termo && ids.includes(r.id)).length, nomes: Object.fromEntries(DATA.funcionarios.map((f) => [f.id, f.nome])), setores: Object.fromEntries(DATA.funcionarios.map((f) => [f.id, f.setor || ''])) }; });
+  const linhaDe = (id) => page.evaluate((id) => { const b = document.querySelector('.vdp-ros .vdp-tab [data-id="' + id + '"]'); const tr = b && b.closest('tr'); return tr ? tr.innerText.replace(/\s+/g, ' ').trim() : null; }, id);
+  const esperaLinha = (id, re) => page.waitForFunction(([id, fonte]) => { const b = document.querySelector('.vdp-ros .vdp-tab [data-id="' + id + '"]'); const tr = b && b.closest('tr'); return !!tr && new RegExp(fonte).test(tr.innerText.replace(/\s+/g, ' ')); }, [id, re.source], { timeout: 12000 }).then(() => true, () => false);
+  const menu = async (id, re) => { await page.click('.vdp-ros [data-vdp-ac="rost-mais"][data-id="' + id + '"]'); await page.waitForSelector('.dc-pop button');
+    const itens = await page.evaluate(() => [...document.querySelectorAll('.dc-pop button')].map((b) => b.textContent.trim())); const i = itens.findIndex((t) => re.test(t)); if (i < 0) { await page.keyboard.press('Escape'); await page.mouse.click(5, 300); return itens; }
+    await page.click('.dc-pop button[data-i="' + (await page.evaluate((fonte) => { const b = [...document.querySelectorAll('.dc-pop button')].find((x) => new RegExp(fonte).test(x.textContent)); return b.dataset.i; }, re.source)) + '"]'); return itens; };
+  ok((await pillNum(page, 'rost|')) === R0.total && (await pillNum(page, 'rost|sem')) === R0.sem.length && (await pillNum(page, 'rost|com')) === R0.com.length && (await pillNum(page, 'rost|termo')) === R0.semTermo && !(await q('[data-vdp-pill="rost|des"]')),
+    `filtros com a contagem: Todos ${R0.total}, Sem cadastro ${R0.sem.length}, Cadastrados ${R0.com.length}, Sem termo ${R0.semTermo}; "Desativados" só aparece quando há algum`);
+  const [A, B] = R0.com, S = R0.sem[0];
+  ok(/Cadastrado/.test(await linhaDe(A)) && /captura/.test(await linhaDe(A)) && /Não registrado/.test(await linhaDe(A)) && /Refazer/.test(await linhaDe(A)) && /Sem cadastro/.test(await linhaDe(S)) && /Cadastrar/.test(await linhaDe(S)),
+    `cada pessoa com a situação por extenso: "${(await linhaDe(A)).slice(0, 90)}" e "${(await linhaDe(S)).slice(0, 70)}"`);
+  await clicar('.vdp-ros [data-vdp-pill="rost|sem"]');
+  const soSem = await linhas('.vdp-ros');
+  ok(soSem.length === Math.min(30, R0.sem.length) && soSem.every((t) => /Sem cadastro/.test(t)), `filtro "Sem cadastro" mostra só quem falta cadastrar (${soSem.length} na tela)`);
+  await clicar('.vdp-ros [data-vdp-pill="rost|com"]');
+  const soCom = await linhas('.vdp-ros');
+  ok(soCom.length === R0.com.length && soCom.every((t) => /Cadastrado/.test(t)), `filtro "Cadastrados" mostra só os ${R0.com.length} com cadastro`);
+  await clicar('.vdp-ros [data-vdp-pill="rost|"]');
+  if (R0.setores[S]) { await page.fill('.vdp-ros input[data-vdp-q="rost"]', R0.setores[S]); await page.waitForTimeout(700); const porSetor = await linhas('.vdp-ros');
+    ok(porSetor.length >= 1 && porSetor.length < Math.min(30, R0.total) && porSetor.some((t) => t.includes(R0.nomes[S])), `a pesquisa também acha pelo setor ("${R0.setores[S]}": ${porSetor.length} pessoa(s))`);
+    await page.fill('.vdp-ros input[data-vdp-q="rost"]', ''); await page.waitForTimeout(600); }
+  const camTxt = await txt('.vdp-ros .vdp-ros-cam');
+  ok(/Próximo cadastro: /.test(camTxt) && /7 etapas guiadas/.test(camTxt) && R0.sem.includes(await page.evaluate(() => document.querySelector('.vdp-ros .vdp-ros-cam').dataset.id)), `o quadro da câmera leva ao cadastro de quem ainda não tem ("${camTxt.slice(0, 60)}…")`);
+  /* termo de ciência */
+  const itA = await menu(A, /Registrar o termo/);
+  await page.waitForSelector('#pzTermoOk', { timeout: 8000 }); await page.check('#pzTermoOk'); await page.waitForTimeout(800); await page.click('.modal [data-r="1"]');
+  ok((await esperaLinha(A, /Assinado/)) && !!(await banco(A)).termo && itA.some((t) => /Desativar o reconhecimento/.test(t)) && itA.some((t) => /Apagar o cadastro facial/.test(t)) && !itA.some((t) => /Refazer/.test(t)),
+    'menu "⋯" de quem tem cadastro: registrar o termo, desativar e apagar; o termo registrado aparece na linha e fica gravado no cadastro');
+  /* desativar e reativar */
+  await menu(B, /Desativar o reconhecimento/);
+  await page.waitForSelector('.modal [data-r="1"]', { timeout: 8000 }); await page.click('.modal [data-r="1"]');
+  const desOk = await esperaLinha(B, /Desativado.*Reativar/);
+  const kDes = await kp('.vdp-ros');
+  ok(desOk && (await banco(B)).ativo === false && kDes[0][1] === String(R0.com.length - 1) && kDes[1][1] === String(R0.sem.length) && kDes[2][1] === '1' && (await pillNum(page, 'rost|des')) === 1,
+    `desativar pede a confirmação de sempre e a pessoa passa a "Desativado": Com cadastro ${kDes[0][1]}, Sem cadastro ${kDes[1][1]} (não muda), Desativados ${kDes[2][1]}`);
+  const itB = await menu(B, /^nada$/);
+  ok(itB.some((t) => /Refazer o cadastro/.test(t)) && itB.some((t) => /Reativar o reconhecimento/.test(t)), 'menu "⋯" de quem está desativado: refazer, reativar e apagar');
+  await page.click('.vdp-ros [data-vdp-ac="rost-ato"][data-ato="reativar"][data-id="' + B + '"]');
+  ok((await esperaLinha(B, /Cadastrado.*Refazer/)) && (await banco(B)).ativo === true, 'o botão Reativar devolve o reconhecimento, sem apagar nem refazer o cadastro');
+  /* apagar */
+  await menu(B, /Apagar o cadastro facial/);
+  await page.waitForSelector('.modal [data-r="1"]', { timeout: 8000 }); await page.click('.modal [data-r="1"]');
+  const apOk = await esperaLinha(B, /Sem cadastro.*Cadastrar/);
+  const kAp = await kp('.vdp-ros');
+  ok(apOk && (await banco(B)) === null && kAp[0][1] === String(R0.com.length - 1) && kAp[1][1] === String(R0.sem.length + 1) && kAp[2][1] === '0',
+    `apagar pede a confirmação de sempre e a pessoa volta para "Sem cadastro": Com cadastro ${kAp[0][1]}, Sem cadastro ${kAp[1][1]}`);
+  /* cadastrar: abre o mesmo cadastro (termo de ciência e câmera) da tela de sempre */
+  await page.click('.vdp-ros .vdp-tab [data-vdp-ac="rost-cad"][data-id="' + S + '"]');
+  const abriu = await page.waitForFunction(() => !!document.querySelector('#pzTermoOk') || !!document.querySelector('.pz-cad'), null, { timeout: 8000 }).then(() => true, () => false);
+  ok(abriu, 'o botão Cadastrar abre o cadastro facial de sempre (termo de ciência e câmera)');
+  if (await q('#pzTermoOk')) await page.click('.modal [data-r="0"]'); else await page.evaluate(() => JB_PONTO.fecharCadastro());
+  await page.waitForTimeout(600);
+  ok((await banco(S)) === null && (await banco(A)).ativo === true, 'cancelar o cadastro não grava nada; o cadastro dos outros não muda');
+
   await page.evaluate(() => definirVidro(false)); await page.waitForTimeout(1500);
+  await ir('pontoGestao/funcionarios', 1500);
+  ok(await page.evaluate(() => { const t = document.querySelector('#pgTabRostos'), r = t && t.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0 && !document.querySelector('.vdp-ros'); }), 'com a chave desligada, Cadastros faciais é a tela de sempre, com a lista dela');
   await ir('folha', 1200);
   ok(await page.evaluate(() => !document.body.classList.contains('vc-dp') && !document.querySelector('[class*="vdp-"]')), 'desligar a chave volta ao de sempre, sem peças novas');
   ok((await folhaNum()) === folhaOff, 'e os números da folha continuam iguais');

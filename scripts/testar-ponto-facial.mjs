@@ -20,6 +20,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { RAIZ } from './construir.mjs';
 import { girarRosto, girarFoto, soCabeca, medirGiro, quadrosDaPessoa } from './lib/rosto-virado.mjs';
+const DIA_INICIO = new Date().toDateString();   // V304: para avisar quando o dia vira no meio do teste (ver o fim do arquivo)
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const servidorFalso = readFileSync(join(RAIZ, 'scripts/lib/servidor-falso.mjs'), 'utf8').replace(/^export /m, '');
@@ -187,7 +188,15 @@ try {
   const diario = () => page.evaluate(() => Array.from(window.__srv.estado.docs.values()).filter((d) => d.colecao === 'diario').flatMap((d) => Object.values(d.dados.items || {})));
   const rosto = (r) => page.evaluate((r) => { window.__cam.rosto = r; }, r);
   const st = () => page.evaluate(() => (document.getElementById('pzSt') || {}).textContent || '');
-  const cartao = (nome, ms = 120000) => page.waitForFunction((nome) => { const c = document.getElementById('pzCard'); return c && !c.hidden && c.textContent.includes(nome); }, nome, { timeout: ms });
+  /* V304: quando o nome não aparece, o teste mostra o que a tela do ponto estava fazendo (na conferência automática do GitHub a V300
+     parou aqui, no computador de 1366 × 768, sem dizer por quê) */
+  const cartao = (nome, ms = 120000) => page.waitForFunction((nome) => { const c = document.getElementById('pzCard'); return c && !c.hidden && c.textContent.includes(nome); }, nome, { timeout: ms }).catch(async (e) => {
+    const d = await page.evaluate(async () => { const P = JB_PONTO, v = document.querySelector('.pz video'), r = document.getElementById('pzRes'); let olhada = null;
+      try { const m = v ? await P.ver(v) : null; olhada = m ? { nota: +m.nota.toFixed(2), tam: +m.tam.toFixed(2), meio: m.meio, outro: +m.outro.toFixed(2), comparar: m.desc ? P.comparar(m.desc) : 'sem código' } : 'sem rosto na imagem'; } catch (x) { olhada = 'erro: ' + x.message; }
+      return { tela: [(document.getElementById('pzSt') || {}).textContent, (document.getElementById('pzSub') || {}).textContent], painel: r && !r.hidden ? r.innerText.slice(0, 160) : '', estado: P.estado(), camera: P.camera(), ia: P.modoIA() + ' / ' + P.motorIA(), pronta: P.pronta(), olhada,
+        aba: document.visibilityState, mostrando: String(window.__cam.rosto).slice(0, 12), video: v ? [v.readyState, v.videoWidth, v.videoHeight, v.paused] : null, janela: innerWidth + 'x' + innerHeight }; }).catch((x) => 'não deu para ler a tela: ' + x.message);
+    console.log('   (o nome "' + nome + '" não apareceu; a tela do ponto estava assim: ' + JSON.stringify(d).slice(0, 1800) + ')');
+    throw e; });
   const semPainel = () => page.waitForFunction(() => { const p = document.getElementById('pzRes'); return !p || p.hidden; }, null, { timeout: 15000 });
 
   /* ---------- 1. limpeza: o que saiu e o que ficou no menu ---------- */
@@ -298,7 +307,9 @@ try {
   ok(arq.length === 1 && arq[0] === 'ponto-' + ms[0].id + '.jpg' && fo.marcacaoId === ms[0].id && fo.funcionarioId === 'f1' && fo.foto.id === 'x1' && fo.foto.tam > 800, `V127 · a foto do momento vai para o armazenamento depois da marcação, ligada a ela e ao funcionário (${fo.foto.tam} bytes)`);
   await semPainel();
   // a mesma pessoa continua na frente: não grava de novo e, passada a espera, avisa
-  await page.waitForFunction(() => /Já existe uma marcação neste horário/.test(document.getElementById('pzRes').textContent) && !document.getElementById('pzRes').hidden, null, { timeout: 60000 });
+  /* V304: o ponto só repete este aviso para a mesma pessoa 60 s depois do anterior. Com a espera de 60 s o teste passava ou não
+     conforme a pressa do computador (falhou assim na conferência automática da V302 e uma vez aqui); 100 s cobre a regra com folga. */
+  await page.waitForFunction(() => /Já existe uma marcação neste horário/.test(document.getElementById('pzRes').textContent) && !document.getElementById('pzRes').hidden, null, { timeout: 100000 });
   ok((await marcs()).length === 1, 'AUDITORIA 10 · a mesma pessoa de novo em seguida: "Já existe uma marcação neste horário." e nada é gravado');
 
   /* ---------- 6. câmeras: alternar, uma câmera só, reiniciar e permissão negada ---------- */
@@ -685,5 +696,8 @@ try {
 } finally {
   await browser.close(); http.close();
 }
+/* V304: a hora do ponto no teste é "hoje às HH:MM". Se o dia vira no meio do teste (meia-noite), as marcações caem em dois dias e
+   as conferências da jornada falham sem o programa ter culpa (aconteceu em 23/12/2026, 17 falhas). O aviso evita caçar defeito que não existe. */
+if (falhas && new Date().toDateString() !== DIA_INICIO) console.log('\n  ATENÇÃO: o dia virou durante este teste (passou da meia-noite). As falhas da jornada acima podem ser só disso: rode de novo.');
 console.log(falhas ? `\nPonto facial: ${falhas} conferência(s) falharam.` : '\nPonto facial: todas as conferências passaram.');
 process.exit(falhas ? 1 : 0);
