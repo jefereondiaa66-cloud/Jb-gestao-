@@ -95,6 +95,9 @@ try {
   ok(ini2.b === 'Chegou lenha,Queimou lenha,Pagar fornecedor,Levar para a fábrica', 'quatro botões no alto: ' + ini2.b);
   ok(ini2.contas && ini2.ult && ini2.fechado, 'contas a pagar e últimas compras na frente; “Ver mais números” fechado');
   ok(/Lenha a pagar/.test(ini2.mais) && /Consumo hoje/.test(ini2.mais) && /Últimos consumos/.test(ini2.mais) && /Pendências/.test(ini2.mais), 'os outros quadros continuam em “Ver mais números”');
+  const dia = await page.evaluate(() => { const k = [...document.querySelectorAll('.sv-corpo .hero')][0]; const c = [...k.querySelectorAll('.kpi')].find((e) => /Compras de hoje/.test(e.textContent)); return { t: c ? c.textContent.replace(/\s+/g, ' ').trim() : '', num: /Compras de hoje/.test(document.querySelector('.ls287-num').textContent), v: fMoeda(DATA.compras.filter((x) => x.setor === 'lenha' && x.data === hoje()).reduce((n, x) => n + x.total, 0)).replace(/\s+/g, ' ') }; });
+  ok(dia.t.includes(dia.v) && !dia.num, 'V313: Compras de hoje nos Indicadores principais (' + dia.t + ')');
+  if (process.env.FOTOS) { const f = process.env.FOTOS; await page.screenshot({ path: join(f, 'ind-cel.png'), fullPage: true }); await page.setViewportSize({ width: 1366, height: 768 }); await page.waitForTimeout(800); await page.screenshot({ path: join(f, 'ind-pc.png') }); await page.setViewportSize({ width: 412, height: 915 }); await page.waitForTimeout(500); }
   ok(ini2.larg && ini2.uma, 'celular: valores numa linha só e sem rolagem lateral');
   await ir('#/relvendas');
   const rel = await page.evaluate(() => ({ p: [...document.querySelectorAll('.rel-itens>[data-rel]')].map((a) => a.dataset.rel).join(), n: document.querySelectorAll('.rel-itens [data-rel]').length, t: RELS_V.filter((r) => pode(r.m) && (!r.s || r.s({ ...UIRV, setor: 'lenha' }))).length + 1 }));

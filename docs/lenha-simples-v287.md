@@ -60,3 +60,7 @@ Pedido do dono (23/12/2026). Quadro no início da Lenha com os fornecedores que 
 
 Pedido do dono (23/12/2026). No extrato do fornecedor e nos créditos, os valores de pagamento saem em vermelho (tela, PDF, Word e Excel); entregas e saldo
 continuam como estavam. Coluna ou quadro com `pag:1` em `exportar`/`htmlExtraRel`; na tabela do documento, `vmC`.
+
+## V313: Compras de hoje nos Indicadores principais
+
+Pedido do dono (23/12/2026). O cartão "Compras de hoje" saiu de "Ver mais números" e voltou para os Indicadores principais do início da Lenha.
