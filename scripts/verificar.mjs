@@ -1386,6 +1386,36 @@ teste('vidro', 'Produção no visual "Vidro claro", parte 3 (V206): janela de la
   assert.ok(!/\.remove\(\)|removeChild|innerHTML\s*=\s*''/.test(b), 'não tira nada da tela');
 });
 
+teste('vidro', 'Almoxarifado no visual "Vidro claro" (V303, parte 1): só com a chave, só nas telas do setor, só aparência e leitura; nada some da página, nada é gravado e a navegação é só pelo JBNAV', () => {
+  const app = ler('app/jb-gestao.html');
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const m = /<style id="vidro-alm">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'aparência do vidro-alm');
+  const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
+  const regras = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length > 120, 'regras lidas no vidro-alm');
+  for (const r of regras) for (const sel of partes(r[1])) assert.ok(/^html\.vis-vc body\.vc-alm(\s|$|:)/.test(sel), 'regra fora da chave e do Almoxarifado: ' + sel);
+  assert.ok(!/visibility\s*:|pointer-events|opacity\s*:|clip-path|url\(|@import/.test(css), 'nada travado, escondido por truque nem buscado de fora');
+  /* só some da vista o que a peça nova repete igual (mesmo valor, mesmo destino) ou o que a própria peça nova guarda atrás de um botão:
+     as telas do "Mais" da faixa, os 4 atalhos que a faixa já mostra, os 3 indicadores de estoque (viram o cartão grande), o filtro de grupo
+     no computador (viram os botões de grupo), o botão Cartões/Lista no celular (lá é sempre lista) e, na impressão, as peças novas */
+  const somem = ['.val-faixa:not(.aberta) a.val-x', '.c2-home-set .c2-acoes-dest .acoes .val-dup', '#svCorpo.val-ini.val-tem-est>.almp-hero>.kpi.val-noest', '.apr-filtros.val-tem-grp #prG', '.val-ver', '.val-faixa', '.val-lin', '.val-gt', '.val-est', '.val-sem'];
+  const lista = regras.filter((r) => /display\s*:\s*none/.test(r[2])).flatMap((r) => partes(r[1]).map((x) => x.replace(/^html\.vis-vc body\.vc-alm\s*/, '')));
+  assert.deepEqual([...new Set(lista)].sort(), somem.slice().sort(), 'só duplicata exata (ou peça nova) some da vista');
+  const j = /<script id="vidro-alm">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco vidro-alm'); const b = j[1];
+  assert.ok(app.indexOf('<script id="vidro-alm">') > app.indexOf('<script id="vidro-dp-8">'), 'o bloco roda depois dos outros');
+  assert.ok(b.includes("const ligado=()=>document.documentElement.matches('.vis-vc')") && b.includes("const on=ligado()&&!!raiz&&ROTAS.includes(r.mod)") && b.includes("c.querySelector(':scope>.alm-ui')"), 'só com a chave e só na tela do Almoxarifado (classe alm-ui)');
+  assert.ok(!/classList\.(add|toggle|remove)\(\s*['"]vis-vc|className\s*\+?=[^;\n]*vis-vc/.test(b), 'não liga a chave por conta própria');
+  assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)/.test(b), 'navegação só pelo JBNAV');
+  assert.ok(!/gravar\w*\(|salvar\w*\(|apagar\w*\(|registrarLog\(|\bdelete\s|jbcore|\.central\b/.test(b.replace(/verGravar\(/g, '')), 'não grava nem apaga nada no banco');
+  assert.ok(b.includes("const verGravar=v=>{try{localStorage.setItem(LS_VER,v)}catch(e){}}") && (b.match(/localStorage\./g) || []).length === 2, 'a única coisa guardada é a escolha Cartões/Lista, neste aparelho');
+  const tira = [...b.matchAll(/(\w+)\.remove\(\)/g)].map((x) => x[1]);
+  assert.deepEqual([...new Set(tira)].sort(), ['est', 'f', 'g', 'gt', 'sem', 'velha'], 'só tira da tela as peças que ele mesmo pôs');
+  assert.ok(!/innerHTML\s*=\s*''|removeChild|replaceWith|outerHTML\s*=/.test(b), 'não troca nem esvazia peça da tela de antes');
+  assert.ok(b.includes("const a=abasDoMenu(raiz)[+t.dataset.valAba];if(a)a.click()"), 'a aba da faixa aciona a própria aba do menu (mesma regra de quem vê, mesmo destino)');
+  assert.ok(b.includes("const k=raiz.querySelector('.almp-hero [data-almhoje=\"'+t.dataset.valHoje+'\"]');if(k)k.click()"), '"Compras de hoje" e "Saídas de hoje" acionam o indicador de sempre');
+  assert.ok(b.includes("sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}))"), 'os grupos em botões mexem no filtro de grupo da tela');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-vidro-almox.mjs')) && existsSync(join(RAIZ, 'docs/vidro-almoxarifado.md')), 'teste de tela e documento da parte 1');
+});
+
 teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, só nas telas do DP, só aparência e leitura; abrir uma tela não grava nada; as gravações são as de sempre (marcar alerta como lido, checklist do desligamento, dados do cargo e o salvar das janelas)', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
