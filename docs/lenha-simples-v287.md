@@ -77,3 +77,5 @@ Teste: `node scripts/testar-lenha-diario-v314.mjs`.
 Pedido do dono (23/12/2026): mais fácil de ler e mais prático. Tela, PDF e WhatsApp com quatro números no alto, uma lista só ("O que aconteceu no dia"),
 quanto falta pagar e o estoque. O que não houve vira frase, sem tabela vazia. O Excel continua com as partes detalhadas. Técnico: `folha` monta o documento
 pelo gancho `opc.montar` de `exportar`; `m3ok` deixa o PDF mostrar m³.
+
+V318: cada item do dia em uma linha só (sem nº da carga, preço por m³, destino e custo, que ficam no Excel).
