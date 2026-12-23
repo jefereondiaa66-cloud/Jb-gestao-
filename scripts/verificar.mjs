@@ -1455,6 +1455,30 @@ teste('vidro', 'Almoxarifado no visual "Vidro claro" (V305, parte 2, lançamento
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(existsSync(join(RAIZ, 'scripts/testar-vidro-almox-2.mjs')) && ler('docs/vidro-almoxarifado.md').includes('Parte 2'), 'teste de tela e documento da parte 2');
 });
 
+teste('vidro', 'Almoxarifado no visual "Vidro claro" (V306, parte 3, consultas e cadastros): só com a chave, só no setor, só aparência; as colunas e os indicadores de sempre ficam onde estão; nada é gravado', () => {
+  const app = ler('app/jb-gestao.html');
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const m = /<style id="vidro-alm-3">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'aparência do vidro-alm-3');
+  const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  const regras = [...css.replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1').matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length > 25, 'regras lidas no vidro-alm-3');
+  for (const r of regras) for (const sel of partes(r[1])) assert.ok(/^html\.vis-vc body\.vc-alm(\s|$|:)/.test(sel), 'regra fora da chave e do Almoxarifado: ' + sel);
+  assert.ok(!/display\s*:\s*none|visibility\s*:|pointer-events|opacity\s*:|clip-path|url\(|@import/.test(css), 'nada some da tela, nada travado nem buscado de fora');
+  assert.ok(regras.filter((r) => /val3-kps/.test(r[1])).length > 15 && regras.filter((r) => /val3-kps|val3-ic/.test(r[1])).length === regras.length, 'toda regra depende da marca que o próprio bloco põe (val3-kps nos indicadores, val3-ic nas listas)');
+  const j = /<script id="vidro-alm-3">([\s\S]*?)<\/script>/.exec(app); assert.ok(j, 'bloco vidro-alm-3'); const b = j[1];
+  assert.ok(app.indexOf('<script id="vidro-alm-3">') > app.indexOf('<script id="vidro-alm-2">'), 'roda depois da parte 2');
+  assert.ok(b.includes('const A=window.JB_VIDRO_ALM;') && b.includes('A.reg(vestirConsultas);') && !/MutationObserver|addEventListener|setInterval|setTimeout/.test(b), 'entra só pela passada da parte 1 (mesma chave, mesmas telas), sem observador nem escuta própria');
+  assert.ok(b.includes("const on=TELAS.includes(r.mod);") && b.includes("if(sv.classList.contains('val3-kps')!==on)sv.classList.toggle('val3-kps',on);"), 'só nas telas de consulta e cadastro; fora delas tira a própria marca');
+  assert.ok(!/classList\.(add|toggle|remove)\(\s*['"]vis-vc|className\s*\+?=[^;\n]*vis-vc/.test(b), 'não liga a chave por conta própria');
+  assert.ok(!/location\.hash\s*=(?!=)|location\.replace\(|history\.back\(\)|JBNAV\./.test(b), 'não navega');
+  assert.ok(!/gravar\w*\(|salvar\w*\(|apagar\w*\(|registrarLog\(|\bdelete\s|jbcore|\.central\b|localStorage|sessionStorage/.test(b), 'não grava nem apaga nada (nem no aparelho)');
+  assert.ok(!/\.remove\(\)|removeChild|replaceWith|outerHTML\s*=|insertBefore|prepend\(|\.value\s*=(?!=)|textContent\s*=(?!=)/.test(b), 'não tira, não troca e não põe nada antes das colunas de sempre');
+  assert.deepEqual([...b.matchAll(/(\w+)\.appendChild\((\w+)\)/g)].map((x) => x[1] + '<' + x[2]), ['tr<q'], 'a única peça nova é o quadrado, posto no fim da linha');
+  assert.deepEqual([...b.matchAll(/(\w+)\.innerHTML\s*=/g)].map((x) => x[1]), ['q'], 'só escreve dentro do próprio quadrado');
+  assert.ok([...b.matchAll(/classList\.toggle\(([^,)]*)/g)].every((x) => /^'val3-[a-z0-9]+'$/.test(x[1].trim())), 'só liga e desliga marcas dele mesmo');
+  /* (o pacote da nuvem não leva docs/ nem .github/: o documento e o teste de tela só se conferem quando é o repositório completo) */
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(existsSync(join(RAIZ, 'scripts/testar-vidro-almox-3.mjs')) && ler('docs/vidro-almoxarifado.md').includes('Parte 3'), 'teste de tela e documento da parte 3');
+});
+
 teste('vidro', 'Setor Pessoal no visual "Vidro claro" (V238): só com a chave, só nas telas do DP, só aparência e leitura; abrir uma tela não grava nada; as gravações são as de sempre (marcar alerta como lido, checklist do desligamento, dados do cargo e o salvar das janelas)', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };

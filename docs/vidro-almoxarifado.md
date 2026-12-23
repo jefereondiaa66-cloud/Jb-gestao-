@@ -1,4 +1,4 @@
-# Almoxarifado no visual "Vidro claro" — parte 1 (V303, 22/12/2026) e parte 2 (V305, 23/12/2026)
+# Almoxarifado no visual "Vidro claro" — parte 1 (V303, 22/12/2026), parte 2 (V305) e parte 3 (V306, 23/12/2026)
 
 Pedido do dono: o Setor do Almoxarifado igual ao desenho aprovado e **funcionando**, do mesmo jeito que foi
 feito no Setor Pessoal (`docs/vidro-pessoal-dp.md`). Esta é a parte 1: alicerce, Início e telas de produto.
@@ -100,7 +100,50 @@ ficha. Quem achou foi o teste antigo `testar-almox-compra-entrada` rodado com a 
   e uma requisição confirmada de verdade grava a saída.
 - `node scripts/verificar.mjs` — teste "Almoxarifado no visual Vidro claro (V305, parte 2, lançamentos)".
 
-## Falta (próximas partes)
-Histórico (Entradas, Requisições, Movimentações, Ajustes), EPIs, Ferramentas, Funcionários, Contas a
-pagar, cadastros (Itens, Grupos, Fornecedores, Responsáveis), Saldo em tabela, Inventários, Relatórios e
-comprovantes: já têm a faixa e o cabeçalho novos, mas o miolo ainda é o de antes.
+## Parte 3 — consultas e cadastros (V306, 23/12/2026)
+
+Blocos `vidro-alm-3`, na mesma passada da parte 1 (sem observador nem escuta própria). Vale em 21 telas:
+Histórico (Entradas, Requisições, Movimentações, Ajustes), EPIs, Ferramentas, Funcionários e a ficha,
+Contas a pagar, Itens, Grupos, Fornecedores, Responsáveis, Saldo em tabela, Inventários e Relatórios.
+
+### O que mudou
+- **Indicadores do alto da tela em cartão**: o nome em cima e o número grande embaixo; o primeiro em
+  vermelho. São os MESMOS indicadores (mesmo nome, mesmo número); os que filtram a lista ao toque continuam
+  filtrando e o escolhido fica marcado. No celular ficam de dois em dois; o que tem número comprido (as
+  quantidades por unidade de "Entrou" e "Saiu", nas Movimentações) ocupa a linha inteira e quebra de linha,
+  para o texto nunca sair do cartão.
+- **Cada linha das listas com o quadrado colorido do desenho**: o desenho diz o tipo (compra, saída, EPI,
+  ferramenta, pessoa, conta, contagem) e a cor diz a categoria do produto (cozinha laranja, limpeza
+  verde-água, EPI roxo, ferramenta vermelho, peças cinza) ou o tipo do lançamento. O quadrado entra DEPOIS
+  das colunas de sempre e fora do fluxo da linha: nenhuma coluna, botão ou texto muda de lugar, de tamanho
+  ou de estilo por causa dele (o teste mede com e sem o quadrado). Tocar nele é tocar na linha.
+- **Parte 1**: o botão Cartões/Lista ganhou os desenhos certos (grade e lista).
+
+### Como sai de cena
+Desligar a chave "Vidro claro" com a tela aberta redesenha a tela (regra que já existia, da V155): não
+sobra cartão, quadrado nem faixa, e a tela volta a ser a de sempre, com os mesmos indicadores e as mesmas
+linhas. Ligar de novo veste na hora. Na impressão da tela o quadrado não sai.
+
+### O que NÃO foi feito, de propósito
+- O desenho mostra algumas telas em duas colunas (EPIs com "Estoque de EPI" ao lado; Funcionários com a
+  ficha ao lado da lista). O programa abre a ficha em tela própria; juntar as duas seria mexer no jeito de
+  navegar, e não só na aparência.
+- Requisições da semana, Grupos e Responsáveis não usam a lista em linhas: ficam com a faixa, o cabeçalho
+  e os indicadores novos, e o miolo de antes.
+- Comprovantes, cupons e relatórios impressos não foram mexidos.
+
+### Testes da parte 3
+- `node scripts/testar-vidro-almox-3.mjs` — 369 conferências, em 1280 px e 390 px, nas 17 telas: guarda os
+  indicadores e as linhas de cada tela SEM a chave e confere que COM a chave são os mesmos (mesmo nome,
+  mesmo número, mesmas colunas, mesmo texto); o texto de cada indicador cabe no próprio cartão; um quadrado
+  por linha, sem ficar por cima do texto e sem mudar o lugar, o tamanho nem o estilo de nada na linha
+  (mede com o quadrado, tira, mede de novo, e o quadrado volta sozinho); cores; com a tela parada a passada
+  do visual não fica rodando; tocar na linha, filtrar pelo indicador e pesquisar continuam funcionando;
+  desligar e ligar a chave com a tela aberta; nada gravado; numa lista comprida, as linhas que chegam depois
+  ("Mostrar mais", página seguinte) também ganham o quadrado.
+- `node scripts/verificar.mjs` — teste "Almoxarifado no visual Vidro claro (V306, parte 3, consultas e cadastros)".
+- Os 25 testes antigos do Almoxarifado (`scripts/testar-almox-*.mjs`) rodam também com a chave ligada.
+
+## Falta
+Comprovantes, cupons e relatórios impressos do setor (A4 e bobina), e o que ficou anotado em "O que NÃO
+foi feito, de propósito" de cada parte.
