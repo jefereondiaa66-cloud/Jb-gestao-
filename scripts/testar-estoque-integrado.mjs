@@ -242,7 +242,8 @@ try {
     const np = { ...MODS.produtos.padrao(), id: 'p_novo', nome: 'Arla 32 Teste', setor: 'combustivel', unidade: 'L', tipoItem: 'Aditivo', controlaEstoque: 'Sim', situacao: 'Ativo' };
     await gravarRegistro('produtos', np, null, true); await T.esperar(() => T.mestre('p_novo'), 8000); await T.sinc(); await T.dorme(800);
     const m = T.mestre('p_novo'); const nMestres = DATA.almItens.filter((i) => i.produtoSetorId === 'p_novo').length;
-    const ni = { ...MODS.almItens.padrao(), id: 'i_hid', nome: 'Óleo hidráulico 68 granel teste', categoria: 'Combustíveis e lubrificantes', unidade: 'litro' };
+    /* V226: no almoxarifado todo produto é cadastrado com foto; este já nasce com a dele (sem ela, o cadastro por foto da parte 17 pede a foto antes de salvar) */
+    const ni = { ...MODS.almItens.padrao(), id: 'i_hid', nome: 'Óleo hidráulico 68 granel teste', categoria: 'Combustíveis e lubrificantes', unidade: 'litro', foto: { id: 'blob-hid', nome: 'produto.jpg', tipo: 'image/jpeg', tam: 1 } };
     await gravarRegistro('almItens', ni, null, true); await T.esperar(() => (ALMOX_V52.ITEM('i_hid') || {}).produtoSetorId, 8000); await T.sinc(); await T.dorme(800);
     const ph = PROD(ALMOX_V52.ITEM('i_hid').produtoSetorId);
     const nb = { ...MODS.almItens.padrao(), id: 'i_balde2', nome: 'Balde óleo 15W40 teste', categoria: 'Peças e manutenção', unidade: 'unidade' };
@@ -276,7 +277,11 @@ try {
     document.querySelector('.ei-modal #eiV').value = '6,10'; document.querySelector('.ei-modal #eiO').value = 'tambor azul, conferido';
     document.querySelector('.ei-modal [data-r="1"]').click(); await T.esperar(() => +((DATA.estoqueMov.find((m) => m.id === es.id) || {}).valorUnit) === 6.1, 8000); await T.sinc();
     const es2 = DATA.estoqueMov.find((m) => m.id === es.id); const b = T.banco('estoqueMov').find((m) => m.id === es.id);
-    SV = 'combustivel'; location.hash = '#/estoque'; await T.esperar(() => document.querySelector('[data-eient]')); const noComb = /6,10/.test(document.querySelector('[data-eient]').textContent);
+    /* 23/12/2026: o Estoque do Combustível foi reorganizado em 06/12/2026 (abas Saldo / Entradas / Movimentações e cartões no lugar da tabela).
+       As entradas ficam na aba "Entradas de produtos"; depois de olhar, volta para a aba do saldo, que as próximas partes usam. */
+    SV = 'combustivel'; location.hash = '#/estoque'; await T.esperar(() => document.querySelector('[data-ceaba="ent"]')); document.querySelector('[data-ceaba="ent"]').click();
+    await T.esperar(() => document.querySelector('.ce-lista .ce-ent')); const noComb = /6,10/.test(document.querySelector('.ce-lista').textContent);
+    document.querySelector('[data-ceaba="saldo"]').click(); await T.esperar(() => document.querySelector('.ce-grade .ce-card'));
     return { s: saldoP('p_s10') - s0, g: saldoP('p_graxa') - g0, obs: [es.obs, eg.obs], vg: eg.valorUnit, pend0, naCentral, lemb, msgDup, dupGravou: n1 - (n0 + 2), vu: es2.valorUnit, obs2: es2.obs, qtd: es2.quantidade, banco: b && b.valorUnit, mesmo: DATA.estoqueMov.filter((m) => m.integrado && m.produtoId === 'p_s10').length, noComb, pend1: JB_ESTOQUE.pendenteE(es2), cm: custoMedioNota('p_graxa') };
   });
   ok(c14.s === 300 && c14.g === 4, 'a entrada soma no estoque na hora (300 L de diesel e 4 kg de graxa)');
@@ -290,25 +295,25 @@ try {
 
   console.log('15. Na tela Estoque do Combustível: pendente no cartão, tocar abre para editar (quantidade, valor, observação)');
   const c15 = await page.evaluate(async () => {
-    SV = 'combustivel'; location.hash = '#/estoque'; await T.esperar(() => document.querySelector('tr[data-pf="p_graxa"] [data-je="comp"]'));
-    const etiqueta = document.querySelector('tr[data-pf="p_graxa"] [data-je="comp"]').textContent; const g0 = saldoP('p_graxa');
-    const tr = document.querySelector('tr[data-pf="p_graxa"]'); (tr.querySelector('td') || tr).click();
+    SV = 'combustivel'; location.hash = '#/estoque'; await T.esperar(() => document.querySelector('[data-cepf="p_graxa"] [data-je="comp"]'));
+    const etiqueta = document.querySelector('[data-cepf="p_graxa"] [data-je="comp"]').textContent.replace(/\s+/g, ' ').trim(); const g0 = saldoP('p_graxa');
+    const tr = document.querySelector('[data-cepf="p_graxa"]'); (tr.querySelector('td') || tr).click();   /* o cartão do produto (antes, a linha da tabela) */
     await T.esperar(() => document.querySelector('.ei-modal #eiQ')); const q = document.querySelector('.ei-modal #eiQ'); q.value = '5';
     document.querySelector('.ei-modal #eiO').value = 'graxa de chassi, 5 baldes de 1 kg'; document.querySelector('.ei-modal [data-r="1"]').click();
     await T.esperar(() => saldoP('p_graxa') === g0 + 1, 8000); await T.sinc();
     const e = JB_ESTOQUE.entradasIntegradas().find((m) => m.produtoId === 'p_graxa');
-    const semPend = !document.querySelector('tr[data-pf="p_diesel_inexistente"]'); const sP = !!document.querySelector('tr[data-pf="p_oleo"] [data-je="comp"]');
+    const semPend = !document.querySelector('[data-cepf="p_diesel_inexistente"]'); const sP = !!document.querySelector('[data-cepf="p_oleo"] [data-je="comp"]');
     return { etiqueta, d: saldoP('p_graxa') - g0, q: e.quantidade, obs: e.obs, vt: e.valorEntrada, hist: (DATA.log || []).some((l) => l.recId === e.id && /completou/.test(l.acao)), sP };
   });
-  ok(/Pendente: foto/.test(c15.etiqueta), 'o cartão da graxa mostra a etiqueta “' + c15.etiqueta + '”');
+  ok(/Falta foto/.test(c15.etiqueta) && /Completar/.test(c15.etiqueta), 'o cartão da graxa mostra o aviso do que falta (antes "Pendente: foto"; no desenho de 06/12/2026, "Falta foto · Completar"): “' + c15.etiqueta + '”');
   ok(c15.d === 1 && c15.q === 5 && c15.obs === 'graxa de chassi, 5 baldes de 1 kg' && c15.vt === 127.5, 'tocar no cartão abriu o lançamento: quantidade 4 → 5 (saldo +1), observação e valor total atualizados');
   ok(c15.hist, 'a mudança ficou no histórico');
   ok(c15.sP === false, 'produto sem entrada pendente não mostra a etiqueta');
 
   console.log('16. Tocar no cartão de produto sem entrada abre o lançamento completo (V170)');
   const c16 = await page.evaluate(async () => {
-    SV = 'combustivel'; location.hash = '#/estoque'; await T.esperar(() => document.querySelector('tr[data-pf="p_oleo"]'));
-    const s0 = saldoP('p_oleo'); const tr = document.querySelector('tr[data-pf="p_oleo"]'); (tr.querySelector('td') || tr).click();
+    SV = 'combustivel'; location.hash = '#/estoque'; await T.esperar(() => document.querySelector('[data-cepf="p_oleo"]'));
+    const s0 = saldoP('p_oleo'); const tr = document.querySelector('[data-cepf="p_oleo"]'); (tr.querySelector('td') || tr).click();
     await T.esperar(() => document.querySelector('.ei-modal #eiE')); const tit = document.querySelector('.ei-modal h3').textContent; const m = document.querySelector('.ei-modal');
     m.querySelector('#eiQ').value = '60'; m.querySelector('#eiV').value = '32,50'; m.querySelector('#eiE').value = 'balde de 20 L'; m.querySelector('#eiO').value = 'prateleira 3';
     m.querySelector('[data-r="1"]').click(); await T.esperar(() => saldoP('p_oleo') === s0 + 60, 8000); await T.sinc();

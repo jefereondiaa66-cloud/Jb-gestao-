@@ -98,6 +98,10 @@ try {
     await ir('#/pfornadas', 900);
     ok(await page.evaluate(() => /Restam no forno/.test(document.body.textContent) && /soma na carga nº 2/.test(document.body.textContent)), 'lista de enfornas mostra a carga, o que resta no forno e o lançamento que soma na carga');
     await ir('#/pdesenf', 900);
+    /* 23/12/2026: a lista abre no mês atual ("Período: desde 01/mm"). Os lançamentos de exemplo têm data fixa (out. e nov./2026),
+       então de dezembro em diante a lista abria vazia e esta conferência falhava. Tira o filtro de período antes de olhar. */
+    await page.evaluate(() => { const b = [...document.querySelectorAll('#conteudo button')].find((x) => x.offsetParent && /^Limpar filtros$/.test(x.innerText.trim())); if (b) b.click(); });
+    await page.waitForTimeout(500);
     ok(await page.evaluate(() => /ZZ Forno 05 · nº 2/.test(document.body.textContent)), 'lista de desenfornas mostra de qual carga saiu cada lançamento antigo');
     await ir('#/plenha', 900); await ir('#/prel', 900);
 
@@ -106,6 +110,7 @@ try {
       const M = MODS.pfornadas; const st = { ...M.padrao(), id: novoId(), fornoId: forno, data, hora: '08:00' };
       M.aoMudar(st, 'fornoId'); const modoPad = st.modoCarga; if (modo) { st.modoCarga = modo; M.aoMudar(st, 'modoCarga'); }
       st.quantidade = q; st.situacao = 'Em queima';
+      st.responsavel = 'Responsável Exemplo';   /* V265: enforna nova exige o responsável */
       const cf = conferirRegistro('pfornadas', st); if (Object.keys(cf.erros).length) return { erros: cf.erros };
       const mostra = !!M.fields.find((f) => f.k === 'modoCarga').sh(st); const html = M.fields.find((f) => f.k === '_carga').calc(st);
       const rec = await gravarRegistro('pfornadas', st, null, true);
@@ -131,6 +136,7 @@ try {
     const lancarDes = (forno, data, q, fim) => page.evaluate(async ({ forno, data, q, fim }) => {
       const M = MODS.pdesenf; const st = { ...M.padrao(), id: novoId(), fornoId: forno, data, hora: '16:00' };
       M.aoMudar(st, 'fornoId'); st.total = q; if (fim) st.fimDes = fim;
+      st.responsavel = 'Responsável Exemplo';   /* V265: desenforna nova exige o responsável */
       const cf = conferirRegistro('pdesenf', st); if (Object.keys(cf.erros).length) return { erros: cf.erros };
       const conc = M.fields.find((f) => f.k === '_c').calc(st);
       const rec = await gravarRegistro('pdesenf', st, null, true);
@@ -154,7 +160,7 @@ try {
     ok(d5.fimDes === 'sim' && c5b[1].fechada && c5b[1].dif === 0 && c5b[1].perda === 0, 'quando sai tudo o que restava, a carga fecha sozinha e sem perda');
 
     /* ---------- enforna nova em forno que ainda está em desenforna ---------- */
-    const av7 = await page.evaluate(() => { const M = MODS.pfornadas; const st = { ...M.padrao(), id: novoId(), fornoId: 'zzf7', data: '2026-11-13', hora: '08:00', quantidade: 30000 }; M.aoMudar(st, 'fornoId'); const cf = conferirRegistro('pfornadas', st); return { erros: Object.keys(cf.erros), aviso: cf.aviso || '', mostra: !!M.fields.find((f) => f.k === 'modoCarga').sh(st), html: M.fields.find((f) => f.k === '_carga').calc(st) }; });
+    const av7 = await page.evaluate(() => { const M = MODS.pfornadas; const st = { ...M.padrao(), id: novoId(), fornoId: 'zzf7', data: '2026-11-13', hora: '08:00', quantidade: 30000, responsavel: 'Responsável Exemplo' /* V265: obrigatório */ }; M.aoMudar(st, 'fornoId'); const cf = conferirRegistro('pfornadas', st); return { erros: Object.keys(cf.erros), aviso: cf.aviso || '', mostra: !!M.fields.find((f) => f.k === 'modoCarga').sh(st), html: M.fields.find((f) => f.k === '_carga').calc(st) }; });
     ok(!av7.erros.length && !av7.mostra && /40\.500/.test(av7.aviso) && /perda no forno/.test(av7.aviso) && /lance a desenforna antes/.test(av7.html), 'enforna em forno com carga em desenforna: avisa que os 40,5 mil que restam virariam perda, antes de salvar');
     /* fechamento automático com diferença grande não vira perda: fica para conferir */
     const e7 = await lancarEnf('zzf7', '2026-11-13', 30000);

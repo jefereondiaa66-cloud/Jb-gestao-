@@ -75,7 +75,7 @@
    ===================================================================== */
 (function () {
   'use strict';
-  var VERSAO = 'jbcore-ponte-5';   /* 4 (09/12/2026): relê o documento depois de uma gravação em conflito · 5 (23/12/2026): também quando quem gravou achava que estava criando o documento */
+  var VERSAO = 'jbcore-ponte-6';   /* 4 (09/12/2026): relê o documento depois de uma gravação em conflito · 5 (23/12/2026): também quando quem gravou achava que estava criando o documento · 6 (23/12/2026): essa releitura só redesenha a tela se o banco tiver algo diferente */
   var CFG = {
     servidor: 'Supabase', ferramenta: 'execute_sql', projeto: 'kdsaslmlvjllgzbzsnxt', origem: 'claude',
     nuvem: 'https://jb-gestao-ceramica.netlify.app',
@@ -290,10 +290,21 @@
   /* operações que a tela já deu como NÃO gravadas (o usuário foi avisado e vai salvar de novo):
      saem da fila, e uma resposta atrasada delas não vira um segundo aviso de erro */
   var desistidas = new Set();
-  async function recarregarDoc(c, i) {
+  /* igualdade de conteúdo sem depender da ordem das chaves (o banco devolve o jsonb em outra ordem) */
+  function igualJ(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    var ka = Object.keys(a), kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    for (var n = 0; n < ka.length; n++) { if (!Object.prototype.hasOwnProperty.call(b, ka[n]) || !igualJ(a[ka[n]], b[ka[n]])) return false; }
+    return true;
+  }
+  /* soSeMudou (V312): se o banco tem exatamente o que esta tela já mostra, só acerta a versão; a tela não é redesenhada de novo */
+  async function recarregarDoc(c, i, soSeMudou) {
     try {
       var r = await sqlJ('select (select jsonb_build_array(d.dados, d.versao) from public.docs d where d.colecao = ' + txt64(c) + ' and d.id = ' + txt64(i) + ') as j');
       if (temPendente(chave(c, i))) return;
+      if (soSeMudou && r) { var at = cache.get(chave(c, i)); if (at && igualJ(at.dados, r[0])) { at.versao = +r[1]; return; } }
       guardar(c, i, r ? r[0] : null, r ? +r[1] : 0); avisar(c, i);
     } catch (e) { /* a próxima conferência completa corrige */ }
   }
@@ -318,8 +329,11 @@
          V308 (23/12/2026): vale também para o "gravar" de quem não conhecia o documento (versao_base 0). Dois aparelhos criaram
          o mesmo bloco do mês no mesmo instante: o banco (jbcore 10) junta os lançamentos em vez de trocar o documento, e esta
          tela relê para mostrar o do outro aparelho. Quem gravou por cima de uma versão conhecida continua como era: o banco
-         trocou o documento pelo que esta tela mandou, então a cópia daqui já está igual à do banco. */
-      if (op.tipo === 'atualizar' || (op.tipo === 'gravar' && op.versao_base === 0)) recarregarDoc(op.colecao, op.id);
+         trocou o documento pelo que esta tela mandou, então a cópia daqui já está igual à do banco.
+         V312 (23/12/2026): nessa releitura do "gravar", a tela só é redesenhada se o banco tiver algo diferente do que ela já
+         mostra. Onde o banco não junta (os outros setores), ele devolve o mesmo documento e nada é redesenhado a mais. */
+      if (op.tipo === 'atualizar') recarregarDoc(op.colecao, op.id);
+      else if (op.tipo === 'gravar' && op.versao_base === 0) recarregarDoc(op.colecao, op.id, true);
     }
     if (w) w.res();
   }
@@ -24267,6 +24281,11 @@ async function sincFinEntrada(rec,ant,contaId){
 const A03_TIPO={nota_fiscal:'Nota fiscal',nfce:'NFC-e',cupom:'Cupom',boleto:'Boleto',fatura:'Fatura / conta de consumo',recibo:'Recibo',comprovante:'Comprovante de pagamento',pedido:'Pedido',outro:'Documento'};
 /* V291 (22/12/2026): ficha da entrada no desenho do setor: cartões no alto, itens recebidos primeiro, conta a pagar e nota ao lado,
    conferência, leitura por IA e histórico em abas. Só mostra: nenhum cálculo, gravação ou botão mudou. */
+/* V312 (23/12/2026): a aba escolhida na ficha fica guardada enquanto a tela é a ficha da MESMA entrada. Antes, quando a tela se
+   redesenhava sozinha (chegou um dado de outro aparelho), a ficha voltava para a Conferência no meio da leitura. Sair da ficha ou
+   abrir outra entrada começa de novo na Conferência, como a V291 definiu. */
+let EN_ABA={id:'',aba:'c'};
+window.addEventListener('hashchange',()=>{EN_ABA={id:'',aba:'c'}});
 function detalheE(c,e){
  const f=finDe(e);const cf=a03Conf(e);const ed=pode('almEntrada','e');const forn=FORNA(e.fornecedorId);const ls=fretesDe(e);
  const pgsAnt=DATA.almPagamentos.filter(p=>p.docId===e.id);
@@ -24317,7 +24336,9 @@ function detalheE(c,e){
     ${e.obs?`<p class="en-obs"><small>Observações</small>${esc(e.obs)}</p>`:''}</div></section>
   </aside></div></div>`;
  ligarTitulos(c);
- $$('[data-enab]',c).forEach(b=>b.onclick=()=>{$$('[data-enab]',c).forEach(x=>x.setAttribute('aria-selected',x===b));$$('[data-enpn]',c).forEach(x=>x.hidden=x.dataset.enpn!==b.dataset.enab)});
+ const abaEn=k=>{$$('[data-enab]',c).forEach(x=>x.setAttribute('aria-selected',x.dataset.enab===k));$$('[data-enpn]',c).forEach(x=>x.hidden=x.dataset.enpn!==k)};
+ $$('[data-enab]',c).forEach(b=>b.onclick=()=>{EN_ABA={id:e.id,aba:b.dataset.enab};abaEn(b.dataset.enab)});
+ if(EN_ABA.id===e.id&&EN_ABA.aba!=='c'&&$('[data-enab="'+EN_ABA.aba+'"]',c))abaEn(EN_ABA.aba);
  $$('[data-a03ver]',c).forEach(b=>b.onclick=()=>a03Ver(cf.arq,+b.dataset.a03ver));
  $('#edDoc',c).onclick=()=>verDoc(docEntrada(e),{voltar:'#/almEntrada/'+e.id});
  if($('#edExc',c))$('#edExc',c).onclick=()=>excluirE(e);
@@ -78066,6 +78087,21 @@ window.JB_DP_CEL=Object.freeze({naTela});
 .alm-ui .vd-itens.tbl.cartao td>.vd-saldo,.alm-ui .vd-itens.tbl.cartao td>.ei-dest,.alm-ui .vd-itens.tbl.cartao td>.lia-foto,.alm-ui .vd-itens.tbl.cartao td>.alm04-falta,.alm-ui .vd-itens.tbl.cartao td>.v56-novoit{flex:1 1 100%;min-width:0;text-align:left}
 .alm-ui .vd-itens.tbl.cartao td .v56-busca,.alm-ui .vd-itens.tbl.cartao td .v56-busca input,.alm-ui .vd-itens.tbl.cartao td .ei-pick{max-width:100%;min-width:0}
 }
+</style>
+<style id="alm-lista-celular-v312">
+/* ===== V312 · Almoxarifado · listas no celular (vale com ou sem a chave Vidro claro) =====
+   Na lista empilhada (celular, ou lista estreita no computador) a primeira linha de detalhe junta a categoria com o resumo da linha
+   (", Saldo 7 kg, Mínimo 15"). Quando a categoria tinha o grupo embaixo, o resumo caía em outra linha e começava com uma vírgula solta.
+   O grupo passa a ficar na mesma linha ("Cozinha · Mantimentos, Saldo 7 kg, Mínimo 15") e o "sem histórico suficiente" não quebra em dois.
+   Só arrumação de texto, só nas telas do Almoxarifado (classe alm-ui) e só na lista empilhada: nenhum dado, coluna ou botão muda. */
+@media screen and (max-width:900px){
+html.casca2 #conteudo .alm-ui table.lc>tbody>tr>td.lc-d1>.sub{display:inline!important;font:inherit!important;color:inherit!important}
+html.casca2 #conteudo .alm-ui table.lc>tbody>tr>td.lc-d1>.sub::before{content:" · "}
+html.casca2 #conteudo .alm-ui table.lc>tbody>tr>td.lc-d>.alm05-pd{max-width:none}
+}
+html.casca2 #conteudo .alm-ui table.lc.lc-estreito>tbody>tr>td.lc-d1>.sub{display:inline!important;font:inherit!important;color:inherit!important}
+html.casca2 #conteudo .alm-ui table.lc.lc-estreito>tbody>tr>td.lc-d1>.sub::before{content:" · "}
+html.casca2 #conteudo .alm-ui table.lc.lc-estreito>tbody>tr>td.lc-d>.alm05-pd{max-width:none}
 </style>
 <style id="vidro-alm">
 /* ===== V303 · "Vidro claro" · Setor do Almoxarifado, parte 1 · só aparência · ligado por html.vis-vc body.vc-alm =====

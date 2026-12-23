@@ -103,7 +103,33 @@ try {
   ok(await page.evaluate(() => { const d = window.__srv.estado.docs.get('data/users/u_DONO/prefs'); return !!(d && d.dados && d.dados.vidroClaro === true); }), 'a preferência foi guardada no banco, no usuário dele');
   ok((await lembra(page)) === 'u_DONO', 'o aparelho lembra quem ligou');
   let iguais = true, dif = '';
-  for (const r of ROTAS) { await page.evaluate((x) => JBNAV.ir('#/' + x), r); await page.waitForTimeout(500); const d = await page.evaluate(botoes); const falta = antes[r].filter((x) => !d.includes(x) && !/^Fechar folha de /.test(x));   /* o desenho do DP troca o rótulo do botão da folha (V240): o botão é o mesmo */ if (falta.length) { iguais = false; dif = r + ': ' + falta.slice(0, 3).join(', '); } }
+  for (const r of ROTAS) { await page.evaluate((x) => JBNAV.ir('#/' + x), r); await page.waitForTimeout(500); const d = await page.evaluate(botoes); let falta = antes[r].filter((x) => !d.includes(x) && !/^Fechar folha de /.test(x));   /* o desenho do DP troca o rótulo do botão da folha (V240): o botão é o mesmo */
+    /* 23/12/2026: o desenho do Setor Pessoal (V240 em diante) guarda parte dos botões em três lugares: o menu "Exportar"
+       (Visualizar, Exportar PDF, Exportar Excel), o menu "Mais" (Lançar falta, Lançar vale) e o botão "Telas de ..." (as telas
+       e as ações do módulo, como Alteração salarial). Não basta o botão existir escondido: abre cada um desses lugares e exige
+       que o botão de antes apareça lá (só conta o que apareceu DEPOIS de abrir). */
+    if (falta.length) {
+      const achados = await page.evaluate(async (rotulos) => {
+        const vis = (e) => e.offsetParent !== null; const limpa = (e) => e.innerText.replace(/\s+/g, ' ').trim();
+        const textos = () => [...document.querySelectorAll('button, a, [role=menuitem]')].filter(vis).map(limpa);
+        const abre = [...document.querySelectorAll('.conteudo button, main button')].filter(vis).filter((e) => /^(Exportar( ▾)?|Mais)$/.test(limpa(e)) || e.hasAttribute('data-vdp-telas'));
+        const achados = new Set();
+        /* V303 (Almoxarifado): os atalhos repetidos do Início (Estoque / Produtos, Limpeza, Cozinha) saem; as mesmas telas ficam na
+           faixa do alto, sempre à vista. Vale um link visível com exatamente o mesmo nome. */
+        const links = [...document.querySelectorAll('.conteudo a[href], main a[href]')].filter(vis).map(limpa);
+        rotulos.forEach((x) => { if (links.includes(x)) achados.add(x); });
+        for (const b of abre) {
+          const antesDeAbrir = textos(); b.click(); await new Promise((r2) => setTimeout(r2, 450));
+          const novos = textos().filter((t) => !antesDeAbrir.includes(t));
+          rotulos.forEach((x) => { if (novos.some((t) => t === x || t.startsWith(x + ' '))) achados.add(x); });
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.body.click(); await new Promise((r2) => setTimeout(r2, 250));
+          if (b.isConnected && b.getAttribute('aria-expanded') === 'true') { b.click(); await new Promise((r2) => setTimeout(r2, 200)); }
+        }
+        return [...achados];
+      }, falta);
+      falta = falta.filter((x) => !achados.includes(x));
+    }
+    if (falta.length) { iguais = false; dif = r + ': ' + falta.slice(0, 3).join(', '); } }
   ok(iguais, 'as mesmas telas mostram todos os botões de antes com o visual novo (V155 acrescenta atalhos na Produção)' + (dif ? ' (diferente em ' + dif + ')' : ''));
   ok(page.erros.length === 0, 'nenhum erro de página' + (page.erros.length ? ': ' + page.erros[0] : ''));
 

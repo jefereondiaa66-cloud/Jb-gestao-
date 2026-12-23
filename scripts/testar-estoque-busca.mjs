@@ -31,7 +31,8 @@ const almRecs = {
   fa1: { id: 'fa1', jbt: 'fornecedor', nome: 'POSTO FICTICIO EMPREENDIMENTOS', doc: CNPJ, ativo: true, data: hoje, criadoEm: '2026-11-01T09:00:00.000Z' },
   i_oleo: I('i_oleo', 'CMB-901', 'Óleo de motor 15W40 teste', CAT, 'litro', { produtoSetorId: 'p_oleo', fatorSetor: 1 }),
   i_graxa: I('i_graxa', 'CMB-902', 'Graxa teste', CAT, 'kg', { produtoSetorId: 'p_graxa', fatorSetor: 1 }),
-  i_fluido: I('i_fluido', 'CMB-903', 'Fluido de freio DOT 3 500 ml teste', CAT, 'litro'),
+  /* V226: no almoxarifado o produto só entra no estoque com a foto; este já tem a dele no cadastro (sem ela, a entrada da parte 7 para no aviso da foto) */
+  i_fluido: I('i_fluido', 'CMB-903', 'Fluido de freio DOT 3 500 ml teste', CAT, 'litro', { foto: { id: 'blob-fluido', nome: 'produto.jpg', tipo: 'image/jpeg', tam: 1 } }),
   i_luva: I('i_luva', 'EPI-901', 'Luva de vaqueta teste', 'EPI', 'par'),
   i_prego: I('i_prego', 'GER-901', 'Prego 15 x 18 teste', 'Produtos em geral', 'kg'),
   i_paraf: I('i_paraf', 'PEC-903', 'Parafuso sextavado 1/2 teste', 'Peças e manutenção', 'unidade'),
@@ -152,10 +153,14 @@ try {
 
   console.log('6. Telas do Combustível: embalagens, preço e valor total embaixo do nome; a soma do custo por litro sumiu');
   const c6 = await page.evaluate(async () => {
-    JBNAV.ir('#/setor-combustivel'); await T.dorme(900); JBNAV.ir('#/estoque'); await T.esperar(() => [...document.querySelectorAll('h3')].some((h) => /Saldo por item/.test(h.textContent)), 10000); await T.dorme(500);
-    const tr = document.querySelector('tr[data-pf="p_oleo"]'); const sub = tr ? T.sp((tr.querySelector('.je-vtot') || {}).textContent) : '';
-    const ent = document.querySelector('[data-eient] table'); const cab = ent ? [...ent.tHead.rows[0].cells].map((c) => T.sp(c.textContent)) : [];
-    const lin = ent ? [...ent.tBodies[0].rows].map((r) => T.sp(r.innerText)).find((t) => /Óleo 15W40/.test(t)) : '';
+    /* 23/12/2026: o Estoque do Combustível foi reorganizado em 06/12/2026: "Saldo por item" virou uma aba com um cartão por produto
+       (no lugar da tabela) e as entradas ficam na aba "Entradas de produtos" (lista, sem cabeçalho de colunas). As mesmas informações
+       continuam: embalagens, preço e valor total. */
+    JBNAV.ir('#/setor-combustivel'); await T.dorme(900); JBNAV.ir('#/estoque'); await T.esperar(() => { const a = document.querySelector('[data-ceaba="saldo"]'); return a && /Saldo por item/.test(a.textContent) && document.querySelector('[data-cepf="p_oleo"]'); }, 10000); await T.dorme(500);
+    const tr = document.querySelector('[data-cepf="p_oleo"]'); const sub = tr ? T.sp((tr.querySelector('.ce-num') || {}).innerText) + ' | ' + T.sp((tr.querySelector('.ce-val') || {}).innerText) : '';
+    document.querySelector('[data-ceaba="ent"]').click(); await T.esperar(() => document.querySelector('.ce-lista .ce-ent'), 8000); await T.dorme(300);
+    const ents = [...document.querySelectorAll('.ce-lista .ce-ent')].map((r) => T.sp(r.innerText)); const cab = T.sp(document.querySelector('.ce-lista').innerText);
+    const lin = ents.find((t) => /Óleo 15W40/.test(t)) || '';
     JBNAV.ir('#/produtos'); await T.esperar(() => document.querySelector('#bCsv') && document.querySelector('table.tbl tbody tr'), 10000); await T.dorme(500);
     const t = document.querySelector('table.tbl'); const h = [...t.tHead.rows[0].cells].map((c) => T.sp(c.textContent)); const iC = h.findIndex((x) => /Custo por litro/.test(x));
     const pe = t.tFoot && t.tFoot.rows[0] ? T.sp(t.tFoot.rows[0].cells[iC] && t.tFoot.rows[0].cells[iC].textContent) : '';
@@ -163,9 +168,9 @@ try {
     const cols = MODS.produtos.cols; const ex = cols[0].xExp ? cols[0].xExp(PROD('p_oleo')) : null;
     return { sub, cab, lin, pe, sub2: lo ? T.sp((lo.querySelector('.je-vtot') || {}).textContent) : '', custoG: lg ? T.sp(lg.cells[iC].textContent) : '', ex };
   });
-  ok(/12 galões de 20 L/.test(c6.sub) && /valor total R\$ 6\.900,00/.test(c6.sub), 'Saldo por item: ' + c6.sub);
-  ok(c6.cab.includes('Valor total') && c6.cab.includes('Preço') && !c6.cab.includes('Valor unit.'), 'Entradas de produtos com Preço e Valor total: ' + c6.cab.join(' | '));
-  ok(/240 L \(12 galões de 20 L\)/.test(c6.lin) && /R\$ 6\.900,00/.test(c6.lin), 'a entrada mostra as embalagens e o total: ' + c6.lin.slice(0, 160));
+  ok(/12 × galão de 20 L/.test(c6.sub) && /R\$ 6\.900,00/.test(c6.sub) && /R\$ 28,75 o litro/.test(c6.sub), 'Saldo por item (cartão do produto): embalagens, valor total e preço do litro: ' + c6.sub);
+  ok(/R\$ 6\.900,00/.test(c6.lin) && /R\$ 28,75 o litro/.test(c6.lin) && !/Valor unit\./.test(c6.cab), 'Entradas de produtos com o valor total e o preço (sem "Valor unit."): ' + c6.lin.slice(0, 160));
+  ok(/240 L/.test(c6.lin) && /12 × galão de 20 L/.test(c6.lin), 'a entrada mostra a quantidade e as embalagens: ' + c6.lin.slice(0, 160));
   ok(/12 galões de 20 L/.test(c6.sub2), 'lista de Combustíveis: ' + c6.sub2);
   ok(c6.pe === '', 'o rodapé não soma mais o custo por litro (antes dava um total sem sentido): “' + c6.pe + '”');
   ok(/o kg/.test(c6.custoG), 'graxa aparece por kg: ' + c6.custoG);

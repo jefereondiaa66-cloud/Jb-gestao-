@@ -133,14 +133,16 @@ try {
   ok(vis.href === '#/pgrade' && /Controle por grade/.test(vis.txt) && /cadastrar os trabalhadores/.test(vis.txt), 'o painel da Produção mostra o cartão "Controle por grade" no "No mês" (sem trabalhador, convida a cadastrar)');
   ok(vis.ordem.join() === 'mes,mes,mes,grade,perdas' && vis.larg, 'o cartão entra depois dos 3 números do mês, antes de Perdas, sem rolar para o lado: ' + vis.ordem.join());
   const iC = vis.tiles.indexOf('Controle por grade');
-  /* V265 (15/12/2026): o dono reorganizou os módulos pelo fluxo da fábrica; o Controle por grade fica logo depois da Maromba */
-  ok(iC > 0 && vis.tiles[iC - 1] === 'Maromba' && vis.tiles.join() === 'Lançar,Maromba,Controle por grade,Secador,Queima,Tijolo pronto,Máquinas,Movimentações,Consultas,Relatórios,Configurações', 'em Módulos o controle fica depois da Maromba, na ordem do fluxo: ' + vis.tiles.join(', '));
+  /* V265 (15/12/2026): o dono reorganizou os módulos pelo fluxo da fábrica.
+     V283 (22/12/2026): os módulos passaram a seguir a planilha diária (Relatório diário, Maromba, Secador, Enforna, Queima, Desenforna,
+     Tijolos prontos, Embarcado). O Controle por grade vem logo depois deles, antes de Máquinas (conferência atualizada em 23/12/2026). */
+  ok(iC > 0 && vis.tiles[iC - 1] === 'Embarcado' && vis.tiles[iC + 1] === 'Máquinas' && vis.tiles.join() === 'Lançar,Relatório diário,Maromba,Secador,Enforna,Queima,Desenforna,Tijolos prontos,Embarcado,Controle por grade,Máquinas,Movimentações,Consultas,Relatórios,Configurações', 'em Módulos o controle fica logo depois dos módulos da planilha (depois de Embarcado, antes de Máquinas): ' + vis.tiles.join(', '));
   await page.evaluate(() => document.querySelector('.pp-ind2 .pg-pk').click()); await page.waitForTimeout(700);
   ok(await avaliar(() => location.hash === '#/pgrade' && !!document.querySelector('.pg-passos')), 'tocar no cartão abre o Controle por grade');
   await ir('#/plancar', '.hero.pm-lanc');
   const lc = await avaliar(() => [...document.querySelectorAll('.hero.pm-lanc .kpi .v')].map((e) => e.textContent.trim()));
-  /* V202 pôs a Manutenção de máquina no fim da tela Lançar, depois do controle por grade */
-  ok(lc.slice(-3, -1).join() === 'Grades por trabalhador,Empreita do forno' && lc[lc.length - 1] === 'Manutenção de máquina' && lc.slice(0, -3).join() === 'Produção da maromba,Entrada no secador,Saída do secador,Enforna,Desenforna,Parada da maromba,Perda na secagem,Tijolo pronto', 'a tela Lançar da Produção tem "Grades por trabalhador" e "Empreita do forno" no fim, com os lançamentos de sempre na mesma ordem');
+  /* V202 pôs a Manutenção de máquina depois do controle por grade; a V283 (22/12/2026) acrescentou Embarque e Contagem de paletes no fim */
+  ok(lc.slice(8, 10).join() === 'Grades por trabalhador,Empreita do forno' && lc[10] === 'Manutenção de máquina' && lc.slice(11).join() === 'Embarque,Contagem de paletes' && lc.slice(0, 8).join() === 'Produção da maromba,Entrada no secador,Saída do secador,Enforna,Desenforna,Parada da maromba,Perda na secagem,Tijolo pronto', 'a tela Lançar da Produção tem os lançamentos de sempre na mesma ordem, depois "Grades por trabalhador", "Empreita do forno" e "Manutenção de máquina", e no fim os dois da V283 (Embarque e Contagem de paletes): ' + lc.join(', '));
   await page.evaluate(() => [...document.querySelectorAll('.hero.pm-lanc .kpi')].find((k) => /Grades por trabalhador/.test(k.textContent)).click()); await page.waitForTimeout(700);
   ok(await avaliar(() => location.hash === '#/pgDia'), '"Grades por trabalhador" abre o Lançar o dia do controle');
 

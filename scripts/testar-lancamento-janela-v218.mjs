@@ -150,11 +150,32 @@ const inventario = (page, clique) => page.evaluate((clique) => {
         const h = document.elementFromPoint(x, y); const lb = e.closest('label');
         cl = h && (h === e || e.contains(h) || (lb && lb.contains(h))) ? 'ok' : 'coberto por ' + (h ? h.tagName.toLowerCase() + '.' + String(h.className).slice(0, 30) : 'nada');
       }
+      /* V245 (janelas compactas do Setor Pessoal, só no visual novo): uma escolha curta vira uma fileira de botões; o <select> de sempre
+         continua no formulário, escondido atrás dela, e é ele que guarda o valor. Vale como "dá para clicar" quando existe um botão
+         para CADA opção do select e os botões recebem o clique. */
+      if (cl !== 'ok' && e.tagName === 'SELECT' && e.classList.contains('vdp-selhid')) {
+        const box = e.nextElementSibling; const ops = [...e.options].filter((o) => o.value !== '').map((o) => o.value);
+        const bts = box && box.classList.contains('vdp-jseg') ? [...box.querySelectorAll('button[data-v]')] : [];
+        const cobre = ops.length > 0 && ops.every((v) => bts.some((b) => b.dataset.v === v));
+        const b0 = bts[0]; let toca = false;
+        if (cobre && b0) { b0.scrollIntoView({ block: 'center', inline: 'center' }); const rb = b0.getBoundingClientRect(); const hb = document.elementFromPoint(rb.left + rb.width / 2, rb.top + rb.height / 2); toca = !!hb && (hb === b0 || b0.contains(hb)); }
+        if (cobre && toca) cl = 'ok';
+      }
     }
     lista.push({ chave, aparece, opaco: Number(cs.opacity) > 0.05, clicavel: cs.pointerEvents !== 'none', cl });
   });
   return lista;
 }, clique);
+
+/* V245 (23/12/2026 nesta conferência): as janelas compactas do Setor Pessoal guardam parte dos campos em "Mais campos" (um <details>, os
+   MESMOS campos, movidos) e a Nova admissão mostra os campos em 4 passos. Antes de conferir, abre o "Mais campos" e diz quantos passos há
+   e quais seções (legendas) o formulário tem. */
+const v245Abrir = (page) => page.evaluate(() => { const v = document.querySelector('#camada .veu.jan'); if (!v) return { passos: 0, secoes: [] };
+  v.querySelectorAll('details.vdp-jmais').forEach((d) => { d.open = true; });
+  return { passos: v.querySelectorAll('button[data-vdp-passo]').length, secoes: [...v.querySelectorAll('fieldset.sec > legend')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()) }; });
+const v245Passo = (page, i) => page.evaluate((i) => { const b = document.querySelector('#camada .veu.jan button[data-vdp-passo="' + i + '"]'); if (b) b.click(); }, i);
+/* botão de ação (data-acao): o desenho pode trocar o texto ("Salvar" vira "Confirmar férias"); o botão é o mesmo, então o texto sai da comparação */
+const semTextoDaAcao = (chave) => { const p = chave.split('|'); if (p[3]) p[9] = ''; return p.join('|'); };
 
 /* o cabeçalho da janela: ícone, modo e subtítulo */
 const cabecalho = (page) => page.evaluate(() => {
@@ -225,11 +246,21 @@ try {
     for (const m of modos) {
       const real = await abrir(pg, mod, m);
       const k = mod + '|' + real; if (!sem[k] || vistos.has(k)) continue; vistos.add(k);
-      const inv = await inventario(pg, true); const cab = await cabecalho(pg);
-      const antes = new Map(); sem[k].inv.filter((c) => c.aparece && c.opaco && c.clicavel).forEach((c) => antes.set(c.chave, (antes.get(c.chave) || 0) + 1));
-      const depois = new Map(); inv.filter((c) => c.aparece && c.opaco && c.clicavel).forEach((c) => depois.set(c.chave, (depois.get(c.chave) || 0) + 1));
-      for (const [c, n] of antes) { total++; if ((depois.get(c) || 0) < n) perdas.push(k + ' › ' + c); }
-      inv.filter((c) => c.aparece && c.cl !== 'ok' && c.cl !== 'nao-pedido').forEach((c) => cobertos.push(k + ' › ' + c.chave + ' (' + c.cl + ')'));
+      const v245 = await v245Abrir(pg); await espera(200);
+      /* janela em passos (Nova admissão): confere passo a passo e junta; o que aparece em todos os passos (cabeçalho, rodapé) conta uma vez */
+      const invs = [];
+      if (v245.passos) { for (let i = 0; i < v245.passos; i++) { await v245Passo(pg, i); await espera(250); invs.push(await inventario(pg, true)); } await v245Passo(pg, 0); await espera(150); }
+      else invs.push(await inventario(pg, true));
+      const cab = await cabecalho(pg);
+      const antes = new Map(); sem[k].inv.filter((c) => c.aparece && c.opaco && c.clicavel).forEach((c) => { const q = semTextoDaAcao(c.chave); antes.set(q, (antes.get(q) || 0) + 1); });
+      const depois = new Map();
+      invs.forEach((lista) => { const m1 = new Map(); lista.filter((c) => c.aparece && c.opaco && c.clicavel).forEach((c) => { const q = semTextoDaAcao(c.chave); m1.set(q, (m1.get(q) || 0) + 1); }); m1.forEach((n, q) => depois.set(q, Math.max(depois.get(q) || 0, n))); });
+      for (const [c, n] of antes) { total++; if ((depois.get(c) || 0) >= n) continue;
+        /* o trilho das seções ("1 · Identificação") some na janela em passos: vale se a seção continua no formulário, com o mesmo nome */
+        const secao = v245.passos ? /^BUTTON\|button\|\|\|\|\|\|\|\|\d+ · (.+)\|$/.exec(c) : null;
+        if (secao && v245.secoes.includes(secao[1])) continue;
+        perdas.push(k + ' › ' + c); }
+      invs.forEach((lista) => lista.filter((c) => c.aparece && c.cl !== 'ok' && c.cl !== 'nao-pedido').forEach((c) => cobertos.push(k + ' › ' + c.chave + ' (' + c.cl + ')')));
       if (!(cab && cab.icAparece && cab.icones === 1 && cab.modo === real && cab.chip === CHIP[real] && cab.sub === sem[k].cab.sub)) perdas.push(k + ' › cabeçalho novo (' + JSON.stringify(cab) + ')');
       if (FOTOS && ['consumos|ver', 'fTitulos|editar', 'funcionarios|editar', 'clientes|novo'].includes(k)) await pg.screenshot({ path: join(FOTOS, 'v218-' + k.replace('|', '-') + '.png') });
     }
@@ -237,6 +268,11 @@ try {
   ok(vistos.size >= 20, 'janelas conferidas no visual novo: ' + vistos.size);
   ok(!perdas.length, 'nenhum controle do visual de sempre sumiu, ficou invisível ou sem clique no visual novo (' + total + ' controles)' + (perdas.length ? ' — faltou: ' + perdas.slice(0, 8).join(' · ') : ''));
   ok(!cobertos.length, 'todo controle da janela recebe o clique (nada fica coberto pelo cabeçalho, pelo trilho ou pelo rodapé)' + (cobertos.length ? ' — coberto: ' + cobertos.slice(0, 8).join(' · ') : ''));
+  /* V245: o botão da fileira muda mesmo o <select> de sempre (é ele que o Salvar lê) */
+  await abrir(pg, 'horasExtras', 'novo');
+  const seg = await pg.evaluate(() => { const sel = document.querySelector('#camada .veu.jan select[data-k="tipoDia"]'); const box = sel && sel.nextElementSibling; if (!sel || !box || !box.classList.contains('vdp-jseg')) return null;
+    const b = [...box.querySelectorAll('button[data-v]')].find((x) => x.dataset.v === 'Domingo'); if (!b) return null; const antes = sel.value; b.click(); return { antes, depois: sel.value, marcado: b.getAttribute('aria-pressed') }; });
+  ok(!!seg && seg.depois === 'Domingo' && seg.marcado === 'true', 'V245: tocar em "Domingo" na fileira de botões grava "Domingo" no campo Tipo de dia de sempre (' + JSON.stringify(seg) + ')');
   /* ações da ficha do funcionário */
   await abrir(pg, 'funcionarios', 'editar');
   const atalhos = await pg.evaluate(() => [...document.querySelectorAll('#camada .gav-pe .esq [data-acao="atalho"]')].map((b) => b.textContent.trim()));

@@ -71,6 +71,7 @@ try {
     const lancarEnf = (forno, data, q) => page.evaluate(async ({ forno, data, q }) => {
       const M = MODS.pfornadas; const st = { ...M.padrao(), id: novoId(), fornoId: forno, data, hora: '08:00' };
       M.aoMudar(st, 'fornoId'); st.quantidade = q; st.situacao = 'Em queima';
+      st.responsavel = 'Responsável Exemplo';   /* V265: a enforna nova exige o responsável; sem ele o lançamento não é gravado e não há baixa de lenha */
       const cf = conferirRegistro('pfornadas', st); if (Object.keys(cf.erros).length) return { erros: cf.erros };
       const rec = await gravarRegistro('pfornadas', st, null, true);
       return { id: rec.id };
@@ -78,6 +79,7 @@ try {
     const baixa = (id) => page.evaluate((x) => { const c = DATA.consumos.find((k) => k.enfornaId === x); return c ? { q: c.quantidade, mil: c.milheiros, enf: c.milheirosEnfornados, obs: c.obs, local: c.localId } : null; }, id);
 
     const ec = await lancarEnf('zzcont', '2026-11-10', 20000);
+    ok(!ec.erros && !!ec.id, 'a enforna de exemplo foi aceita pela tela' + (ec.erros ? ' (recusada: ' + JSON.stringify(ec.erros) + ')' : ''));
     await page.waitForFunction((id) => DATA.consumos.some((c) => c.enfornaId === id), ec.id, { timeout: 8000 }).catch(() => {});
     const bc = await baixa(ec.id);
     ok(bc && perto(bc.q, 13) && perto(bc.mil, 20) && perto(bc.enf, 20) && bc.local === 'zzcont', 'enforna de 20 mil no contínuo baixa 13 m³ (0,65 por milheiro), no próprio forno');

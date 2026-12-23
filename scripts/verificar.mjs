@@ -606,6 +606,44 @@ teste('ponte', 'V308: quem criou o bloco por último vê o lançamento do outro 
   assert.equal(api.estado().conflitos, 1, 'a gravação ficou marcada como conflito');
   await ate(async () => { const g = await db.doc('alm/2031-03-s4').get(); return g.exists && Object.keys(g.data().items).sort().join() === 'dA,dB'; }, 1500);
 }));
+teste('almox-v312', 'V312: a ficha da entrada guarda a aba escolhida ao se redesenhar, e as listas do Almoxarifado no celular não têm mais a vírgula solta (só alm-ui, só na lista empilhada)', () => {
+  const app = ler('app/jb-gestao.html');
+  /* a aba da ficha: guardada por entrada, zerada ao sair da tela */
+  assert.ok(app.includes("let EN_ABA={id:'',aba:'c'};") && app.includes("window.addEventListener('hashchange',()=>{EN_ABA={id:'',aba:'c'}});"), 'a aba escolhida fica guardada e é zerada ao trocar de tela');
+  assert.ok(app.includes("$$('[data-enab]',c).forEach(b=>b.onclick=()=>{EN_ABA={id:e.id,aba:b.dataset.enab};abaEn(b.dataset.enab)});") && app.includes("if(EN_ABA.id===e.id&&EN_ABA.aba!=='c'&&$('[data-enab=\"'+EN_ABA.aba+'\"]',c))abaEn(EN_ABA.aba);"), 'a ficha da MESMA entrada volta na aba escolhida; outra entrada abre na Conferência');
+  /* as listas: um bloco de estilo só, com regras só para as telas do Almoxarifado e só no primeiro detalhe da lista empilhada */
+  const m = /<style id="alm-lista-celular-v312">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'bloco alm-lista-celular-v312');
+  const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  const regras = css.split('\n').map((l) => l.trim()).filter((l) => l && l !== '}' && !l.startsWith('@media'));
+  assert.equal(regras.length, 6, 'seis regras: três no celular e as mesmas três na lista estreita');
+  for (const r of regras) assert.ok(/^html\.casca2 #conteudo \.alm-ui table\.lc(\.lc-estreito)?>tbody>tr>td\.lc-d(1>\.sub(::before)?|>\.alm05-pd)\{/.test(r), 'regra só do Almoxarifado e só do detalhe da linha: ' + r);
+  assert.equal((css.match(/@media screen and \(max-width:900px\)\{/g) || []).length, 1, 'fora da lista estreita, as regras valem só até 900 px (lista empilhada)');
+  assert.ok(regras.filter((r) => r.includes('.lc-estreito')).length === 3 && !/display:none|visibility|content:""/.test(css), 'nada é escondido: só o grupo vai para a mesma linha e o rótulo não quebra');
+  if (existsSync(join(RAIZ, 'scripts/testar-almox-lista-celular-v312.mjs'))) assert.ok(ler('scripts/testar-almox-lista-celular-v312.mjs').includes('antes eram 3 ou mais'), 'teste no navegador da V312');
+});
+
+teste('ponte', 'V312: depois de criar às cegas, a tela só é redesenhada de novo quando o banco tem algo diferente do que este aparelho gravou', () => cenario(async ({ amb, srv }) => {
+  const { db, api } = await ligar(amb, srv, { cfg: { intervalo: 100000, intervaloOculto: 100000 } });
+  /* OUTRO SETOR (regra desligada): o banco troca o documento pelo que veio. A tela já mostra isso: nenhum redesenho a mais. */
+  srv.estado.gravarDireto('despesas', '2031-05-s1', { chave: '2031-05-s1', items: { x1: { id: 'x1', valor: 1 } } });   // outro aparelho criou; este não sabe
+  let nDesp = 0; db.doc('despesas/2031-05-s1').onSnapshot(() => { nDesp++; });
+  await esperar(40); const d0 = nDesp;
+  await db.doc('despesas/2031-05-s1').set({ chave: '2031-05-s1', items: { x2: { id: 'x2', valor: 2 } } });
+  await ate(() => api.estado().pendentes === 0); await esperar(120);
+  assert.equal(api.estado().conflitos, 1, 'a criação caiu em cima de um documento que já existia');
+  assert.deepEqual(Object.keys(srv.estado.docs.get('despesas/2031-05-s1').dados.items), ['x2'], 'fora do Almoxarifado o banco troca, como sempre');
+  assert.equal(nDesp - d0, 1, 'um redesenho só (o da própria gravação); a releitura achou o mesmo documento e ficou quieta');
+  assert.equal((await db.doc('despesas/2031-05-s1').get()).data().items.x2.valor, 2);
+  /* ALMOXARIFADO (regra ligada): o banco juntou; a tela é redesenhada com o lançamento do outro aparelho */
+  srv.estado.gravarDireto('alm', '2031-05-s1', { chave: '2031-05-s1', items: { a1: { id: 'a1', jbt: 'fornecedor', nome: 'do outro aparelho' } } });
+  let nAlm = 0; db.doc('alm/2031-05-s1').onSnapshot(() => { nAlm++; });
+  await esperar(40); const a0 = nAlm;
+  await db.doc('alm/2031-05-s1').set({ chave: '2031-05-s1', items: { a2: { id: 'a2', jbt: 'fornecedor', nome: 'deste aparelho' } } });
+  await ate(() => api.estado().pendentes === 0);
+  await ate(async () => Object.keys((await db.doc('alm/2031-05-s1').get()).data().items).sort().join() === 'a1,a2', 1500);
+  await esperar(80);
+  assert.equal(nAlm - a0, 2, 'dois redesenhos: o da própria gravação e o da releitura, que trouxe o lançamento do outro aparelho');
+}));
 teste('ponte', 'V308: sem a regra nova do banco (como era até a jbcore 9) a segunda criação trocava o documento e um lançamento sumia: é o que o teste acima impede', async () => {
   const srv = criarServidorFalso({ admins: ['u_ADMIN'], emBlocos: [] });   // nenhuma coleção tratada como bloco = banco de antes
   const r = await doisCriamOBloco(srv);
@@ -3159,7 +3197,7 @@ teste('diesel-central', 'V235: estoque central de diesel S10 (Barro e Fábrica):
   assert.ok(app.includes('faltaDsl(movsCentral(),AB.data)') && app.includes('faltaDsl(movsCentral(),desde)'), 'saldo negativo do Barro conferido no estoque central');
   assert.ok(app.includes('JB_DIESEL.antesCompra(d)') && app.includes("entradaParecidaD('fabrica',RB.data,lit)"), 'entrada repetida entre os setores pergunta antes');
   assert.ok(app.includes('TELAS_V.dieselCentral=') && app.includes("TELAS_V.barroDiesel=") && app.includes("'Estoque central de diesel'"), 'tela nos dois setores');
-  assert.ok(/var VERSAO = 'jbcore-ponte-[5-9]'/.test(app) && app.includes("if (op.tipo === 'atualizar' || (op.tipo === 'gravar' && op.versao_base === 0)) recarregarDoc(op.colecao, op.id);"), 'ponte relê o documento depois de gravação em conflito (V235 para atualizar; V308 também para gravar)');
+  assert.ok(/var VERSAO = 'jbcore-ponte-[5-9]'/.test(app) && app.includes("if (op.tipo === 'atualizar') recarregarDoc(op.colecao, op.id);") && app.includes("else if (op.tipo === 'gravar' && op.versao_base === 0) recarregarDoc(op.colecao, op.id, true);"), 'ponte relê o documento depois de gravação em conflito (V235 para atualizar; V308 também para gravar)');
   const i = app.indexOf('function telaDslC('); const bloco = app.slice(i, i + 12000);
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'tela V235 não pode usar ' + proibido);
   if (existsSync(join(RAIZ, 'docs/diesel-central-v235.md'))) assert.ok(ler('docs/diesel-central-v235.md').includes('Como desfazer'), 'documento da V235');

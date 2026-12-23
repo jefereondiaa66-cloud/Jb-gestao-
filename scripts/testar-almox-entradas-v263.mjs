@@ -353,6 +353,12 @@ titulo('B a E e G. Lista de Entradas, ficha, Contas a pagar e PENDÊNCIAS (uma e
     const vis = () => page.evaluate(() => [...document.querySelectorAll('[data-enpn]')].filter((x) => !x.hidden).map((x) => x.dataset.enpn).join());
     const v0 = await vis(); await page.click('[data-enab="i"]'); const v1 = await vis(); await page.click('[data-enab="h"]'); const v2 = await vis();
     ok(v0 === 'c' && v1 === 'i' && v2 === 'h', `V291: a ficha abre na Conferência e as abas trocam o painel (${v0} → ${v1} → ${v2})`);
+    /* V312: a tela se redesenha sozinha (chegou dado de outro aparelho) e a aba escolhida continua; sair e voltar abre na Conferência */
+    await page.evaluate(() => renderTela()); await page.waitForTimeout(300); const v3 = await vis();
+    await page.evaluate(() => renderTela()); await page.waitForTimeout(200); const v4 = await vis();
+    ok(v3 === 'h' && v4 === 'h' && await page.evaluate(() => document.querySelector('[data-enab="h"]').getAttribute('aria-selected') === 'true' && document.querySelector('[data-enab="c"]').getAttribute('aria-selected') === 'false'), `V312: a ficha se redesenha sozinha e continua na aba escolhida (${v3}, ${v4}); antes voltava para a Conferência`);
+    await ir('#/almEntrada/eOk', '#edDoc'); const v5 = await vis(); await ir('#/almEntrada/eIA', '#edDoc'); const v6 = await vis();
+    ok(v5 === 'c' && v6 === 'c', `V312: abrir outra entrada, ou voltar a esta depois de sair, começa na Conferência (${v5}, ${v6})`);
     ok(await page.evaluate(() => { const a = document.querySelector('.en-it'), b = document.querySelector('.en-ab'); return !!(a.compareDocumentPosition(b) & 4) && document.querySelectorAll('.en-k').length === 5 && document.querySelectorAll('a.en-l[href^="#/almItens/"]').length === 1; }), 'V291: cinco cartões no alto, itens recebidos primeiro e cada item abre o cadastro dele');
     await P.foto('04-ficha-problema');
 
