@@ -90,7 +90,7 @@ try {
   await ir('#/setor-lenha', 2000);
   const simples = await menu();
   ok(simples.map((g) => g.g).join() === 'Lançar,Consultar,Relatórios,Mais funções', 'menu em quatro grupos: ' + simples.map((g) => g.g).join(', '));
-  ok(simples.slice(0, 3).flatMap((g) => g.r).length <= 15, 'no máximo 15 funções na frente');
+  ok(simples.slice(0, 3).flatMap((g) => g.r).length <= 16, 'no máximo 16 funções na frente');
   const ini2 = await page.evaluate(() => ({ b: [...document.querySelectorAll('.ls287-b a')].map((a) => a.textContent.trim()).join(), contas: !!document.querySelector('.ls287-topo .cpf175'), ult: /Últimas compras/.test(document.querySelector('.ls287-topo').textContent), fechado: !document.querySelector('.ls287-num').open, mais: document.querySelector('.ls287-num').textContent, larg: document.documentElement.scrollWidth <= innerWidth + 1, uma: [...document.querySelectorAll('.sv-corpo .hero .kpi .v')].filter((e) => e.offsetParent).every((e) => e.getClientRects().length && e.scrollWidth <= e.clientWidth + 1 && e.offsetHeight < 45) }));
   ok(ini2.b === 'Chegou lenha,Queimou lenha,Pagar fornecedor,Levar para a fábrica', 'quatro botões no alto: ' + ini2.b);
   ok(ini2.contas && ini2.ult && ini2.fechado, 'contas a pagar e últimas compras na frente; “Ver mais números” fechado');
@@ -101,7 +101,7 @@ try {
   ok(ini2.larg && ini2.uma, 'celular: valores numa linha só e sem rolagem lateral');
   await ir('#/relvendas');
   const rel = await page.evaluate(() => ({ p: [...document.querySelectorAll('.rel-itens>[data-rel]')].map((a) => a.dataset.rel).join(), n: document.querySelectorAll('.rel-itens [data-rel]').length, t: RELS_V.filter((r) => pode(r.m) && (!r.s || r.s({ ...UIRV, setor: 'lenha' }))).length + 1 }));
-  ok(rel.p === 'rc_lenha_m3,rc_lenha_saldo,rc_lenha_cred,rc_lenha_pag,rc_fornecedores,rc_local,rx_mov', 'sete relatórios principais');
+  ok(rel.p === 'rc_lenha_dia,rc_lenha_m3,rc_lenha_saldo,rc_lenha_cred,rc_lenha_pag,rc_fornecedores,rc_local,rx_mov', 'oito relatórios principais');
   ok(rel.n === rel.t, 'todos os relatórios continuam na lista (' + rel.n + ')');
   const falta = await page.evaluate(() => round2(DATA.compras.filter((v) => v.setor === 'lenha').reduce((s, v) => s + finVenda(v).saldo, 0)));
   await page.evaluate(() => document.querySelector('[data-rel=rc_pagar]').click()); await page.waitForTimeout(900);

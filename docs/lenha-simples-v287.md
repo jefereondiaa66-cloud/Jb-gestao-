@@ -64,3 +64,10 @@ continuam como estavam. Coluna ou quadro com `pag:1` em `exportar`/`htmlExtraRel
 ## V313: Compras de hoje nos Indicadores principais
 
 Pedido do dono (23/12/2026). O cartão "Compras de hoje" saiu de "Ver mais números" e voltou para os Indicadores principais do início da Lenha.
+
+## V314: Relatório diário de lenha
+
+Pedido do dono (23/12/2026). Tela `#/lenhaDiario` (ou `#/lenhaDiario/AAAA-MM-DD`), botão no início da Lenha e primeiro da lista de relatórios: chegada, queima,
+lenha levada para a fábrica, pagamentos, combustível e mercadorias, estoque do dia, saldo de cada fornecedor, estornos e cancelamentos. PDF, Excel e resumo
+para o WhatsApp. O dia é a data do lançamento; o que foi digitado no dia com outra data aparece à parte. Só leitura (`LENHA_DIARIO_V314`).
+Teste: `node scripts/testar-lenha-diario-v314.mjs`.
