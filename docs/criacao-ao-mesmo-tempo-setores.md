@@ -122,8 +122,9 @@ Os roteiros abrem o programa já montado (`saida/claude.html`); o programa foi m
      o bloco (`despesas` e `nfe`: ficou 1). Coleção comum (`locais`) continua trocando, sem juntar.
 
 5. Enquanto a rodada corria, outra conversa publicou a V324 e a V325 (Combustível). Sobre a V325, com estas
-   mudanças: `verificar.mjs` 214 de 214 e o roteiro dos dois aparelhos (item 2). Os outros roteiros não foram
-   repetidos sobre a V325.
+   mudanças: `verificar.mjs` 214 de 214 e o roteiro dos dois aparelhos (item 2). Dos dois roteiros do Combustível
+   que tinham falhado na V323, rodados de novo sobre a V325: `testar-diesel-barro` voltou a passar (184 de 184) e
+   `testar-veiculo-dono` continua com a mesma conferência falhando. Os outros roteiros não foram repetidos sobre a V325.
 
 **Não foi testado:** a tela de importar dados do painel JB Core; quem só pode criar nos módulos em que hoje não há
 usuário assim (barro, cozinha, pessoal, financeiro e folha); dois aparelhos físicos ao mesmo tempo na produção (o
