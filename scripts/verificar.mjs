@@ -583,30 +583,59 @@ teste('ponte', 'conflito: gravação sobre versão que mudou fica marcada', () =
 /* ---------- V308 (jbcore 10): dois aparelhos criando o mesmo bloco do mês ao mesmo tempo ---------- */
 /* o mesmo caminho do sistema (bucketPut0): tenta atualizar; se o bloco não existe, cria. O "portão" segura os dois aparelhos
    depois que a atualização foi recusada (o bloco não existe), para os dois criarem no mesmo instante. */
-async function doisCriamOBloco(srv) {
+async function doisCriamOBloco(srv, col = 'alm', chave = '2031-01-s2', campo = 'items') {
   const a1 = ambiente(), a2 = ambiente();
   try {
     const A = await ligar(a1, srv), B = await ligar(a2, srv);
     let abrir; const portao = new Promise((r) => { abrir = r; }); let recusadas = 0;
-    const criar = async (db, chave, id, val) => {
-      const ref = db.doc('alm/' + chave);
-      try { await ref.update({ items: { [id]: val } }); assert.fail('o bloco ainda não devia existir'); }
+    const criar = async (db, id, val) => {
+      const ref = db.doc(col + '/' + chave);
+      try { await ref.update({ [campo]: { [id]: val } }); assert.fail('o bloco ainda não devia existir'); }
       catch (e) {
         assert.equal(e.code, 'invalid_argument'); recusadas++; await portao;
         const g = await ref.get();
-        if (!g.exists) await ref.set({ chave, items: { [id]: val } }); else await ref.update({ items: { [id]: val } });
+        if (!g.exists) await ref.set({ chave, [campo]: { [id]: val } }); else await ref.update({ [campo]: { [id]: val } });
       }
     };
-    const pa = criar(A.db, '2031-01-s2', 'dA', { id: 'dA', jbt: 'fornecedor', nome: 'do aparelho A', valor: 10 });
-    const pb = criar(B.db, '2031-01-s2', 'dB', { id: 'dB', jbt: 'fornecedor', nome: 'do aparelho B', valor: 20 });
+    const pa = criar(A.db, 'dA', { id: 'dA', jbt: 'fornecedor', nome: 'do aparelho A', valor: 10 });
+    const pb = criar(B.db, 'dB', { id: 'dB', jbt: 'fornecedor', nome: 'do aparelho B', valor: 20 });
     await ate(() => recusadas === 2);
     abrir(); await Promise.all([pa, pb]);
     await ate(() => A.api.estado().pendentes === 0 && B.api.estado().pendentes === 0);
-    const doc = srv.estado.docs.get('alm/2031-01-s2');
-    const ver = async (X) => { const g = await X.db.doc('alm/2031-01-s2').get(); return g.exists ? Object.keys(g.data().items || {}).sort().join() : ''; };
+    const doc = srv.estado.docs.get(col + '/' + chave);
+    const ver = async (X) => { const g = await X.db.doc(col + '/' + chave).get(); return g.exists ? Object.keys(g.data()[campo] || {}).sort().join() : ''; };
     return { doc, A, B, ver, ops: [...srv.estado.operacoes.values()].filter((o) => o.resultado === 'aplicada'), limpar: () => { a1.limpar(); a2.limpar(); } };
   } catch (e) { a1.limpar(); a2.limpar(); throw e; }
 }
+/* jbcore 12: onde cada coleção em blocos guarda o bloco (a trilha fica por usuário e por dia, no mapa "itens"; o diário, por dia) */
+const blocoDe = (c) => (c === 'ccAuditoria' ? ['ccAuditoria/u_ADMIN/d', '2031-01-15', 'itens'] : c === 'diario' ? ['diario', '2031-01-15', 'items'] : [c, '2031-01-s1', 'items']);
+const BLOCOS_DO_BANCO = ['adicionais', 'alimentacao', 'alm', 'almoco', 'barro', 'ccAuditoria', 'compras', 'consumos', 'despEnt', 'despesas', 'diarias', 'diario', 'estoqueMov', 'fin',
+  'horasExtras', 'jorAjustes', 'jorDescontos', 'log', 'nfe', 'pal', 'pontoEventos', 'pontoMarcacoes', 'prodFab', 'prodGrade', 'producao', 'vales', 'vendas'];
+teste('ponte', 'jbcore 12: dois aparelhos criam o mesmo bloco no mesmo instante em QUALQUER setor (as 27 coleções em blocos) e os DOIS lançamentos ficam', async () => {
+  assert.deepEqual(criarServidorFalso({ admins: ['u_ADMIN'] }).estado.todosOsBlocos, BLOCOS_DO_BANCO, 'o banco simulado tem a regra nas mesmas 27 coleções do banco de verdade (as agrupadas de seg.colecoes, a trilha e as notas fiscais)');
+  for (const c of BLOCOS_DO_BANCO) {
+    const [col, chave, campo] = blocoDe(c);
+    const r = await doisCriamOBloco(criarServidorFalso({ admins: ['u_ADMIN'] }), col, chave, campo);
+    try {
+      assert.deepEqual(Object.keys(r.doc.dados[campo]).sort(), ['dA', 'dB'], c + ': os dois lançamentos estão no banco');
+      assert.equal(r.doc.dados[campo].dA.valor + r.doc.dados[campo].dB.valor, 30, c + ': cada lançamento como foi digitado');
+      assert.equal(r.doc.versao, 2, c + ': um bloco só, com as duas gravações');
+      assert.equal(r.ops.filter((o) => o.conflito).length, 1, c + ': a segunda criação fica marcada como conflito (o banco juntou)');
+      assert.equal(r.A.api.estado().falhas.length + r.B.api.estado().falhas.length, 0, c + ': nenhum aparelho ficou com erro');
+      /* quem criou por último relê o documento na hora; quem criou primeiro vê o do outro na puxada seguinte */
+      await ate(async () => (await r.ver(r.A)) === 'dA,dB' && (await r.ver(r.B)) === 'dA,dB');
+    } finally { r.limpar(); }
+  }
+});
+teste('ponte', 'jbcore 12: com a regra só no Almoxarifado (banco da jbcore 11), fora do Almoxarifado a segunda criação trocava o bloco e um lançamento sumia: é o que o teste acima impede', async () => {
+  for (const c of ['despesas', 'fin', 'vendas', 'diario', 'nfe', 'ccAuditoria']) {
+    const [col, chave, campo] = blocoDe(c);
+    const r = await doisCriamOBloco(criarServidorFalso({ admins: ['u_ADMIN'], emBlocos: ['alm'] }), col, chave, campo);
+    try { assert.equal(Object.keys(r.doc.dados[campo]).length, 1, c + ': no banco da jbcore 11 sobrava só o lançamento de quem gravou por último'); } finally { r.limpar(); }
+  }
+  const r = await doisCriamOBloco(criarServidorFalso({ admins: ['u_ADMIN'], emBlocos: ['alm'] }));
+  try { assert.equal(Object.keys(r.doc.dados.items).length, 2, 'no Almoxarifado a jbcore 11 já juntava'); } finally { r.limpar(); }
+});
 teste('ponte', 'V308: dois aparelhos criam o mesmo bloco do mês do Almoxarifado no mesmo instante e os DOIS lançamentos ficam; cada aparelho passa a ver o do outro', async () => {
   const srv = criarServidorFalso({ admins: ['u_ADMIN'] });
   const r = await doisCriamOBloco(srv);
@@ -649,16 +678,25 @@ teste('almox-v312', 'V312: a ficha da entrada guarda a aba escolhida ao se redes
 
 teste('ponte', 'V312: depois de criar às cegas, a tela só é redesenhada de novo quando o banco tem algo diferente do que este aparelho gravou', () => cenario(async ({ amb, srv }) => {
   const { db, api } = await ligar(amb, srv, { cfg: { intervalo: 100000, intervaloOculto: 100000 } });
-  /* OUTRO SETOR (regra desligada): o banco troca o documento pelo que veio. A tela já mostra isso: nenhum redesenho a mais. */
-  srv.estado.gravarDireto('despesas', '2031-05-s1', { chave: '2031-05-s1', items: { x1: { id: 'x1', valor: 1 } } });   // outro aparelho criou; este não sabe
-  let nDesp = 0; db.doc('despesas/2031-05-s1').onSnapshot(() => { nDesp++; });
-  await esperar(40); const d0 = nDesp;
-  await db.doc('despesas/2031-05-s1').set({ chave: '2031-05-s1', items: { x2: { id: 'x2', valor: 2 } } });
+  /* COLEÇÃO COMUM (fora dos blocos, sem a regra): o banco troca o documento pelo que veio. A tela já mostra isso: nenhum redesenho a mais. */
+  srv.estado.gravarDireto('locais', 'l31', { nome: 'do outro aparelho', valor: 1 });   // outro aparelho criou; este não sabe
+  let nLoc = 0; db.doc('locais/l31').onSnapshot(() => { nLoc++; });
+  await esperar(40); const d0 = nLoc;
+  await db.doc('locais/l31').set({ nome: 'deste aparelho', valor: 2 });
   await ate(() => api.estado().pendentes === 0); await esperar(120);
   assert.equal(api.estado().conflitos, 1, 'a criação caiu em cima de um documento que já existia');
-  assert.deepEqual(Object.keys(srv.estado.docs.get('despesas/2031-05-s1').dados.items), ['x2'], 'fora do Almoxarifado o banco troca, como sempre');
-  assert.equal(nDesp - d0, 1, 'um redesenho só (o da própria gravação); a releitura achou o mesmo documento e ficou quieta');
-  assert.equal((await db.doc('despesas/2031-05-s1').get()).data().items.x2.valor, 2);
+  assert.deepEqual(srv.estado.docs.get('locais/l31').dados, { nome: 'deste aparelho', valor: 2 }, 'coleção comum: o banco troca, como sempre');
+  assert.equal(nLoc - d0, 1, 'um redesenho só (o da própria gravação); a releitura achou o mesmo documento e ficou quieta');
+  assert.equal((await db.doc('locais/l31').get()).data().valor, 2);
+  /* OUTRO SETOR em blocos (despesas da folha), jbcore 12: o banco junta, como no Almoxarifado, e a tela é redesenhada */
+  srv.estado.gravarDireto('despesas', '2031-05-s1', { chave: '2031-05-s1', items: { x1: { id: 'x1', valor: 1 } } });
+  let nDesp = 0; db.doc('despesas/2031-05-s1').onSnapshot(() => { nDesp++; });
+  await esperar(40); const e0 = nDesp;
+  await db.doc('despesas/2031-05-s1').set({ chave: '2031-05-s1', items: { x2: { id: 'x2', valor: 2 } } });
+  await ate(() => api.estado().pendentes === 0);
+  await ate(async () => Object.keys((await db.doc('despesas/2031-05-s1').get()).data().items).sort().join() === 'x1,x2', 1500);
+  await esperar(80);
+  assert.equal(nDesp - e0, 2, 'despesas: dois redesenhos, o da própria gravação e o da releitura com o lançamento do outro aparelho');
   /* ALMOXARIFADO (regra ligada): o banco juntou; a tela é redesenhada com o lançamento do outro aparelho */
   srv.estado.gravarDireto('alm', '2031-05-s1', { chave: '2031-05-s1', items: { a1: { id: 'a1', jbt: 'fornecedor', nome: 'do outro aparelho' } } });
   let nAlm = 0; db.doc('alm/2031-05-s1').onSnapshot(() => { nAlm++; });
@@ -692,13 +730,13 @@ teste('ponte', 'V308: a regra do banco simulado é a mesma do banco de verdade (
     ['registro comum (sem mapa): troca', { nome: 'A', preco: 1 }, { nome: 'B' }, true, { nome: 'B' }],
   ];
   for (const [nome, antes, novo, cegas, esperado] of casos) assert.deepEqual(J(antes, novo, cegas), esperado, nome);
-  /* jbcore 11: a regra está ligada só no Almoxarifado; nos outros setores continua desligada */
-  assert.equal(srv.estado.emBlocos('alm'), true, 'ligada no Almoxarifado');
-  for (const c of ['fin', 'despesas', 'vendas', 'pontoMarcacoes', 'almoco', 'estoqueMov', 'ccAuditoria/u1/d', 'locais', 'data/users/x', 'nao-existe']) assert.equal(srv.estado.emBlocos(c), false, c + ': regra desligada');
-  const outro = criarServidorFalso({ admins: ['u_ADMIN'], emBlocos: ['alm', 'fin'] });
-  assert.equal(outro.estado.emBlocos('fin'), true, 'dá para ligar em outra coleção só no teste');
+  /* jbcore 12: a regra vale em todas as coleções em blocos (as 27 do banco de verdade); coleção comum nunca tem a regra */
+  for (const c of ['alm', 'fin', 'despesas', 'vendas', 'pontoMarcacoes', 'almoco', 'estoqueMov', 'log', 'diario', 'nfe', 'ccAuditoria/u1/d']) assert.equal(srv.estado.emBlocos(c), true, c + ': regra ligada');
+  for (const c of ['locais', 'funcionarios', 'lenhaMov', 'folhas', 'nfeXml', 'nfePayload', 'data/users/x', 'nao-existe']) assert.equal(srv.estado.emBlocos(c), false, c + ': coleção comum, sem a regra');
+  const so = criarServidorFalso({ admins: ['u_ADMIN'], emBlocos: ['alm'] });
+  assert.ok(so.estado.emBlocos('alm') && !so.estado.emBlocos('fin') && !so.estado.emBlocos('ccAuditoria/u1/d'), 'dá para voltar ao banco da jbcore 11 (só o Almoxarifado) só no teste');
 });
-teste('ponte', 'V308: gravar com a versão que o aparelho conhecia continua trocando o documento; outro setor e coleção comum nunca juntam (nada mudou fora do caso novo)', () => cenario(async ({ amb, srv }) => {
+teste('ponte', 'V308 e jbcore 12: gravar com a versão que o aparelho conhecia continua trocando o documento, em qualquer setor; coleção comum nunca junta (nada mudou fora do caso novo)', () => cenario(async ({ amb, srv }) => {
   srv.estado.gravarDireto('alm', '2031-02-s1', { chave: '2031-02-s1', items: { d1: { id: 'd1', valor: 1 }, d2: { id: 'd2', valor: 2 } } });
   srv.estado.gravarDireto('locais', 'l1', { nome: 'Galpão', items: { a: 1 } });
   const { db, api } = await ligar(amb, srv, { cfg: { intervalo: 100000 } });
@@ -717,12 +755,27 @@ teste('ponte', 'V308: gravar com a versão que o aparelho conhecia continua troc
   assert.deepEqual(Object.keys(srv.estado.docs.get('alm/2031-02-s1').dados.items), ['d5'], 'conflito com versão conhecida: troca, como sempre');
   assert.equal(api.estado().conflitos, 1);
   assert.equal(lidas(), antesL, 'sem leitura a mais do documento (a cópia daqui já é igual à do banco)');
-  /* OUTRO SETOR (despesas da folha): a regra está desligada. Criar às cegas por cima de um bloco que já existe troca o
-     documento, exatamente como antes da jbcore 10 (pedido do dono: só o Almoxarifado por enquanto) */
+  /* OUTRO SETOR (despesas da folha), jbcore 12: a regra agora vale aqui também. Criar às cegas por cima de um bloco que já
+     existe junta os lançamentos (até a jbcore 11 o documento era trocado e o lançamento do outro aparelho sumia) */
   srv.estado.gravarDireto('despesas', '2031-04-s1', { chave: '2031-04-s1', items: { x1: { id: 'x1', valor: 1 } } });   // criado por outro aparelho; este não sabe
   await db.doc('despesas/2031-04-s1').set({ chave: '2031-04-s1', items: { x2: { id: 'x2', valor: 2 } } });
   await ate(() => api.estado().pendentes === 0);
-  assert.deepEqual(Object.keys(srv.estado.docs.get('despesas/2031-04-s1').dados.items), ['x2'], 'fora do Almoxarifado nada mudou: troca');
+  assert.deepEqual(Object.keys(srv.estado.docs.get('despesas/2031-04-s1').dados.items).sort(), ['x1', 'x2'], 'jbcore 12: fora do Almoxarifado a criação às cegas também junta');
+  /* e quem passou a conhecer o bloco (a ponte releu) continua trocando o documento, como sempre, em qualquer setor */
+  await ate(async () => Object.keys((await db.doc('despesas/2031-04-s1').get()).data().items).sort().join() === 'x1,x2', 1500);
+  await db.doc('despesas/2031-04-s1').set({ chave: '2031-04-s1', items: { x3: { id: 'x3', valor: 3 } } });
+  await ate(() => api.estado().pendentes === 0);
+  assert.deepEqual(Object.keys(srv.estado.docs.get('despesas/2031-04-s1').dados.items), ['x3'], 'quem conhecia a versão troca o bloco, também fora do Almoxarifado');
+  /* com o banco da jbcore 11 (regra só no Almoxarifado) a mesma criação às cegas em despesas trocava o documento */
+  const a11 = ambiente();
+  try {
+    const srv11 = criarServidorFalso({ admins: ['u_ADMIN'], emBlocos: ['alm'] });
+    const C = await ligar(a11, srv11, { cfg: { intervalo: 100000 } });
+    srv11.estado.gravarDireto('despesas', '2031-04-s1', { chave: '2031-04-s1', items: { x1: { id: 'x1', valor: 1 } } });
+    await C.db.doc('despesas/2031-04-s1').set({ chave: '2031-04-s1', items: { x2: { id: 'x2', valor: 2 } } });
+    await ate(() => C.api.estado().pendentes === 0);
+    assert.deepEqual(Object.keys(srv11.estado.docs.get('despesas/2031-04-s1').dados.items), ['x2'], 'banco da jbcore 11: fora do Almoxarifado trocava (um lançamento sumia)');
+  } finally { a11.limpar(); }
   /* coleção que não é em blocos: mesmo sem conhecer o documento, gravar troca */
   const outro = ambiente();
   try {
@@ -735,16 +788,24 @@ teste('ponte', 'V308: gravar com a versão que o aparelho conhecia continua troc
     assert.equal(B.api.estado().conflitos, 1);
   } finally { outro.limpar(); }
 }));
-teste('ponte', 'V308: migrações jbcore 10 e 11 no repositório, só com "create or replace"; as reversões devolvem as funções como estavam', () => {
+teste('ponte', 'V308 e passo 3: migrações jbcore 10, 11 e 12 no repositório, só com "create or replace"; as reversões devolvem as funções como estavam', () => {
   if (!existsSync(join(RAIZ, 'supabase/migrations'))) return;   // o pacote da nuvem não leva as migrações
   const m = ler('supabase/migrations/20261223150000_jbcore_10_criacao_ao_mesmo_tempo.sql'), d = ler('supabase/migrations/20261223150000_jbcore_10_criacao_ao_mesmo_tempo.down.sql');
   const fora = (t) => t.replace(/--[^\n]*/g, '').replace(/\$\$[\s\S]*?\$\$/g, '$$…$$').split('\n').map((l) => l.trim()).filter(Boolean);
   const m11 = ler('supabase/migrations/20261223164000_jbcore_11_juntar_so_almoxarifado.sql'), d11 = ler('supabase/migrations/20261223164000_jbcore_11_juntar_so_almoxarifado.down.sql');
-  for (const [nome, t] of [['migração 10', m], ['reversão 10', d], ['migração 11', m11], ['reversão 11', d11]]) for (const l of fora(t)) assert.ok(/^(create or replace function |returns |revoke all on function )/.test(l), nome + ': fora das funções só "create or replace" e "revoke": ' + l);
+  const m12 = ler('supabase/migrations/20261223200000_jbcore_12_juntar_em_todos_os_setores.sql'), d12 = ler('supabase/migrations/20261223200000_jbcore_12_juntar_em_todos_os_setores.down.sql');
+  for (const [nome, t] of [['migração 10', m], ['reversão 10', d], ['migração 11', m11], ['reversão 11', d11], ['migração 12', m12], ['reversão 12', d12]]) for (const l of fora(t)) assert.ok(/^(create or replace function |returns |revoke all on function )/.test(l), nome + ': fora das funções só "create or replace" e "revoke": ' + l);
   /* jbcore 11 (pedido do dono em 23/12/2026): a regra fica ligada só no Almoxarifado; a reversão devolve a da jbcore 10 */
   assert.ok(m11.includes('create or replace function seg.em_blocos(p_colecao text)') && m11.includes("and c.agrupada and c.modulo = 'almox'"), 'jbcore 11: regra só no módulo do Almoxarifado');
   assert.ok(d11.includes("and (c.agrupada or c.raiz = 'ccAuditoria')") && !d11.replace(/--[^\n]*/g, '').includes("c.modulo"), 'reversão 11: volta a valer em todas as coleções em blocos');
-  assert.ok(ler('scripts/lib/servidor-falso.mjs').includes("var EM_BLOCOS = opcoes.emBlocos || ['alm'];"), 'o banco simulado tem a regra ligada só no Almoxarifado, como o de verdade');
+  /* jbcore 12 (passo 3, autorizado pelo dono em 23/12/2026): a regra passa a valer em todas as coleções em blocos: as agrupadas,
+     a trilha e as notas fiscais (nfe, que o programa guarda em blocos sem o cadastro do banco marcar como agrupada).
+     A reversão da 12 devolve a função da 11 (só o Almoxarifado) */
+  const corpo = (x) => /as \$\$([\s\S]*?)\$\$;/.exec(x)[1];
+  assert.ok(m12.includes('create or replace function seg.em_blocos(p_colecao text)') && corpo(m12).includes("and (c.agrupada or c.raiz in ('ccAuditoria', 'nfe'))") && !corpo(m12).includes('c.modulo'), 'jbcore 12: regra em todas as coleções em blocos, na trilha e nas notas fiscais');
+  assert.ok(corpo(d12) === corpo(m11), 'reversão 12: volta a valer só no Almoxarifado');
+  assert.ok(ler('scripts/lib/servidor-falso.mjs').includes('var EM_BLOCOS = opcoes.emBlocos || TODOS_OS_BLOCOS;'), 'o banco simulado tem a regra em todas as coleções em blocos, como o de verdade');
+  assert.ok(ler('docs/criacao-ao-mesmo-tempo-setores.md').includes('Como desfazer'), 'documento do passo 3');
   for (const f of ['seg.em_blocos(p_colecao text)', 'seg.juntar_criacao(p_antes jsonb, p_novo jsonb, p_as_cegas boolean)', 'jbcore.aplicar(p_lote jsonb)', 'public.jb_gravar(p_colecao text, p_id text, p_dados jsonb)']) assert.ok(m.includes('create or replace function ' + f), 'migração define ' + f);
   assert.ok(m.includes('if (v_base is null or v_base = 0) and seg.em_blocos(v_col) then') && m.includes('v_novo := seg.juntar_criacao(v_antes, v_novo, coalesce(v_base = 0, false));'), 'Claude: só a criação às cegas (ou sem versão) junta');
   assert.ok(m.includes('v_dados := seg.juntar_criacao(v_antes, p_dados, false);') && m.includes('perform seg.verificar_escrita(p_colecao, p_id, v_antes, v_dados);'), 'nuvem: junta e confere a permissão sobre o resultado');

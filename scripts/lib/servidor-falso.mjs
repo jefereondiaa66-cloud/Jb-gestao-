@@ -20,14 +20,18 @@ export function criarServidorFalso(opcoes) {
     return o;
   }
   function registrar(c, i, op, v) { mudancas.push({ seq: ++seq, c: c, i: i, op: op, v: v, em: Date.now() }); }
-  /* jbcore 10 e 11 (V308, 23/12/2026): as mesmas regras de seg.em_blocos e seg.juntar_criacao das migrações
-     supabase/migrations/20261223150000_jbcore_10_… e 20261223164000_jbcore_11_…. Documento em blocos (mapa "items" ou
-     "itens") gravado INTEIRO por quem não conhecia o que já estava no banco: os lançamentos do banco continuam e os
-     novos entram junto. Em qualquer outro caso devolve o documento novo sem mexer.
-     A regra está ligada SÓ no Almoxarifado (coleção "alm"), como no banco de verdade depois da jbcore 11 (pedido do dono:
-     só o Almoxarifado por enquanto). Nas outras coleções gravar troca o documento, como sempre. Para testar a regra em
-     outra coleção, ou o banco de antes, passe opcoes.emBlocos. */
-  var EM_BLOCOS = opcoes.emBlocos || ['alm'];
+  /* jbcore 10, 11 e 12 (23/12/2026): as mesmas regras de seg.em_blocos e seg.juntar_criacao das migrações
+     supabase/migrations/20261223150000_jbcore_10_…, 20261223164000_jbcore_11_… e 20261223200000_jbcore_12_….
+     Documento em blocos (mapa "items" ou "itens") gravado INTEIRO por quem não conhecia o que já estava no banco: os
+     lançamentos do banco continuam e os novos entram junto. Em qualquer outro caso devolve o documento novo sem mexer.
+     Desde a jbcore 12 a regra vale em TODAS as coleções em blocos, como no banco de verdade: as "agrupadas" de
+     seg.colecoes, a trilha ccAuditoria e as notas fiscais (nfe: o programa guarda em blocos, mas o cadastro do banco
+     não marca como agrupada). A lista abaixo é a do banco em 23/12/2026; coleção em blocos nova entra aqui e na função
+     seg.em_blocos (o roteiro testar-criacao-junta-setores.mjs reprova se o programa tiver uma que não está na lista).
+     Para o banco da jbcore 11 (regra só no Almoxarifado) passe opcoes.emBlocos = ['alm']; para o de antes da 10, []. */
+  var TODOS_OS_BLOCOS = ['adicionais', 'alimentacao', 'alm', 'almoco', 'barro', 'ccAuditoria', 'compras', 'consumos', 'despEnt', 'despesas', 'diarias', 'diario',
+    'estoqueMov', 'fin', 'horasExtras', 'jorAjustes', 'jorDescontos', 'log', 'nfe', 'pal', 'pontoEventos', 'pontoMarcacoes', 'prodFab', 'prodGrade', 'producao', 'vales', 'vendas'];
+  var EM_BLOCOS = opcoes.emBlocos || TODOS_OS_BLOCOS;
   function emBlocos(c) { return EM_BLOCOS.indexOf(String(c).split('/')[0]) >= 0; }
   function mapa(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
   function tem(o, x) { return Object.prototype.hasOwnProperty.call(o, x); }
@@ -205,7 +209,7 @@ export function criarServidorFalso(opcoes) {
   }
   var estado = {
     docs: docs, operacoes: operacoes, chamadas: chamadas, falhas: falhas, sinais: [], fiscal: fiscal,
-    gravarDireto: gravarDireto, apagarDireto: apagarDireto, versoesEstoque: versoesEst, juntarCriacao: juntarCriacao, emBlocos: emBlocos,
+    gravarDireto: gravarDireto, apagarDireto: apagarDireto, versoesEstoque: versoesEst, juntarCriacao: juntarCriacao, emBlocos: emBlocos, todosOsBlocos: TODOS_OS_BLOCOS.slice(),
     contarAplicadas: function () { var n = 0; operacoes.forEach(function (o) { if (o.resultado === 'aplicada') n++; }); return n; }
   };
   var mcp = {

@@ -1,5 +1,8 @@
 # Dois aparelhos criando o mesmo bloco do mês ao mesmo tempo — V308 (23/12/2026)
 
+> **Atualização de 24/12/2026:** a pedido do dono, a mesma proteção foi ligada em todos os setores (jbcore 12).
+> Ver `docs/criacao-ao-mesmo-tempo-setores.md`. O que este documento diz sobre "só no Almoxarifado" vale até essa data.
+
 Pedido do dono em 23/12/2026: corrigir, na função de gravação do banco, o risco de um lançamento sumir,
 com cópia de segurança antes ("Sim, faça isso"). No mesmo dia, às 13:35: **"só quero do setor do
 almoxarifado no momento. Não dos outros setores."** Por isso a regra nova está ligada **só no Almoxarifado**;
