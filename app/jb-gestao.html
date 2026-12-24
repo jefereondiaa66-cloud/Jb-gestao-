@@ -8660,6 +8660,42 @@ function fluxoHtml(etapas,atual){
 /* ================= listas ================= */
 const UIST={};
 function ui(mod){if(!UIST[mod]){const M=MODS[mod]||{};const f={};(M.filtros||[]).forEach(x=>{if(x.pad==='ativos')f[x.k]='__ativos'});UIST[mod]={q:'',f,ord:M.ordem||null,pag:0}}return UIST[mod]}
+/* V331 (24/12/2026, pedido do Jefferson): um indicador (cartão, linha de resumo) abre a consulta já com o filtro dele. O link leva
+   data-jbir="<tela>" e data-jbf='{...}': ao tocar, a tela registrada recebe o filtro e a navegação segue como sempre. Só o filtro da
+   tela muda: nada é lido nem gravado no banco. 'lista' é a lista padrão dos cadastros: {mod, de, ate, f:{filtro:valor}, q}; os filtros
+   que estavam antes saem, para o total da lista ser o do indicador. */
+window.JB_IR={_:{},reg(k,fn){this._[k]=fn},
+ /* listas padrão do Setor de Combustível (o relatório delas diz os filtros) */
+ MODS_CB:['consumos','compras','locais','produtos','fornecedores','responsaveis','cTerceiros','clProg','clConf','frRev','frPlano','frLeit','pnNota','pnMov','pnTroca','pnServ','pnInsp','pnRef'],
+ attr(k,o){return 'data-jbir="'+k+'" data-jbf="'+esc(JSON.stringify(o||{}))+'"'},
+ fimMes:m=>m+'-'+String(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()).padStart(2,'0'),
+ mes(m){return{de:m+'-01',ate:this.fimMes(m)}},
+ /* a mesma lista de sempre (lstV), com o filtro de cada linha (item.attr) */
+ lst(itens,vazio){let i=0;return lstV(itens,vazio).replace(/<li><a /g,()=>{const a=(itens[i++]||{}).attr;return '<li><a '+(a?a+' ':'')})},
+ /* leva a tela até um bloco, abaixo da barra fixa do alto */
+ rolar(el){if(!el)return;setTimeout(()=>{try{window.scrollTo({top:Math.max(0,el.getBoundingClientRect().top+window.scrollY-112),behavior:'auto'})}catch(e){}},160)},
+ topo(rota){try{ABAS.lista.forEach(x=>{if(x.k===rota)x.y=0})}catch(e){}},
+ /* barra de consulta para a lista que só tinha botões de filtro: pesquisa e período. O componente padrão (.filtros) põe o calendário com os
+    atalhos, o "Limpar" e, no celular, recolhe a barra. e={q,de,ate} fica guardado por tela; pintar() refaz só a lista e não perde o digitado */
+ barra(p,e,ph){return `<div class="painel filtros jbir-f"><input type="search" id="${p}Q" value="${esc(e.q)}" placeholder="${esc(ph)}" aria-label="Pesquisar na lista" autocomplete="off"><label>De <input type="date" id="${p}De" value="${esc(e.de)}" aria-label="Data inicial"></label><label>até <input type="date" id="${p}Ate" value="${esc(e.ate)}" aria-label="Data final"></label></div>`},
+ ligarBarra(c,p,e,pintar){[['De','de'],['Ate','ate']].forEach(([x,k])=>{const i=c.querySelector('#'+p+x);if(i)i.onchange=()=>{e[k]=i.value;pintar()}});
+  const b=c.querySelector('#'+p+'Q');if(!b)return;let tm=0;const vai=()=>{clearTimeout(tm);if(e.q!==b.value){e.q=b.value;pintar()}};b.oninput=()=>{clearTimeout(tm);tm=setTimeout(vai,200)};b.onchange=vai},
+ /* o registro passa na pesquisa e no período? (datas trocadas são postas em ordem) */
+ passa(e,data,txt){const sa=t=>semAcento(String(t==null?'':t)).toLowerCase();const q=sa(e.q).trim(),d=String(data||'');const [de,ate]=e.de&&e.ate&&e.de>e.ate?[e.ate,e.de]:[e.de,e.ate];
+  return(!de||d>=de)&&(!ate||(!!d&&d<=ate))&&(!q||sa(typeof txt==='function'?txt():txt).includes(q))},
+ rotPer(e){const [de,ate]=e.de&&e.ate&&e.de>e.ate?[e.ate,e.de]:[e.de,e.ate];return !de&&!ate?'todo o período':de&&ate?(de===ate?fData(de):fData(de)+' a '+fData(ate)):de?'desde '+fData(de):'até '+fData(ate)},
+ rotF(e,...x){return ['Período: '+this.rotPer(e),...x,String(e.q||'').trim()?'Pesquisa: '+String(e.q).trim():''].filter(Boolean).join(' · ')},
+ /* os filtros da lista padrão por extenso (período, filtros e pesquisa), para o cabeçalho do relatório */
+ filtrosTxt(mod){const M=MODS[mod],st=ui(mod),o=[];if(!M)return '';const p=(M.filtros||[]).find(x=>x.t==='periodo');
+  if(p){const de=st.f[p.k+'_de']||'',ate=st.f[p.k+'_ate']||'';o.push('Período: '+(!de&&!ate?'todo o período':de&&ate?(de===ate?fData(de):fData(de)+' a '+fData(ate)):de?'desde '+fData(de):'até '+fData(ate)))}
+  (M.filtros||[]).forEach(fl=>{if(fl.t==='periodo')return;const v=st.f[fl.k];if(!v||v==='__ativos')return;let l=v;
+   try{const op=typeof fl.op==='function'?fl.op():fl.op||[];const x=op.map(y=>Array.isArray(y)?y:[y,y]).find(y=>y[0]===v);if(x)l=String(x[1]).replace(/ · \d+$/,'')}catch(e){}o.push(fl.l+': '+l)});
+  if(st.q)o.push('Pesquisa: '+st.q);return o.join(' · ')}};
+document.addEventListener('click',e=>{const a=e.target&&e.target.closest?e.target.closest('[data-jbir]'):null;if(!a||e.button)return;const fn=JB_IR._[a.dataset.jbir];if(!fn)return;
+ try{fn(JSON.parse(a.dataset.jbf||'{}'),a,e)}catch(x){console.warn('filtro do indicador',x)}},true);
+JB_IR.reg('lista',o=>{const M=MODS[o.mod];if(!M)return;const st=ui(o.mod);const f={};(M.filtros||[]).forEach(x=>{if(x.pad==='ativos')f[x.k]='__ativos'});
+ Object.assign(f,o.f||{});const p=(M.filtros||[]).find(x=>x.t==='periodo');if(p&&(o.de||o.ate)){f[p.k+'_de']=o.de||'';f[p.k+'_ate']=o.ate||''}
+ st.f=f;st.q=o.q||'';st.pag=0;try{POS_LISTA[o.mod]=0}catch(e){}JB_IR.topo('#/'+o.mod)});
 function linhasFiltradas(mod){
  const M=MODS[mod],st=ui(mod);let rows=filtroSetor((M.escopo?DATA[mod].filter(M.escopo):DATA[mod]).slice(),M.setorDe||(()=>''));
  (M.filtros||[]).forEach(fl=>{const v=st.f[fl.k];
@@ -8701,7 +8737,8 @@ function telaLista(el,mod){
   const uteis=M.cols.filter(c=>!c.semExport);
   const cols=uteis.map(c=>({k:c.k,l:c.l,t:c.v?undefined:c.t}));
   const linhas=()=>rows.map(r=>{const o={};uteis.forEach(c=>{o[c.k]=c.xExp?c.xExp(r):c.v?txt(c.v(r)):r[c.k]});return o});
-  const fx=f=>exportar(f,M.titulo+'_'+hoje(),cols,linhas(),M.titulo,M.filtrosExport?{filtros:M.filtrosExport()}:undefined);   /* alm11: só a lista que tem filtrosExport (Histórico do Almoxarifado) escreve o período e os filtros no arquivo */
+  const fxComb=JB_IR.MODS_CB.includes(mod)&&typeof setorAtualV==='function'&&setorAtualV()==='combustivel';   /* V331: no Combustível o relatório diz o período e os filtros usados */
+  const fx=f=>exportar(f,M.titulo+'_'+hoje(),cols,linhas(),M.titulo,M.filtrosExport?{filtros:M.filtrosExport()}:fxComb?{filtros:JB_IR.filtrosTxt(mod)}:undefined);   /* alm11: só a lista que tem filtrosExport (Histórico do Almoxarifado) escreve o período e os filtros no arquivo */
   abrirMenuMais($('#bCsv'),[{l:'Visualizar',sub:rows.length+' registro(s), com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha para conferir e editar',fn:()=>fx('xlsx')}])};
  function corpo(){
   const rows=linhasFiltradas(mod);const tam=25;const pags=Math.max(1,Math.ceil(rows.length/tam));if(st.pag>=pags)st.pag=pags-1;const vis=M.visiveis?M.visiveis(rows,st):rows.slice(st.pag*tam,st.pag*tam+tam);   /* alm11: a lista que tem visiveis/depoisCorpo (Histórico do Almoxarifado) mostra 30 por vez com "Mostrar mais"; as outras, como sempre */
@@ -14352,7 +14389,7 @@ window.JB_HOJE=(()=>{
  const ico=n=>SVG[n]?`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[n]}</svg>`:ic(n||'recibo');
  const vc=()=>document.documentElement.matches('.vis-vc');
  const linha=x=>`<li><a href="${esc(x.href||'javascript:void 0')}"><span class="av alh-av g-${esc(x.g||'req')}${x.cls?' '+x.cls:''}">${ic(x.ic||ICO[x.g]||'recibo')}${x.dot?'<i class="alh-dot" aria-hidden="true"></i>':''}</span><span class="tx"><b>${esc(x.t)}</b><small>${esc(x.s||'')}</small></span><span class="vl">${esc(x.v||'')}</span></a></li>`;
- const btn=(b,tipo)=>!b?'':b.href?`<a class="btn${tipo==='a'?' pri':''}" href="${esc(b.href)}">${ico(b.ico)}${esc(b.rot)}</a>`:`<button type="button" class="btn${tipo==='a'?' pri':''}" data-bt="${tipo}">${ico(b.ico)}${esc(b.rot)}</button>`;
+ const btn=(b,tipo)=>!b?'':b.href?`<a class="btn${tipo==='a'?' pri':''}" href="${esc(b.href)}"${b.attr?' '+b.attr:''}>${ico(b.ico)}${esc(b.rot)}</a>`:`<button type="button" class="btn${tipo==='a'?' pri':''}" data-bt="${tipo}">${ico(b.ico)}${esc(b.rot)}</button>`;
  /* c = {ico, titulo, sub, tot:{v,t,ico}, itens:[{href,t,s,v,g,ic,cls,dot}] ou corpo:'<html>', vazio, ver:{href,rot,ico}, acao:{href|fn,rot,ico}, larga} */
  function abrir(c){
   const v=document.createElement('div');v.className='veu';v.style.alignItems='center';v.style.justifyContent='center';
@@ -14457,6 +14494,9 @@ window.ehTitDslBarro=t=>!!t&&(!!t.compraBarroId||/^tbc-/.test(String(t.id||'')))
 function inicioConsumoV(c,s){
  const S=SETORES_V[s];const cb=s==='combustivel';const m=JB_MES.de(s);const N=numerosOp(OP.compra,s,m);const h=hoje();
  const cs=DATA.consumos.filter(x=>x.setor===s);const csMes=cs.filter(x=>String(x.data||'').startsWith(m));const csDia=cs.filter(x=>x.data===h);
+ /* V331: no Combustível, cada número do mês abre a lista já filtrada (mês escolhido no alto); "Ver todos" abre a lista sem filtro */
+ const IR=cb&&window.JB_IR?window.JB_IR:null;const perM=IR?IR.mes(m):{};
+ const irL=(html,o)=>IR?html.replace('<a ','<a '+IR.attr('lista',o)+' '):html;const limpaL=mod=>IR?IR.attr('lista',{mod}):'';
  const porLocal={};csMes.forEach(x=>{const k=x.combLenha?'__cbl':x.localId||'';const t=porLocal[k]||(porLocal[k]={id:k,qtd:{},custo:0,n:0});t.qtd[x.unidade||'']=round3((t.qtd[x.unidade||'']||0)+(+x.quantidade||0));t.custo=round2(t.custo+(+x.custoTotal||0));t.n++});
  const semProd=!DATA.produtos.some(p=>p.setor===s);const semLocal=!DATA.locais.some(l=>l.setor===s);
  /* Pedido do Jeferson (05/11/2026): no Combustível, "Contas a pagar" e "Contas vencidas" ficam ocultas no painel
@@ -14481,7 +14521,7 @@ function inicioConsumoV(c,s){
   s:fData(x.data)+(x.hora?' '+x.hora:'')+(x.operador?' · '+x.operador:''),v:fQtd(x.quantidade)+' '+(x.unidade||'')+(cb&&x.custoTotal!=null&&x.custoTotal!==''?' · '+fMoeda(+x.custoTotal):'')});
  const abrCons=(titulo,tot)=>()=>{const L=csDia.slice().sort((a,b)=>String(b.hora||'').localeCompare(String(a.hora||'')));
   return{ico:cb?'bomba':'chama',titulo,sub:fData(h),tot:{v:tot,t:L.length?L.length+(L.length===1?' lançamento':' lançamentos'):'nenhum lançamento'},itens:L.map(linCons),vazio:cb?'Nenhum abastecimento lançado hoje.':'Nenhum consumo lançado hoje.',
-   ver:{href:'#/consumos',rot:cb?'Todos os abastecimentos':'Todos os consumos',ico:'olho'},acao:pode('consumos','e')?{href:'#/consumos/novo',rot:cb?'Novo abastecimento':'Novo consumo',ico:'mais'}:null}};
+   ver:{href:'#/consumos',rot:cb?'Todos os abastecimentos':'Todos os consumos',ico:'olho',attr:limpaL('consumos')},acao:pode('consumos','e')?{href:'#/consumos/novo',rot:cb?'Novo abastecimento':'Novo consumo',ico:'mais'}:null}};
  const estBomba=cb?N.prods.filter(p=>!p.tipoItem||p.tipoItem==='Combustível').map(p=>`<span style="display:block">${esc(String(p.nome||'').replace(/^Diesel\s+/i,''))} ${esc(fQtd(saldoP(p.id)))} ${esc(p.unidade||'L')}</span>`).join(''):'';
  c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic(S.ic)}</span><div><h1>${esc(S.nome)}</h1><p>${esc(S.desc)}</p></div></div>
   <div class="acoes">${pode('compra','e')?`<a class="btn" href="#/compra/nova">${ic('carrinho')}Nova compra</a>`:''}${cb&&pode('fTitulos','e')?`<a class="btn jb-ent-novo" href="javascript:void 0">${ic('mais')}Despesa com combustível</a>`:''}${pode('consumos','e')?`<a class="btn pri" href="#/consumos/novo">${ic('mais')}${cb?'Novo abastecimento':'Lançar consumo'}</a>`:''}</div></div>
@@ -14490,27 +14530,27 @@ function inicioConsumoV(c,s){
   <div class="hero">
    ${kpiV('c3','caixa','Estoque atual',estBomba||txtUnid(porUnidade(N.prods,p=>saldoP(p.id),p=>p.unidade),1),N.alerta.length?N.alerta.length+' item(ns) abaixo do mínimo ou zerado(s)':'valor '+fMoeda(N.valorEst),'#/estoque')}
    ${JB_HOJE.tile('cons-'+s,kpiV('c1','chama',cb?'Abastecido hoje':'Consumo hoje',txtUnid(porUnidade(csDia,x=>x.quantidade,x=>x.unidade),1),csDia.length+' lançamento(s)','#/consumos'),abrCons(cb?'Abastecido hoje':'Consumo hoje',txtUnid(porUnidade(csDia,x=>x.quantidade,x=>x.unidade),1)))}
-   ${kpiV('c4','moeda',(cb?'Abastecido em ':'Consumo em ')+fMes(m),txtUnid(porUnidade(csMes,x=>x.quantidade,x=>x.unidade),1),'custo '+fMoeda((()=>{if(s==='lenha'){try{const R=window.LENHA_V50&&LENHA_V50.calcLenha().rows.find(r=>r.m===m);if(R)return R.custo}catch(e){}}return soma(csMes,x=>x.custoTotal)})())+(s==='lenha'?' (custo médio ponderado, igual à DRE)':' estimado'),'#/consumos')}
-   ${kpiV('c2','carrinho','Compras em '+fMes(m),fMoeda(soma(N.mes,v=>v.total))+(s==='lenha'&&window.LENHA_M3_V288?`<span class="kpi-m3" style="display:block;font-size:.86em">${esc(fNum(LENHA_M3_V288.somar(m+'-01',m+'-31').q,2))} m³</span>`:''),N.mes.length+' compra(s)','#/compras')}
+   ${irL(kpiV('c4','moeda',(cb?'Abastecido em ':'Consumo em ')+fMes(m),txtUnid(porUnidade(csMes,x=>x.quantidade,x=>x.unidade),1),'custo '+fMoeda((()=>{if(s==='lenha'){try{const R=window.LENHA_V50&&LENHA_V50.calcLenha().rows.find(r=>r.m===m);if(R)return R.custo}catch(e){}}return soma(csMes,x=>x.custoTotal)})())+(s==='lenha'?' (custo médio ponderado, igual à DRE)':' estimado'),'#/consumos'),{mod:'consumos',...perM})}
+   ${irL(kpiV('c2','carrinho','Compras em '+fMes(m),fMoeda(soma(N.mes,v=>v.total))+(s==='lenha'&&window.LENHA_M3_V288?`<span class="kpi-m3" style="display:block;font-size:.86em">${esc(fNum(LENHA_M3_V288.somar(m+'-01',m+'-31').q,2))} m³</span>`:''),N.mes.length+' compra(s)','#/compras'),{mod:'compras',...perM,f:{status:'Concluída'}})}
    ${s==='lenha'?JB_HOJE.tile('comp-'+s,kpiV('c2','carrinho','Compras de hoje',fMoeda(soma(N.dia,v=>v.total)),N.dia.length+' compra(s)','#/compras'),()=>{const L=N.dia.slice().sort((a,b)=>(+b.numero||0)-(+a.numero||0));
     return{ico:'carrinho',titulo:'Compras de hoje',sub:fData(h),tot:{v:fMoeda(soma(L,v=>v.total)),t:L.length?L.length+(L.length===1?' compra':' compras'):'nenhuma compra'},itens:L.map(v=>({...itemOpLst(v),g:'lenha',dot:1})),vazio:'Nenhuma compra lançada hoje.',
      ver:{href:'#/compras',rot:'Todas as compras',ico:'olho'},acao:pode('compra','e')?{href:'#/compra/nova',rot:'Nova compra',ico:'mais'}:null}}):''}
    ${escContas?JB_HOJE.tile('custo-'+s,kpiV('c5','moeda','Custo abastecido hoje',fMoeda(soma(csDia,x=>x.custoTotal)),custoPorComb(csDia),'#/consumos'),abrCons('Custo abastecido hoje',fMoeda(soma(csDia,x=>x.custoTotal)))):kpiV('c5','carteira','Contas a pagar',fMoeda(soma(N.aberto,x=>x.f.saldo)),N.aberto.length+' conta(s) em aberto','#/pagar')}
-   ${escContas?kpiV('c6','moeda','Custo abastecido em '+fMes(m),fMoeda(soma(csMes,x=>x.custoTotal)),custoPorComb(csMes),'#/consumos'):kpiV('c6','aviso','Contas vencidas',fMoeda(soma(N.venc,x=>x.f.saldo)),N.venc.length?N.venc.length+' conta(s) vencida(s)':'nenhuma vencida','#/pagar')}
+   ${escContas?irL(kpiV('c6','moeda','Custo abastecido em '+fMes(m),fMoeda(soma(csMes,x=>x.custoTotal)),custoPorComb(csMes),'#/consumos'),{mod:'consumos',...perM}):kpiV('c6','aviso','Contas vencidas',fMoeda(soma(N.venc,x=>x.f.saldo)),N.venc.length?N.venc.length+' conta(s) vencida(s)':'nenhuma vencida','#/pagar')}
    ${(s==='combustivel'||s==='lenha')&&typeof kpiDreSetor==='function'?kpiDreSetor(s==='combustivel'?'Setor de Combustível':'Setor da Lenha',m):''}
    ${cb?kpiV('c1','bomba','Despesa com combustível',fMoeda(soma(entMes,t=>t.valor)),'em '+esc(fMes(m))+' · hoje '+fMoeda(soma(entDia,t=>t.valor)),'#/combEntrega/lista').replace('<a ','<a '+(window.dcIrV328?window.dcIrV328({mes:m}):'')+' '):''}
    ${window.CB_LENHA?window.CB_LENHA.kpi(s,m):''}
   </div>
   <div class="ex2">
-   <div class="bloco"><h3>${cb?'Abastecimentos':'Consumo'} dos últimos 30 dias<a href="#/consumos">Ver lançamentos</a></h3><div class="cv"><canvas id="gSc1"></canvas></div></div>
-   <div class="bloco"><h3>${cb?'Por veículo e máquina':'Por forno e local'} em ${esc(fMes(m))}<a href="#/locais">${esc(S.locais)}</a></h3>${lstV(Object.values(porLocal).sort((a,b)=>b.custo-a.custo).slice(0,6).map(t=>({href:t.id==='__cbl'?'#/combLenha':'#/consumos',ic:cb?'bomba':'chama',t:t.id==='__cbl'?'Fornecedores de lenha':nomeLocal(LOCAL(t.id))||'Sem local',s:t.n+' lançamento(s) · '+fMoeda(t.custo),v:txtUnid(t.qtd)})),'Nenhum lançamento neste mês.')}</div>
+   <div class="bloco"><h3>${cb?'Abastecimentos':'Consumo'} dos últimos 30 dias<a href="#/consumos" ${IR?IR.attr('lista',{mod:'consumos',de:addDias(h,-29),ate:h}):''}>Ver lançamentos</a></h3><div class="cv"><canvas id="gSc1"></canvas></div></div>
+   <div class="bloco"><h3>${cb?'Por veículo e máquina':'Por forno e local'} em ${esc(fMes(m))}<a href="#/locais">${esc(S.locais)}</a></h3>${(IR?IR.lst:lstV)(Object.values(porLocal).sort((a,b)=>b.custo-a.custo).slice(0,6).map(t=>({attr:!IR?'':t.id==='__cbl'?IR.attr('combLenha',perM):IR.attr('lista',{mod:'consumos',...perM,f:t.id?{localId:t.id}:{_semVeic:'Sim'}}),href:t.id==='__cbl'?'#/combLenha':'#/consumos',ic:cb?'bomba':'chama',t:t.id==='__cbl'?'Fornecedores de lenha':nomeLocal(LOCAL(t.id))||'Sem local',s:t.n+' lançamento(s) · '+fMoeda(t.custo),v:txtUnid(t.qtd)})),'Nenhum lançamento neste mês.')}</div>
    <div class="bloco je-ini"><h3>Estoque<a href="#/estoque">Ver estoque</a></h3>${lstV(N.prods.map(p=>{const st=situacaoEstoque(p);return{href:'#/produtos/'+p.id,ic:'caixa',cls:st==='Normal'?'a-ok':'a-pe',t:p.nome,s:st+' · '+(p.setor==='combustivel'&&window.JB_ESTOQUE&&JB_ESTOQUE.txtValorProd?JB_ESTOQUE.txtValorProd(p.id):rotCustoV(p.id)+' '+fMoeda(custoMedio(p.id))),v:fQtd(saldoP(p.id))+' '+(p.unidade||'')}   /* V176: no início do Combustível, embalagens, preço de cada uma e valor total */}),'Nenhum item cadastrado.')}</div>
   </div>
   <div class="${escContas&&!cb?'ex2':'ex3'}">
    ${escContas?blocoEnt:''}${cb&&window.CB_LENHA?window.CB_LENHA.blocoComb(m):''}
-   <div class="bloco"><h3>Últimas compras<a href="#/compras">Ver todas</a></h3>${lstV(N.vs.slice().sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))||(+b.numero||0)-(+a.numero||0)).slice(0,6).map(itemOpLst),'Nenhuma compra registrada ainda.')}</div>
+   <div class="bloco"><h3>Últimas compras<a href="#/compras" ${limpaL('compras')}>Ver todas</a></h3>${lstV(N.vs.slice().sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))||(+b.numero||0)-(+a.numero||0)).slice(0,6).map(itemOpLst),'Nenhuma compra registrada ainda.')}</div>
    ${escContas?'':s==='lenha'?blocoPagarFornV(N):`<div class="bloco"><h3>Contas a pagar${N.venc.length?`<span class="n">${N.venc.length}</span>`:''}<a href="#/pagar">Ver contas</a></h3>${lstV(N.aberto.sort((a,b)=>String(a.v.vencimento).localeCompare(String(b.v.vencimento))).slice(0,6).map(x=>({href:'#/compra/'+x.v.id,ic:x.f.status==='Vencido'?'aviso':'calendario',cls:x.f.status==='Vencido'?'a-pe':'a-at',t:parteSnap(x.v).nome||'',s:'Nº '+fNumV(x.v.numero)+' · '+(x.f.status==='Vencido'?'venceu em ':'vence em ')+fData(x.v.vencimento),v:fMoeda(x.f.saldo)})),'Nenhuma conta em aberto.')}</div>`}
-   <div class="bloco"><h3>Últimos ${cb?'abastecimentos':'consumos'}<a href="#/consumos">Ver todos</a></h3>${lstV(cs.slice().sort((a,b)=>(b.data+(b.hora||'')).localeCompare(a.data+(a.hora||''))).slice(0,6).map(x=>({href:'#/consumos/'+x.id,ic:cb?'bomba':'chama',t:(cb&&x.combLenha?'Lenha: '+(x.combLenha.fornecedorNome||''):cb&&x.abastecidoEm==='Veículo de terceiro'?x.terceiroNome:nomeLocal(LOCAL(x.localId))||nomeTL(x))||'—',s:fData(x.data)+(x.hora?' '+x.hora:'')+(x.operador?' · '+x.operador:''),v:fQtd(x.quantidade)+' '+(x.unidade||'')+(cb&&x.custoTotal!=null&&x.custoTotal!==''?' · '+fMoeda(+x.custoTotal):'')})),'Nenhum lançamento ainda.')}</div>
+   <div class="bloco"><h3>Últimos ${cb?'abastecimentos':'consumos'}<a href="#/consumos" ${limpaL('consumos')}>Ver todos</a></h3>${lstV(cs.slice().sort((a,b)=>(b.data+(b.hora||'')).localeCompare(a.data+(a.hora||''))).slice(0,6).map(x=>({href:'#/consumos/'+x.id,ic:cb?'bomba':'chama',t:(cb&&x.combLenha?'Lenha: '+(x.combLenha.fornecedorNome||''):cb&&x.abastecidoEm==='Veículo de terceiro'?x.terceiroNome:nomeLocal(LOCAL(x.localId))||nomeTL(x))||'—',s:fData(x.data)+(x.hora?' '+x.hora:'')+(x.operador?' · '+x.operador:''),v:fQtd(x.quantidade)+' '+(x.unidade||'')+(cb&&x.custoTotal!=null&&x.custoTotal!==''?' · '+fMoeda(+x.custoTotal):'')})),'Nenhum lançamento ainda.')}</div>
   </div>`;
  JB_MES.ligar(c,s);
  c.querySelectorAll('.jb-ent-novo').forEach(a=>a.onclick=novoCombEntrega);
@@ -15058,6 +15098,11 @@ function telaEstoqueCmbV(c,s){
  const fotoDe=pid=>{const x=ents.find(e=>e.produtoId===pid&&e.foto&&e.foto.id);return x?x.foto.id:''};
  const img=id=>id?`<img src="/_blob/${esc(id)}" alt="" loading="lazy" onerror="this.remove()">`:'';
  const unL=u=>u==='L'?'litro':u==='kg'?'kg':(u||'unidade');
+ /* V331: as listas das abas Entradas e Movimentações já filtradas (item, tipo, período e pesquisa): a tela e o Exportar usam a mesma */
+ const entF=()=>ents.filter(x=>bate((PROD(x.produtoId)||{}).nome+' '+(x.obs||''))&&(!UIEV.soPend||pend.includes(x))&&(!UIEV.eDe||String(x.data||'')>=UIEV.eDe)&&(!UIEV.eAte||(!!x.data&&x.data<=UIEV.eAte)));
+ const mvF=()=>mv.filter(x=>bate((PROD(x.produtoId)||{}).nome+' '+x.motivo));
+ const totMv=L=>{const un=x=>(PROD(x.produtoId)||{}).unidade||'';const t=f=>{const xs=L.filter(f);return xs.length?txtUnid(porUnidade(xs,x=>Math.abs(x.qtd),un),2):'0'};
+  return `<div class="ce-sub"><span>${L.length} ${L.length===1?'movimentação':'movimentações'} · entraram <b>${esc(t(x=>x.qtd>0))}</b> · saíram <b>${esc(t(x=>x.qtd<0))}</b> · ${esc(JB_IR.rotPer({de:UIEV.de,ate:UIEV.ate}))}</span></div>`};
  /* topo */
  const prin=[];if(pode('consumos','e'))prin.push(`<button type="button" class="btn pri" data-mov="consumo">${ic('mais')}Novo abastecimento</button>`);
  if(pode('compra','e'))prin.push(`<button type="button" class="btn" data-mov="compra">${ic('carrinho')}Nova compra</button>`);
@@ -15067,8 +15112,11 @@ function telaEstoqueCmbV(c,s){
  const abaB=(k,l,n,al)=>`<button type="button" role="tab" class="ce-aba${aba===k?' on':''}" data-ceaba="${k}" aria-selected="${aba===k}">${esc(l)}<em>${esc(String(n))}</em>${al?`<i class="ce-al">${esc(al)}</i>`:''}</button>`;
  let corpo='';
  if(aba==='saldo'){
-  const L=ps.filter(p=>bate(p.nome+' '+nomeTipoP(p)));
-  corpo=L.length?`<div class="ce-grade">${L.map(p=>{const ctl=controla(p);const sd=saldoP(p.id);const cm=custoMedio(p.id);const st=situacaoEstoque(p);const un=p.unidade||'';
+  /* V331: o cartão "Sem estoque ou abaixo do mínimo" mostra só esses itens (UIEV.baixo); "Ver todos os itens" desfaz */
+  const ehBaixo=p=>controla(p)&&['Sem estoque','Abaixo do mínimo'].includes(situacaoEstoque(p));
+  const L=ps.filter(p=>bate(p.nome+' '+nomeTipoP(p))&&(!UIEV.baixo||ehBaixo(p)));
+  const avB=UIEV.baixo?`<div class="ce-sub"><span>Só os itens sem estoque ou abaixo do mínimo (${L.length})</span><button type="button" class="btn min" id="ceTodos">Ver todos os itens</button></div>`:'';
+  corpo=avB+(L.length?`<div class="ce-grade">${L.map(p=>{const ctl=controla(p);const sd=saldoP(p.id);const cm=custoMedio(p.id);const st=situacaoEstoque(p);const un=p.unidade||'';
    const e=J.embPadrao?J.embPadrao(p.id):null;const pd=J.pendDoProd(p.id);const vl=ctl&&cm?valorEstoqueP(p):0;const fo=fotoDe(p.id);
    const embT=e&&e.c>0&&sd>0?fQtd(Math.round(sd/e.c*1000)/1000)+' × '+e.tipo+' de '+fQtd(e.c)+' '+un:'';
    const preco=cm>0?(J.txtPrecoProd?J.txtPrecoProd(p.id):fMoeda(cm)+' o '+unL(un)):'';
@@ -15078,24 +15126,24 @@ function telaEstoqueCmbV(c,s){
     <div class="ce-num"><div><b>${ctl?esc(fQtd(sd)):'—'}</b><span>${esc(un)}</span>${embT?`<small>${esc(embT)}</small>`:''}</div><div class="ce-val">${vl?`<b>${esc(fMoeda(vl))}</b>`:'<b class="ce-sv">sem valor</b>'}${preco?`<small>${esc(preco)}</small>`:''}</div></div>
     ${pd.length?`<button type="button" class="ce-pend" data-je="comp" data-mid="${esc(pd[0].id)}">${ic('aviso')}Falta ${esc(txtP(pd[0]))}${pd.length>1?' ('+pd.length+' entradas)':''} · <u>Completar</u></button>`:''}
     <div class="ce-acoes">${ctl&&pode('consumos','e')?`<button type="button" class="btn pri min" data-je="usar" data-pid="${esc(p.id)}">USAR</button>`:''}${ctl&&ed?`<button type="button" class="btn min" data-je="req" data-pid="${esc(p.id)}">Requisição</button>`:''}<button type="button" class="btn min ce-m" data-cemais="${esc(p.id)}" aria-label="Mais ações de ${esc(p.nome)}">⋯</button></div></article>`}).join('')}</div>`
-   :`<div class="ce-vazio">${q?'Nenhum item com “'+esc(q)+'”.':'Nenhum item neste setor.'}</div>`;
+   :`<div class="ce-vazio">${q?'Nenhum item com “'+esc(q)+'”.':UIEV.baixo?'Nenhum item sem estoque ou abaixo do mínimo.':'Nenhum item neste setor.'}</div>`);
  }else if(aba==='ent'){
-  const L=ents.filter(x=>bate((PROD(x.produtoId)||{}).nome+' '+(x.obs||'')));const so=UIEV.soPend;const L2=so?L.filter(x=>pend.includes(x)):L;const n=UIEV.nEnt||40;
-  corpo=`<div class="ce-sub"><label class="ce-chk"><input type="checkbox" id="ceSoP" ${so?'checked':''}> Só as pendentes de foto ou valor (${pend.length})</label><span>${esc(String(L2.length))} entrada(s) · ${esc(fMoeda(round2(soma(L2,x=>(+x.valorUnit||0)*(+x.quantidade||0)))))}</span></div>`+
+  const L2=entF();const so=UIEV.soPend;const n=UIEV.nEnt||40;
+  corpo=`<div class="ce-filtros fi-filtros"><label class="ce-dt">De<input type="date" id="meEDe" value="${esc(UIEV.eDe||'')}"></label><label class="ce-dt">Até<input type="date" id="meEAte" value="${esc(UIEV.eAte||'')}"></label><button type="button" class="btn min ce-exp" id="meExpE">${ic('baixar')}Exportar ▾</button></div><div class="ce-sub"><label class="ce-chk"><input type="checkbox" id="ceSoP" ${so?'checked':''}> Só as pendentes de foto ou valor (${pend.length})</label><span>${esc(String(L2.length))} entrada(s) · ${esc(fMoeda(round2(soma(L2,x=>(+x.valorUnit||0)*(+x.quantidade||0)))))}</span></div>`+
    (L2.length?`<div class="ce-lista">${L2.slice(0,n).map(x=>{const pr=PROD(x.produtoId)||{};const un=x.unidade||pr.unidade||'';const e=J.lerEmb?J.lerEmb(x.embalagem):null;const vu=+x.valorUnit>0?+x.valorUnit:0;const qt=+x.quantidade||0;const pe=pend.includes(x);
     const obs=(e?x.obs:[x.embalagem,x.obs].filter(Boolean).join(' · '))||'';
     return `<div class="ce-ent${pe?' pe':''}"><span class="ce-foto">${x.foto&&x.foto.id?`<a href="/_blob/${esc(x.foto.id)}" target="_blank" rel="noopener" title="Ver foto">${img(x.foto.id)}</a>`:ic('caixa')}</span>
      <div class="ce-ei"><b>${esc(pr.nome||'')}</b><small>${esc(fData(x.data))} · ${esc(fQtd(qt)+' '+un)}${e?' · '+esc(fQtd(e.n)+' × '+e.tipo+' de '+fQtd(e.c)+' '+un):''}</small>${x.aj?'':`<small class="ce-lanc">Lançada em ${esc(quandoLancouV200(x))}${x.criadoPor?' · por '+esc(nomeUsuario(x.criadoPor)||'—'):''}</small>`}${obs?`<details class="ce-obs"><summary>${esc(obs.length>90?obs.slice(0,90)+'…':obs)}</summary>${obs.length>90?`<p>${esc(obs)}</p>`:''}</details>`:''}</div>
      <div class="ce-ev">${vu?`<b>${esc(fMoeda(Math.round(vu*qt*100)/100))}</b><small>${esc(fMoeda(vu)+' o '+unL(un))}</small>`:'<b class="ce-sv">sem valor</b>'}</div>
      <div class="ce-ea">${pe?`<span class="ce-st pe">Falta ${esc(txtP(x))}</span>`:'<span class="ce-st ok">Completa</span>'}${pode(x.aj?'almAjustes':'estoqueMov','e')?`<button type="button" class="btn min${pe?' pri':''}" data-je="comp" data-mid="${esc(x.id)}">${pe?'Completar':'Editar'}</button>`:''}${!x.aj&&pode('estoqueMov','e')?`<button type="button" class="btn min ce-x" data-ceex="estoqueMov:${esc(x.id)}" aria-label="Excluir esta entrada" title="Excluir esta entrada">${ic('lixo')}Excluir</button>`:''}</div></div>`}).join('')}</div>
-     ${L2.length>n?`<div class="ce-maisl"><button type="button" class="btn" id="ceMaisE">Mostrar mais (${L2.length-n})</button></div>`:''}`:`<div class="ce-vazio">Nenhuma entrada${so?' pendente':''}.</div>`);
+     ${L2.length>n?`<div class="ce-maisl"><button type="button" class="btn" id="ceMaisE">Mostrar mais (${L2.length-n})</button></div>`:''}`:`<div class="ce-vazio">${UIEV.eDe||UIEV.eAte?'Não há entradas neste período.':'Nenhuma entrada'+(so?' pendente':'')+'.'}</div>`);
  }else{
   const tiposF=['Compra','Consumo','Entrada','Ajuste','Perda','Transferência','Estorno'];const n=UIEV.nMov||80;
-  const L=mv.filter(x=>bate((PROD(x.produtoId)||{}).nome+' '+x.motivo));
-  corpo=`<div class="ce-filtros"><select id="meP" aria-label="Item"><option value="">Todos os itens</option>${ps.map(p=>`<option value="${esc(p.id)}" ${UIEV.produto===p.id?'selected':''}>${esc(nomeProduto(p))}</option>`).join('')}</select>
+  const L=mvF();
+  corpo=`<div class="ce-filtros fi-filtros"><select id="meP" aria-label="Item"><option value="">Todos os itens</option>${ps.map(p=>`<option value="${esc(p.id)}" ${UIEV.produto===p.id?'selected':''}>${esc(nomeProduto(p))}</option>`).join('')}</select>
     <select id="meT" aria-label="Tipo"><option value="">Todos os tipos</option>${tiposF.map(t=>`<option ${UIEV.tipo===t?'selected':''}>${t}</option>`).join('')}</select>
     <label class="ce-dt">De<input type="date" id="meDe" value="${esc(UIEV.de)}"></label><label class="ce-dt">Até<input type="date" id="meAte" value="${esc(UIEV.ate)}"></label>
-    ${UIEV.produto||UIEV.tipo||UIEV.de||UIEV.ate?`<button type="button" class="btn min" id="ceLimpa">${ic('fechar')}Limpar</button>`:''}<span style="flex:1"></span><button type="button" class="btn min" id="meExp">${ic('baixar')}Exportar ▾</button></div>`+
+    <button type="button" class="btn min ce-exp" id="meExp">${ic('baixar')}Exportar ▾</button></div>`+totMv(L)+
    (L.length?`<div class="ce-lista ce-mv">${L.slice(0,n).map(x=>{const p=PROD(x.produtoId)||{};const sg=x.qtd>0?'mais':x.qtd<0?'menos':'zero';
     const mx=(x.k==='m'&&String(x.id).indexOf(':')<0)?'estoqueMov':x.k==='c'?'consumos':'';const podeX=!!mx&&pode(mx,'e');
     return `<div class="ce-mvw${podeX?' tem-x':''}"><a class="ce-mvl" href="${esc(x.ref)}"><span class="ce-sg ${sg}">${x.qtd>0?'+':x.qtd<0?'−':'·'}</span><div class="ce-ei"><b>${esc(p.nome||'')}</b><small>${esc(x.motivo||'—')}</small></div>
@@ -15106,8 +15154,8 @@ function telaEstoqueCmbV(c,s){
  c.innerHTML=`<div class="sec-cab ce-cab"><div class="sec-id"><span class="sec-ic">${ic('caixa')}</span><div><h1>Estoque</h1><p>Saldo de cada item, entradas de produtos e todas as movimentações do Combustível.</p></div></div>
    <div class="acoes"><a class="btn" href="#/estoqueCentral" data-eic="1" style="display:none"></a>${prin.join('')}</div></div>
   <div data-eient="1"></div>
-  <div class="ce-kpis">${kpi('',fMoeda(valor),'Valor em estoque','pelo custo médio')}${kpi('',String(pc.length),'Itens com controle',pc.filter(p=>saldoP(p.id)>0).length+' com saldo')}
-   ${kpi(semEst||abx?'at':'',String(semEst+abx),'Sem estoque ou abaixo do mínimo',semEst+' sem estoque · '+abx+' abaixo')}${kpi(pend.length?'pe':'',String(pend.length),'Entradas pendentes',pend.length?'falta foto ou valor: toque para ver':'tudo completo',pend.length?'data-cepend':'')}</div>
+  <div class="ce-kpis">${kpi('',fMoeda(valor),'Valor em estoque','pelo custo médio','data-cek="saldo"')}${kpi('',String(pc.length),'Itens com controle',pc.filter(p=>saldoP(p.id)>0).length+' com saldo','data-cek="saldo"')}
+   ${kpi(semEst||abx?'at':'',String(semEst+abx),'Sem estoque ou abaixo do mínimo',semEst+' sem estoque · '+abx+' abaixo','data-cek="baixo"')}${kpi(pend.length?'pe':'',String(pend.length),'Entradas pendentes',pend.length?'falta foto ou valor: toque para ver':'tudo completo',pend.length?'data-cepend':'data-cek="ent"')}</div>
   <div class="ce-barra"><div class="ce-abas" role="tablist">${abaB('saldo','Saldo por item',ps.length)}${abaB('ent','Entradas de produtos',ents.length,pend.length?pend.length+' pendente(s)':'')}${abaB('mov','Movimentações',nMov,totMes?totMes+' no mês':'')}</div>
    <label class="ce-busca">${ic('lupa')}<input type="search" id="ceQ" placeholder="Procurar item" value="${esc(q)}" autocomplete="off"></label></div>
   <div class="ce-corpo">${corpo}</div>`;
@@ -15116,18 +15164,27 @@ function telaEstoqueCmbV(c,s){
  $$('[data-mov]',c).forEach(bt=>bt.onclick=()=>novoMov(bt.dataset.mov));
  const bm=$('#ceMais',c);if(bm)bm.onclick=()=>abrirMenuMais(bm,[...(ed?tiposMovSetor(s).map(t=>({l:t==='Entrada'?'Entrada sem compra':t,sub:t==='Entrada'?'Produto que chegou sem nota de compra':t==='Ajuste'?'Acertar o saldo pela contagem':t==='Perda'?'Vazamento, vencido, estragado':t==='Transferência'?'De um item para outro':'',fn:()=>novoMov(t)})):[]),
   ...(pode('estoqueCentral')?[{l:'Estoque integrado',sub:'Almoxarifado e Combustível juntos',fn:()=>JBNAV.ir('#/estoqueCentral')}]:[])]);
- $$('[data-ceaba]',c).forEach(b=>b.onclick=()=>{UIEV.aba=b.dataset.ceaba;renderTela()});
- const kp=$('[data-cepend]',c);if(kp)kp.onclick=()=>{UIEV.aba='ent';UIEV.soPend=true;renderTela()};
+ $$('[data-ceaba]',c).forEach(b=>b.onclick=()=>{UIEV.aba=b.dataset.ceaba;UIEV.baixo=false;renderTela()});
+ const kp=$('[data-cepend]',c);if(kp)kp.onclick=()=>{UIEV.aba='ent';UIEV.soPend=true;UIEV.q='';UIEV.eDe='';UIEV.eAte='';UIEV.rolar=true;renderTela()};
+ /* V331: os outros números também abrem o que os explica (itens com saldo e valor; só os de estoque baixo; as entradas) */
+ $$('[data-cek]',c).forEach(b=>b.onclick=()=>{const k=b.dataset.cek;UIEV.q='';UIEV.eDe='';UIEV.eAte='';UIEV.baixo=k==='baixo';if(k==='ent'){UIEV.aba='ent';UIEV.soPend=false}else UIEV.aba='saldo';UIEV.rolar=true;renderTela()});
+ {const bt=$('#ceTodos',c);if(bt)bt.onclick=()=>{UIEV.baixo=false;renderTela()}}
+ if(UIEV.rolar){UIEV.rolar=false;if(window.JB_IR)JB_IR.rolar($('.ce-barra',c))}
  const iq=$('#ceQ',c);if(iq){let t=null;iq.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{UIEV.q=iq.value;const pos=iq.selectionStart;renderTela();const n2=$('#ceQ');if(n2){n2.focus();try{n2.setSelectionRange(pos,pos)}catch(e){}}},250)}}
  const sp=$('#ceSoP',c);if(sp)sp.onchange=()=>{UIEV.soPend=sp.checked;renderTela()};
  const me=$('#ceMaisE',c);if(me)me.onclick=()=>{UIEV.nEnt=(UIEV.nEnt||40)+60;renderTela()};
  const mm=$('#ceMaisM',c);if(mm)mm.onclick=()=>{UIEV.nMov=(UIEV.nMov||80)+120;renderTela()};
- const lp=$('#ceLimpa',c);if(lp)lp.onclick=()=>{Object.assign(UIEV,{produto:'',tipo:'',de:'',ate:''});renderTela()};
- [['#meP','produto'],['#meT','tipo'],['#meDe','de'],['#meAte','ate']].forEach(([s2,k])=>{const x=$(s2,c);if(x)x.onchange=e=>{UIEV[k]=e.target.value;renderTela()}});
+ [['#meP','produto'],['#meT','tipo'],['#meDe','de'],['#meAte','ate'],['#meEDe','eDe'],['#meEAte','eAte']].forEach(([s2,k])=>{const x=$(s2,c);if(x)x.onchange=e=>{UIEV[k]=e.target.value;renderTela()}});
  const ex=$('#meExp',c);if(ex)ex.onclick=()=>{const cols=[{k:'data',l:'Data',t:'data'},{k:'hora',l:'Hora'},{k:'tipo',l:'Tipo'},{k:'produto',l:'Item'},{k:'qtd',l:'Quantidade',t:'num'},{k:'unidade',l:'Unidade'},{k:'anterior',l:'Antes',t:'num'},{k:'atual',l:'Depois',t:'num'},{k:'motivo',l:'Motivo / origem'},{k:'usuario',l:'Usuário'}];
-  const rows=mv.map(x=>{const p=PROD(x.produtoId)||{};return{data:x.data,hora:x.hora,tipo:x.tipo,produto:p.nome||'',qtd:x.qtd,unidade:p.unidade||'',anterior:x.anterior,atual:x.atual,motivo:x.motivo,usuario:nomeUsuario(x.por)}});
-  const fx=f=>exportar(f,'Estoque_'+curtoSetorV(s)+'_'+hoje(),cols,rows,'Movimentações de estoque · '+nomeSetorV(s));
+  const rows=mvF().map(x=>{const p=PROD(x.produtoId)||{};return{data:x.data,hora:x.hora,tipo:x.tipo,produto:p.nome||'',qtd:x.qtd,unidade:p.unidade||'',anterior:x.anterior,atual:x.atual,motivo:x.motivo,usuario:nomeUsuario(x.por)}});   /* V331: antes a pesquisa digitada não entrava no relatório */
+  const filtros=JB_IR.rotF({de:UIEV.de,ate:UIEV.ate,q:UIEV.q||''},UIEV.produto?'Item: '+((PROD(UIEV.produto)||{}).nome||''):'',UIEV.tipo?'Tipo: '+UIEV.tipo:'');
+  const fx=f=>exportar(f,'Estoque_'+curtoSetorV(s)+'_'+hoje(),cols,rows,'Movimentações de estoque · '+nomeSetorV(s),{filtros});
   abrirMenuMais(ex,[{l:'Visualizar',sub:rows.length+' movimentação(ões), com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha para conferir',fn:()=>fx('xlsx')}])};
+ const exE=$('#meExpE',c);if(exE)exE.onclick=()=>{const cols=[{k:'data',l:'Data',t:'data'},{k:'produto',l:'Item'},{k:'qtd',l:'Quantidade',t:'num'},{k:'unidade',l:'Unidade'},{k:'vu',l:'Valor por unidade',t:'moeda',semTotal:1},{k:'v',l:'Valor',t:'moeda'},{k:'sit',l:'Situação'},{k:'obs',l:'Observações'},{k:'usuario',l:'Lançado por'}];
+  const rows=entF().map(x=>{const p=PROD(x.produtoId)||{};const vu=+x.valorUnit>0?+x.valorUnit:0,qt=+x.quantidade||0;return{data:x.data,produto:p.nome||'',qtd:qt,unidade:x.unidade||p.unidade||'',vu:vu||'',v:vu?round2(vu*qt):'',sit:pend.includes(x)?'Falta '+txtP(x):'Completa',obs:x.obs||'',usuario:x.criadoPor?nomeUsuario(x.criadoPor):''}});
+  const filtros=JB_IR.rotF({de:UIEV.eDe||'',ate:UIEV.eAte||'',q:UIEV.q||''},UIEV.soPend?'Só as pendentes de foto ou valor':'');
+  const fx=f=>exportar(f,'Entradas_estoque_'+curtoSetorV(s)+'_'+hoje(),cols,rows,'Entradas de produtos · '+nomeSetorV(s),{filtros});
+  abrirMenuMais(exE,[{l:'Visualizar',sub:rows.length+' entrada(s), com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha para conferir',fn:()=>fx('xlsx')}])};
  /* menu ⋯ de cada item: devolver ao almoxarifado, ver as movimentações, lançar ajuste, perda */
  $$('[data-cemais]',c).forEach(b=>b.onclick=e=>{e.stopPropagation();const pid=b.dataset.cemais;const p=PROD(pid);if(!p)return;const it=[];
   if(ed&&J.abrirEntradaProduto)it.push({l:'Entradas deste item',sub:'Ver, completar foto ou valor',fn:()=>J.abrirEntradaProduto(pid)});
@@ -15144,7 +15201,7 @@ function telaEstoqueCmbV(c,s){
 function telaEstoqueV(el){
  shellV(el,'estoque',(c,s)=>{
   if(!APP.carregado){carregandoV(c);return}
-  if(UIEV.setor!==s){Object.assign(UIEV,{setor:s,produto:'',tipo:'',de:'',ate:'',aba:'',q:'',soPend:false,nEnt:0,nMov:0})}
+  if(UIEV.setor!==s){Object.assign(UIEV,{setor:s,produto:'',tipo:'',de:'',ate:'',aba:'',q:'',soPend:false,baixo:false,eDe:'',eAte:'',nEnt:0,nMov:0})}
   if(s==='combustivel'&&modoV(s)==='consumo'&&window.JB_ESTOQUE){telaEstoqueCmbV(c,s);return}
   const consumo=modoV(s)==='consumo';const ps=DATA.produtos.filter(p=>p.setor===s).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));const pc=ps.filter(controla);
   const ed=pode('estoqueMov','e');const m=mesAtual();
@@ -15194,7 +15251,7 @@ function telaEstoqueV(el){
 }
 
 /* ================= contas a receber (Vendas) e contas a pagar (Lenha, Combustível): cada setor com as suas ================= */
-const UIRECV={setor:'',status:'abertas',q:'',de:'',ate:'',por:'data',faixa:''};
+const UIRECV={setor:'',status:'abertas',q:'',de:'',ate:'',por:'data',faixa:''};let FR_ROLAR=false;
 /* faixas de atraso: o mesmo modelo do Contas a receber de Vendas, mais "a vencer" */
 const FAIXAS_FIN_V=[['avencer','A vencer'],['1-30','1 a 30 dias',1,30],['31-60','31 a 60 dias',31,60],['61-90','61 a 90 dias',61,90],['91+','Mais de 90 dias',91,1e9]];
 const atrasoFinV=(v,f)=>f.status!=='Vencido'?0:Array.isArray(f.titulos)&&f.titulos.length?Math.max(0,...f.titulos.map(t=>+t.atraso||0)):Math.max(0,diasEntre(v.vencimento||v.data,hoje()));
@@ -15332,7 +15389,9 @@ function telaFinV(el,O){
   const base=listaOp(O).filter(v=>v.setor===s&&(!fSel||chaveFornV(v)===fSel)&&(!UIRECV.de||dRef(v)>=UIRECV.de)&&(!UIRECV.ate||dRef(v)<=UIRECV.ate));
   const fin=base.map(v=>{const f=finVenda(v);return{v,f,atraso:atrasoFinV(v,f)}});const ok=fin.filter(x=>!cancV(x.v));
   let rows=fin;
-  if(UIRECV.status==='abertas')rows=rows.filter(x=>x.f.saldo>0);else if(UIRECV.status)rows=rows.filter(x=>x.f.status===UIRECV.status);
+  /* V331: no Combustível os cartões filtram a lista; 'validas' = todas menos as canceladas, que é a conta de "Total comprado" e "Total pago" */
+  const cartF=!venda&&s==='combustivel';if(UIRECV.status==='validas'&&!cartF)UIRECV.status='';
+  if(UIRECV.status==='abertas')rows=rows.filter(x=>x.f.saldo>0);else if(UIRECV.status==='validas')rows=rows.filter(x=>!cancV(x.v));else if(UIRECV.status)rows=rows.filter(x=>x.f.status===UIRECV.status);
   if(UIRECV.faixa==='avencer')rows=rows.filter(x=>!cancV(x.v)&&x.f.saldo>0&&x.f.status!=='Vencido');
   else if(UIRECV.faixa){const fx=FAIXAS_FIN_V.find(f=>f[0]===UIRECV.faixa);if(fx)rows=rows.filter(x=>x.atraso>=fx[2]&&x.atraso<=fx[3])}
   if(UIRECV.q){const q=semAcento(UIRECV.q);rows=rows.filter(x=>semAcento(parteSnap(x.v).nome+' '+(porForn?nomeFornGrupoV(chaveFornV(x.v),x.v)+' ':'')+fNumV(x.v.numero)+' '+digitos(parteSnap(x.v).doc)).includes(q))}
@@ -15347,15 +15406,16 @@ function telaFinV(el,O){
   const frase=!porForn?'':fSel?(gS&&gS.saldo>0.004?`Falta pagar <b>${esc(fMoeda(gS.saldo))}</b> a ${esc(nomeSel)}, de ${esc(plFinV(gS.nAb,'compra'))} em aberto${gS.vencido>0.004?`, <b style="color:var(--pe)">${esc(fMoeda(gS.vencido))} vencido</b>`:''}.`:`Nada em aberto com ${esc(nomeSel)}${UIRECV.de||UIRECV.ate?' no período escolhido':''}.`)
    :faltaG>0.004?`Falta pagar <b>${esc(fMoeda(faltaG))}</b> a ${esc(plFinV(G.filter(g=>g.saldo>0.004).length,'fornecedor','fornecedores'))}${vencG>0.004?`, <b style="color:var(--pe)">${esc(fMoeda(vencG))} vencido</b>`:''}. Toque no fornecedor para ver as compras dele.`:'';
   const btnPagar=(fid,cls)=>`<button type="button" class="btn pri${cls||''}" data-fpag="${esc(fid)}">${ic('moeda')}Pagar</button>`;
+  const kF=(html,k)=>cartF?html.replace('<a ','<a data-frk="'+k+'" '):html;
   c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic(fSel?'predio':'moeda')}</span><div><h1>${esc(fSel?nomeSel:O.finTit)}</h1><p>${fSel?'Contas a pagar do '+esc(nomeSetorV(s))+': as compras deste fornecedor. Pagamento parcial abate o saldo.':grupos?'Quanto a cerâmica deve a cada fornecedor: um cartão por fornecedor, com o total das compras em aberto. Toque no fornecedor para ver as compras dele.':`${venda?'Toda venda a prazo, ou não recebida no ato, gera a sua conta a receber.':'Toda compra a prazo, ou não paga no ato, gera a sua conta a pagar ao fornecedor.'} Pagamento parcial abate o saldo. Só as contas do ${esc(nomeSetorV(s))}.`}</p></div></div>${fSel?`<div class="acoes"><a class="btn" href="#/${esc(O.modFin)}">${ic('esquerda')}<span>Todos os fornecedores</span></a>${pagaCPL&&fSel!==SEM_FORN_V&&gS&&gS.saldo>0.004?btnPagar(fSel):''}</div>`:''}</div>
    ${frase?`<p class="ajuda" style="font-size:14.5px;line-height:1.5;color:inherit;margin:0 2px 12px">${frase}</p>`:''}
    ${grupos&&pode('relvendas')?`<p style="margin:0 2px 14px"><a class="btn pri" style="white-space:normal;max-width:100%;text-align:left;line-height:1.3" href="#/lenhaSaldoForn">${ic('grafico')}Relatório: saldo e pagamentos de cada fornecedor</a></p>`:''}
    <div class="painel filtros" style="margin-bottom:14px"><select id="frPor" aria-label="O período vale pela data ou pelo vencimento"><option value="data" ${pv?'':'selected'}>Período pela data da ${venda?'venda':'compra'}</option><option value="venc" ${pv?'selected':''}>Período pelo vencimento</option></select><label class="inline" style="font-size:12.5px;color:var(--suave)">de <input type="date" id="frDe" value="${esc(UIRECV.de)}"></label><label class="inline" style="font-size:12.5px;color:var(--suave)">até <input type="date" id="frAte" value="${esc(UIRECV.ate)}"></label></div>
-   <div class="hero">${kpiV('c4','moeda',venda?'Total vendido':'Total comprado',fMoeda(round2(tot('total')+combT)),ok.length+' '+(venda?'venda(s)':'compra(s)')+' · '+per)}${kpiV('c2','entrada',venda?'Total recebido':'Total pago',fMoeda(round2(tot('pago')+combT)),combT>0.004?'inclui '+fMoeda(combT)+' descontado em combustível ou produto':'pagamentos registrados')}
-    ${kpiV('c5','carteira',venda?'A receber (a vencer)':'A pagar (a vencer)',fMoeda(round2(soma(aVencer,x=>x.f.saldo))),aVencer.length+' conta(s)')}
-    ${kpiV('c6','aviso','Vencido',fMoeda(round2(soma(venc,x=>x.f.saldo))),venc.length+' conta(s) vencida(s)')}</div>
+   <div class="hero">${kF(kpiV('c4','moeda',venda?'Total vendido':'Total comprado',fMoeda(round2(tot('total')+combT)),ok.length+' '+(venda?'venda(s)':'compra(s)')+' · '+per),'total')}${kF(kpiV('c2','entrada',venda?'Total recebido':'Total pago',fMoeda(round2(tot('pago')+combT)),combT>0.004?'inclui '+fMoeda(combT)+' descontado em combustível ou produto':'pagamentos registrados'),'pago')}
+    ${kF(kpiV('c5','carteira',venda?'A receber (a vencer)':'A pagar (a vencer)',fMoeda(round2(soma(aVencer,x=>x.f.saldo))),aVencer.length+' conta(s)'),'avencer')}
+    ${kF(kpiV('c6','aviso','Vencido',fMoeda(round2(soma(venc,x=>x.f.saldo))),venc.length+' conta(s) vencida(s)'),'vencido')}</div>
    <div class="painel"><div class="filtros"><input type="search" id="frQ" placeholder="${O.Parte}, nº ou CPF/CNPJ" value="${esc(UIRECV.q)}" aria-label="Pesquisar">
-    <select id="frSt" aria-label="Situação"><option value="abertas" ${UIRECV.status==='abertas'?'selected':''}>Em aberto (pendentes, parciais e vencidas)</option><option value="" ${UIRECV.status===''?'selected':''}>Todas</option>${ST_FIN.map(x=>`<option ${UIRECV.status===x?'selected':''}>${x}</option>`).join('')}</select>
+    <select id="frSt" aria-label="Situação"><option value="abertas" ${UIRECV.status==='abertas'?'selected':''}>Em aberto (pendentes, parciais e vencidas)</option><option value="" ${UIRECV.status===''?'selected':''}>Todas</option>${cartF?`<option value="validas" ${UIRECV.status==='validas'?'selected':''}>Todas, sem as canceladas</option>`:''}${ST_FIN.map(x=>`<option ${UIRECV.status===x?'selected':''}>${x}</option>`).join('')}</select>
     <select id="frFx" aria-label="Faixa de atraso"><option value="">Atraso: todos</option>${FAIXAS_FIN_V.map(f=>`<option value="${f[0]}" ${UIRECV.faixa===f[0]?'selected':''}>${f[1]}</option>`).join('')}</select>
     <span style="flex:1"></span><button type="button" class="btn min" id="frExp">${ic('baixar')}Exportar ▾</button></div>
     ${grupos&&G.length?`<div class="tabwrap"><table class="tbl cartao fin-forn"><thead><tr><th>${O.Parte}</th><th>Vencimento</th><th>Compras</th><th class="num">Vencido</th><th class="num">Pago</th><th class="num">Falta pagar</th><th>Situação</th><th></th></tr></thead>
@@ -15374,6 +15434,8 @@ function telaFinV(el,O){
   $('#frDe',c).onchange=e=>{UIRECV.de=e.target.value;renderTela()};$('#frAte',c).onchange=e=>{UIRECV.ate=e.target.value;renderTela()};
   $('#frPor',c).onchange=e=>{UIRECV.por=e.target.value;renderTela()};$('#frFx',c).onchange=e=>{UIRECV.faixa=e.target.value;renderTela()};
   $('#frSt',c).onchange=e=>{UIRECV.status=e.target.value;renderTela()};
+  $$('[data-frk]',c).forEach(a=>a.onclick=e=>{e.preventDefault();const k=a.dataset.frk;Object.assign(UIRECV,k==='avencer'?{status:'abertas',faixa:'avencer'}:k==='vencido'?{status:'Vencido',faixa:''}:{status:'validas',faixa:''});UIRECV.q='';FR_ROLAR=true;renderTela()});
+  if(FR_ROLAR){FR_ROLAR=false;const q0=$('#frQ',c);if(q0&&window.JB_IR)JB_IR.rolar(q0.closest('.painel'))}
   let tq;$('#frQ',c).oninput=e=>{UIRECV.q=e.target.value;clearTimeout(tq);tq=setTimeout(()=>{renderTela();const i=$('#frQ');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},350)};
   $$('tr[data-go]',c).forEach(tr=>{tr.onclick=e=>{if(e.target.closest('button'))return;JBNAV.ir(tr.dataset.go)};tr.onkeydown=e=>{if(e.key==='Enter')JBNAV.ir(tr.dataset.go)}});
   $$('[data-frec]',c).forEach(b=>b.onclick=e=>{e.stopPropagation();const v=listaOp(O).find(x=>x.id===b.dataset.frec);if(v)modalPagamentoV(v)});
@@ -15393,7 +15455,7 @@ function telaFinV(el,O){
     let ac=0;const linhas=rows.map(x=>{const l=linhaC(x);ac=round2(ac+(+l.saldo||0));l.acum=ac;return l});n=linhas.length;
     const colsC0=colsC,colsA=[...colsC0.slice(0,-1),{k:'acum',l:'Saldo acumulado',t:'moeda',semTotal:1},colsC0[colsC0.length-1]];
     if(linhas.length>1)linhas.push({numero:'Total',parte:'',data:'',vencimento:'',atraso:'',total:round2(soma(linhas,l=>l.total)),pago:round2(soma(linhas,l=>l.pago)),saldo:ac,acum:'',status:''});
-    fx=f=>exportar(f,O.finTit.replace(/\s/g,'_')+'_'+curtoSetorV(s)+(fSel?'_'+nomeSel:'')+'_'+hoje(),colsA,linhas,O.finTit+' · '+nomeSetorV(s)+(fSel?' · '+nomeSel:''),fSel?{}:{extras:[totalPorParteRel(O,rows.map(x=>x.v))]})} /* V128: total por fornecedor (ou cliente) embaixo */
+    fx=f=>exportar(f,O.finTit.replace(/\s/g,'_')+'_'+curtoSetorV(s)+(fSel?'_'+nomeSel:'')+'_'+hoje(),colsA,linhas,O.finTit+' · '+nomeSetorV(s)+(fSel?' · '+nomeSel:''),fSel?{}:{extras:[totalPorParteRel(O,rows.map(x=>x.v))],...(cartF?{filtros:['Período: '+per,'Situação: '+(UIRECV.status==='abertas'?'em aberto':UIRECV.status==='validas'?'todas, sem as canceladas':UIRECV.status||'todas'),UIRECV.faixa?'Atraso: '+((FAIXAS_FIN_V.find(f=>f[0]===UIRECV.faixa)||[])[1]||UIRECV.faixa):'',UIRECV.q?'Pesquisa: '+UIRECV.q:''].filter(Boolean).join(' · ')}:{})})} /* V128: total por fornecedor (ou cliente) embaixo */
    abrirMenuMais($('#frExp',c),[{l:'Visualizar',sub:(grupos?plFinV(n,'fornecedor','fornecedores'):n+' conta(s)')+', com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha para conferir',fn:()=>fx('xlsx')}])};
  });
 }
@@ -21664,7 +21726,7 @@ ins(MC,'criadoPor',[
    out.push({k:'origem',l:'Origem',v:r=>r.origem==='Posto externo'?esc('Posto'+(r.postoNome?': '+r.postoNome:'')):'Estoque',o:r=>r.origem||'Estoque'});out.push({k:'tipoServico',l:'Serviço',v:r=>esc(r.tipoServico||'—')})}else out.push(x)});return out}});
  const f0=MC.filtros;Object.defineProperty(MC,'filtros',{configurable:true,enumerable:true,get(){return noComb()?[...f0,{k:'abastecidoEm',l:'Abastecido em',op:['Máquina da fábrica',VEIC_BARRO,VEIC_EMP,VEIC_DONO,'Veículo de terceiro','Fornecedor de lenha'],fn:(r,v)=>(r.abastecidoEm||'Máquina da fábrica')===v},
   {k:'usoDono',l:'Trabalho ou passeio',op:['Trabalho','Passeio'],fn:(r,v)=>r.usoDono===v},
-  {k:'origem',l:'Origem',op:['Estoque da fábrica','Posto externo'],fn:(r,v)=>(r.origem||'Estoque da fábrica')===v},{k:'_setorMaq',l:'Setor da máquina',op:SETORES_MAQ,fn:(r,v)=>(LOCAL(r.localId)||{}).setorTrabalho===v}]:f0}});}
+  {k:'origem',l:'Origem',op:['Estoque da fábrica','Posto externo'],fn:(r,v)=>(r.origem||'Estoque da fábrica')===v},{k:'_setorMaq',l:'Setor da máquina',op:SETORES_MAQ,fn:(r,v)=>(LOCAL(r.localId)||{}).setorTrabalho===v},{k:'_semVeic',l:'Sem veículo cadastrado',op:['Sim'],fn:r=>!r.localId&&!r.combLenha}]:f0}});}   /* V331: _semVeic */
 /* compras: filtros de fornecedor e produto */
 {const MCo=MODS.compras;MCo.filtros.push({k:'fornecedorId',l:'Fornecedor',op:()=>DATA.fornecedores.filter(f=>f.setor===setorAtualV()).map(f=>[f.id,nomeFornecedor(f)])},
  {k:'_prod',l:'Produto',op:()=>prodsSetor(null,true).map(p=>[p.id,nomeProduto(p)]),fn:(r,v)=>(r.itens||[]).some(i=>i.produtoId===v)});}
@@ -21854,6 +21916,7 @@ function telaDespCombLista(c){
  try{resolverNomes(T.map(t=>t.criadoPor).filter(Boolean))}catch(e){}}
 {const st=document.createElement('style');st.id='dc-consulta-v328';st.textContent=`
 .dc-kpi .delta,.dc-kpi .delta>b{display:block!important}
+html.vis-vc.vis-vc body .hero:not(.pm-lanc)>.kpi.dc-kpi:first-child .delta,html.vis-vc.vis-vc body .kpi.dc-kpi.c2-kdest .delta{background:none!important}   /* V331: sem a faixa escura atrás de "Ver lançamentos" no cartão em destaque */
 .dc-kpi .dc-ver{display:flex;align-items:center;gap:3px;margin-top:4px;white-space:nowrap;font-weight:600;color:var(--brasa,#D3121C)}
 .dc-kpi .dc-ver svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2}
 .dc-kpi:focus-visible{outline:2px solid var(--brasa,#D3121C);outline-offset:2px}
@@ -21865,6 +21928,18 @@ function telaDespCombLista(c){
 .dc-per,.dc-chip,.dc-limpa{font:inherit;font-size:13px;font-weight:500;border-radius:99px;border:1px solid var(--linha,#d9d9de);background:var(--branco,#fff);color:var(--tinta,#17181B);min-height:36px;padding:6px 14px;cursor:pointer}
 .dc-per.on{background:var(--brasa,#D3121C);border-color:var(--brasa,#D3121C);color:#fff;font-weight:600}
 .dc-filtros{margin-bottom:12px}
+.jbir-f,.cbl-filtros{margin-bottom:12px}
+/* V331: no celular, o cartão do histórico do estoque central mostrava só o "saldo após" e escondia os litros. Agora os litros do
+   movimento vêm primeiro e o saldo fica ao lado (no computador a lista continua igual, com as duas colunas) */
+@media screen and (max-width:900px){
+#conteudo #dslTab table.lc>tbody>tr>td.lc-d[data-l="Litros"]{display:block!important;order:5;flex:0 0 auto;width:auto;font-size:21px!important;font-weight:700!important;letter-spacing:-.01em}
+#conteudo #dslTab table.lc>tbody>tr>td.lc-d[data-l="Litros"]::before,#conteudo #dslTab table.lc>tbody>tr>td.lc-d[data-l="Litros"]::after{content:none!important}
+#conteudo #dslTab table.lc>tbody>tr>td.lc-v{font-size:14px!important;font-weight:600!important;letter-spacing:0;text-align:right}}
+@media screen and (min-width:901px){
+#conteudo #dslTab table.lc.lc-estreito>tbody>tr>td.lc-d[data-l="Litros"]{display:block!important;order:5;flex:0 0 auto;width:auto;font-size:21px!important;font-weight:700!important;letter-spacing:-.01em}
+#conteudo #dslTab table.lc.lc-estreito>tbody>tr>td.lc-d[data-l="Litros"]::before,#conteudo #dslTab table.lc.lc-estreito>tbody>tr>td.lc-d[data-l="Litros"]::after{content:none!important}
+#conteudo #dslTab table.lc.lc-estreito>tbody>tr>td.lc-v{font-size:14px!important;font-weight:600!important;letter-spacing:0;text-align:right}}
+html.vis-vc .painel.filtros.jbf:is(.jbir-f,.cbl-filtros,.dc-filtros){border-radius:22px!important}
 .dc-filtros>.jbf-lim{display:none!important}
 .dc-res{margin:0 2px 12px}
 .dc-tot{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
@@ -22505,7 +22580,7 @@ if(typeof detalhePedidoV==='function'){const p0=detalhePedidoV;
  detalhePedidoV=function(c,v){const r=p0.apply(this,arguments);try{botaoExcluir(c,OP.venda,v,pode('vcancelar','e'))}catch(e){console.warn('excluir',e)}return r}}
 
 /* ---------- 2. total embaixo das tabelas ---------- */
-const NAO_SOMA=/(^n[ºo°.]|número|numero|preço|preco|médi|media|mínim|minim|máxim|maxim|menor|maior|por milheiro|por m³|por carga|r\$ ?por|r\$\/|\/m³|km|horímetro|horimetro|capacidade|varia|%|parte|antes|depois|^ano$|^dias? |taxa|alíquota|aliquota|^hora|leitura|início|inicio|^estoque fim|^valor fim|saldo (da conta|previsto|após|apos|acumulado)|custo final|m³ por|faixa|^\d{2}\/\d{2}$|vencimento|^data|competência|unit|por litro|por kg|por embalagem|\bcada\b)/i;
+const NAO_SOMA=/(^n[ºo°.]|número|numero|preço|preco|médi|media|mínim|minim|máxim|maxim|menor|maior|por milheiro|por m³|por carga|r\$ ?por|r\$\/|\/m³|km|horímetro|horimetro|capacidade|varia|%|parte|antes|depois|^ano$|^dias? |taxa|alíquota|aliquota|^hora|leitura|início|inicio|^fim$|^estoque fim|^valor fim|saldo (central|da conta|previsto|após|apos|acumulado)|custo final|m³ por|faixa|^\d{2}\/\d{2}$|vencimento|^data|competência|unit|por litro|por kg|por embalagem|\bcada\b)/i;
 const unidadeDe=r=>r.unidade||(r.produtoId&&typeof PROD==='function'&&PROD(r.produtoId)?PROD(r.produtoId).unidade:'')||'';
 const fmtN=v=>fNum(v,Number.isInteger(r2(v))?0:2);
 
@@ -32297,7 +32372,7 @@ window.corrigirMaqV56=id=>{
 };
 
 /* ================= 1.1 conferência das bombas ================= */
-const UB={de:hoje().slice(0,8)+'01',ate:hoje()};
+const UB={de:hoje().slice(0,8)+'01',ate:hoje(),q:''};
 function telaBombas(c){
  const ps=BB?DATA.produtos.filter(p=>p.situacao!=='Inativo'&&BB.temLeitura(p)).sort(porNome):[];
  const de=UB.de||'0000-01-01',ate=UB.ate||'9999-12-31';
@@ -32308,27 +32383,31 @@ function telaBombas(c){
   const ini=noP.length?noP[0].antes:(antesP.length?antesP[antesP.length-1].depois:E.base);const fim=noP.length?noP[noP.length-1].depois:ini;
   const saiu=r3(fim-ini),lanc=r3(soma(noP,x=>x.litros)),dif=r3(saiu-lanc);
   RES.push({bomba:BB.nomeBomba(p),prod:nomeProduto(p),un,ini,fim,saiu,lanc,dif});
-  noP.forEach(x=>ABS.push({bomba:BB.nomeBomba(p),data:x.c.data,hora:x.c.hora||'',alvo:nomeAlvo(x.c),op:x.c.operador||'',litros:x.litros,antes:x.antes,depois:x.depois,
+  /* V331: a pesquisa (máquina, terceiro, operador) filtra só a lista e o Exportar dela; a conta do totalizador continua com tudo o que saiu */
+  const vis=noP.filter(x=>JB_IR.passa({q:UB.q,de:'',ate:''},'',()=>[nomeAlvo(x.c),x.c.operador,fData(x.c.data),fQtd(x.litros)].join(' ')));
+  vis.forEach(x=>ABS.push({bomba:BB.nomeBomba(p),data:x.c.data,hora:x.c.hora||'',alvo:nomeAlvo(x.c),op:x.c.operador||'',litros:x.litros,antes:x.antes,depois:x.depois,
    calc:BB.totDig(x.c)==null?'Sim':'',sem:Math.abs(x.semLanc)>0.0005?x.semLanc:''}));
   const k=(v,l,cls)=>`<div><b class="${cls||''}">${v}</b><span>${esc(l)}</span></div>`;
   return `<section class="bloco"><h3>${esc(BB.nomeBomba(p))}<span class="n">${esc(nomeProduto(p))}</span></h3>
    <div class="resumo">${k(esc(fQtd(ini)+' '+un),'Totalizador inicial')}${k(esc(fQtd(fim)+' '+un),'Totalizador final')}${k(esc(fQtd(saiu)+' '+un),'Litros que saíram da bomba')}${k(esc(fQtd(lanc)+' '+un),'Litros lançados')}${k(esc(fQtd(dif)+' '+un),'Diferença sem lançamento',Math.abs(dif)>0.0005?'v56-dif':'')}</div>
    ${Math.abs(dif)>0.0005?`<div class="aviso ${dif>0?'pe':'at'}" style="margin:0 0 10px"><span>${dif>0?'A bomba andou '+esc(fQtd(dif)+' '+un)+' a mais que o lançado no período: pode ter abastecimento sem lançar.':'Foram lançados '+esc(fQtd(-dif)+' '+un)+' a mais do que a bomba andou. Confira os totalizadores.'}</span></div>`:''}
-   ${noP.length?`<div class="tabwrap"><table class="tbl cartao"><thead><tr><th>Data</th><th>Máquina ou terceiro</th><th>Operador</th><th class="num">Litros lançados</th><th class="num">Totalizador antes</th><th class="num">Totalizador depois</th><th class="num">Sem lançamento</th></tr></thead><tbody>
-    ${noP.map(x=>`<tr class="clic" data-go="${x.c.barro?'#/abastBarro':'#/consumos/'+esc(x.c.id)}"><td data-l="Data">${esc(fData(x.c.data))}${x.c.hora?' '+esc(x.c.hora):''}</td><td data-l="Máquina ou terceiro">${esc(nomeAlvo(x.c))}</td><td data-l="Operador">${esc(x.c.operador||'—')}</td><td data-l="Litros lançados" class="num">${esc(fQtd(x.litros))}</td><td data-l="Totalizador antes" class="num">${esc(fQtd(x.antes))}</td><td data-l="Totalizador depois" class="num">${esc(fQtd(x.depois))}${BB.totDig(x.c)==null?' <span class="ajuda">(calculado)</span>':''}</td><td data-l="Sem lançamento" class="num">${Math.abs(x.semLanc)>0.0005?'<b style="color:var(--pe)">'+esc(fQtd(x.semLanc))+'</b>':'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="ex-vazio">Nenhum abastecimento desta bomba no período.</div>'}
+   ${UB.q.trim()&&noP.length?`<p class="ajuda" style="margin:0 0 8px;padding:0 18px">Pesquisa “${esc(UB.q.trim())}”: ${vis.length} de ${noP.length} abastecimento(s) desta bomba · ${esc(fQtd(r3(soma(vis,x=>x.litros)))+' '+un)}. A conta do totalizador acima é do período inteiro.</p>`:''}
+   ${vis.length?`<div class="tabwrap"><table class="tbl cartao"><thead><tr><th>Data</th><th>Máquina ou terceiro</th><th>Operador</th><th class="num">Litros lançados</th><th class="num">Totalizador antes</th><th class="num">Totalizador depois</th><th class="num">Sem lançamento</th></tr></thead><tbody>
+    ${vis.map(x=>`<tr class="clic" data-go="${x.c.barro?'#/abastBarro':'#/consumos/'+esc(x.c.id)}"><td data-l="Data">${esc(fData(x.c.data))}${x.c.hora?' '+esc(x.c.hora):''}</td><td data-l="Máquina ou terceiro">${esc(nomeAlvo(x.c))}</td><td data-l="Operador">${esc(x.c.operador||'—')}</td><td data-l="Litros lançados" class="num">${esc(fQtd(x.litros))}</td><td data-l="Totalizador antes" class="num">${esc(fQtd(x.antes))}</td><td data-l="Totalizador depois" class="num">${esc(fQtd(x.depois))}${BB.totDig(x.c)==null?' <span class="ajuda">(calculado)</span>':''}</td><td data-l="Sem lançamento" class="num">${Math.abs(x.semLanc)>0.0005?'<b style="color:var(--pe)">'+esc(fQtd(x.semLanc))+'</b>':'—'}</td></tr>`).join('')}</tbody></table></div>`:`<div class="ex-vazio">${noP.length?'Nenhum abastecimento desta bomba com essa pesquisa.':'Nenhum abastecimento desta bomba no período.'}</div>`}
    <p class="ajuda" style="margin:8px 0 0">A conta começa na leitura de partida (${esc(fQtd(E.base)+' '+un)} em ${esc(fDataHora(E.em))}). “Calculado”: o abastecimento foi lançado sem o totalizador, então o sistema somou os litros.</p></section>`});
  c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('bomba')}</span><div><h1>Conferência das bombas</h1><p>Quanto saiu de cada bomba pelo totalizador e quanto foi lançado. A diferença é combustível que saiu sem lançamento.</p></div></div>
   <div class="acoes">${ps.length?`<button type="button" class="btn" id="cbExp">${ic('baixar')}Exportar ▾</button>`:''}${pode('consumos','e')?`<a class="btn" href="#/consLote">${ic('planilha')}Lançar vários</a><a class="btn pri" href="#/consumos/novo">${ic('mais')}Novo abastecimento</a>`:''}</div></div>
-  <div class="filtros v56-conf-f" style="margin-bottom:12px;border:0;padding:0"><label class="inline" style="font-size:12.5px;color:var(--suave)">De <input type="date" id="cbDe" value="${esc(UB.de)}"></label><label class="inline" style="font-size:12.5px;color:var(--suave)">até <input type="date" id="cbAte" value="${esc(UB.ate)}"></label></div>
+  <div class="filtros v56-conf-f" style="margin-bottom:12px;border:0;padding:0">${ps.length?`<input type="search" id="cbBus" value="${esc(UB.q)}" placeholder="Máquina, terceiro, operador…" aria-label="Pesquisar nos abastecimentos das bombas" autocomplete="off">`:''}<label class="inline" style="font-size:12.5px;color:var(--suave)">De <input type="date" id="cbDe" value="${esc(UB.de)}"></label><label class="inline" style="font-size:12.5px;color:var(--suave)">até <input type="date" id="cbAte" value="${esc(UB.ate)}"></label></div>
   <div class="v56-conf">${blocos.length?blocos.join(''):`<div class="vazio"><b>Nenhuma bomba com totalizador</b>Informe a leitura do totalizador no cadastro do combustível (Produtos › seção Bomba).${pode('produtos','e')?`<div class="vazio-acoes"><a class="btn pri" href="#/produtos">Abrir os combustíveis</a></div>`:''}</div>`}</div>`;
  $('#cbDe',c).onchange=e=>{UB.de=e.target.value;renderTela()};$('#cbAte',c).onchange=e=>{UB.ate=e.target.value;renderTela()};
+ {const bs=$('#cbBus',c);if(bs){let tb=0;bs.oninput=()=>{clearTimeout(tb);tb=setTimeout(()=>{UB.q=bs.value;renderTela();const n=$('#cbBus');if(n){n.focus();try{n.setSelectionRange(n.value.length,n.value.length)}catch(e){}}},300)}}}
  $$('tr[data-go]',c).forEach(tr=>tr.onclick=()=>{JBNAV.ir(tr.dataset.go)});
  /* exportar: o resumo de cada bomba ou os abastecimentos do período, com o período no título */
  if($('#cbExp',c))$('#cbExp',c).onclick=()=>{const per=(UB.de?fData(UB.de):'início')+' a '+(UB.ate?fData(UB.ate):'hoje');
   menuExportarTabelas($('#cbExp',c),[
    {l:'Resumo por bomba',sub:RES.length+' bomba(s) · '+per,nome:'Conferencia_das_bombas',titulo:'Conferência das bombas · '+per,
     cols:[{k:'bomba',l:'Bomba'},{k:'prod',l:'Combustível'},{k:'un',l:'Unidade'},{k:'ini',l:'Totalizador inicial',t:'num'},{k:'fim',l:'Totalizador final',t:'num'},{k:'saiu',l:'Saiu da bomba',t:'num'},{k:'lanc',l:'Lançado',t:'num'},{k:'dif',l:'Diferença sem lançamento',t:'num'}],dados:RES},
-   {l:'Abastecimentos do período',sub:ABS.length+' abastecimento(s) · '+per,nome:'Conferencia_das_bombas_abastecimentos',titulo:'Conferência das bombas · abastecimentos · '+per,
+   {l:'Abastecimentos do período',sub:ABS.length+' abastecimento(s) · '+per,nome:'Conferencia_das_bombas_abastecimentos',titulo:'Conferência das bombas · abastecimentos · '+per+(UB.q.trim()?' · pesquisa: '+UB.q.trim():''),
     cols:[{k:'bomba',l:'Bomba'},{k:'data',l:'Data',t:'data'},{k:'hora',l:'Hora'},{k:'alvo',l:'Máquina ou terceiro'},{k:'op',l:'Operador'},{k:'litros',l:'Litros lançados',t:'num'},{k:'antes',l:'Totalizador antes',t:'num'},{k:'depois',l:'Totalizador depois',t:'num'},{k:'calc',l:'Totalizador calculado'},{k:'sem',l:'Sem lançamento',t:'num'}],dados:ABS}])};
 }
 
@@ -33421,8 +33500,8 @@ const optH=H.optH;
 const noNada=(t,s)=>`<div class="vazio"><b>${esc(t)}</b>${s||''}</div>`;
 const td=(l,v,num,cls)=>`<td data-l="${esc(l)}" class="${num?'num':''} ${cls||''}">${v}</td>`;
 const tabela=(head,linhas,foot,cls)=>`<div class="painel tabwrap"><table class="tbl cartao fi-tbl ${cls||''}"><thead><tr>${head.map(h=>{const[t,n]=Array.isArray(h)?h:[h,0];return `<th class="${n?'num':''}">${esc(t)}</th>`}).join('')}</tr></thead><tbody>${linhas.join('')}</tbody>${foot?`<tfoot><tr>${foot.map((f,i)=>{const[t,n]=Array.isArray(f)?f:[f,0];return `<td${i?` data-l="${esc((Array.isArray(head[i])?head[i][0]:head[i])||'')}"`:''} class="${n?'num':''}">${t}</td>`}).join('')}</tr></tfoot>`:''}</table></div>`;
-function exportarMenu(btn,nome,titulo,cols,dados){const fx=f=>exportar(f,nome+'_'+hoje(),cols,dados,titulo);
- abrirMenuMais(btn,[{l:'Visualizar (timbrado)',sub:dados.length+' linha(s)',fn:()=>fx('ver')},{l:'Exportar PDF',fn:()=>fx('pdf')},{l:'Exportar Excel',fn:()=>fx('xlsx')}])}
+function exportarMenu(btn,nome,titulo,cols,dados,filtros){const fx=f=>exportar(f,nome+'_'+hoje(),cols,dados,titulo,filtros?{filtros}:undefined);   /* V331: filtros = o que está valendo na tela, escrito no relatório */
+ abrirMenuMais(btn,[{l:'Visualizar (timbrado)',sub:dados.length+' linha(s)'+(filtros?', com os filtros da tela':''),fn:()=>fx('ver')},{l:'Exportar PDF',fn:()=>fx('pdf')},{l:'Exportar Excel',fn:()=>fx('xlsx')}])}
 const iniMes=()=>hoje().slice(0,8)+'01';
 
 /* ================= lançamento diário da extração (tela própria, com as linhas) ================= */
@@ -34472,14 +34551,17 @@ function estoqueDsl(){
  MEMO_D[DSL_CTX]={k,v};return v}
 const setorTxtD=x=>x==='fabrica'?'Fábrica':x==='barro'?'Barro':'';
 /* os indicadores do estoque central, iguais no Barro e na Fábrica */
-function kpisDslC(m,href){
+function kpisDslC(m,href,aqui){
  const est=estoqueDsl();const R=resumoDslC(m+'-01',fimM(m));const u=est.ult;const h=href||'javascript:void 0';
- return kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual compartilhado · '+DSL_CTX,esc(fL(est.litros)),'saldo disponível · o mesmo no Barro e na Fábrica',h)+
-  kpiV('c1','entrada','Última entrada de diesel',u?esc(fL(u.litros)):'—',u?esc(fData(u.data)+(u.hora?' às '+u.hora:'')+' · '+setorTxtD(u.setor)+(u.quem?' · '+u.quem:'')):'nenhuma entrada lançada',h)+
-  kpiV('c4','moeda','Total de entradas · '+fMes(m),esc(fL(R.ent)),esc(R.nEnt+' entrada(s) · Barro '+fL(R.entB)+' · Fábrica '+fL(R.entF)),h)+
-  kpiV('c2','saida','Consumido pelo Barro · '+fMes(m),esc(fL(R.consB)),esc(R.nB+' saída(s) do estoque central'),h)+
-  kpiV('c3','bomba','Consumido pela Fábrica · '+fMes(m),esc(fL(R.consF)),esc(R.nF+' abastecimento(s)'+(R.outF?' · outras saídas '+fL(R.outF):'')),h)+
-  kpiV(R.fim<0?'c6':'c5','calendario','Saldo do mês · '+fMes(m),esc(fL(r3(R.fim-R.ini))),'início '+esc(fL(R.ini))+' → fim '+esc(fL(R.fim)),h)}
+ /* V331: cada cartão abre o histórico do estoque central com as movimentações que formam o número (f = filtro do histórico; mes = só o mês do cartão) */
+ const IR=(href||aqui)&&window.JB_IR?window.JB_IR:null;const per=IR?IR.mes(m):{};
+ const k=(html,f,mes)=>IR?html.replace('<a ','<a '+IR.attr('dslc',{f,comb:DSL_CTX,...(mes?per:{})})+' '):html;
+ return k(kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual compartilhado · '+DSL_CTX,esc(fL(est.litros)),'saldo disponível · o mesmo no Barro e na Fábrica',h),'todos')+
+  k(kpiV('c1','entrada','Última entrada de diesel',u?esc(fL(u.litros)):'—',u?esc(fData(u.data)+(u.hora?' às '+u.hora:'')+' · '+setorTxtD(u.setor)+(u.quem?' · '+u.quem:'')):'nenhuma entrada lançada',h),'entradas')+
+  k(kpiV('c4','moeda','Total de entradas · '+fMes(m),esc(fL(R.ent)),esc(R.nEnt+' entrada(s) · Barro '+fL(R.entB)+' · Fábrica '+fL(R.entF)),h),'entradas',1)+
+  k(kpiV('c2','saida','Consumido pelo Barro · '+fMes(m),esc(fL(R.consB)),esc(R.nB+' saída(s) do estoque central'),h),'consB',1)+
+  k(kpiV('c3','bomba','Consumido pela Fábrica · '+fMes(m),esc(fL(R.consF)),esc(R.nF+' abastecimento(s)'+(R.outF?' · outras saídas '+fL(R.outF):'')),h),'consF',1)+
+  k(kpiV(R.fim<0?'c6':'c5','calendario','Saldo do mês · '+fMes(m),esc(fL(r3(R.fim-R.ini))),'início '+esc(fL(R.ini))+' → fim '+esc(fL(R.fim)),h),'todos',1)}
 /* faixa curta do estoque central (telas de lançamento dos dois setores) */
 function faixaDslC(m,href){return DSL_LISTA.map(c=>comComb(c,()=>faixaDslC1(m,href))).join('')}   /* V245: uma faixa por combustível */
 function faixaDslC1(m,href){
@@ -34572,6 +34654,10 @@ function htmlAutDsl(d){
 /* ---------- Setor de Combustível › Reabastecimento do barro ---------- */
 const RB={id:'',data:'',hora:'',litros:'',resp:'',obs:'',compraId:'',salvando:false};
 let RB_F='todos',RB_N=40;
+/* V331: pesquisa e período do histórico de cada tela do diesel do barro (ficam guardados: abrir um lançamento e voltar mantém) */
+const RBH={q:'',de:'',ate:''},CPH={q:'',de:'',ate:''},ABH={q:'',de:'',ate:'',m:''};
+const totLitros=(H,e)=>{const en=r3(soma(H.filter(x=>x.delta>0),x=>x.delta)),sd=r3(-soma(H.filter(x=>x.delta<0),x=>x.delta)),v=r3(en-sd);
+ return `<div class="dc-tot"><b>${esc((v>0?'+':'')+fL(v))}</b><span>${H.length} ${H.length===1?'movimentação':'movimentações'} · entradas ${esc(fL(en))} · saídas ${esc(fL(sd))} · ${esc(JB_IR.rotPer(e))}</span></div>`};
 function novoRB(){Object.assign(RB,{id:novoId(),data:hoje(),hora:horaAgora(),litros:'',resp:APP.nome||'',obs:'',compraId:'',salvando:false})}
 const htmlCalcRB=()=>{const e=estoqueDsl().litros;const q=n0(RB.litros)>0?r3(RB.litros):0;
  return `<div><span>Estoque anterior</span><b>${esc(fL(e))}</b></div><div><span>Quantidade adicionada</span><b>${esc(fL(q))}</b></div><div class="rb-novo"><span>Novo estoque disponível</span><b>${esc(fL(r3(e+q)))}</b></div>`};
@@ -34582,11 +34668,19 @@ function telaReb(c){
  const m=JB_MES.de('combustivel');const est=estoqueDsl();const rs=resumoDsl(m);const L=movsDsl();const ed=pode('rebBarro','e');const ba=podeAut();const u=est.ult;
  const D=pode('barroExt','e')?divergT():null;
  const F={todos:()=>true,recebimentos:x=>x.tipo==='entrada',consumo:x=>x.tipo==='saida'||x.tipo==='anulada',ajustes:x=>x.tipo==='ajuste'||x.tipo==='estorno'}[RB_F]||(()=>true);
- const H=L.filter(F).reverse();const mostra=H.slice(0,RB_N);const verExt=pode('barroExt');
+ const noFR=()=>L.filter(x=>F(x)&&JB_IR.passa(RBH,x.data,()=>[x.nome,x.det,x.quem,fData(x.data),fL(Math.abs(x.delta))].join(' '))).reverse();
+ let H=noFR(),mostra=H.slice(0,RB_N);const verExt=pode('barroExt');
  const SC=est.central?new Map(movsCentral().filter(x=>x.setor==='barro').map(x=>[x.id,x.saldo])):null;const sdo=x=>SC&&SC.has(x.id)?SC.get(x.id):x.saldo;   /* V235: saldo do estoque central depois de cada lançamento */
  const chip=(k,t)=>`<button type="button" class="btn min ${RB_F===k?'pri':''}" data-rbf="${k}">${esc(t)}</button>`;
+ const tabR=()=>`${mostra.length?tabela(['Data','Horário','Movimento',[SC?'Saldo central após':'Saldo após',1],'Responsável','Detalhes',['Litros',1],''],
+   mostra.map(x=>{const go=x.href&&verExt?x.href:'';
+    return `<tr${go?` class="clic" data-go="${esc(go)}"`:` class="clic" data-bdoc="dsl:${esc(x.id)}"`}>${td('Data',esc(fData(x.data)))}${td('Horário',esc(x.hora||'—'))}${td('Movimento',esc(x.nome)+(x.estornada?' '+tag('estornado','pe'):'')+(x.aut?' '+tag('saldo negativo autorizado','at'):''))}
+     ${td(SC?'Saldo central após':'Saldo após',esc(fL(sdo(x))),1)}${td('Responsável',esc(x.quem||'—'))}${td('Detalhes',esc(x.det||'—'))}${td('Litros',`<span class="${x.delta>0?'pos':x.delta<0?'neg':''}">${esc(x.delta?sinalL(x.delta):'—')}</span>`,1)}
+     ${td('',ed&&x.tipo==='entrada'&&!x.estornada?`<button type="button" class="btn min" data-rbest="${esc(x.id)}">Estornar</button>`:'')}</tr>`}),null,'rb-tbl')
+   :noNada(RBH.de||RBH.ate?'Não há movimentações neste período':'Nenhuma movimentação neste filtro',ed&&!L.length?'Registre acima o primeiro recebimento de diesel: o controle do tanque começa nesse dia.':'')}
+  ${H.length>mostra.length?`<div class="vazio-acoes" style="margin-top:10px"><button type="button" class="btn" id="rbMais">Mostrar mais (${H.length-mostra.length})</button></div>`:''}`;
  c.innerHTML=cab('bomba','Reabastecimento do barro',est.central?DSL_CTX+' que chega para o Barro: cada carrada entra no estoque central de diesel, o mesmo da Fábrica. O saldo, as entradas e o consumo de cada setor aparecem iguais aqui, na Extração do barro e no Setor de Combustível, sem lançar duas vezes.':'Diesel S10 do tanque da extração de barro: cada carrada que chega, o estoque e o consumo (Extração e abastecimento das máquinas). O mesmo saldo aparece na Extração do barro, sem lançar duas vezes.',
-   `${acoesDslBarro('reb')}${ba?`<button type="button" class="btn" id="rbAj">${ic('engrenagem')}Ajuste de estoque</button>`:''}${H.length?`<button type="button" class="btn" id="rbExp">${ic('baixar')}Exportar ▾</button>`:''}`)+
+   `${acoesDslBarro('reb')}${ba?`<button type="button" class="btn" id="rbAj">${ic('engrenagem')}Ajuste de estoque</button>`:''}${L.length?`<button type="button" class="btn" id="rbExp">${ic('baixar')}Exportar ▾</button>`:''}`)+
   `${JB_MES.barra('combustivel')}
   ${chipsComb()}
   <div class="hero">${est.central?kpisDslC(m,pode('dieselCentral')?'#/dieselCentral':''):`
@@ -34611,22 +34705,20 @@ function telaReb(c){
     <div class="inline"><button type="button" class="btn pri" id="rbOk">${ic('entrada')}Registrar recebimento</button></div>
     <p class="ajuda" style="margin:10px 0 0">Cada recebimento fica no histórico e não se apaga. Se lançar errado, estorne com o motivo e lance de novo.</p></form></div>`
   :`<div class="aviso in" style="margin-bottom:14px"><span>Seu perfil só consulta o estoque de diesel do barro.</span></div>`}
-  <div class="bloco" style="margin-bottom:0"><h3>${centralDsl()?'Histórico do diesel lançado pelo Barro':'Histórico do diesel do tanque do barro'}<span class="n">${H.length}</span>${centralDsl()&&pode('dieselCentral')?'<a href="#/dieselCentral">Ver o histórico dos dois setores</a>':''}</h3>
+  <div class="bloco" id="rbLista" style="margin-bottom:0"><h3>${centralDsl()?'Histórico do diesel lançado pelo Barro':'Histórico do diesel do tanque do barro'}<span class="n" id="rbN">${H.length}</span>${centralDsl()&&pode('dieselCentral')?'<a href="#/dieselCentral">Ver o histórico dos dois setores</a>':''}</h3>
    <div class="rb-filtros">${chip('todos','Tudo')}${chip('recebimentos','Recebimentos')}${chip('consumo','Consumo')}${chip('ajustes','Ajustes e estornos')}</div></div>
-  ${mostra.length?tabela(['Data','Horário','Movimento',[SC?'Saldo central após':'Saldo após',1],'Responsável','Detalhes',['Litros',1],''],
-   mostra.map(x=>{const go=x.href&&verExt?x.href:'';
-    return `<tr${go?` class="clic" data-go="${esc(go)}"`:` class="clic" data-bdoc="dsl:${esc(x.id)}"`}>${td('Data',esc(fData(x.data)))}${td('Horário',esc(x.hora||'—'))}${td('Movimento',esc(x.nome)+(x.estornada?' '+tag('estornado','pe'):'')+(x.aut?' '+tag('saldo negativo autorizado','at'):''))}
-     ${td(SC?'Saldo central após':'Saldo após',esc(fL(sdo(x))),1)}${td('Responsável',esc(x.quem||'—'))}${td('Detalhes',esc(x.det||'—'))}${td('Litros',`<span class="${x.delta>0?'pos':x.delta<0?'neg':''}">${esc(x.delta?sinalL(x.delta):'—')}</span>`,1)}
-     ${td('',ed&&x.tipo==='entrada'&&!x.estornada?`<button type="button" class="btn min" data-rbest="${esc(x.id)}">Estornar</button>`:'')}</tr>`}),null,'rb-tbl')
-   :noNada('Nenhuma movimentação neste filtro',ed?'Registre acima o primeiro recebimento de diesel: o controle do tanque começa nesse dia.':'')}
-  ${H.length>mostra.length?`<div class="vazio-acoes" style="margin-top:10px"><button type="button" class="btn" id="rbMais">Mostrar mais (${H.length-mostra.length})</button></div>`:''}`;
+  ${JB_IR.barra('rbh',RBH,'Movimento, detalhe, responsável…')}
+  <div class="dc-res" id="rbTot" aria-live="polite">${totLitros(H,RBH)}</div>
+  <div id="rbTab">${tabR()}</div>`;
+ const pintarR=()=>{H=noFR();mostra=H.slice(0,RB_N);const p=(q,h)=>{const e=c.querySelector(q);if(e)e.innerHTML=h};p('#rbN',String(H.length));p('#rbTot',totLitros(H,RBH));p('#rbTab',tabR())};
+ JB_IR.ligarBarra(c,'rbh',RBH,()=>{RB_N=40;pintarR()});
  JB_MES.ligar(c,'combustivel');
  c.addEventListener('input',e=>{const t=e.target;const k={rbData:'data',rbHora:'hora',rbLitros:'litros',rbResp:'resp',rbObs:'obs'}[t.id];if(!k)return;RB[k]=t.value;const cc=$('#rbCalc',c);if(cc)cc.innerHTML=htmlCalcRB()});
  c.addEventListener('change',e=>{const t=e.target;if(t.id!=='rbCompra')return;RB.compraId=t.value;const cp=RB.compraId?comprasDsl().find(x=>x.id===RB.compraId):null;
   if(cp){RB.litros=String(restanteCB(cp));if(!String(RB.obs||'').trim())RB.obs='Compra nº '+cp.numero+' · '+nomeFornCB(cp)}renderTela()});
  c.addEventListener('click',async e=>{const t=e.target.closest('button,tr[data-go]');if(!t)return;
   if(t.dataset.rbf){RB_F=t.dataset.rbf;RB_N=40;renderTela();return}
-  if(t.id==='rbMais'){RB_N+=40;renderTela();return}
+  if(t.id==='rbMais'){RB_N+=40;pintarR();return}
   if(t.id==='rbNovo'){const f=$('#rbForm',c);if(f){if(f.scrollIntoView)f.scrollIntoView({behavior:'smooth',block:'start'});const l=$('#rbLitros',c);if(l)l.focus()}return}
   if(t.id==='rbOk'){salvarReb(t);return}
   if(t.id==='rbAj'){ajusteReb();return}
@@ -34634,7 +34726,7 @@ function telaReb(c){
   if(t.id==='rbCorr'){t.disabled=true;try{const r=await corrigirDslT();toast(msgCorrDsl(r),r.pend.length?'erro':'ok')}catch(err){toast(msgFalhaSalvar(err),'erro')}renderTela();return}
   if(t.id==='rbExp'){exportarMenu(t,'Diesel_barro',centralDsl()?DSL_CTX+' lançado pelo Barro · estoque central · movimentações':DSL_CTX+' do tanque do barro · movimentações',
    [{k:'data',l:'Data',t:'data'},{k:'hora',l:'Horário'},{k:'mov',l:'Movimento'},{k:'litros',l:'Litros',t:'num'},{k:'saldo',l:'Saldo após',t:'num'},{k:'quem',l:'Responsável'},{k:'det',l:'Detalhes'}],
-   H.map(x=>({data:x.data,hora:x.hora,mov:x.nome+(x.estornada?' (estornado)':''),litros:x.delta,saldo:sdo(x),quem:x.quem,det:x.det})));return}
+   H.map(x=>({data:x.data,hora:x.hora,mov:x.nome+(x.estornada?' (estornado)':''),litros:x.delta,saldo:sdo(x),quem:x.quem,det:x.det})),JB_IR.rotF(RBH,RB_F!=='todos'?'Movimento: '+({recebimentos:'Recebimentos',consumo:'Consumo',ajustes:'Ajustes e estornos'}[RB_F]||RB_F):''));return}
   if(t.dataset.go)JBNAV.ir(t.dataset.go)});
 }
 async function salvarReb(btn){
@@ -34758,7 +34850,7 @@ function acoesDslBarro(onde){
  return out.join('')}
 
 const CPB={id:'',ed:false,fornId:'',fornNome:'',litros:'',precoL:'',validade:'',venc:'',forma:'PIX',obs:'',salvando:false};
-let CP_F='todas';
+let CP_F='todas',CP_ROLAR=false;
 function novoCPB(){Object.assign(CPB,{id:novoId(),ed:false,fornId:'',fornNome:'',litros:'',precoL:'',validade:'',venc:'',forma:'PIX',obs:'',salvando:false})}
 const totCB=()=>r2(r3(n0(CPB.litros))*r4(n0(CPB.precoL)));
 const htmlCalcCB=()=>`<div><span>Quantidade</span><b>${esc(fL(r3(n0(CPB.litros))))}</b></div><div><span>Preço por litro</span><b>${esc(fPL(r4(n0(CPB.precoL))))}</b></div><div class="rb-novo"><span>Total da compra</span><b>${esc(fMoeda(totCB()))}</b></div>`;
@@ -34831,18 +34923,27 @@ function telaCompraB(c){
  const com=comprasDsl().slice().sort((a,b)=>String(b.data).localeCompare(String(a.data))||(+b.numero||0)-(+a.numero||0)).map(x=>({x,st:statusCB(x)}));
  const orc=com.filter(y=>y.st==='Orçamento'),rec=com.filter(y=>y.st==='Comprado'||y.st==='Parcial');
  const doMes=com.filter(y=>y.st!=='Orçamento'&&y.st!=='Cancelado'&&(y.x.compradoEm?isoDe(new Date(y.x.compradoEm)):String(y.x.data||'')).slice(0,7)===m);   /* V237: compra feita à noite conta no dia local */
- const FL={abertas:y=>['Orçamento','Comprado','Parcial'].includes(y.st),orcamentos:y=>y.st==='Orçamento',receber:y=>y.st==='Comprado'||y.st==='Parcial',recebidas:y=>y.st==='Recebido',canceladas:y=>y.st==='Cancelado',todas:()=>true}[CP_F]||(()=>true);
- const H=com.filter(FL);
+ const FL={abertas:y=>['Orçamento','Comprado','Parcial'].includes(y.st),orcamentos:y=>y.st==='Orçamento',receber:y=>y.st==='Comprado'||y.st==='Parcial',recebidas:y=>y.st==='Recebido',canceladas:y=>y.st==='Cancelado',mes:y=>doMes.includes(y),todas:()=>true}[CP_F]||(()=>true);   /* V331: 'mes' = as compras do cartão "Comprado em <mês>" */
+ const noFC=()=>com.filter(y=>FL(y)&&JB_IR.passa(CPH,y.x.data,()=>[y.x.numero,nomeFornCB(y.x),y.st,fData(y.x.data),fL(y.x.litros),fMoeda(y.x.total),y.x.obs,y.x.motivoCancel].join(' ')));   /* V331: pesquisa e período */
+ let H=noFC();
  const chip=(k,t)=>`<button type="button" class="btn min ${CP_F===k?'pri':''}" data-cbf="${k}">${esc(t)}</button>`;
+ const totC=()=>`<div class="dc-tot"><b>${esc(fMoeda(soma(H,y=>n0(y.x.total))))}</b><span>${H.length} ${H.length===1?'registro':'registros'} · ${esc(fL(soma(H,y=>n0(y.x.litros))))} · ${esc(JB_IR.rotPer(CPH))}</span></div>`;
+ const tabC=()=>`${H.length?tabela(['Nº','Data','Fornecedor','Situação','Quantidade',['R$/litro',1],'Detalhes',['Total',1],''],
+   H.map(({x,st})=>{const rc=recebidoCB(x);
+    const det=[st==='Orçamento'&&x.validade?'válido até '+fData(x.validade):'',(st==='Parcial'||st==='Recebido')?'recebido '+fL(rc)+' de '+fL(x.litros):'',st==='Comprado'&&x.vencimento?'vence '+fData(x.vencimento):'',st==='Cancelado'?(x.motivoCancel||''):'',x.obs||''].filter(Boolean).join(' · ');
+    const bt=[];if(ed){if(st==='Orçamento'){bt.push(['comprar','Comprar']);bt.push(['editar','Editar'])}if(st==='Comprado'||st==='Parcial')bt.push(['chegada','Registrar chegada']);if(st==='Orçamento'||(st==='Comprado'&&rc===0))bt.push(['cancelar','Cancelar'])}
+    return `<tr class="clic" data-bdoc="dsl:${esc(x.id)}">${td('Nº',esc(String(x.numero||'—')))}${td('Data',esc(fData(x.data)))}${td('Fornecedor',esc(nomeFornCB(x)||'—'))}${td('Situação',tag(st,TAG_CB[st]))}${td('Quantidade',esc(fL(x.litros)))}${td('R$/litro',esc(fPL(x.precoL)),1)}${td('Detalhes',esc(det||'—'))}${td('Total',esc(fMoeda(x.total)),1)}
+     ${td('',bt.map(([a,l],i)=>`<button type="button" class="btn min${i===0&&(a==='comprar'||a==='chegada')?' pri':''}" data-cba="${a}" data-id="${esc(x.id)}">${esc(l)}</button>`).join(' '))}</tr>`}),null,'rb-tbl')
+   :noNada(CPH.de||CPH.ate?'Não há compras neste período':'Nenhuma compra neste filtro',ed&&!com.length?'Use "Nova compra de combustível do barro" para fazer o orçamento do diesel do barro.':'')}`;
  const forns=fornsListaCB();
- c.innerHTML=cab('carrinho','Compra de diesel do barro','Orçamento e compra do diesel (S10 ou S500) que abastece a extração de barro, separado dos outros combustíveis. O diesel só entra no estoque quando chega (Novo abastecimento de combustível do barro).',acoesDslBarro('compra'))+
+ c.innerHTML=cab('carrinho','Compra de diesel do barro','Orçamento e compra do diesel (S10 ou S500) que abastece a extração de barro, separado dos outros combustíveis. O diesel só entra no estoque quando chega (Novo abastecimento de combustível do barro).',acoesDslBarro('compra')+(com.length?`<button type="button" class="btn" id="cpExp">${ic('baixar')}Exportar ▾</button>`:''))+
   `${JB_MES.barra('combustivel')}
   ${chipsComb()}
   <div class="hero">
    ${kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual · '+DSL_CTX,esc(fL(est.litros)),est.central?'estoque central · o mesmo no Barro e na Fábrica':'tanque do barro, igual na Extração',est.central&&pode('dieselCentral')?'#/dieselCentral':'#/rebBarro')}
-   ${kpiV('c3','doc','Orçamentos em aberto',String(orc.length),orc.length?esc(fMoeda(soma(orc,y=>n0(y.x.total)))+' · '+fL(soma(orc,y=>n0(y.x.litros)))):'nenhum orçamento','javascript:void 0')}
-   ${kpiV('c1','carrinho','Comprado, a receber',esc(fL(soma(rec,y=>restanteCB(y.x)))),rec.length+' compra(s) esperando chegar','javascript:void 0')}
-   ${kpiV('c4','moeda','Comprado em '+fMes(m),esc(fMoeda(soma(doMes,y=>n0(y.x.total)))),esc(fL(soma(doMes,y=>n0(y.x.litros))))+' em '+doMes.length+' compra(s)','javascript:void 0')}
+   ${kpiV('c3','doc','Orçamentos em aberto',String(orc.length),orc.length?esc(fMoeda(soma(orc,y=>n0(y.x.total)))+' · '+fL(soma(orc,y=>n0(y.x.litros)))):'nenhum orçamento','javascript:void 0').replace('<a ','<a data-cbk="orcamentos" ')}
+   ${kpiV('c1','carrinho','Comprado, a receber',esc(fL(soma(rec,y=>restanteCB(y.x)))),rec.length+' compra(s) esperando chegar','javascript:void 0').replace('<a ','<a data-cbk="receber" ')}
+   ${kpiV('c4','moeda','Comprado em '+fMes(m),esc(fMoeda(soma(doMes,y=>n0(y.x.total)))),esc(fL(soma(doMes,y=>n0(y.x.litros))))+' em '+doMes.length+' compra(s)','javascript:void 0').replace('<a ','<a data-cbk="mes" ')}
   </div>
   ${ed?`<div class="bloco" id="cbBloco"><h3>${CPB.ed?'Editar orçamento':'Nova compra · '+DSL_CTX}</h3><form id="cbForm" class="rb-body" novalidate>
     <div class="campos">
@@ -34858,20 +34959,25 @@ function telaCompraB(c){
     <div class="inline"><button type="button" class="btn" id="cbOrc">${ic('doc')}${CPB.ed?'Salvar alterações':'Salvar orçamento'}</button><button type="button" class="btn pri" id="cbComprar">${ic('carrinho')}Salvar e comprar</button>${CPB.ed?`<button type="button" class="btn" id="cbDesistir">Cancelar edição</button>`:''}</div>
     <p class="ajuda" style="margin:10px 0 0">Orçamento e compra ficam só no Setor do Barro: não mexem no Financeiro nem na DRE. ${forns.length?'':'Nenhum fornecedor cadastrado ainda: escreva o nome acima ou <a href="#/fornecedores">cadastre o fornecedor</a>.'}</p></form></div>`
   :`<div class="aviso in" style="margin-bottom:14px"><span>Seu perfil só consulta as compras de diesel do barro.</span></div>`}
-  <div class="bloco" style="margin-bottom:0"><h3>Orçamentos e compras<span class="n">${H.length}</span></h3>
-   <div class="rb-filtros">${chip('abertas','Em aberto')}${chip('orcamentos','Orçamentos')}${chip('receber','A receber')}${chip('recebidas','Recebidas')}${chip('canceladas','Canceladas')}${chip('todas','Todas')}</div></div>
-  ${H.length?tabela(['Nº','Data','Fornecedor','Situação','Quantidade',['R$/litro',1],'Detalhes',['Total',1],''],
-   H.map(({x,st})=>{const rc=recebidoCB(x);
-    const det=[st==='Orçamento'&&x.validade?'válido até '+fData(x.validade):'',(st==='Parcial'||st==='Recebido')?'recebido '+fL(rc)+' de '+fL(x.litros):'',st==='Comprado'&&x.vencimento?'vence '+fData(x.vencimento):'',st==='Cancelado'?(x.motivoCancel||''):'',x.obs||''].filter(Boolean).join(' · ');
-    const bt=[];if(ed){if(st==='Orçamento'){bt.push(['comprar','Comprar']);bt.push(['editar','Editar'])}if(st==='Comprado'||st==='Parcial')bt.push(['chegada','Registrar chegada']);if(st==='Orçamento'||(st==='Comprado'&&rc===0))bt.push(['cancelar','Cancelar'])}
-    return `<tr class="clic" data-bdoc="dsl:${esc(x.id)}">${td('Nº',esc(String(x.numero||'—')))}${td('Data',esc(fData(x.data)))}${td('Fornecedor',esc(nomeFornCB(x)||'—'))}${td('Situação',tag(st,TAG_CB[st]))}${td('Quantidade',esc(fL(x.litros)))}${td('R$/litro',esc(fPL(x.precoL)),1)}${td('Detalhes',esc(det||'—'))}${td('Total',esc(fMoeda(x.total)),1)}
-     ${td('',bt.map(([a,l],i)=>`<button type="button" class="btn min${i===0&&(a==='comprar'||a==='chegada')?' pri':''}" data-cba="${a}" data-id="${esc(x.id)}">${esc(l)}</button>`).join(' '))}</tr>`}),null,'rb-tbl')
-   :noNada('Nenhuma compra neste filtro',ed?'Use "Nova compra de combustível do barro" para fazer o orçamento do diesel do barro.':'')}`;
+  <div class="bloco" id="cbLista" style="margin-bottom:0"><h3>Orçamentos e compras<span class="n" id="cpN">${H.length}</span></h3>
+   <div class="rb-filtros">${chip('abertas','Em aberto')}${chip('orcamentos','Orçamentos')}${chip('receber','A receber')}${chip('recebidas','Recebidas')}${chip('mes','Compradas em '+fMes(m))}${chip('canceladas','Canceladas')}${chip('todas','Todas')}</div></div>
+  ${JB_IR.barra('cph',CPH,'Nº, fornecedor, situação, valor…')}
+  <div class="dc-res" id="cpTot" aria-live="polite">${totC()}</div>
+  <div id="cpTab">${tabC()}</div>`;
+ const pintarC=()=>{H=noFC();const p=(q,h)=>{const e=c.querySelector(q);if(e)e.innerHTML=h};p('#cpN',String(H.length));p('#cpTot',totC());p('#cpTab',tabC())};
+ JB_IR.ligarBarra(c,'cph',CPH,pintarC);
  JB_MES.ligar(c,'combustivel');
  c.addEventListener('input',e=>{const t=e.target;const k={cbFornN:'fornNome',cbLitros:'litros',cbPreco:'precoL',cbVal:'validade',cbVenc:'venc',cbObs:'obs'}[t.id];if(!k)return;CPB[k]=t.value;const cc=$('#cbCalc',c);if(cc)cc.innerHTML=htmlCalcCB()});
  c.addEventListener('change',e=>{const t=e.target;if(t.id==='cbForn'){CPB.fornId=t.value;if(t.value){CPB.fornNome='';const n=$('#cbFornN',c);if(n)n.value=''}}else if(t.id==='cbForma')CPB.forma=t.value});
+ /* V331: os cartões abrem a lista no filtro deles (orçamentos, a receber, compradas no mês) */
+ c.querySelectorAll('[data-cbk]').forEach(k=>k.onclick=e=>{e.preventDefault();CP_F=k.dataset.cbk;Object.assign(CPH,{q:'',de:'',ate:''});CP_ROLAR=true;renderTela()});
+ if(CP_ROLAR){CP_ROLAR=false;if(window.JB_IR)JB_IR.rolar(c.querySelector('#cbLista'))}
  c.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.cbf){CP_F=t.dataset.cbf;renderTela();return}
+  if(t.id==='cpExp'){exportarMenu(t,'Compra_diesel_barro','Compra de diesel do barro · '+DSL_CTX,
+   [{k:'n',l:'Nº'},{k:'data',l:'Data',t:'data'},{k:'forn',l:'Fornecedor'},{k:'sit',l:'Situação'},{k:'litros',l:'Litros',t:'num'},{k:'preco',l:'R$/litro',t:'num',casas:3,semTotal:1},{k:'receb',l:'Recebido (L)',t:'num'},{k:'venc',l:'Vencimento',t:'data'},{k:'total',l:'Total',t:'moeda'},{k:'obs',l:'Observações'}],
+   H.map(({x,st})=>({n:x.numero||'',data:x.data,forn:nomeFornCB(x)||'',sit:st,litros:n0(x.litros),preco:n0(x.precoL)||'',receb:recebidoCB(x)||'',venc:x.vencimento||'',total:n0(x.total),obs:x.motivoCancel||x.obs||''})),
+   JB_IR.rotF(CPH,CP_F!=='todas'?'Situação: '+({abertas:'Em aberto',orcamentos:'Orçamentos',receber:'A receber',recebidas:'Recebidas',canceladas:'Canceladas',mes:'Compradas em '+fMes(m)}[CP_F]||CP_F):''));return}
   if(t.id==='cbNovo'){const b=document.getElementById('cbBloco');if(b&&b.scrollIntoView)b.scrollIntoView({behavior:'smooth',block:'start'});const f=$('#cbForn',c);if(f)f.focus();return}
   if(t.id==='cbNovoForn'){novoFornCB();return}
   if(t.id==='cbOrc'){salvarCPB(t,false);return}
@@ -34984,18 +35090,33 @@ function telaAbast(c){
  if(!APP.carregado){carregandoV(c);return}
  if(!AB.id)novoAB();
  const m=JB_MES.de('combustivel');const ed=pode('abastBarro','e');const est=estoqueDsl();const pt=precoTanqueL(AB.localId);const ct=custoTanque();const R=resumoAbast(m);const verExt=pode('barroExt');
- const todos=abastDsl().filter(x=>String(x.data||'').startsWith(m)).sort((a,b)=>String((b.data||'')+(b.hora||'')).localeCompare(String((a.data||'')+(a.hora||'')))||String(b.criadoEm||'').localeCompare(String(a.criadoEm||'')));
- const mostra=todos.slice(0,AB_N);const validos=todos.filter(x=>!x.anulada);
+ /* V331: a barra de consulta começa no mês escolhido no alto; dá para trocar o período e "Limpar" mostra tudo. Trocar o mês volta para o mês */
+ const pM=JB_IR.mes(m);if(ABH.m!==m)Object.assign(ABH,{m,...pM});
+ const ehM=()=>ABH.de===pM.de&&ABH.ate===pM.ate;
+ const todosAb=abastDsl().slice().sort((a,b)=>String((b.data||'')+(b.hora||'')).localeCompare(String((a.data||'')+(a.hora||'')))||String(b.criadoEm||'').localeCompare(String(a.criadoEm||'')));
+ const noFA=()=>todosAb.filter(x=>JB_IR.passa(ABH,x.data,()=>[nomeLocal(LOCAL(x.localId)),x.operador,x.responsavel,x.obs,x.motivoAnulada,fData(x.data),fL(x.litros),fMoeda(n0(x.custo))].join(' ')));
+ let todos=noFA(),mostra=todos.slice(0,AB_N),validos=todos.filter(x=>!x.anulada);
+ const titA=()=>'Abastecimentos do barro '+(ehM()?'em '+fMes(m):'· '+JB_IR.rotPer(ABH));
+ const totA=()=>`<div class="dc-tot"><b>${esc(fMoeda(soma(validos,x=>n0(x.custo))))}</b><span>${validos.length} ${validos.length===1?'abastecimento':'abastecimentos'} · ${esc(fL(soma(validos,x=>n0(x.litros))))} · ${esc(JB_IR.rotPer(ABH))}${todos.length>validos.length?' · '+(todos.length-validos.length)+' anulado(s) fora da soma':''}</span></div>`;
  const maqs=optsMaq(AB.localId);const preco0=precoTanqueL('');
+ const tabA=()=>`${mostra.length?tabela(['Data','Horário','Máquina','Operador','Responsável','Detalhes',['Litros',1],['R$/litro',1],['Custo',1],''],
+   mostra.map(x=>{const ex=verExt?DATA.barroExt.find(e=>e.data===x.data):null;const bt=[];
+    if(ex)bt.push(`<button type="button" class="btn min" data-abg="${esc('#/barroExt/'+ex.id)}">Ver na Extração</button>`);
+    if(ed&&!x.anulada)bt.push(`<button type="button" class="btn min" data-abx="${esc(x.id)}">Anular</button>`);
+    const det=x.anulada?'Anulado: '+(x.motivoAnulada||''):[x.obs||'',x.aut?'saldo negativo autorizado':''].filter(Boolean).join(' · ');
+    return `<tr>${td('Data',esc(fData(x.data)))}${td('Horário',esc(x.hora||'—'))}${td('Máquina',esc(nomeLocal(LOCAL(x.localId))||'—')+(x.anulada?' '+tag('anulado','pe'):''))}${td('Operador',esc(x.operador||'—'))}${td('Responsável',esc(x.responsavel||'—'))}${td('Detalhes',esc(det||'—'))}
+     ${td('Litros',esc(fL(x.litros)),1)}${td('R$/litro',esc(fPL(n0(x.precoL))),1)}${td('Custo',esc(fMoeda(n0(x.custo))),1)}${td('',bt.join(' '))}</tr>`}),null,'rb-tbl')
+   :noNada(ABH.q.trim()?'Nenhum abastecimento com essa pesquisa':ehM()?'Nenhum abastecimento neste mês':'Não há abastecimentos neste período',ed&&!todosAb.length?'Use o formulário acima para lançar o primeiro abastecimento de máquina com o diesel do tanque do barro.':'')}
+  ${todos.length>mostra.length?`<div class="vazio-acoes" style="margin-top:10px"><button type="button" class="btn" id="abMais">Mostrar mais (${todos.length-mostra.length})</button></div>`:''}`;
  c.innerHTML=cab('ferramenta','Consumo de combustível do barro',centralDsl()?'Abastecimento das máquinas do barro com o '+DSL_CTX+' do estoque central (o mesmo da Fábrica): litros, custo e saldo. O mesmo lançamento aparece na Extração do barro (linha da máquina em "dos abastecimentos"), sem lançar duas vezes.':'Abastecimento das máquinas do barro com o diesel S10 do tanque do barro: litros, custo e saldo do tanque. O mesmo lançamento aparece na Extração do barro (linha da máquina em "dos abastecimentos"), sem lançar duas vezes.',
-   `${acoesDslBarro('abast')}${validos.length?`<button type="button" class="btn" id="abExp">${ic('baixar')}Exportar ▾</button>`:''}`)+
+   `${acoesDslBarro('abast')}${todosAb.length?`<button type="button" class="btn" id="abExp">${ic('baixar')}Exportar ▾</button>`:''}`)+
   `${JB_MES.barra('combustivel')}
   ${chipsComb()}
   <div class="hero">
    ${kpiV(est.litros<0?'c6':'c5','caixa','Estoque atual · '+DSL_CTX,esc(fL(est.litros)),est.central?'estoque central · o mesmo no Barro e na Fábrica':'tanque do barro, igual na Extração',est.central&&pode('dieselCentral')?'#/dieselCentral':'#/rebBarro')}
    ${kpiV('c3','moeda','Preço do litro do barro (média)',esc(preco0.preco>0?fPL(preco0.preco):'—'),esc(ct.n>0?'média de '+ct.n+' compra'+(ct.n>1?'s':'')+' com preço · última '+fPL(ct.ult.preco):'sem compra do diesel do barro com preço ainda'),'#/compraBarro')}
    ${JB_HOJE.tile('bcons',kpiV('c1','ferramenta','Consumo hoje',esc(fL(R.dia.l)),esc(fMoeda(R.dia.c)+' · '+R.dia.n+' lançamento(s)'),'javascript:void 0'),hojeBarro.abast('Consumo hoje'))}
-   ${kpiV('c4','moeda','Consumo em '+fMes(m),esc(fL(R.mes.l)),esc(fMoeda(R.mes.c)+' · '+R.mes.n+' lançamento(s)'),'javascript:void 0')}
+   ${kpiV('c4','moeda','Consumo em '+fMes(m),esc(fL(R.mes.l)),esc(fMoeda(R.mes.c)+' · '+R.mes.n+' lançamento(s)'),'javascript:void 0').replace('<a ','<a data-abmes="1" ')}
   </div>
   ${faixaDslC(m,pode('dieselCentral')?'#/dieselCentral':'')}
   ${ed?`<div class="bloco" id="abBloco"><h3>Lançar consumo de combustível do barro</h3><form id="abForm" class="rb-body" novalidate>
@@ -35013,17 +35134,14 @@ function telaAbast(c){
     <div class="inline" style="margin-top:10px"><button type="button" class="btn pri" id="abOk">${ic('saida')}Lançar abastecimento</button></div>
     <p class="ajuda" style="margin:10px 0 0">Sai do ${esc(centralDsl()?'estoque central de diesel (o mesmo da Fábrica)':'mesmo estoque do tanque do barro')} e aparece na Extração do barro. Cada lançamento fica no histórico e não se apaga: se lançar errado, anule com o motivo e lance de novo.</p></form></div>`
   :`<div class="aviso in" style="margin-bottom:14px"><span>Seu perfil só consulta o consumo do diesel do barro.</span></div>`}
-  <div class="bloco" style="margin-bottom:0"><h3>Abastecimentos do barro em ${esc(fMes(m))}<span class="n">${todos.length}</span></h3>
+  <div class="bloco" id="abLista" style="margin-bottom:0"><h3><span id="abTit">${esc(titA())}</span><span class="n" id="abN">${todos.length}</span></h3>
    <p class="ajuda" style="margin:0 18px 10px">Total do mês: <b>${esc(fL(R.mes.l))}</b> · <b>${esc(fMoeda(R.mes.c))}</b>. Na Extração, a linha da máquina em "dos abastecimentos" puxa os litros e o custo destas linhas pela data.</p></div>
-  ${mostra.length?tabela(['Data','Horário','Máquina','Operador','Responsável','Detalhes',['Litros',1],['R$/litro',1],['Custo',1],''],
-   mostra.map(x=>{const ex=verExt?DATA.barroExt.find(e=>e.data===x.data):null;const bt=[];
-    if(ex)bt.push(`<button type="button" class="btn min" data-abg="${esc('#/barroExt/'+ex.id)}">Ver na Extração</button>`);
-    if(ed&&!x.anulada)bt.push(`<button type="button" class="btn min" data-abx="${esc(x.id)}">Anular</button>`);
-    const det=x.anulada?'Anulado: '+(x.motivoAnulada||''):[x.obs||'',x.aut?'saldo negativo autorizado':''].filter(Boolean).join(' · ');
-    return `<tr>${td('Data',esc(fData(x.data)))}${td('Horário',esc(x.hora||'—'))}${td('Máquina',esc(nomeLocal(LOCAL(x.localId))||'—')+(x.anulada?' '+tag('anulado','pe'):''))}${td('Operador',esc(x.operador||'—'))}${td('Responsável',esc(x.responsavel||'—'))}${td('Detalhes',esc(det||'—'))}
-     ${td('Litros',esc(fL(x.litros)),1)}${td('R$/litro',esc(fPL(n0(x.precoL))),1)}${td('Custo',esc(fMoeda(n0(x.custo))),1)}${td('',bt.join(' '))}</tr>`}),null,'rb-tbl')
-   :noNada('Nenhum abastecimento neste mês',ed?'Use o formulário acima para lançar o primeiro abastecimento de máquina com o diesel do tanque do barro.':'')}
-  ${todos.length>mostra.length?`<div class="vazio-acoes" style="margin-top:10px"><button type="button" class="btn" id="abMais">Mostrar mais (${todos.length-mostra.length})</button></div>`:''}`;
+  ${JB_IR.barra('abh',ABH,'Máquina, operador, responsável…')}
+  <div class="dc-res" id="abTot" aria-live="polite">${totA()}</div>
+  <div id="abTab">${tabA()}</div>`;
+ const pintarA=()=>{todos=noFA();mostra=todos.slice(0,AB_N);validos=todos.filter(x=>!x.anulada);const p=(q,h)=>{const e=c.querySelector(q);if(e)e.innerHTML=h};p('#abTit',esc(titA()));p('#abN',String(todos.length));p('#abTot',totA());p('#abTab',tabA())};
+ JB_IR.ligarBarra(c,'abh',ABH,()=>{AB_N=40;pintarA()});
+ {const km=c.querySelector('[data-abmes]');if(km)km.onclick=e=>{e.preventDefault();Object.assign(ABH,{q:'',...pM});[['Q','q'],['De','de'],['Ate','ate']].forEach(([x,k])=>{const i=c.querySelector('#abh'+x);if(i)i.value=ABH[k]});AB_N=40;pintarA();JB_IR.rolar(c.querySelector('#abLista'))}}   /* V331: o cartão do mês leva à lista do mês, logo abaixo, sem outro filtro */
  JB_MES.ligar(c,'combustivel');
  c.addEventListener('input',e=>{const t=e.target;
   if(t.id==='abPreco'){AB.precoL=t.value;AB.precoMan=true}
@@ -35034,12 +35152,12 @@ function telaAbast(c){
   if(t.id==='abNovo'){const f=$('#abForm',c);if(f){if(f.scrollIntoView)f.scrollIntoView({behavior:'smooth',block:'start'});const l=$('#abMaq',c);if(l)l.focus()}return}
   if(t.id==='abOk'){salvarAB(t);return}
   if(t.id==='abUsar'){AB.precoL=String(precoTanqueL(AB.localId).preco);AB.precoMan=true;renderTela();return}
-  if(t.id==='abMais'){AB_N+=40;renderTela();return}
+  if(t.id==='abMais'){AB_N+=40;pintarA();return}
   if(t.dataset.abx){anularAB(t.dataset.abx);return}
   if(t.dataset.abg){JBNAV.ir(t.dataset.abg);return}
-  if(t.id==='abExp'){exportarMenu(t,'Consumo_barro','Consumo do barro · abastecimentos de máquinas · '+fMes(m),
+  if(t.id==='abExp'){exportarMenu(t,'Consumo_barro','Consumo do barro · abastecimentos de máquinas · '+(ehM()?fMes(m):JB_IR.rotPer(ABH)),
    [{k:'data',l:'Data',t:'data'},{k:'hora',l:'Horário'},{k:'maq',l:'Máquina'},{k:'oper',l:'Operador'},{k:'resp',l:'Responsável'},{k:'litros',l:'Litros',t:'num'},{k:'preco',l:'R$/litro',t:'moeda'},{k:'custo',l:'Custo',t:'moeda'},{k:'obs',l:'Observações'}],
-   validos.map(x=>({data:x.data,hora:x.hora,maq:nomeLocal(LOCAL(x.localId)),oper:x.operador||'',resp:x.responsavel||'',litros:n0(x.litros),preco:n0(x.precoL),custo:n0(x.custo),obs:x.obs||''})));return}});
+   validos.map(x=>({data:x.data,hora:x.hora,maq:nomeLocal(LOCAL(x.localId)),oper:x.operador||'',resp:x.responsavel||'',litros:n0(x.litros),preco:n0(x.precoL),custo:n0(x.custo),obs:x.obs||''})),JB_IR.rotF(ABH));return}});
 }
 /* na Extração do barro: os últimos abastecimentos feitos no Combustível, com o custo de cada um */
 function blocoAbastExt(){
@@ -35719,6 +35837,12 @@ try{if(window.ROTAS_SETOR_V52&&Array.isArray(window.ROTAS_SETOR_V52.barro)&&!win
 {const ab3=ABAS_V;ABAS_V=function(s){const a=ab3(s);if(s==='combustivel'&&pode('dieselCentral')&&centralDsl()&&!a.some(x=>x&&x.m==='dieselCentral')){const t={r:'#/dieselCentral',m:'dieselCentral',ic:'bomba',l:'Estoque central de diesel',at:['dieselCentral']};
  const i=a.findIndex(x=>x&&x.m==='abastBarro');a.splice(i<0?a.length:i+1,0,t)}return a}}
 let DC_F='todos',DC_N=60;
+/* V331 (24/12/2026, pedido do Jefferson): o histórico do estoque central ganhou período (com os atalhos do calendário), pesquisa e o total do que
+   está filtrado; os cartões abrem o histórico já no filtro deles e o Exportar leva o mesmo resultado. Só consulta: nenhum lançamento muda. */
+const DCH={de:'',ate:'',q:''};let DCH_ROLAR=false;
+if(window.JB_IR)JB_IR.reg('dslc',o=>{DC_F=o.f||'todos';DC_N=60;DCH.de=o.de||'';DCH.ate=o.ate||'';DCH.q='';DCH_ROLAR=true;
+ if(o.comb&&DSL_LISTA.includes(o.comb))DSL_CTX=o.comb;
+ if(/^#\/(dieselCentral|barroDiesel)(\/|$)/.test(location.hash))setTimeout(renderTela,0);else JB_IR.topo('#/dieselCentral')});
 const SETOR_DC={barro:'Barro',fabrica:'Fábrica'};
 function telaDslC(c,onde){
  if(!APP.carregado){carregandoV(c);return}
@@ -35730,17 +35854,29 @@ function telaDslC(c,onde){
  const RM=meses.map(x=>resumoDslC(x+'-01',fimM(x)));
  const bate=Math.abs(est.litros-est.calc)<0.0005;
  const conf=(DATA.estoqueMov||[]).filter(x=>x&&x.produtoId===p.id&&x.conferenciaDsl).sort((a,b)=>String(b.data+(b.hora||'')).localeCompare(String(a.data+(a.hora||''))));
- const F={todos:()=>true,entradas:x=>x.cls==='entrada'||x.cls==='estorno',barro:x=>x.setor==='barro',fabrica:x=>x.setor==='fabrica',ajustes:x=>x.cls==='ajuste'||x.cls==='estorno'};
- const H=L.filter(F[DC_F]||F.todos).slice().reverse();const mostra=H.slice(0,DC_N);
- const chip=(k,t)=>`<button type="button" class="btn min ${DC_F===k?'pri':''}" data-dcf="${k}">${esc(t)} <span class="n">${L.filter(F[k]).length}</span></button>`;
+ const F={todos:()=>true,entradas:x=>x.cls==='entrada'||x.cls==='estorno',barro:x=>x.setor==='barro',fabrica:x=>x.setor==='fabrica',ajustes:x=>x.cls==='ajuste'||x.cls==='estorno',
+  consB:x=>x.setor==='barro'&&x.cls==='saida',consF:x=>x.setor==='fabrica'&&x.cls==='saida'};   /* V331: consB e consF são os números dos cartões de consumo */
+ /* período e pesquisa valem para o histórico inteiro (e para a contagem de cada botão) */
+ const noFiltro=()=>L.filter(x=>JB_IR.passa(DCH,x.data,()=>[x.nome,x.det,x.quem,SETOR_DC[x.setor],fData(x.data),fL(Math.abs(x.delta))].join(' ')));
+ let LP=noFiltro();let H=LP.filter(F[DC_F]||F.todos).slice().reverse();let mostra=H.slice(0,DC_N);
+ const chip=(k,t)=>`<button type="button" class="btn min ${DC_F===k?'pri':''}" data-dcf="${k}">${esc(t)} <span class="n">${LP.filter(F[k]).length}</span></button>`;
+ const chips=()=>chip('todos','Tudo')+chip('entradas','Entradas')+chip('barro','Barro')+chip('fabrica','Fábrica')+chip('consB','Consumo do Barro')+chip('consF','Consumo da Fábrica')+chip('ajustes','Ajustes e estornos');
+ const ROT_F={todos:'Tudo',entradas:'Entradas',barro:'Barro',fabrica:'Fábrica',consB:'Consumo do Barro',consF:'Consumo da Fábrica',ajustes:'Ajustes e estornos'};
+ const totH=()=>totLitros(H,DCH);
+ const tabH=()=>(mostra.length?tabela(['Data','Horário','Setor','Movimento','Detalhes','Responsável',['Litros',1],['Saldo após',1]],
+   mostra.map(x=>{const at=x.setor==='barro'?(x.href&&pode('barroExt')?` class="clic" data-go="${esc(x.href)}"`:` class="clic" data-bdoc="dsl:${esc(x.id)}"`):(x.href?` class="clic" data-go="${esc(rotaB(x.href))}"`:'');
+    return `<tr${at}>${td('Data',esc(fData(x.data)))}${td('Horário',esc(x.hora||'—'))}${td('Setor',tag(SETOR_DC[x.setor]||'—',x.setor==='barro'?'at':'in'))}${td('Movimento',esc(x.nome||'—')+(x.estornada?' '+tag('estornado','pe'):'')+(x.aut?' '+tag('saldo negativo autorizado','at'):''))}
+     ${td('Detalhes',esc(x.det||'—'))}${td('Responsável',esc(x.quem||'—'))}${td('Litros',`<span class="${x.delta>0?'pos':x.delta<0?'neg':''}">${esc(x.delta?sinalL(x.delta):'—')}</span>`,1)}${td('Saldo após',esc(fL(x.saldo)),1)}</tr>`}),null,'rb-tbl')
+   :noNada(DCH.de||DCH.ate?'Não há movimentações neste período':'Nenhuma movimentação neste filtro',''))+
+  (H.length>mostra.length?`<div class="vazio-acoes" style="margin-top:10px"><button type="button" class="btn" id="dcMais">Mostrar mais (${H.length-mostra.length})</button></div>`:'');
  const podeConf=podeAut()&&pode('estoqueMov','e');
  const rotaB=r=>onde==='barro'&&MAPA_B227[r]?MAPA_B227[r]:r;
  c.innerHTML=cab('bomba','Estoque central · '+DSL_CTX,'Um estoque só para o Setor do Barro e a Fábrica (Setor de Combustível). Cada setor lança os seus abastecimentos e guarda o seu histórico; toda entrada e toda saída mexem no mesmo saldo, que é sempre a soma dos lançamentos dos dois setores.',
-   `${podeConf?`<button type="button" class="btn" id="dcConf">${ic('check')}Conferência física</button>`:''}${H.length?`<button type="button" class="btn" id="dcExp">${ic('baixar')}Exportar ▾</button>`:''}`)+
+   `${podeConf?`<button type="button" class="btn" id="dcConf">${ic('check')}Conferência física</button>`:''}${L.length?`<button type="button" class="btn" id="dcExp">${ic('baixar')}Exportar ▾</button>`:''}`)+
   `${JB_MES.barra(ms)}
   ${chipsComb()}
   ${bate?'':`<div class="aviso pe" style="margin-bottom:14px"><span><b>Conferir.</b> O saldo do item ${esc(DSL_CTX)} (${esc(fL(est.litros))}) e a soma dos lançamentos desta tela (${esc(fL(est.calc))}) não batem. Algum lançamento pode estar fora do alcance do seu perfil.</span></div>`}
-  <div class="hero">${kpisDslC(m,'')}</div>
+  <div class="hero">${kpisDslC(m,'',1)}</div>
   <div class="ex2">
    <div class="bloco"><h3>Consumo por setor · últimos 6 meses</h3><div class="cv"><canvas id="gDslC"></canvas></div></div>
    <div class="bloco"><h3>Como o saldo de hoje foi formado</h3>
@@ -35753,26 +35889,29 @@ function telaDslC(c,onde){
   <div class="bloco" style="margin-bottom:14px"><h3>Consumo por período · mês a mês</h3></div>
   ${tabela(['Mês',['Início',1],['Entradas',1],['Barro',1],['Fábrica',1],['Outras saídas',1],['Ajustes',1],['Fim',1]],
    RM.slice().reverse().map((r,i)=>`<tr>${td('Mês','<b>'+esc(fMes(meses[meses.length-1-i]))+'</b>')}${td('Início',esc(fL(r.ini)),1)}${td('Entradas',esc(fL(r.ent)),1)}${td('Barro',esc(fL(r.consB)),1)}${td('Fábrica',esc(fL(r.consF)),1)}${td('Outras saídas',esc(fL(r.outF)),1)}${td('Ajustes',esc((r.aj>0?'+':'')+fL(r.aj)),1)}${td('Fim','<b>'+esc(fL(r.fim))+'</b>',1)}</tr>`),null,'rb-tbl')}
-  <div class="bloco" style="margin:14px 0 0"><h3>Histórico dos dois setores<span class="n">${H.length}</span></h3>
-   <div class="rb-filtros">${chip('todos','Tudo')}${chip('entradas','Entradas')}${chip('barro','Barro')}${chip('fabrica','Fábrica')}${chip('ajustes','Ajustes e estornos')}</div></div>
-  ${mostra.length?tabela(['Data','Horário','Setor','Movimento','Detalhes','Responsável',['Litros',1],['Saldo após',1]],
-   mostra.map(x=>{const at=x.setor==='barro'?(x.href&&pode('barroExt')?` class="clic" data-go="${esc(x.href)}"`:` class="clic" data-bdoc="dsl:${esc(x.id)}"`):(x.href?` class="clic" data-go="${esc(rotaB(x.href))}"`:'');
-    return `<tr${at}>${td('Data',esc(fData(x.data)))}${td('Horário',esc(x.hora||'—'))}${td('Setor',tag(SETOR_DC[x.setor]||'—',x.setor==='barro'?'at':'in'))}${td('Movimento',esc(x.nome||'—')+(x.estornada?' '+tag('estornado','pe'):'')+(x.aut?' '+tag('saldo negativo autorizado','at'):''))}
-     ${td('Detalhes',esc(x.det||'—'))}${td('Responsável',esc(x.quem||'—'))}${td('Litros',`<span class="${x.delta>0?'pos':x.delta<0?'neg':''}">${esc(x.delta?sinalL(x.delta):'—')}</span>`,1)}${td('Saldo após',esc(fL(x.saldo)),1)}</tr>`}),null,'rb-tbl')
-   :noNada('Nenhuma movimentação neste filtro','')}
-  ${H.length>mostra.length?`<div class="vazio-acoes" style="margin-top:10px"><button type="button" class="btn" id="dcMais">Mostrar mais (${H.length-mostra.length})</button></div>`:''}
+  <div class="bloco" id="dslHist" style="margin:14px 0 0"><h3>Histórico dos dois setores<span class="n" id="dslN">${H.length}</span></h3>
+   <div class="rb-filtros" id="dslChips">${chips()}</div></div>
+  ${JB_IR.barra('dsl',DCH,'Movimento, detalhe, responsável…')}
+  <div class="dc-res dsl-res" aria-live="polite">${totH()}</div>
+  <div id="dslTab">${tabH()}</div>
   <p class="ajuda" style="margin:12px 2px 0">Regras: uma entrada de diesel é lançada uma vez só, no setor que recebeu (compra no Combustível ou recebimento no Barro). Toda saída diz o setor. Saldo negativo só com autorização de administrador ou gerente. Nada se apaga para fazer o saldo bater: corrige-se no setor que lançou (estorno ou anulação no Barro; no Combustível, como sempre) ou com a conferência física.</p>`;
  JB_MES.ligar(c,ms);
  try{const ds=[{label:'Barro',data:RM.map(r=>r.consB),backgroundColor:'#A3461F',borderRadius:4,maxBarThickness:22},{label:'Fábrica',data:RM.map(r=>r.consF),backgroundColor:'#2563eb',borderRadius:4,maxBarThickness:22}];
   if(RM.some(r=>r.consB>0||r.consF>0))grafV('gDslC',{type:'bar',data:{labels:meses.map(x=>fMes(x)),datasets:ds},options:{plugins:{legend:{display:true}},scales:{y:{beginAtZero:true,ticks:{callback:v=>fQtd(v)+' L'}},x:{grid:{display:false}}}}});
   else if(typeof vaziaCv==='function')vaziaCv('gDslC','Sem consumo nos últimos 6 meses.')}catch(e){console.warn('V235 gráfico',e)}
+ /* V331: filtro, período e pesquisa repintam só o histórico (a tela não pula nem perde o que foi digitado) */
+ const pintarH=()=>{LP=noFiltro();H=LP.filter(F[DC_F]||F.todos).slice().reverse();mostra=H.slice(0,DC_N);
+  const n=c.querySelector('#dslN');if(n)n.textContent=H.length;const ch=c.querySelector('#dslChips');if(ch)ch.innerHTML=chips();
+  const rs=c.querySelector('.dsl-res');if(rs)rs.innerHTML=totH();const tb=c.querySelector('#dslTab');if(tb)tb.innerHTML=tabH()};
+ JB_IR.ligarBarra(c,'dsl',DCH,()=>{DC_N=60;pintarH()});
+ if(DCH_ROLAR){DCH_ROLAR=false;if(window.JB_IR)JB_IR.rolar(c.querySelector('#dslHist'))}
  c.addEventListener('click',e=>{const t=e.target.closest('button,tr[data-go]');if(!t)return;
-  if(t.dataset.dcf){DC_F=t.dataset.dcf;DC_N=60;renderTela();return}
-  if(t.id==='dcMais'){DC_N+=60;renderTela();return}
+  if(t.dataset.dcf){DC_F=t.dataset.dcf;DC_N=60;pintarH();return}
+  if(t.id==='dcMais'){DC_N+=60;pintarH();return}
   if(t.id==='dcConf'){conferirDslC(onde);return}
-  if(t.id==='dcExp'){exportarMenu(t,'Estoque_central_diesel','Estoque central '+DSL_CTX+' · movimentações dos dois setores',
-   [{k:'data',l:'Data',t:'data'},{k:'hora',l:'Horário'},{k:'setor',l:'Setor'},{k:'mov',l:'Movimento'},{k:'det',l:'Detalhes'},{k:'quem',l:'Responsável'},{k:'litros',l:'Litros',t:'num'},{k:'saldo',l:'Saldo após',t:'num'}],
-   H.map(x=>({data:x.data,hora:x.hora,setor:SETOR_DC[x.setor]||'',mov:(x.nome||'')+(x.estornada?' (estornado)':''),det:x.det||'',quem:x.quem||'',litros:x.delta,saldo:x.saldo})));return}
+  if(t.id==='dcExp'){const cols=[{k:'data',l:'Data',t:'data'},{k:'hora',l:'Horário'},{k:'setor',l:'Setor'},{k:'mov',l:'Movimento'},{k:'det',l:'Detalhes'},{k:'quem',l:'Responsável'},{k:'litros',l:'Litros',t:'num'},{k:'saldo',l:'Saldo após',t:'num'}];
+   const rows=H.map(x=>({data:x.data,hora:x.hora,setor:SETOR_DC[x.setor]||'',mov:(x.nome||'')+(x.estornada?' (estornado)':''),det:x.det||'',quem:x.quem||'',litros:x.delta,saldo:x.saldo}));
+   exportarMenu(t,'Estoque_central_diesel','Estoque central '+DSL_CTX+' · movimentações dos dois setores',cols,rows,JB_IR.rotF(DCH,DC_F!=='todos'?'Movimento: '+(ROT_F[DC_F]||DC_F):''));return}
   if(t.dataset.go)JBNAV.ir(t.dataset.go)});
 }
 /* conferência física: a medição (régua ou bomba) vira um ajuste do item Diesel S10, com o antes e o depois; nada é apagado */
@@ -42768,13 +42907,13 @@ function ligarCB(c){c.querySelectorAll('.cbl-novo').forEach(b=>b.onclick=e=>{e.p
 const absLenha=()=>(DATA.consumos||[]).filter(x=>x.setor==='combustivel'&&x.combLenha);
 function kpiCB(s,m){const h=hoje();
  if(ehCb(s)){if(!pode('combLenha'))return '';const L=absLenha();const mes=L.filter(x=>String(x.data||'').startsWith(m)),dia=L.filter(x=>x.data===h);
-  return kpiV('c2','bomba','Combustível para lenha',fMoeda(soma(mes,cbVal)),'em '+esc(fMes(m))+' · hoje '+fMoeda(soma(dia,cbVal)),'#/combLenha')}
+  return kpiV('c2','bomba','Combustível para lenha',fMoeda(soma(mes,cbVal)),'em '+esc(fMes(m))+' · hoje '+fMoeda(soma(dia,cbVal)),'#/combLenha').replace('<a ','<a '+(window.JB_IR?JB_IR.attr('combLenha',JB_IR.mes(m)):'')+' ')}   /* V331: abre o mês do cartão */
  if(s==='lenha'&&pode('clComb')){const A=alocCB();const mes=A.creds.filter(x=>String(x.data).startsWith(m)),dia=A.creds.filter(x=>x.data===h);const cred=r2(soma(Object.values(A.porForn),o=>o.credito));
   return kpiV('c1','bomba','Combustível e produtos dos fornecedores',fMoeda(soma(mes,x=>x.valor)),'em '+esc(fMes(m))+' · hoje '+fMoeda(soma(dia,x=>x.valor))+(cred>0.004?' · crédito '+fMoeda(cred):''),'#/clComb')}
  return ''}
 function blocoComb(m){if(!pode('combLenha'))return '';const h=hoje();
  const L=absLenha().sort((a,b)=>(String(b.data)+(b.hora||'')).localeCompare(String(a.data)+(a.hora||'')));const mes=L.filter(x=>String(x.data||'').startsWith(m)),dia=L.filter(x=>x.data===h);
- return `<div class="bloco cbl-bloco"><h3>Combustível para lenha<a href="#/combLenha">Ver todos</a>${pode('consumos','e')?'<a href="javascript:void 0" class="cbl-novo">Lançar</a>':''}</h3>
+ return `<div class="bloco cbl-bloco"><h3>Combustível para lenha<a href="#/combLenha" ${window.JB_IR?JB_IR.attr('combLenha',{}):''}>Ver todos</a>${pode('consumos','e')?'<a href="javascript:void 0" class="cbl-novo">Lançar</a>':''}</h3>
   <p class="ajuda" style="margin:0 0 8px;padding:0 18px">Caminhão do fornecedor de lenha abastecido na bomba. Sai do estoque, fica fora do custo da produção e desconta sozinho do que a cerâmica deve a ele.<br>Hoje <b>${esc(fMoeda(soma(dia,cbVal)))}</b> · em ${esc(fMes(m))} <b>${esc(fMoeda(soma(mes,cbVal)))}</b> (${mes.length} lançamento(s))</p>
   ${lstV(L.slice(0,6).map(x=>({href:'#/consumos/'+x.id,ic:'bomba',t:x.combLenha.fornecedorNome||'—',s:fData(x.data)+(x.hora?' '+x.hora:'')+' · '+fQtd(x.quantidade)+' '+(x.unidade||'L')+' '+String(nomeProduto(PROD(x.produtoId))||'').replace(/^Diesel\s+/i,''),v:fMoeda(cbVal(x))})),'Nenhum abastecimento para fornecedor de lenha.')}</div>`}
 function blocoLenha(){if(!pode('clComb'))return '';const A=alocCB();const h=hoje(),m=h.slice(0,7);
@@ -42785,29 +42924,73 @@ function blocoLenha(){if(!pode('clComb'))return '';const A=alocCB();const h=hoje
   ${lstV(R.slice(0,8).map(o=>({href:'#/clComb',ic:'bomba',t:o.nome,s:'Compras '+fMoeda(o.aberto)+' − combustível '+fMoeda(o.comb)+(o.credito>0.004?' · crédito '+fMoeda(o.credito):''),v:'Resta '+fMoeda(o.saldo)})),'Nenhum combustível a descontar agora.')}</div>`}
 
 /* ---------- tela: Combustível para lenha (Setor de Combustível) ---------- */
+/* V331 (24/12/2026, pedido do Jefferson): os cartões Hoje, mês e ano e as linhas "Por fornecedor" abrem os abastecimentos que compõem o valor;
+   a lista ganhou pesquisa, período (com os atalhos do calendário), fornecedor, combustível, total do que está filtrado e Exportar. O filtro
+   fica guardado (UCL): abrir um abastecimento e voltar mantém tudo. Só leitura: nada é gravado nem recalculado. */
+const UCL={q:'',de:'',ate:'',forn:'',prod:''};let CBL_ROLAR=false;
+const cblForn=x=>String((x.combLenha&&(x.combLenha.fornecedorId||x.combLenha.fornecedorNome))||'');
+if(window.JB_IR)JB_IR.reg('combLenha',o=>{Object.assign(UCL,{q:'',de:'',ate:'',forn:'',prod:''},o||{});CBL_ROLAR=!!(o&&(o.de||o.forn));JB_IR.topo('#/combLenha')});
 function telaCombLenha(c){
- const h=hoje(),m=h.slice(0,7),a=h.slice(0,4);const vf=verFin();
- const L=absLenha().sort((x,y)=>(String(y.data)+(y.hora||'')).localeCompare(String(x.data)+(x.hora||'')));
- const dia=L.filter(x=>x.data===h),mes=L.filter(x=>String(x.data||'').startsWith(m)),ano=L.filter(x=>String(x.data||'').startsWith(a));
- const pf={};mes.forEach(x=>{const k=x.combLenha.fornecedorId;const o=pf[k]||(pf[k]={nome:x.combLenha.fornecedorNome||'',q:0,v:0,n:0});o.q=r3(o.q+(+x.quantidade||0));o.v=r2(o.v+cbVal(x));o.n++});
+ const h=hoje(),m=h.slice(0,7),a=h.slice(0,4);const vf=verFin();const IR=window.JB_IR;
+ const T=absLenha().sort((x,y)=>(String(y.data)+(y.hora||'')).localeCompare(String(x.data)+(x.hora||'')));
+ const dia=T.filter(x=>x.data===h),mes=T.filter(x=>String(x.data||'').startsWith(m)),ano=T.filter(x=>String(x.data||'').startsWith(a));
+ const pf={};mes.forEach(x=>{const k=cblForn(x);const o=pf[k]||(pf[k]={k,nome:x.combLenha.fornecedorNome||'',q:0,v:0,n:0});o.q=r3(o.q+(+x.quantidade||0));o.v=r2(o.v+cbVal(x));o.n++});
  const lit=xs=>txtUnid(porUnidade(xs,x=>x.quantidade,x=>x.unidade),1);
+ const nAb=n=>n+(n===1?' abastecimento':' abastecimentos');
+ const forns=[...new Map(T.map(x=>[cblForn(x),x.combLenha.fornecedorNome||'—'])).entries()].sort((x,y)=>String(x[1]).localeCompare(String(y[1]),'pt-BR'));
+ const prods=[...new Map(T.map(x=>[String(x.produtoId||''),nomeProduto(PROD(x.produtoId))||'—'])).entries()].sort((x,y)=>String(x[1]).localeCompare(String(y[1]),'pt-BR'));
+ if(UCL.forn&&!forns.some(x=>x[0]===UCL.forn))UCL.forn='';if(UCL.prod&&!prods.some(x=>x[0]===UCL.prod))UCL.prod='';
+ const sa=t=>(typeof semAcento==='function'?semAcento(String(t==null?'':t)):String(t==null?'':t)).toLowerCase();
+ const filtrar=()=>{const nb=sa(UCL.q).trim();const [de,ate]=UCL.de&&UCL.ate&&UCL.de>UCL.ate?[UCL.ate,UCL.de]:[UCL.de,UCL.ate];
+  return T.filter(x=>{const d=String(x.data||'');return(!de||d>=de)&&(!ate||(d&&d<=ate))&&(!UCL.forn||cblForn(x)===UCL.forn)&&(!UCL.prod||String(x.produtoId||'')===UCL.prod)
+   &&(!nb||sa([x.combLenha.fornecedorNome,x.operador,nomeProduto(PROD(x.produtoId)),fData(x.data),fMoeda(cbVal(x)),fQtd(x.quantidade)].join(' ')).includes(nb))})};
+ const rotPer=()=>!UCL.de&&!UCL.ate?'todo o período':UCL.de&&UCL.ate?(UCL.de===UCL.ate?fData(UCL.de):fData(UCL.de)+' a '+fData(UCL.ate)):UCL.de?'desde '+fData(UCL.de):'até '+fData(UCL.ate);
+ const cart=(html,per)=>html.replace('<a class="kpi','<a data-cblp="'+per+'" class="kpi');
  c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('bomba')}</span><div><h1>Combustível para lenha</h1><p>Caminhão do fornecedor de lenha abastecido na bomba da cerâmica. O diesel sai do estoque, fica fora do custo da produção e o valor é descontado sozinho do que a cerâmica deve a ele (Setor da Lenha).</p></div></div>
-  <div class="acoes">${pode('clComb')&&libV('lenha')?`<a class="btn" href="#/clComb">${ic('carteira')}Ver no Setor da Lenha</a>`:''}${pode('consumos','e')?`<a class="btn pri cbl-novo" href="javascript:void 0">${ic('mais')}Abastecer fornecedor de lenha</a>`:''}</div></div>
+  <div class="acoes">${T.length?`<button type="button" class="btn" id="cblExp">${ic('baixar')}Exportar ▾</button>`:''}${pode('clComb')&&libV('lenha')?`<a class="btn" href="#/clComb">${ic('carteira')}Ver no Setor da Lenha</a>`:''}${pode('consumos','e')?`<a class="btn pri cbl-novo" href="javascript:void 0">${ic('mais')}Abastecer fornecedor de lenha</a>`:''}</div></div>
   <div class="hero">
    ${JB_HOJE.tile('clenha',kpiV('c1','bomba','Hoje',fMoeda(soma(dia,cbVal)),dia.length+' abastecimento(s)'+(dia.length?' · '+esc(lit(dia)):''),'#/combLenha'),()=>({ico:'bomba',titulo:'Combustível para lenha de hoje',sub:fData(h),
-    tot:{v:fMoeda(soma(dia,cbVal)),t:dia.length?dia.length+(dia.length===1?' abastecimento':' abastecimentos'):'nenhum abastecimento'},
+    tot:{v:fMoeda(soma(dia,cbVal)),t:dia.length?nAb(dia.length):'nenhum abastecimento'},
     itens:dia.map(x=>({href:'#/consumos/'+x.id,g:'lenha',ic:'bomba',t:(x.combLenha&&x.combLenha.fornecedorNome)||'—',s:fData(x.data)+(x.hora?' '+x.hora:'')+(x.operador?' · '+x.operador:'')+' · '+fQtd(x.quantidade)+' '+(x.unidade||''),v:fMoeda(cbVal(x))})),
-    vazio:'Nenhum abastecimento de fornecedor de lenha hoje.',ver:{href:'#/combLenha',rot:'Todos os abastecimentos',ico:'olho'},acao:pode('consumos','e')?{rot:'Abastecer fornecedor',ico:'mais',fn:()=>{const b=document.querySelector('.cbl-novo');if(b)b.click()}}:null}))}
-   ${kpiV('c4','moeda','Em '+fMes(m),fMoeda(soma(mes,cbVal)),mes.length+' abastecimento(s)'+(mes.length?' · '+esc(lit(mes)):''),'#/combLenha')}
-   ${kpiV('c2','calendario','Em '+a,fMoeda(soma(ano,cbVal)),ano.length+' abastecimento(s)'+(ano.length?' · '+esc(lit(ano)):''),'#/combLenha')}
+    vazio:'Nenhum abastecimento de fornecedor de lenha hoje.',ver:{rot:'Todos os abastecimentos',ico:'olho',fn:()=>ir({})},acao:pode('consumos','e')?{rot:'Abastecer fornecedor',ico:'mais',fn:()=>{const b=document.querySelector('.cbl-novo');if(b)b.click()}}:null}))}
+   ${cart(kpiV('c4','moeda','Em '+fMes(m),fMoeda(soma(mes,cbVal)),mes.length+' abastecimento(s)'+(mes.length?' · '+esc(lit(mes)):''),'#/combLenha'),'mes')}
+   ${cart(kpiV('c2','calendario','Em '+a,fMoeda(soma(ano,cbVal)),ano.length+' abastecimento(s)'+(ano.length?' · '+esc(lit(ano)):''),'#/combLenha'),'ano')}
   </div>
-  <div class="bloco" style="margin-bottom:14px"><h3>Por fornecedor em ${esc(fMes(m))}</h3>${lstV(Object.values(pf).sort((x,y)=>y.v-x.v).map(o=>({href:'#/combLenha',ic:'pessoas',t:o.nome,s:o.n+' abastecimento(s) · '+fQtd(o.q)+' L',v:fMoeda(o.v)})),'Nenhum abastecimento para fornecedor neste mês.')}</div>
-  <div class="painel"><div class="tabwrap"><table class="tbl cartao"><thead><tr><th>Data</th><th>Fornecedor</th><th>Combustível</th><th class="num">Quantidade</th><th class="num">Preço</th><th class="num">Valor</th>${vf?'<th>Desconto na lenha</th>':''}<th>Motorista</th></tr></thead><tbody>
+  <div class="bloco" style="margin-bottom:14px"><h3>Por fornecedor em ${esc(fMes(m))}</h3>${lstV(Object.values(pf).sort((x,y)=>y.v-x.v).map(o=>({href:'#/combLenha',ic:'pessoas',t:o.nome,s:o.n+' abastecimento(s) · '+fQtd(o.q)+' L',v:fMoeda(o.v)})),'Nenhum abastecimento para fornecedor neste mês.').replace(/<li><a /g,(()=>{const ks=Object.values(pf).sort((x,y)=>y.v-x.v).map(o=>o.k);let i=0;return()=>'<li><a data-cblf="'+esc(ks[i++])+'" '})())}</div>
+  <div class="painel filtros cbl-filtros" id="cblLista">
+   <input type="search" id="cblQ" value="${esc(UCL.q)}" placeholder="Fornecedor, motorista, combustível, valor…" aria-label="Pesquisar abastecimentos">
+   <label>De <input type="date" id="cblDe" value="${esc(UCL.de)}" aria-label="Data inicial"></label><label>até <input type="date" id="cblAte" value="${esc(UCL.ate)}" aria-label="Data final"></label>
+   ${forns.length>1||UCL.forn?`<select id="cblF" aria-label="Fornecedor"><option value="">Todos os fornecedores</option>${forns.map(([k,n])=>`<option value="${esc(k)}"${UCL.forn===k?' selected':''}>${esc(n)}</option>`).join('')}</select>`:''}
+   ${prods.length>1||UCL.prod?`<select id="cblP" aria-label="Combustível"><option value="">Todos os combustíveis</option>${prods.map(([k,n])=>`<option value="${esc(k)}"${UCL.prod===k?' selected':''}>${esc(n)}</option>`).join('')}</select>`:''}</div>
+  <div class="dc-res cbl-res" aria-live="polite"></div><div class="painel cbl-tab"></div>`;
+ const res=c.querySelector('.cbl-res'),tab=c.querySelector('.cbl-tab');let L=[];
+ function pintar(){
+  L=filtrar();const filtrado=!!(UCL.q.trim()||UCL.de||UCL.ate||UCL.forn||UCL.prod);const soPer=filtrado&&!UCL.q.trim()&&!UCL.forn&&!UCL.prod;
+  const fnT=(forns.find(x=>x[0]===UCL.forn)||[])[1],pnT=(prods.find(x=>x[0]===UCL.prod)||[])[1];   /* no celular os filtros ficam recolhidos: o total diz o que está valendo */
+  res.innerHTML=`<div class="dc-tot"><b>${esc(fMoeda(soma(L,cbVal)))}</b><span>${esc(nAb(L.length))}${L.length?' · '+esc(lit(L)):''} · ${esc(rotPer())}${UCL.forn&&fnT?' · '+esc(fnT):''}${UCL.prod&&pnT?' · '+esc(pnT):''}</span></div>`;
+  tab.innerHTML=`<div class="tabwrap"><table class="tbl cartao${L.length?'':' lc'}"><thead><tr><th>Data</th><th>Fornecedor</th><th>Combustível</th><th class="num">Quantidade</th><th class="num">Preço</th><th class="num">Valor</th>${vf?'<th>Desconto na lenha</th>':''}<th>Motorista</th></tr></thead><tbody>
   ${L.length?L.map(x=>{const cr=vf?credPorId('u:'+x.id):null;const s=cr?sitCred(cr):null;
-   return `<tr class="clic" data-id="${esc(x.id)}"><td data-l="Data">${esc(fData(x.data))}${x.hora?' '+esc(x.hora):''}</td><td data-l="Fornecedor"><b>${esc(x.combLenha.fornecedorNome||'')}</b></td><td data-l="Combustível">${esc(nomeProduto(PROD(x.produtoId)))}</td><td data-l="Quantidade" class="num">${esc(fQtd(x.quantidade)+' '+(x.unidade||'L'))}</td><td data-l="Preço" class="num">${esc(fMoeda(x.combLenha.precoUnit))}</td><td data-l="Valor" class="num">${esc(fMoeda(cbVal(x)))}</td>${vf?`<td data-l="Desconto na lenha">${s?tag(s.curto,s.cls)+'<div style="font-size:11.5px;color:var(--suave);margin-top:2px">'+esc(s.t)+'</div>':'—'}</td>`:''}<td data-l="Motorista">${esc(x.operador||'—')}</td></tr>`}).join(''):`<tr><td colspan="${vf?8:7}" class="vazio">Nenhum abastecimento para fornecedor de lenha ainda.</td></tr>`}
-  </tbody>${L.length?`<tfoot><tr><td colspan="3">Total</td><td class="num">${esc(lit(L))}</td><td></td><td class="num">${esc(fMoeda(soma(L,cbVal)))}</td><td colspan="${vf?2:1}"></td></tr></tfoot>`:''}</table></div></div>`;
- c.querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>{JBNAV.ir('#/consumos/'+tr.dataset.id)});
- ligarCB(c);
+   return `<tr class="clic" data-id="${esc(x.id)}"><td data-l="Data">${esc(fData(x.data))}${x.hora?' '+esc(x.hora):''}</td><td data-l="Fornecedor"><b>${esc(x.combLenha.fornecedorNome||'')}</b></td><td data-l="Combustível">${esc(nomeProduto(PROD(x.produtoId)))}</td><td data-l="Quantidade" class="num">${esc(fQtd(x.quantidade)+' '+(x.unidade||'L'))}</td><td data-l="Preço" class="num">${esc(fMoeda(x.combLenha.precoUnit))}</td><td data-l="Valor" class="num">${esc(fMoeda(cbVal(x)))}</td>${vf?`<td data-l="Desconto na lenha">${s?tag(s.curto,s.cls)+'<div style="font-size:11.5px;color:var(--suave);margin-top:2px">'+esc(s.t)+'</div>':'—'}</td>`:''}<td data-l="Motorista">${esc(x.operador||'—')}</td></tr>`}).join(''):`<tr class="lc-msg" data-lc="1"><td colspan="${vf?8:7}" class="vazio">${soPer?'Não há abastecimentos para fornecedor de lenha neste período.':filtrado?'Nenhum abastecimento com esses filtros.':'Nenhum abastecimento para fornecedor de lenha ainda.'}</td></tr>`}
+  </tbody>${L.length?`<tfoot><tr><td colspan="3">Total (${L.length})</td><td class="num">${esc(lit(L))}</td><td></td><td class="num">${esc(fMoeda(soma(L,cbVal)))}</td><td colspan="${vf?2:1}"></td></tr></tfoot>`:''}</table></div>`;
+  tab.querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>{JBNAV.ir('#/consumos/'+tr.dataset.id)});
+ }
+ /* leva o filtro (UCL) para os campos da barra e mostra o resultado */
+ function campos(){const v=(id,x)=>{const e=c.querySelector(id);if(e)e.value=x};v('#cblQ',UCL.q);v('#cblDe',UCL.de);v('#cblAte',UCL.ate);v('#cblF',UCL.forn);v('#cblP',UCL.prod);pintar()}
+ function ir(f){Object.assign(UCL,{q:'',de:'',ate:'',forn:'',prod:''},f);campos();if(IR)IR.rolar(c.querySelector('#cblLista'))}
+ const perDe=k=>k==='hoje'?{de:h,ate:h}:k==='mes'?{de:m+'-01',ate:IR?IR.fimMes(m):h}:{de:a+'-01-01',ate:a+'-12-31'};
+ pintar();ligarCB(c);
+ c.querySelectorAll('[data-cblp]').forEach(k=>k.onclick=e=>{e.preventDefault();ir(perDe(k.dataset.cblp))});
+ {const kh=c.querySelector('a[data-jbhoje="clenha"]');if(kh)kh.onclick=e=>{e.preventDefault();ir(perDe('hoje'))}}   /* o cartão Hoje segue abrindo a janela do dia; no visual sem a janela, mostra o dia na lista */
+ c.querySelectorAll('[data-cblf]').forEach(k=>k.onclick=e=>{e.preventDefault();ir({...perDe('mes'),forn:k.dataset.cblf})});
+ const lig=(id,k)=>{const e=c.querySelector(id);if(e)e.onchange=()=>{UCL[k]=e.value;pintar()}};lig('#cblDe','de');lig('#cblAte','ate');lig('#cblF','forn');lig('#cblP','prod');
+ {const sb=c.querySelector('#cblQ');let tm=0;const vai=()=>{clearTimeout(tm);if(UCL.q!==sb.value){UCL.q=sb.value;pintar()}};sb.oninput=()=>{clearTimeout(tm);tm=setTimeout(vai,200)};sb.onchange=vai}
+ const ex=c.querySelector('#cblExp');if(ex)ex.onclick=()=>{const fn=(forns.find(x=>x[0]===UCL.forn)||[])[1],pn=(prods.find(x=>x[0]===UCL.prod)||[])[1];
+  const filtros=['Período: '+rotPer(),fn?'Fornecedor: '+fn:'',pn?'Combustível: '+pn:'',UCL.q.trim()?'Pesquisa: '+UCL.q.trim():''].filter(Boolean).join(' · ');
+  const cols=[{k:'data',l:'Data',t:'data'},{k:'hora',l:'Hora'},{k:'forn',l:'Fornecedor'},{k:'prod',l:'Combustível'},{k:'qtd',l:'Quantidade',t:'num',sum:1},{k:'un',l:'Unidade'},{k:'preco',l:'Preço',t:'moeda'},{k:'valor',l:'Valor',t:'moeda',sum:1},{k:'mot',l:'Motorista'}];
+  const rows=L.map(x=>({data:x.data,hora:x.hora||'',forn:x.combLenha.fornecedorNome||'',prod:nomeProduto(PROD(x.produtoId)),qtd:+x.quantidade||0,un:x.unidade||'L',preco:x.combLenha.precoUnit,valor:cbVal(x),mot:x.operador||''}));
+  const fx=f=>exportar(f,'Combustivel_para_lenha_'+hoje(),cols,rows,'Combustível para lenha · '+rotPer(),{filtros});
+  abrirMenuMais(ex,[{l:'Visualizar',sub:rows.length+' abastecimento(s), com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha para conferir',fn:()=>fx('xlsx')}])};
+ if(CBL_ROLAR){CBL_ROLAR=false;if(IR)IR.rolar(c.querySelector('#cblLista'))}
 }
 
 /* ---------- tela: Combustível dos fornecedores (Setor da Lenha) ---------- */
@@ -51203,6 +51386,7 @@ button.als-op{font:inherit;text-align:left;cursor:pointer;width:100%}
 .ce-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:4px 0 18px}
 .ce-k{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;padding:14px 16px;border:1px solid var(--linha);border-radius:14px;background:var(--branco);cursor:default}
 .ce-k[data-cepend]{cursor:pointer}.ce-k[data-cepend]:hover{border-color:var(--pe,#b42318)}
+.ce-k[data-cek]{cursor:pointer}.ce-k[data-cek]:hover,.ce-k[data-cek]:focus-visible{border-color:var(--brasa,#D3121C)}
 .ce-k b{font-size:22px;font-weight:700;color:var(--tinta);line-height:1.15}.ce-k span{font-size:12.5px;font-weight:600;color:var(--suave)}.ce-k small{font-size:11.5px;color:var(--fraco)}
 .ce-k.at b{color:#b54708}.ce-k.pe b{color:var(--pe,#b42318)}
 .ce-barra{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--linha);margin-bottom:14px}
@@ -51250,6 +51434,7 @@ button.als-op{font:inherit;text-align:left;cursor:pointer;width:100%}
 .ce-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
 .ce-filtros select,.ce-dt input{height:36px;border:1px solid var(--linha);border-radius:10px;background:var(--branco);padding:0 10px;font:inherit}
 .ce-dt{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--suave);font-weight:600}
+.ce-filtros>.ce-exp{margin-left:auto}
 .ce-maisl{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--suave)}
 .ce-vazio{padding:40px 16px;text-align:center;color:var(--suave);border:1px dashed var(--linha);border-radius:14px}
 @media (max-width:900px){.ce-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ce-ent{grid-template-columns:44px minmax(0,1fr) auto}.ce-ent .ce-ea{grid-column:2/-1;justify-content:flex-start}
@@ -61810,7 +61995,8 @@ MODS.pnServ={titulo:'Manutenção e instalação dos pneus',sing:'serviço de pn
  cols:[{k:'dataEntrada',l:'Data',t:'data'},{k:'_p',l:'Pneu',v:r=>'<b>'+esc((P(r.pneuId)||{}).codigo||'—')+'</b> '+esc([(P(r.pneuId)||{}).marca,(P(r.pneuId)||{}).modelo].filter(Boolean).join(' ')),o:r=>(P(r.pneuId)||{}).codigo||''},
   {k:'tipoServ',l:'Serviço'},{k:'fornecedor',l:'Fornecedor'},{k:'valor',l:'Valor',t:'moeda'},{k:'_c',l:'Comprovante',v:r=>r.comprovante&&r.comprovante.id?tag('anexado','ok'):+r.valor>0?tag('pendente','at'):'—',o:r=>r.comprovante&&r.comprovante.id?1:0},
   {k:'situacao',l:'Situação',v:r=>tag(r.situacao,r.situacao==='Concluído'?'ok':r.situacao==='Cancelado'?'pe':'at'),o:r=>r.situacao}],
- filtros:[{k:'tipoServ',l:'Serviço',op:TIPOS_SERV},{k:'situacao',l:'Situação',op:['Em andamento','Concluído','Cancelado']},{k:'dataEntrada',l:'Data',t:'periodo',campo:'dataEntrada'}],
+ filtros:[{k:'tipoServ',l:'Serviço',op:TIPOS_SERV},{k:'situacao',l:'Situação',op:['Em andamento','Concluído','Cancelado']},{k:'dataEntrada',l:'Data',t:'periodo',campo:'dataEntrada'},
+  {k:'_grupo',l:'Grupo de custo',op:['Conserto e manutenção','Recapagem e reforma'],fn:(r,v)=>r.situacao!=='Cancelado'&&/^(Recapagem|Reforma)$/.test(r.tipoServ)===(v==='Recapagem e reforma')}],   /* V331: _grupo = os cartões de Custos dos pneus */
  escopo:()=>true,ordem:['dataEntrada','desc'],
  padrao:()=>({dataEntrada:hoje(),situacao:'Concluído',dataConclusao:hoje(),enviado:'Não'}),
  aoMudar(st,k){if(st.criadoEm)return;if(k==='situacao'&&st.situacao==='Concluído'&&!st.dataConclusao)st.dataConclusao=hoje();
@@ -62126,6 +62312,13 @@ function modalNota(){if(!podeE('pnNota')){toast('Seu perfil não pode lançar en
 
 /* ---------- 19. peças das telas ---------- */
 const UI={q:'',st:'',marca:'',medida:'',cond:'',mais:60,qv:''};
+/* V331 (24/12/2026, pedido do Jefferson): os cartões de Pneus abrem o inventário com os pneus que formam o número. '_frota' = menos os
+   descartados (a conta de "Pneus na frota"); '_mr' = manutenção e reforma juntas */
+if(window.JB_IR)JB_IR.reg('pneus',o=>{Object.assign(UI,{q:'',st:'',marca:'',medida:'',cond:'',mais:60},o||{});JB_IR.topo('#/pnPneu')});
+/* serviços de pneu no grupo do cartão (os cancelados ficam fora, como na conta de Custos) */
+const irS=(html,g)=>window.JB_IR?html.replace('<a ','<a '+JB_IR.attr('lista',{mod:'pnServ',f:{_grupo:g}})+' '):html;
+const irP=(html,o)=>window.JB_IR?html.replace('<a ','<a '+JB_IR.attr('pneus',o)+' '):html;
+const naSit=(e,k)=>k===''?true:k==='_frota'?e.st!==ST.D:k==='_mr'?(e.st===ST.M||e.st===ST.R):e.st===k;
 let VOLTA=null;   /* voltar à ficha depois de salvar ou fechar o formulário aberto por ela */
 const novoLanc=(mod,dados,volta)=>{if(!podeE(mod)){toast('Seu perfil não pode lançar aqui.','erro');return}PREFILL={mod,dados:dados||{}};VOLTA=volta||null;JBNAV.ir('#/'+mod+'/novo')};
 const abrirReg=(mod,id,volta)=>{VOLTA=volta||null;JBNAV.ir('#/'+mod+'/'+id)};
@@ -62185,13 +62378,13 @@ function painel(c){
  const ult=DATA.pnMov.filter(vivoM).slice().sort((a,b)=>ordMov(b,a)).slice(0,8);
  c.innerHTML=cab('Pneus da frota','Quantos pneus existem, quanto foi investido, onde está cada um, em qual caminhão e posição, e quanto custou cada troca.',ac)+`
  <div class="hero pn-hero">
-  ${kpiV('c3','pneu','Pneus na frota',String(R.total),R.desc?R.desc+' descartado(s)':'sem descartes','#/pnPneu')}
+  ${irP(kpiV('c3','pneu','Pneus na frota',String(R.total),R.desc?R.desc+' descartado(s)':'sem descartes','#/pnPneu'),{st:R.desc?'_frota':''})}
   ${kpiV('c4','caixa','Em estoque',String(R.estoque),R.novos+' novos · '+R.usados+' usados · '+R.reformados+' reformados','#/pnEstoque')}
   ${kpiV('c2','frota','Instalados',String(R.instalados),'nos veículos','#/pnVeic')}
-  ${kpiV('c5','ferramenta','Manutenção e reforma',String(R.manut+R.reforma),R.manut+' manutenção · '+R.reforma+' reforma','#/pnServ')}
+  ${irP(kpiV('c5','ferramenta','Manutenção e reforma',String(R.manut+R.reforma),R.manut+' manutenção · '+R.reforma+' reforma','#/pnPneu'),{st:'_mr'})}
   ${kpiV('c1','moeda','Valor investido',fMoeda(R.valorInv),R.semValor?R.semValor+' pneu(s) sem valor informado':'notas fiscais e saldo inicial','#/pnFin')}
   ${kpiV('c6','caixa','Valor em estoque',fMoeda(R.valorEst),'custo médio '+fMoeda(R.custoMedio),'#/pnEstoque')}
-  ${kpiV('c4','moeda','Valor de mercado',fMoeda(R.valorMerc),R.semMerc?R.semMerc+' pneu(s) sem estimativa':'estimado hoje, pela marca e condição','#/pnPneu')}
+  ${irP(kpiV('c4','moeda','Valor de mercado',fMoeda(R.valorMerc),R.semMerc?R.semMerc+' pneu(s) sem estimativa':'estimado hoje, pela marca e condição','#/pnPneu'),{st:R.desc?'_frota':''})}
  </div>
  <div class="ex2">
   <div class="bloco"><h3>Alertas<span class="n">${A.length}</span></h3>${lstV(A.slice(0,8).map(a=>({href:a.rota,ic:icAlerta[a.tipo]||'aviso',t:a.titulo,s:a.det,v:a.prio==='alta'?'urgente':''})),'Nenhum alerta agora. Estoque, desgaste, inspeções e notas fiscais estão em ordem.')}
@@ -62217,18 +62410,22 @@ function modalCfg(){const c=cfg();const r=DATA.pnCfg.find(x=>x.id==='pn-cfg');
 /* ---------- 22. inventário ---------- */
 function inventario(c){
  const V=pneusVivos().map(p=>({p,e:est(p.id)}));const canc=DATA.pnPneu.filter(p=>p.cancelado).length;
- const cnt=k=>k===''?V.length:V.filter(x=>x.e.st===k).length;
+ const cnt=k=>V.filter(x=>naSit(x.e,k)).length;
+ /* "Na frota" só aparece se houver descartado (senão é igual a "Todos"); "Manutenção e reforma", só quando vem do cartão */
+ const SITP=()=>[['','Todos'],...(cnt(ST.D)||UI.st==='_frota'?[['_frota','Na frota']]:[]),[ST.E,'Em estoque'],[ST.I,'Instalados'],[ST.M,'Manutenção'],[ST.R,'Reforma'],...(UI.st==='_mr'?[['_mr','Manutenção e reforma']]:[]),[ST.D,'Descartados']];
  const ac=[podeE('pnNota')?BTN('pn-nf','recibo','Entrada com nota fiscal',1):'',podeE('pnPneu')?BTN('pn-saldo','pneu','Saldo inicial (pneu que já existia)'):'',BTN('pn-exp','baixar','Exportar')].join('');
  c.innerHTML=cab('Inventário de pneus','Todos os pneus, um por um: onde estão, em que situação e quanto custaram.',ac)+`
- <div class="fr-filtros pn-filtros" data-pnf>${[['','Todos'],[ST.E,'Em estoque'],[ST.I,'Instalados'],[ST.M,'Manutenção'],[ST.R,'Reforma'],[ST.D,'Descartados']].map(([k,l])=>`<button type="button" data-k="${esc(k)}" class="${UI.st===k?'on':''}">${esc(l)}<em>${cnt(k)}</em></button>`).join('')}</div>
+ <div class="fr-filtros pn-filtros" data-pnf>${SITP().map(([k,l])=>`<button type="button" data-k="${esc(k)}" class="${UI.st===k?'on':''}">${esc(l)}<em>${cnt(k)}</em></button>`).join('')}</div>
  <div class="fr-filtros"><input type="search" placeholder="Pesquisar código, série, marca, modelo, medida, placa…" value="${esc(UI.q)}" data-pnq aria-label="Pesquisar">
   <select data-pns="marca" aria-label="Marca"><option value="">Marca: todas</option>${[...new Set(V.map(x=>lim(x.p.marca)))].sort(pt).map(x=>`<option ${UI.marca===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
   <select data-pns="medida" aria-label="Medida"><option value="">Medida: todas</option>${[...new Set(V.map(x=>medidaNorm(x.p.medida)))].sort(pt).map(x=>`<option ${UI.medida===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
   <select data-pns="cond" aria-label="Condição"><option value="">Condição: todas</option>${['Novo','Usado','Reformado'].map(x=>`<option ${UI.cond===x?'selected':''}>${x}</option>`).join('')}</select></div>
  <div class="pn-lista" data-pnl></div><p class="ajuda" data-pnrod></p>`;
  const sel=()=>{const t=N(UI.q).split(/\s+/).filter(Boolean);
-  return V.filter(({p,e})=>(!UI.st||e.st===UI.st)&&(!UI.marca||lim(p.marca)===UI.marca)&&(!UI.medida||medidaNorm(p.medida)===UI.medida)&&(!UI.cond||e.cond===UI.cond)&&
+  return V.filter(({p,e})=>naSit(e,UI.st)&&(!UI.marca||lim(p.marca)===UI.marca)&&(!UI.medida||medidaNorm(p.medida)===UI.medida)&&(!UI.cond||e.cond===UI.cond)&&
    (!t.length||t.every(x=>N([p.codigo,p.serie,p.marca,p.modelo,p.medida,p.fornecedor,e.localId?nomeLocal(LOCAL(e.localId)):''].join(' ')).includes(x)))).sort((a,b)=>ordCod(a.p,b.p))};
+ /* V331: o total do que está na lista, para bater com o cartão que a abriu */
+ const totV=S=>{if(!S.length)return '';const cs=S.map(x=>custo(x.p)),mk=r2(S.reduce((a,x)=>a+(n(x.p.valorMercado)>0?+x.p.valorMercado:0),0));return ' · compra <b>'+esc(fMoeda(r2(cs.reduce((a,x)=>a+x.aq,0))))+'</b> · compra e serviços <b>'+esc(fMoeda(r2(cs.reduce((a,x)=>a+x.aq+x.man,0))))+'</b>'+(mk?' · valor de mercado <b>'+esc(fMoeda(mk))+'</b>':'')};
  const lista=()=>{const S=sel();const vis=S.slice(0,UI.mais);
   c.querySelector('[data-pnl]').innerHTML=S.length?vis.map(({p,e})=>{const cu=custo(p);const L=e.localId?LOCAL(e.localId):null;return `<a class="fr-card pn-card ${saude(p)}" href="#/pnFicha/${esc(p.id)}">
    <span class="fr-foto">${fotoImg(p.foto)}</span>
@@ -62236,7 +62433,7 @@ function inventario(c){
     <small>${L?'<b>'+esc(nomeLocal(L))+'</b> · '+esc(rotPos(e.posicao)):esc(e.st)}${p.origem==='Compra com nota fiscal'?' · '+esc(nota(p.notaId)?nfRotP(nota(p.notaId)):'NF —'):' · saldo inicial'}</small></span>
    <span class="fr-dir">${tagSt(e)}<span class="fr-falta">${cu.temValor?esc(fMoeda(cu.total)):'—'}</span><small>custo total</small></span></a>`}).join(''):
    `<div class="vazio"><b>${V.length?'Nenhum pneu com este filtro':'Nenhum pneu cadastrado'}</b>${V.length?'Mude o filtro ou a pesquisa.':'Comece pela entrada com nota fiscal (compras) ou pelo saldo inicial (pneus que já existiam).'}</div>`;
-  c.querySelector('[data-pnrod]').innerHTML=S.length>UI.mais?`<button type="button" class="btn" data-mais>Mostrar mais (${S.length-UI.mais})</button>`:`${S.length} pneu(s)${canc?' · '+canc+' cadastro(s) cancelado(s) não aparecem aqui':''}`;
+  c.querySelector('[data-pnrod]').innerHTML=S.length>UI.mais?`<button type="button" class="btn" data-mais>Mostrar mais (${S.length-UI.mais})</button> ${S.length} pneu(s)`+totV(S):`${S.length} pneu(s)${totV(S)}${canc?' · '+canc+' cadastro(s) cancelado(s) não aparecem aqui':''}`;
   const mb=c.querySelector('[data-mais]');if(mb)mb.onclick=()=>{UI.mais+=60;lista()}};
  lista();
  c.querySelectorAll('[data-pnf] button').forEach(b=>b.onclick=()=>{UI.st=b.dataset.k;UI.mais=60;c.querySelectorAll('[data-pnf] button').forEach(x=>x.classList.toggle('on',x===b));lista()});
@@ -62246,7 +62443,9 @@ function inventario(c){
  on('.pn-nf',()=>modalNota());on('.pn-saldo',()=>novoLanc('pnPneu',{}));
  on('.pn-exp',e=>{const S=sel();const cols=[{k:'cod',l:'Código'},{k:'marca',l:'Marca'},{k:'modelo',l:'Modelo'},{k:'medida',l:'Medida'},{k:'serie',l:'Série'},{k:'cond',l:'Condição'},{k:'st',l:'Situação'},{k:'veic',l:'Veículo'},{k:'pos',l:'Posição'},{k:'orig',l:'Origem'},{k:'nf',l:'Nota fiscal'},{k:'aq',l:'Valor de compra',t:'moeda'},{k:'man',l:'Manutenção',t:'moeda'},{k:'tot',l:'Custo total',t:'moeda'},{k:'km',l:'Km rodados',t:'num'}];
   const rows=S.map(({p,e})=>{const cu=custo(p);return{cod:p.codigo,marca:p.marca,modelo:p.modelo,medida:medidaNorm(p.medida),serie:p.serie||'',cond:e.cond,st:e.st,veic:e.localId?nomeLocal(LOCAL(e.localId)):'',pos:e.posicao?rotPos(e.posicao):'',orig:p.origem,nf:nota(p.notaId)?(lim(nota(p.notaId).numero)||'sem número'):'',aq:cu.temValor?cu.aq:'',man:cu.man,tot:cu.temValor?cu.total:'',km:vida(p).total}});
-  abrirMenuMais(e.currentTarget,[{l:'Visualizar',fn:()=>exportar('ver','Inventario_pneus_'+hoje(),cols,rows,'Inventário de pneus')},{l:'Exportar PDF',fn:()=>exportar('pdf','Inventario_pneus_'+hoje(),cols,rows,'Inventário de pneus')},{l:'Exportar Excel',fn:()=>exportar('xlsx','Inventario_pneus_'+hoje(),cols,rows,'Inventário de pneus')}])})}
+  const filtros=[UI.st?'Situação: '+((SITP().find(x=>x[0]===UI.st)||[])[1]||UI.st):'',UI.marca?'Marca: '+UI.marca:'',UI.medida?'Medida: '+UI.medida:'',UI.cond?'Condição: '+UI.cond:'',String(UI.q||'').trim()?'Pesquisa: '+String(UI.q).trim():''].filter(Boolean).join(' · ');
+  const fx=f=>exportar(f,'Inventario_pneus_'+hoje(),cols,rows,'Inventário de pneus',{filtros});
+  abrirMenuMais(e.currentTarget,[{l:'Visualizar',sub:rows.length+' pneu(s), com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',fn:()=>fx('pdf')},{l:'Exportar Excel',fn:()=>fx('xlsx')}])})}
 
 /* ---------- 23. estoque ---------- */
 function estoque(c){
@@ -62256,8 +62455,8 @@ function estoque(c){
   abrirMenuMais(e.currentTarget,[{l:'Visualizar',fn:()=>exportar('ver','Estoque_pneus_'+hoje(),cols,rows,'Estoque de pneus')},{l:'Exportar PDF',fn:()=>exportar('pdf','Estoque_pneus_'+hoje(),cols,rows,'Estoque de pneus')},{l:'Exportar Excel',fn:()=>exportar('xlsx','Estoque_pneus_'+hoje(),cols,rows,'Estoque de pneus')}])};
  c.innerHTML=cab('Estoque de pneus','Calculado sozinho pelos movimentos: entrada, instalação, retirada, manutenção, reforma e descarte atualizam esta tela na hora.',BTN('pn-exp','baixar','Exportar'),'caixa')+`
  <div class="hero pn-hero">
-  ${kpiV('c4','caixa','Disponíveis',String(R.estoque),'prontos para instalar','javascript:void 0')}${kpiV('c3','pneu','Novos',String(R.novos),'em estoque','javascript:void 0')}${kpiV('c2','pneu','Usados',String(R.usados),'em estoque','javascript:void 0')}
-  ${kpiV('c5','pneu','Reformados',String(R.reformados),'em estoque','javascript:void 0')}${kpiV('c1','moeda','Valor em estoque',fMoeda(R.valorEst),'só o que está disponível','javascript:void 0')}${kpiV('c6','moeda','Custo médio',fMoeda(R.custoMedio),'por pneu da frota','javascript:void 0')}
+  ${irP(kpiV('c4','caixa','Disponíveis',String(R.estoque),'prontos para instalar','#/pnPneu'),{st:ST.E})}${irP(kpiV('c3','pneu','Novos',String(R.novos),'em estoque','#/pnPneu'),{st:ST.E,cond:'Novo'})}${irP(kpiV('c2','pneu','Usados',String(R.usados),'em estoque','#/pnPneu'),{st:ST.E,cond:'Usado'})}
+  ${irP(kpiV('c5','pneu','Reformados',String(R.reformados),'em estoque','#/pnPneu'),{st:ST.E,cond:'Reformado'})}${irP(kpiV('c1','moeda','Valor em estoque',fMoeda(R.valorEst),'só o que está disponível','#/pnPneu'),{st:ST.E})}${irP(kpiV('c6','moeda','Custo médio',fMoeda(R.custoMedio),'por pneu da frota','#/pnPneu'),{st:R.desc?'_frota':''})}
  </div>
  <div class="pn-resumo"><span>Instalados <b>${R.instalados}</b></span><span>Em manutenção <b>${R.manut}</b></span><span>Em reforma <b>${R.reforma}</b></span><span>Descartados <b>${R.desc}</b></span><span>Valor instalado <b>${esc(fMoeda(R.valorInst))}</b></span></div>
  <div class="bloco"><h3>Estoque por modelo</h3>${T.length?`<div class="tabwrap"><table class="tbl pn-tbl"><thead><tr><th>Marca e modelo</th><th>Medida</th><th class="num">Estoque</th><th class="num">Novos</th><th class="num">Usados</th><th class="num">Reform.</th><th class="num">Instal.</th><th class="num">Manut.</th><th class="num">Descart.</th><th class="num">Valor em estoque</th><th class="num">Custo médio</th></tr></thead>
@@ -62395,8 +62594,8 @@ function custos(c){
  const mx=Math.max(1,...meses.map(m=>Math.max(comp[m],mn[m])));
  const top=V.map(p=>({p,c:custo(p)})).filter(x=>x.c.temValor).sort((a,b)=>b.c.total-a.c.total).slice(0,10);
  c.innerHTML=cab('Custos dos pneus','Quanto foi investido, quanto está parado em estoque, quanto se gasta com conserto e reforma e quanto custa cada caminhão.','','moeda')+`
- <div class="hero pn-hero">${kpiV('c1','moeda','Valor investido',fMoeda(R.valorInv),'compras e saldo inicial','javascript:void 0')}${kpiV('c4','caixa','Em estoque',fMoeda(R.valorEst),R.estoque+' pneu(s)','javascript:void 0')}${kpiV('c3','frota','Instalado',fMoeda(R.valorInst),R.instalados+' pneu(s)','javascript:void 0')}
-  ${kpiV('c5','ferramenta','Conserto e manutenção',fMoeda(man),'sem recapagem','javascript:void 0')}${kpiV('c2','pneu','Recapagem e reforma',fMoeda(rec),'','javascript:void 0')}${kpiV('c6','moeda','Custo total da frota',fMoeda(r2(R.valorInv+man+rec)),'compra + serviços','javascript:void 0')}</div>
+ <div class="hero pn-hero">${irP(kpiV('c1','moeda','Valor investido',fMoeda(R.valorInv),'compras e saldo inicial','#/pnPneu'),{})}${irP(kpiV('c4','caixa','Em estoque',fMoeda(R.valorEst),R.estoque+' pneu(s)','#/pnPneu'),{st:ST.E})}${irP(kpiV('c3','frota','Instalado',fMoeda(R.valorInst),R.instalados+' pneu(s)','#/pnPneu'),{st:ST.I})}
+  ${irS(kpiV('c5','ferramenta','Conserto e manutenção',fMoeda(man),'sem recapagem','#/pnServ'),'Conserto e manutenção')}${irS(kpiV('c2','pneu','Recapagem e reforma',fMoeda(rec),'','#/pnServ'),'Recapagem e reforma')}${irP(kpiV('c6','moeda','Custo total da frota',fMoeda(r2(R.valorInv+man+rec)),'compra + serviços','#/pnPneu'),{})}</div>
  <div class="bloco"><h3>Custo por veículo</h3>${VC.length?`<div class="tabwrap"><table class="tbl pn-tbl"><thead><tr><th>Veículo</th><th class="num">Instalados</th><th class="num">Investido nos atuais</th><th class="num">Serviços</th><th class="num">Custo acumulado</th><th class="num">Km com pneus</th><th class="num">Custo por km</th></tr></thead><tbody>${VC.map(x=>`<tr><td data-l="Veículo"><a href="#/pnVeic/${esc(x.id)}"><b>${esc(nomeLocal(x.L))}</b></a></td><td class="num" data-l="Instalados">${x.inst}</td><td class="num" data-l="Investido">${esc(fMoeda(x.aqInst))}</td><td class="num" data-l="Serviços">${esc(fMoeda(x.serv))}</td><td class="num" data-l="Custo acumulado"><b>${esc(fMoeda(x.aloc))}</b></td><td class="num" data-l="Km">${x.km==null?'—':esc(fNum(x.km,0))}</td><td class="num" data-l="Custo por km">${x.cpk==null?'—':esc(fCpk3(x.cpk))}</td></tr>`).join('')}</tbody>
   <tfoot><tr><td><b>Total</b></td><td class="num">${VC.reduce((a,x)=>a+x.inst,0)}</td><td class="num">${esc(fMoeda(r2(VC.reduce((a,x)=>a+x.aqInst,0))))}</td><td class="num">${esc(fMoeda(r2(VC.reduce((a,x)=>a+x.serv,0))))}</td><td class="num"><b>${esc(fMoeda(r2(VC.reduce((a,x)=>a+x.aloc,0))))}</b></td><td></td><td></td></tr></tfoot></table></div>`:'<div class="ex-vazio">Nenhum pneu foi instalado ainda.</div>'}
   <p class="fr-nota">Custo acumulado = valor de compra + serviços de cada pneu, repartido entre os veículos pelo km que ele rodou em cada um (a coluna Serviços é a parte do acumulado que veio de conserto e reforma). Custo por km = custo acumulado ÷ km do veículo com esses pneus (só aparece com ${fNum(MIN_KM,0)} km ou mais).</p></div>
@@ -65730,6 +65929,10 @@ html.jb-sem-avisos .de-faixa.auto{display:none}   /* avisos desligados (V81): es
 .de-acs{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .de-acs .btn{min-height:34px;padding:6px 11px;font-size:12.5px}
 .de-sub2{display:block;font-size:12px;color:var(--suave,#5B6168);font-weight:400;margin-top:2px}
+/* V331: na lista em cartões os pedaços da célula saem na mesma linha, separados (antes ficavam colados: "Cidade 1Cliente 1") */
+.de-sep{display:none;font-style:normal}
+html #conteudo #ctlLay.de-lay table.lc td.lc-d1 .de-ic-t{display:inline}html #conteudo #ctlLay.de-lay table.lc td.lc-d1 .de-ic-t svg{display:inline-block;vertical-align:-3px;margin-right:6px}
+html #conteudo #ctlLay.de-lay table.lc td.lc-d1 .de-sub2{display:inline;font-size:inherit;color:inherit;margin:0}html #conteudo #ctlLay.de-lay table.lc td.lc-d1 .de-sub2:not(:empty)::before{content:", "}
 .de-ficha{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
 @media(max-width:900px){.de-ficha{grid-template-columns:1fr}}
 .de-dados{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--linha,#DDE0E3);border:1px solid var(--linha,#DDE0E3);border-radius:10px;overflow:hidden;margin:0 18px 16px}
@@ -66063,7 +66266,8 @@ function fraseCarga(v){const k=cargaDe(v);if(!k)return'';if(k.sem)return'Viagem 
  if(k.vol==null)return base+(v.st==='concluida'?' · falta informar os paletes que voltaram':' · ainda não voltou');
  return base+' · voltaram '+fNum(k.vol,0)+' · '+(k.fica>0?'ficaram '+fNum(k.fica,0)+' com o cliente':k.fica===0?'todos voltaram':'trouxe '+fNum(-k.fica,0)+' a mais')};
 const semVolta=v=>{const k=cargaDe(v);return !!(k&&!k.sem&&k.vol==null&&v.st==='concluida')};
-const paletesNaRua=()=>{let n=0,q=0;VIAGS().forEach(v=>{if(v.st==='cancelada')return;const k=cargaDe(v);if(k&&!k.sem&&k.vol!=null&&k.fica>0){n+=k.fica;q++}});return{n,q}};
+const palFora=v=>{if(!v||v.st==='cancelada')return false;const k=cargaDe(v);return !!(k&&!k.sem&&k.vol!=null&&k.fica>0)};   /* V331: a mesma conta do cartão "Paletes com clientes" */
+const paletesNaRua=()=>{let n=0,q=0;VIAGS().forEach(v=>{if(palFora(v)){n+=cargaDe(v).fica;q++}});return{n,q}};
 
 /* ---------- 8. telas: pedaços comuns ---------- */
 const BTN=(cls,i,l,pri,extra)=>`<a href="javascript:void 0" class="btn${pri?' pri':''} ${cls}"${extra||''}>${ic(i)}${esc(l)}</a>`;
@@ -66081,7 +66285,7 @@ function shellD(el,ativa,corpo){
  if(!old||!spot)return;   /* sem acesso ao setor: o aviso do shellV já está na tela */
  spot.classList.add('ctl','ctl2');
  const at=SUBS.find(x=>x[1]===ativa);
- const lay=document.createElement('div');lay.className='ctl-lay';lay.id='ctlLay';
+ const lay=document.createElement('div');lay.className='ctl-lay de-lay';lay.id='ctlLay';   /* V331: de-lay = a lista em cartões do sistema (table.lc) não vira tabela larga aqui */
  lay.innerHTML=`<nav class="ctl-menu" id="ctlMenu" aria-label="Telas das Despesas de entrega"><div class="ctl-mtit">Despesas de entrega</div>${menuD(ativa)}</nav>
   <div class="ctl-main"><div class="ctl-top de-top" id="ctlTop"><button type="button" class="btn ctl-mbtn" id="ctlMenuBt" aria-expanded="false" aria-controls="ctlMenu">${ic('menu')}<span>Menu · ${esc(at?at[2]:'Despesas de entrega')}</span></button></div><main class="sv-corpo" id="svCorpo"></main></div>`;
  old.replaceWith(lay);
@@ -66333,28 +66537,35 @@ async function desfazerAcerto(id,opc){const v=VIAG(id);if(!v||!v.acerto||!v.acer
  await salvarItem(v,{acerto:{...v.acerto,em:null,desfeitoEm:agora(),desfeitoPor:eu()}},'desfez o acerto da viagem');toast('Acerto desfeito.','ok');if(opc&&opc.depois)opc.depois()}
 
 /* ---------- 12. filtros e listas ---------- */
-const UI={de:'',ate:'',mot:'',veic:'',viag:'',tipo:'',st:'',dest:'',q:'',vst:'',vmot:''};
+const UI={de:'',ate:'',mot:'',veic:'',viag:'',tipo:'',st:'',dest:'',q:'',vst:'',vmot:'',vde:'',vate:'',vq:''};
 const mesIni=()=>hoje().slice(0,8)+'01';
 function filtrar(L){const q=N(UI.q).split(/\s+/).filter(Boolean);const de=UI.de||'',ate=UI.ate||'';
  return L.filter(d=>(!de||String(d.data)>=de)&&(!ate||String(d.data)<=ate)&&(!UI.mot||d.motoristaId===UI.mot)&&(!UI.veic||d.veiculoId===UI.veic)&&(!UI.viag||(UI.viag==='_sem'?!d.viagemId:d.viagemId===UI.viag))
   &&(!UI.tipo||(UI.tipo==='_comb'?TIPO(d.tipoDesp).comb:UI.tipo==='_outras'?!TIPO(d.tipoDesp).comb:d.tipoDesp===UI.tipo))&&(!UI.dest||destinoDe(d)===UI.dest)
   &&(!UI.st||(UI.st==='_semfoto'?!temFoto(d)&&vivoD(d):UI.st==='_pedido'?pedidoAberto(d):UI.st==='_fin'?['fin','parcial','pago'].includes(situ(d).k):UI.st==='_pend'?['falha','semcat','enviar'].includes(situ(d).k):situ(d).k===UI.st||d.st===UI.st))
   &&(!q.length||q.every(x=>N([d.numero,TIPO(d.tipoDesp).l,d.local,d.descricao,nomeMot(d.motoristaId),placaDe(d.veiculoId),d.viagemId&&VIAG(d.viagemId)?rotViag(VIAG(d.viagemId)):''].join(' ')).includes(x))))}
-const filtrosHTML=()=>`<div class="de-filtros" data-def>
+/* V331 (24/12/2026, pedido do Jefferson): a barra entra no padrão global de filtros (Período com atalhos, "Mais filtros", "Limpar" e recolhida no
+   celular) e o relatório passa a dizer os filtros usados */
+const SIT_F=[['aguardando','Aguardando conferência'],['correcao','Correção pedida'],['_pedido','Motorista pediu correção'],['aprovado','Aprovados'],['_fin','No Financeiro'],['pago','Pagos'],['_pend','Aprovados que não foram ao Financeiro'],['adiant','No adiantamento'],['rejeitado','Rejeitados'],['cancelado','Cancelados'],['_semfoto','Sem comprovante']];
+const outrosF=()=>[UI.viag?'Viagem: '+(UI.viag==='_sem'?'sem viagem (avulsas)':VIAG(UI.viag)?rotViag(VIAG(UI.viag)):'—'):'',UI.tipo?'Tipo: '+(UI.tipo==='_comb'?'só combustível e Arla':UI.tipo==='_outras'?'só as outras':TIPO(UI.tipo).l):'',UI.st?'Situação: '+((SIT_F.find(x=>x[0]===UI.st)||[])[1]||UI.st):'',UI.dest?'Destino: '+(DESTINOS[UI.dest]||UI.dest):'',String(UI.q||'').trim()?'Pesquisa: '+String(UI.q).trim():''].filter(Boolean);
+const filtrosTxt=()=>['Período: '+JB_IR.rotPer({de:UI.de,ate:UI.ate}),UI.mot?'Motorista: '+nomeMot(UI.mot):'',UI.veic?'Caminhão: '+nomeVeic(UI.veic):'',...outrosF()].filter(Boolean).join(' · ');
+const filtrosHTML=()=>`<div class="de-filtros fi-filtros" data-def>
  <label>De<input type="date" data-f="de" value="${esc(UI.de)}"></label><label>Até<input type="date" data-f="ate" value="${esc(UI.ate)}"></label>
  <label>Motorista<select data-f="mot"><option value="">Todos</option>${optHx(optsMot(true),UI.mot)}</select></label>
  <label>Caminhão / placa<select data-f="veic"><option value="">Todos</option>${optHx(optsVeic(),UI.veic)}</select></label>
  <label>Viagem<select data-f="viag"><option value="">Todas</option><option value="_sem"${UI.viag==='_sem'?' selected':''}>Sem viagem (avulsas)</option>${optHx(VIAGS().slice().sort((a,b)=>(+b.numero||0)-(+a.numero||0)).map(v=>[v.id,rotViag(v)]),UI.viag)}</select></label>
  <label>Tipo<select data-f="tipo"><option value="">Todos</option><option value="_comb"${UI.tipo==='_comb'?' selected':''}>Só combustível e Arla</option><option value="_outras"${UI.tipo==='_outras'?' selected':''}>Só as outras</option>${optHx(TIPOS.map(t=>[t.k,t.l]),UI.tipo)}</select></label>
- <label>Situação<select data-f="st"><option value="">Todas</option>${optHx([['aguardando','Aguardando conferência'],['correcao','Correção pedida'],['_pedido','Motorista pediu correção'],['aprovado','Aprovados'],['_fin','No Financeiro'],['pago','Pagos'],['_pend','Aprovados que não foram ao Financeiro'],['adiant','No adiantamento'],['rejeitado','Rejeitados'],['cancelado','Cancelados'],['_semfoto','Sem comprovante']],UI.st)}</select></label>
+ <label>Situação<select data-f="st"><option value="">Todas</option>${optHx(SIT_F,UI.st)}</select></label>
  <label>Destino financeiro<select data-f="dest"><option value="">Todos</option>${optHx(Object.entries(DESTINOS),UI.dest)}</select></label>
  <label style="flex:1">Pesquisar<input type="search" data-f="q" value="${esc(UI.q)}" placeholder="nº, local, motorista, placa…"></label></div>`;
-function ligarFiltros(c,refazer){c.querySelectorAll('[data-def] [data-f]').forEach(el=>{const k=el.dataset.f;const f=()=>{UI[k]=el.value;refazer()};if(el.type==='search')el.oninput=()=>{UI[k]=el.value;clearTimeout(ligarFiltros.t);ligarFiltros.t=setTimeout(refazer,250)};else el.onchange=f})}
+/* V331: a tela é redesenhada a cada filtro; o campo de pesquisa continua com o cursor (antes ele se perdia no meio da palavra) */
+const comFoco=(c,sel,refazer)=>()=>{const a=document.activeElement,tinha=!!(a&&a.matches&&a.matches(sel));refazer();if(tinha){const i=c.querySelector(sel);if(i){i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(e){}}}};
+function ligarFiltros(c,refazer){const re=comFoco(c,'[data-def] input[data-f="q"]',refazer);c.querySelectorAll('[data-def] [data-f]').forEach(el=>{const k=el.dataset.f;const f=()=>{UI[k]=el.value;refazer()};if(el.type==='search')el.oninput=()=>{UI[k]=el.value;clearTimeout(ligarFiltros.t);ligarFiltros.t=setTimeout(re,250)};else el.onchange=f})}
 const linhaTab=(d,acoes)=>{const v=d.viagemId?VIAG(d.viagemId):null,t=TIPO(d.tipoDesp);
  return `<tr class="clic" data-de="${esc(d.id)}"><td data-l="Nº">${esc(d.numero||'—')}<span class="de-sub2">${esc(fData(d.data))}${d.hora?' '+esc(d.hora):''}</span></td>
  <td data-l="Motorista"><b>${esc(nomeMot(d.motoristaId))}</b><span class="de-sub2">${esc(placaDe(d.veiculoId)||'—')}</span></td>
  <td data-l="Tipo"><span class="de-ic-t">${ic(t.i)}${esc(t.l)}</span><span class="de-sub2">${esc(d.local||'')}</span></td>
- <td data-l="Viagem">${v?esc('nº '+(v.numero||'—'))+'<span class="de-sub2">'+esc(v.destino||'')+'</span>':'<span class="de-sub2">sem viagem</span>'}</td>
+ <td data-l="Viagem">${v?esc('nº '+(v.numero||'—'))+(v.destino?'<i class="de-sep"> · </i><span class="de-sub2">'+esc(v.destino)+'</span>':''):'<span class="de-sub2">sem viagem</span>'}</td>
  <td data-l="Valor" class="num"><b>${esc(fMoeda(d.valor))}</b></td>
  <td data-l="Comprovante">${temFoto(d)?tag('com foto','ok'):tag('sem foto','at')}</td>
  <td data-l="Situação">${tagS(d)}${pedidoAberto(d)?' '+tag('pediu correção','br'):''}</td>${acoes?`<td data-l="">${acoes(d)}</td>`:''}</tr>`};
@@ -66407,8 +66618,8 @@ function telaPainel(c){
   ${JB_HOJE.tile('eviag',kpiV('c1','deEstrada','Viagens hoje',String(viagHoje.length),abertas.filter(v=>v.st==='andamento').length+' em andamento','#/deViag'),abrViag)}
   ${JB_HOJE.tile('edesp',kpiV('c4','moeda','Despesas hoje',fMoeda(tot(dia)),pl(dia.length,'lançamento'),'#/deLanc'),abrDesp('Despesas de hoje',dia))}
   ${JB_HOJE.tile('ecomb',kpiV('c3','bomba','Combustível hoje',fMoeda(comb(dia)),'outras: '+fMoeda(r2(tot(dia)-comb(dia))),'#/deLanc'),abrDesp('Combustível de hoje',dia.filter(d=>TIPO(d.tipoDesp).comb)))}
-  ${kpiV('c2','moeda','Em '+fMes(m),fMoeda(tot(mes)),'combustível '+fMoeda(comb(mes)),'#/deLanc')}
-  ${kpiV('c5','deEstrada','Paletes com clientes',fNum(pr.n,0),pr.q?pl(pr.q,'viagem','viagens')+' com paletes que ficaram':'nenhum fora','#/deViag')}
+  ${kpiV('c2','moeda','Em '+fMes(m),fMoeda(tot(mes)),'combustível '+fMoeda(comb(mes)),'#/deLanc').replace('<a ','<a data-dep="" ')}
+  ${kpiV('c5','deEstrada','Paletes com clientes',fNum(pr.n,0),pr.q?pl(pr.q,'viagem','viagens')+' com paletes que ficaram':'nenhum fora','#/deViag').replace('<a ','<a data-dev="_pal" ')}
   ${kpiV('c6','aviso','Para conferir',String(meus.length+pedidos.length+pend.length),meus.length+' a conferir · '+semFoto.length+' sem foto','javascript:void 0')}
  </div>
  <div class="bloco"><h3>${ehAdmin()?'Aguardando conferência':'Para você conferir'}<span class="n">${meus.length}</span><a href="javascript:void 0" data-vst="aguardando">Ver todos</a></h3>
@@ -66416,11 +66627,14 @@ function telaPainel(c){
   ${outros.length?`<p class="ajuda" style="margin:0 18px 14px">${pl(outros.length,'despesa')} esperando ${esc(qOutros)} (${esc(fMoeda(soma(outros,d=>d.valor)))}). Você acompanha em Lançamentos.</p>`:''}</div>
  <div class="ex2" style="margin:14px 0 0">
   <div class="bloco"><h3>Viagens abertas<span class="n">${abertas.length}</span><a href="#/deViag">Todas as viagens</a></h3>${lstV(abertas.slice(0,8).map(v=>{const x=contasViagem(v),k=cargaDe(v);return{href:'#/deViag/'+v.id,ic:'deEstrada',t:rotViag(v),s:nomeMot(v.motoristaId)+' · '+(ST_V[v.st]||[v.st])[0]+(k&&!k.sem?' · '+fNum(k.tij,0)+' tijolos, '+fPal(k.lev):'')+' · '+pl(x.cust.length,'despesa'),v:fMoeda(x.total)}}),'Nenhuma viagem aberta.')}</div>
-  <div class="bloco"><h3>Por tipo em ${esc(fMes(m))}</h3>${lstV(TIPOS.filter(t=>porTipo[t.k]).map(t=>({href:'#/deLanc',ic:t.i,t:t.l,s:t.comb?DESTINOS.entregas:DESTINOS.gerais,v:fMoeda(porTipo[t.k])})),'Nenhuma despesa neste mês.')}</div>
+  <div class="bloco"><h3>Por tipo em ${esc(fMes(m))}</h3>${(()=>{const ts=TIPOS.filter(t=>porTipo[t.k]);let i=0;return lstV(ts.map(t=>({href:'#/deLanc',ic:t.i,t:t.l,s:t.comb?DESTINOS.entregas:DESTINOS.gerais,v:fMoeda(porTipo[t.k])})),'Nenhuma despesa neste mês.').replace(/<li><a /g,()=>'<li><a data-dep="'+esc((ts[i++]||{}).k||'')+'" ')})()}</div>
  </div>`;
  const painel=()=>telaPainel(c);
  ligarAcoes(c,painel);
  c.querySelectorAll('[data-vst]').forEach(a=>a.onclick=()=>{Object.assign(UI,{de:'',ate:'',mot:'',veic:'',viag:'',tipo:'',dest:'',q:'',st:a.dataset.vst});JBNAV.ir('#/deLanc')});
+ /* V331: o cartão do mês e as linhas "Por tipo" abrem os lançamentos do mês (e do tipo), como o número mostrado */
+ c.querySelectorAll('[data-dev]').forEach(a=>a.onclick=e=>{e.preventDefault();Object.assign(UI,{vst:a.dataset.dev,vmot:'',vde:'',vate:'',vq:''});JBNAV.ir('#/deViag')});
+ c.querySelectorAll('[data-dep]').forEach(a=>a.onclick=e=>{e.preventDefault();Object.assign(UI,{de:m+'-01',ate:m+'-'+String(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()).padStart(2,'0'),mot:'',veic:'',viag:'',tipo:a.dataset.dep||'',dest:'',q:'',st:''});JBNAV.ir('#/deLanc')});
  const on=(s,f)=>{const b=c.querySelector(s);if(b)b.onclick=f};
  on('.de-nlanc',()=>lancarEscritorio({depois:painel}));on('.de-nviag',()=>editarViagem(null,{depois:painel}));on('.de-rel',e=>menuRel(e.currentTarget));
  const k=[...c.querySelectorAll('.de-hero .kpi')];const kp=k[k.length-1];if(kp)kp.onclick=e=>{e.preventDefault();Object.assign(UI,{st:'aguardando',de:'',ate:''});JBNAV.ir('#/deLanc')};
@@ -66428,7 +66642,7 @@ function telaPainel(c){
 function telaLancs(c){
  if(!APP.carregado){carregandoV(c);return}
  const id=lerRota().id;if(id)return telaDetalhe(c,id);
- if(UI.de===''&&UI.ate===''&&!UI.st&&!UI._ini){UI._ini=1;UI.de=mesIni()}
+ if(!UI._ini){UI._ini=1;if(UI.de===''&&UI.ate===''&&!UI.st)UI.de=mesIni()}   /* V331: só na primeira vez; depois, "Limpar" mostra tudo mesmo */
  const L=filtrar(LANCS()).sort(ordD);
  const ac=[podeE()?BTN('de-nlanc','mais','Lançar despesa',1):'',BTN('de-exp','planilha','Exportar')].join('');
  c.innerHTML=subAbas('deLanc')+cabecalho('Lançamentos','Todas as despesas de entrega, com filtros por período, motorista, caminhão, viagem, tipo, situação e destino financeiro.',ac)+filtrosHTML()+totaisHTML(L)+tabela(L,acoesRapidas);
@@ -66481,17 +66695,26 @@ function telaDetalhe(c,id){
 function telaViagens(c){
  if(!APP.carregado){carregandoV(c);return}
  const id=lerRota().id;if(id)return telaViagem(c,id);
- const V=VIAGS().filter(v=>(!UI.vst||v.st===UI.vst)&&(!UI.vmot||v.motoristaId===UI.vmot)).sort((a,b)=>{const o={andamento:0,planejada:1,concluida:2,cancelada:3};return (o[a.st]??4)-(o[b.st]??4)||String(b.data).localeCompare(String(a.data))||(+b.numero||0)-(+a.numero||0)});
- const ac=[podeE()?BTN('de-nviag','mais','Nova viagem',1):''].join('');
+ const V=VIAGS().filter(v=>(!UI.vst||(UI.vst==='_pal'?palFora(v):v.st===UI.vst))&&(!UI.vmot||v.motoristaId===UI.vmot)&&JB_IR.passa({de:UI.vde,ate:UI.vate,q:UI.vq},v.data,()=>[v.numero,rotViag(v),nomeMot(v.motoristaId),placaDe(v.veiculoId),nomeVeic(v.veiculoId),v.destino,v.cliente,fraseCarga(v),fData(v.data)].join(' '))).sort((a,b)=>{const o={andamento:0,planejada:1,concluida:2,cancelada:3};return (o[a.st]??4)-(o[b.st]??4)||String(b.data).localeCompare(String(a.data))||(+b.numero||0)-(+a.numero||0)});
+ const ac=[podeE()?BTN('de-nviag','mais','Nova viagem',1):'',BTN('de-vexp','planilha','Exportar')].join('');
+ const vivas=V.filter(v=>v.st!=='cancelada'),gasto=r2(soma(vivas,v=>contasViagem(v).total)),pal=vivas.filter(palFora);
  c.innerHTML=subAbas('deViag')+cabecalho('Viagens','Cada viagem com o motorista, o caminhão, o destino, os gastos lançados, o adiantamento e o acerto.',ac)+
- `<div class="de-filtros"><label>Situação<select data-vf="vst"><option value="">Todas</option>${optHx(Object.entries(ST_V).map(([k,x])=>[k,x[0]]),UI.vst)}</select></label><label>Motorista<select data-vf="vmot"><option value="">Todos</option>${optHx(optsMot(true),UI.vmot)}</select></label></div>
+ `<div class="de-filtros fi-filtros"><label>De<input type="date" data-vf="vde" value="${esc(UI.vde)}"></label><label>Até<input type="date" data-vf="vate" value="${esc(UI.vate)}"></label>
+ <label>Situação<select data-vf="vst"><option value="">Todas</option>${optHx([...Object.entries(ST_V).map(([k,x])=>[k,x[0]]),['_pal','Com paletes no cliente']],UI.vst)}</select></label><label>Motorista<select data-vf="vmot"><option value="">Todos</option>${optHx(optsMot(true),UI.vmot)}</select></label>
+ <label style="flex:1">Pesquisar<input type="search" data-vf="vq" value="${esc(UI.vq)}" placeholder="nº, motorista, placa, destino, cliente…"></label></div>
+ <div class="de-tot"><div><span>Gasto das viagens</span><b>${esc(fMoeda(gasto))}</b><small>${pl(vivas.length,'viagem','viagens')}${V.length>vivas.length?' · '+(V.length-vivas.length)+' cancelada(s) fora da soma':''}</small></div><div><span>Paletes com clientes</span><b>${esc(fNum(soma(pal,v=>cargaDe(v).fica),0))}</b><small>${pl(pal.length,'viagem','viagens')}</small></div></div>
  <div class="painel"><div class="tabwrap"><table class="tbl cartao"><thead><tr><th>Nº</th><th>Saída</th><th>Motorista</th><th>Caminhão</th><th>Destino</th><th class="num">Gasto</th><th>Adiantamento</th><th>Situação</th></tr></thead><tbody>
  ${V.length?V.map(v=>{const x=contasViagem(v);return `<tr class="clic" data-vg="${esc(v.id)}"><td data-l="Nº"><b>${esc(v.numero||'—')}</b></td><td data-l="Saída">${esc(fData(v.data))}${v.hora?' '+esc(v.hora):''}</td><td data-l="Motorista">${esc(nomeMot(v.motoristaId))}</td><td data-l="Caminhão">${esc(placaDe(v.veiculoId)||'—')}</td>
-  <td data-l="Destino">${esc(v.destino||'—')}${v.cliente?'<span class="de-sub2">'+esc(v.cliente)+'</span>':''}${cargaDe(v)?'<span class="de-sub2">'+esc(fraseCarga(v))+'</span>':''}</td><td data-l="Gasto" class="num"><b>${esc(fMoeda(x.total))}</b><span class="de-sub2">${pl(x.cust.length,'despesa')}</span></td>
-  <td data-l="Adiantamento">${x.recebido>0?esc(fMoeda(x.recebido))+(v.acerto&&v.acerto.em?'<span class="de-sub2">acerto feito</span>':'<span class="de-sub2">saldo '+esc(fMoeda(x.saldo))+'</span>'):'—'}</td><td data-l="Situação">${tagV(v)}</td></tr>`}).join(''):'<tr><td colspan="8" class="vazio">Nenhuma viagem ainda. Os motoristas começam a viagem pelo celular, ou crie aqui em "Nova viagem".</td></tr>'}
+  <td data-l="Destino">${esc(v.destino||'—')}${v.cliente?'<i class="de-sep"> · </i><span class="de-sub2">'+esc(v.cliente)+'</span>':''}${cargaDe(v)?'<i class="de-sep"> · </i><span class="de-sub2">'+esc(fraseCarga(v))+'</span>':''}</td><td data-l="Gasto" class="num"><b>${esc(fMoeda(x.total))}</b><span class="de-sub2">${pl(x.cust.length,'despesa')}</span></td>
+  <td data-l="Adiantamento">${x.recebido>0?esc(fMoeda(x.recebido))+'<i class="de-sep"> · </i>'+(v.acerto&&v.acerto.em?'<span class="de-sub2">acerto feito</span>':'<span class="de-sub2">saldo '+esc(fMoeda(x.saldo))+'</span>'):'—'}</td><td data-l="Situação">${tagV(v)}</td></tr>`}).join(''):`<tr><td colspan="8" class="vazio">${VIAGS().length?'Nenhuma viagem com estes filtros.':'Nenhuma viagem ainda. Os motoristas começam a viagem pelo celular, ou crie aqui em "Nova viagem".'}</td></tr>`}
  </tbody></table></div></div>`;
  const re=()=>telaViagens(c);
- c.querySelectorAll('[data-vf]').forEach(el=>el.onchange=()=>{UI[el.dataset.vf]=el.value;re()});
+ {const rf=comFoco(c,'input[data-vf="vq"]',re);c.querySelectorAll('[data-vf]').forEach(el=>{const k=el.dataset.vf;if(el.type==='search')el.oninput=()=>{UI[k]=el.value;clearTimeout(telaViagens.t);telaViagens.t=setTimeout(rf,250)};else el.onchange=()=>{UI[k]=el.value;re()}})}
+ {const bx=c.querySelector('.de-vexp');if(bx)bx.onclick=()=>{const cols=[{k:'n',l:'Nº'},{k:'data',l:'Saída',t:'data'},{k:'hora',l:'Hora'},{k:'mot',l:'Motorista'},{k:'placa',l:'Caminhão'},{k:'dest',l:'Destino'},{k:'cli',l:'Cliente'},{k:'tij',l:'Tijolos',t:'num'},{k:'pal',l:'Paletes que levou',t:'num'},{k:'fica',l:'Paletes com o cliente',t:'num'},{k:'gasto',l:'Gasto',t:'moeda'},{k:'adt',l:'Adiantamento',t:'moeda'},{k:'sit',l:'Situação'}];
+  const rows=V.map(v=>{const x=contasViagem(v),k=cargaDe(v);return{n:v.numero||'',data:v.data,hora:v.hora||'',mot:nomeMot(v.motoristaId),placa:placaDe(v.veiculoId)||'',dest:v.destino||'',cli:v.cliente||'',tij:k&&!k.sem?k.tij:'',pal:k&&!k.sem?k.lev:'',fica:palFora(v)?k.fica:'',gasto:v.st==='cancelada'?'':x.total,adt:x.recebido||'',sit:(ST_V[v.st]||[v.st])[0]}});
+  const filtros=JB_IR.rotF({de:UI.vde,ate:UI.vate,q:UI.vq},UI.vst?'Situação: '+(UI.vst==='_pal'?'com paletes no cliente':(ST_V[UI.vst]||[UI.vst])[0]):'',UI.vmot?'Motorista: '+nomeMot(UI.vmot):'');
+  const fx=f=>exportar(f,'Viagens_'+hoje(),cols,rows,'Viagens · Despesas de entrega',{filtros});
+  abrirMenuMais(bx,[{l:'Visualizar',sub:pl(rows.length,'viagem','viagens')+', com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',fn:()=>fx('pdf')},{l:'Exportar Excel',fn:()=>fx('xlsx')}])}}
  c.querySelectorAll('tr[data-vg]').forEach(tr=>tr.onclick=()=>JBNAV.ir('#/deViag/'+tr.dataset.vg));
  const b=c.querySelector('.de-nviag');if(b)b.onclick=()=>editarViagem(null,{depois:n=>{if(n&&n.id)JBNAV.ir('#/deViag/'+n.id);else re()}});
 }
@@ -66548,7 +66771,7 @@ function menuExportar(btn,L){const cols=[{k:'n',l:'Nº',t:'num'},{k:'data',l:'Da
   {k:'local',l:'Local'},{k:'litros',l:'Litros',t:'num'},{k:'valor',l:'Valor',t:'moeda'},{k:'forma',l:'Forma'},{k:'orig',l:'De onde saiu'},{k:'foto',l:'Comprovante'},{k:'sit',l:'Situação'}];
  const rows=L.map(d=>({n:d.numero||'',data:d.data,hora:d.hora||'',mot:nomeMot(d.motoristaId),placa:placaDe(d.veiculoId),viag:d.viagemId&&VIAG(d.viagemId)?rotViag(VIAG(d.viagemId)):'Sem viagem',tipo:TIPO(d.tipoDesp).l,dest:DESTINOS[destinoDe(d)],cat:catDe(d),
   local:d.local||'',litros:d.litros!=null?d.litros:'',valor:d.valor,forma:rotForma(d.forma),orig:rotOrigem(d.origem),foto:temFoto(d)?'Sim':'Não',sit:situ(d).t}));
- const fx=f=>exportar(f,'Despesas_de_entrega_'+hoje(),cols,rows,'Despesas de entrega · Setor de Combustível');
+ const fx=f=>exportar(f,'Despesas_de_entrega_'+hoje(),cols,rows,'Despesas de entrega · Setor de Combustível',{filtros:filtrosTxt()});
  abrirMenuMais(btn,[{l:'Exportar Excel',sub:pl(L.length,'lançamento'),fn:()=>fx('xlsx')},{l:'Exportar PDF',fn:()=>fx('pdf')},{l:'Visualizar',fn:()=>fx('ver')},{l:'Relatório do período (documento)',fn:()=>menuDoc(btn,()=>relPeriodo(L),'Relatório de despesas de entrega')}])}
 function menuRel(btn){const L=filtrar(LANCS());menuExportar(btn,L)}
 function docLanc(id){const d=DESP(id);if(!d)return null;const v=d.viagemId?VIAG(d.viagemId):null,t=TIPO(d.tipoDesp);
@@ -66575,7 +66798,7 @@ function relViagem(id){const v=VIAG(id);if(!v)return null;const x=contasViagem(v
  D._excel={nome:'Viagem_'+(v.numero||v.id),cols:['Nº','Data','Tipo','Local','Pago com','Situação','Valor'],rows:L.map(d=>[d.numero||'',fData(d.data),TIPO(d.tipoDesp).l,d.local||'',rotOrigem(d.origem),situ(d).t,r2(d.valor)])};return D}
 function relPeriodo(L0){const L=(L0||filtrar(LANCS())).slice().sort((a,b)=>-ordD(a,b)),C=L.filter(contaD);
  const de=UI.de||(L.length?L[0].data:hoje()),ate=UI.ate||(L.length?L[L.length-1].data:hoje());
- const D=baseRel('RELATÓRIO DE DESPESAS DE ENTREGA',fData(de)+' a '+fData(ate),[['Período',fData(de)+' a '+fData(ate)],['Motorista',UI.mot?nomeMot(UI.mot):'Todos'],['Caminhão',UI.veic?nomeVeic(UI.veic):'Todos'],['Lançamentos',String(L.length)]]);
+ const D=baseRel('RELATÓRIO DE DESPESAS DE ENTREGA',fData(de)+' a '+fData(ate),[['Período',fData(de)+' a '+fData(ate)],['Motorista',UI.mot?nomeMot(UI.mot):'Todos'],['Caminhão',UI.veic?nomeVeic(UI.veic):'Todos'],...(outrosF().length?[['Outros filtros',outrosF().join(' · ')]]:[]),['Lançamentos',String(L.length)]]);
  D.setor='Setor de Combustível';D.arquivo='Despesas_de_entrega_'+de+'_'+ate;D.rodape='Relatório de despesas de entrega · '+fData(de)+' a '+fData(ate);
  const sec=(n,ti,o)=>D.blocos.push({tipo:'secao',n,titulo:ti,...o});const tot=x=>fMoeda(soma(x,d=>d.valor));
  const cb=C.filter(d=>TIPO(d.tipoDesp).comb);
@@ -66600,7 +66823,7 @@ function telaRel(c){
  const on=(s,f)=>{const b=c.querySelector(s);if(b)b.onclick=f};
  on('.de-r1',e=>menuDoc(e.currentTarget,()=>relPeriodo(filtrar(LANCS())),'Relatório de despesas de entrega'));on('.de-r2',e=>menuExportar(e.currentTarget,filtrar(LANCS())));
  on('.de-r3',()=>{const cols=[{k:'n',l:'Nº'},{k:'data',l:'Data',t:'data'},{k:'mot',l:'Motorista'},{k:'tipo',l:'Tipo'},{k:'viag',l:'Viagem'},{k:'valor',l:'Valor',t:'moeda'},{k:'sit',l:'Situação'}];
-  exportar('pdf','Despesas_de_entrega_'+hoje(),cols,filtrar(LANCS()).sort(ordD).map(d=>({n:d.numero||'',data:d.data,mot:nomeMot(d.motoristaId),tipo:TIPO(d.tipoDesp).l,viag:d.viagemId&&VIAG(d.viagemId)?'nº '+(VIAG(d.viagemId).numero||''):'avulsa',valor:d.valor,sit:situ(d).t})),'Despesas de entrega')});
+  exportar('pdf','Despesas_de_entrega_'+hoje(),cols,filtrar(LANCS()).sort(ordD).map(d=>({n:d.numero||'',data:d.data,mot:nomeMot(d.motoristaId),tipo:TIPO(d.tipoDesp).l,viag:d.viagemId&&VIAG(d.viagemId)?'nº '+(VIAG(d.viagemId).numero||''):'avulsa',valor:d.valor,sit:situ(d).t})),'Despesas de entrega',{filtros:filtrosTxt()})});
 }
 
 /* ---------- 15. configurações (o administrador faz tudo aqui) ---------- */
@@ -67157,15 +67380,15 @@ html #conteudo #ctlLay .ctl-obs{border-radius:6px!important;border-left-color:va
 /* ---------- tabelas ---------- */
 html #conteudo #ctlLay .painel{background:var(--branco)!important;border:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:var(--s1)!important}
 html #conteudo #ctlLay .painel.tabwrap{overflow:visible!important}
-html #conteudo #ctlLay .tbl{width:100%!important;border-collapse:separate!important;border-spacing:0!important;font-size:13.5px!important;font-family:inherit!important}
-html #conteudo #ctlLay .tbl thead th{position:sticky!important;top:var(--ctl-toph,57px)!important;z-index:2!important;background:var(--papel)!important;color:var(--suave)!important;border-bottom:1px solid var(--linha)!important;font-family:inherit!important;font-size:11.5px!important;font-weight:600!important;text-transform:uppercase!important;letter-spacing:.04em!important;padding:10px 14px!important;text-align:left!important;white-space:nowrap!important}
-html #conteudo #ctlLay .tbl thead th:first-child{border-top-left-radius:5px!important}html #conteudo #ctlLay .tbl thead th:last-child{border-top-right-radius:5px!important}
-html #conteudo #ctlLay .tbl thead th.num{text-align:right!important}
-html #conteudo #ctlLay .tbl tbody td{padding:11px 14px!important;border-bottom:1px solid var(--linha2)!important;vertical-align:middle!important;font-size:13.5px!important;color:var(--tinta)!important;background:transparent!important}
-html #conteudo #ctlLay .tbl tbody tr:last-child td{border-bottom:none!important}
-html #conteudo #ctlLay .tbl tbody tr:hover{background:transparent!important}
-html #conteudo #ctlLay .tbl td.num{text-align:right!important;white-space:nowrap!important;font-variant-numeric:tabular-nums!important}
-html #conteudo #ctlLay .tbl td .sub{color:var(--suave)!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)){width:100%!important;border-collapse:separate!important;border-spacing:0!important;font-size:13.5px!important;font-family:inherit!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) thead th{position:sticky!important;top:var(--ctl-toph,57px)!important;z-index:2!important;background:var(--papel)!important;color:var(--suave)!important;border-bottom:1px solid var(--linha)!important;font-family:inherit!important;font-size:11.5px!important;font-weight:600!important;text-transform:uppercase!important;letter-spacing:.04em!important;padding:10px 14px!important;text-align:left!important;white-space:nowrap!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) thead th:first-child{border-top-left-radius:5px!important}html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) thead th:last-child{border-top-right-radius:5px!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) thead th.num{text-align:right!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody td{padding:11px 14px!important;border-bottom:1px solid var(--linha2)!important;vertical-align:middle!important;font-size:13.5px!important;color:var(--tinta)!important;background:transparent!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr:last-child td{border-bottom:none!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr:hover{background:transparent!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) td.num{text-align:right!important;white-space:nowrap!important;font-variant-numeric:tabular-nums!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) td .sub{color:var(--suave)!important}
 html #conteudo #ctlLay .ctl-tb tr.ctl-sub td{background:var(--papel)!important;font-weight:600!important;border-top:1px solid var(--linha)!important}
 html #conteudo #ctlLay .ctl-tb tr.ctl-tot td{border-top:1px solid var(--linha)!important;font-weight:600!important}
 html #conteudo #ctlLay .ctl-tb tr.ctl-tt td{background:var(--branco)!important;font-weight:700!important;color:var(--brasa)!important;border-top:2px solid var(--brasa)!important;border-bottom:none!important}
@@ -67220,7 +67443,7 @@ html #conteudo #ctlLay .ctl-hist{color:var(--tinta)!important}
 html #conteudo #ctlLay .ctl-svg{color:var(--tinta)!important}
 /* ---------- telas menores ---------- */
 @media (max-width:1280px){html #conteudo #ctlLay .ctl-cards.c6{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
-@media (max-width:1000px){html #conteudo #ctlLay .painel.tabwrap{overflow-x:auto!important;position:relative!important}html #conteudo #ctlLay .tbl thead th{position:static!important}html #conteudo #ctlLay .tbl{min-width:560px!important}html #conteudo #ctlLay .ctl-rec-c>.painel{margin:0!important;border:1px solid var(--linha)!important;border-radius:6px!important}}
+@media (max-width:1000px){html #conteudo #ctlLay .painel.tabwrap{overflow-x:auto!important;position:relative!important}html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) thead th{position:static!important}html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)){min-width:560px!important}html #conteudo #ctlLay .ctl-rec-c>.painel{margin:0!important;border:1px solid var(--linha)!important;border-radius:6px!important}}
 @media (max-width:900px){
  html #conteudo #ctlLay{display:block!important;background-image:none!important}
  html #conteudo #ctlLay .ctl-menu{display:none!important;position:static!important;height:auto!important;padding:10px!important}
@@ -67247,12 +67470,12 @@ html #conteudo #ctlLay .ctl-svg{color:var(--tinta)!important}
 }
 /* no celular as tabelas do setor continuam tabelas e rolam para o lado (o padrão geral do sistema vira cartões) */
 @media (max-width:700px){
- html #conteudo #ctlLay .tbl thead{display:table-header-group!important}
- html #conteudo #ctlLay .tbl tbody tr,html #conteudo #ctlLay .tbl tfoot tr{display:table-row!important;background:transparent!important;border:0!important;border-radius:0!important;margin:0!important;box-shadow:none!important;padding:0!important}
- html #conteudo #ctlLay .tbl tbody td,html #conteudo #ctlLay .tbl tfoot td{display:table-cell!important;text-align:left!important;padding:10px 12px!important;border-bottom:1px solid var(--linha2)!important}
- html #conteudo #ctlLay .tbl tfoot td:empty{display:table-cell!important}
- html #conteudo #ctlLay .tbl tbody td:before,html #conteudo #ctlLay .tbl tfoot td[data-l]:before{content:none!important}
- html #conteudo #ctlLay .tbl tbody tr:last-child td{border-bottom:none!important}
+ html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) thead{display:table-header-group!important}
+ html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tfoot tr{display:table-row!important;background:transparent!important;border:0!important;border-radius:0!important;margin:0!important;box-shadow:none!important;padding:0!important}
+ html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody td,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tfoot td{display:table-cell!important;text-align:left!important;padding:10px 12px!important;border-bottom:1px solid var(--linha2)!important}
+ html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tfoot td:empty{display:table-cell!important}
+ html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody td:before,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tfoot td[data-l]:before{content:none!important}
+ html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr:last-child td{border-bottom:none!important}
 }
 /* ===== V189 complemento: encaixe no padrão atual do sistema (casca nova, painel V178, DRE V179) ===== */
 html #conteudo #ctlLay{--pn-r:6px!important;--pn-r2:6px!important;--pn-l:var(--linha)!important;--pn-l2:var(--linha2)!important;--pn-b:var(--branco)!important;--pn-t:var(--tinta)!important;--pn-s:var(--suave)!important;--pn-f:var(--fraco)!important;--pn-sh:var(--s1)!important;--ctl-r:6px!important;--ctl-g:14px!important;--ctl-sombra:var(--s1)!important;--ctl-zebra:var(--branco)!important;--ctl-sub:var(--papel)!important;--ctl-tt:var(--papel)!important;--ctl-td:var(--branco)!important;--c2-verm:var(--brasa)!important;--c2-verm2:var(--brasa2)!important;--c2-vli:var(--brasa-bg)!important;--c2-preto:var(--pri)!important;border-top:1px solid var(--linha)!important;margin-top:6px!important}
@@ -67318,19 +67541,19 @@ html #conteudo #ctlLay .ctl-dal-t{display:none!important}
 html #conteudo #ctlLay .ctl-cb .c .b i{background:var(--pri)!important}html #conteudo #ctlLay .ctl-cb .d .b i{background:var(--cinza-b,#8A94A3)!important}
 html #conteudo #ctlLay .ctl-cb-leg .c i{background:var(--pri)!important}html #conteudo #ctlLay .ctl-cb-leg .d i{background:#8A94A3!important}
 /* tabelas: sem zebrado, subtotal cinza claro, linha final com destaque na borda e no texto */
-html #conteudo #ctlLay .tbl thead th{background:var(--papel)!important;color:var(--suave)!important;border-bottom:1px solid var(--linha)!important;font-size:11.5px!important;font-weight:600!important;letter-spacing:.04em!important}
-html #conteudo #ctlLay .tbl thead th small{display:block!important;font-weight:400!important;text-transform:none!important;letter-spacing:0!important;font-size:10.5px!important}
-html #conteudo #ctlLay .tbl tbody tr,html #conteudo #ctlLay .tbl tbody tr:nth-child(even),html #conteudo #ctlLay .tbl tbody tr:nth-child(odd){background:var(--branco)!important}
-html #conteudo #ctlLay .tbl tbody td{background:transparent!important;color:var(--tinta)!important}
-html #conteudo #ctlLay .tbl tbody tr.ctl-sub td,html #conteudo #ctlLay .tbl tbody tr.ctl-ini td,html #conteudo #ctlLay .tbl tbody tr.ctl-grp td{font-weight:700!important}
-html #conteudo #ctlLay .tbl tbody tr.ctl-sub,html #conteudo #ctlLay .tbl tbody tr.ctl-sub td{background:var(--papel)!important}
-html #conteudo #ctlLay .tbl tbody tr.ctl-tt td{font-weight:700!important;color:var(--brasa)!important;border-top:2px solid var(--brasa)!important;background:var(--branco)!important}
-html #conteudo #ctlLay .tbl tbody tr.ctl-tt td:first-child{box-shadow:inset 3px 0 0 var(--brasa)!important}
-html #conteudo #ctlLay .tbl tbody tr.ctl-memo td{color:var(--suave)!important;font-style:normal!important}
-html #conteudo #ctlLay .tbl .ctl-neg{color:inherit!important}
-html #conteudo #ctlLay .tbl .ctl-var,html #conteudo #ctlLay .tbl .ctl-var.sobe,html #conteudo #ctlLay .tbl .ctl-var.sobe small,html #conteudo #ctlLay .tbl .ctl-var .ctl-seta{color:var(--suave)!important}
-html #conteudo #ctlLay .tbl .ctl-var.desce,html #conteudo #ctlLay .tbl .ctl-var.desce small,html #conteudo #ctlLay .tbl .ctl-var.desce .ctl-seta{color:var(--pe)!important}
-html #conteudo #ctlLay .tbl td.ctl-como{text-align:right!important;white-space:nowrap!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) thead th{background:var(--papel)!important;color:var(--suave)!important;border-bottom:1px solid var(--linha)!important;font-size:11.5px!important;font-weight:600!important;letter-spacing:.04em!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) thead th small{display:block!important;font-weight:400!important;text-transform:none!important;letter-spacing:0!important;font-size:10.5px!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr:nth-child(even),html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr:nth-child(odd){background:var(--branco)!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody td{background:transparent!important;color:var(--tinta)!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr.ctl-sub td,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr.ctl-ini td,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr.ctl-grp td{font-weight:700!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr.ctl-sub,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr.ctl-sub td{background:var(--papel)!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr.ctl-tt td{font-weight:700!important;color:var(--brasa)!important;border-top:2px solid var(--brasa)!important;background:var(--branco)!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr.ctl-tt td:first-child{box-shadow:inset 3px 0 0 var(--brasa)!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) tbody tr.ctl-memo td{color:var(--suave)!important;font-style:normal!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) .ctl-neg{color:inherit!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) .ctl-var,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) .ctl-var.sobe,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) .ctl-var.sobe small,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) .ctl-var .ctl-seta{color:var(--suave)!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) .ctl-var.desce,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) .ctl-var.desce small,html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) .ctl-var.desce .ctl-seta{color:var(--pe)!important}
+html #conteudo #ctlLay .tbl:where(:not(.de-lay .lc)) td.ctl-como{text-align:right!important;white-space:nowrap!important}
 html #conteudo #ctlLay .ctl-fx{display:block!important;font-size:12px!important;color:var(--suave)!important;white-space:normal!important;text-align:left!important}
 html #conteudo #ctlLay .ctl-lk{background:none!important;border:0!important;padding:4px 0!important;font:inherit!important;font-size:12.5px!important;cursor:pointer!important;text-decoration:underline!important;text-underline-offset:2px!important;min-height:28px!important}
 html #conteudo #ctlLay table.ctl-mini td{border-bottom:1px solid var(--linha2)!important;padding:8px 2px!important;font-size:13.5px!important}
@@ -80369,7 +80592,10 @@ function ligarCab(c,s){c.querySelectorAll('[data-aba-al]').forEach(b=>b.onclick=
  c.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>A[b.dataset.al](b))}
 function exportarAl(b){const L=linhas();const cols=[{k:'n',l:'Nº'},{k:'data',l:'Data',t:'data'},{k:'posto',l:'Posto'},{k:'mot',l:'Motorista'},{k:'veic',l:'Veículo'},{k:'comb',l:'Combustível'},{k:'l',l:'Litros',t:'num'},{k:'p',l:'Valor por litro',t:'num',semTotal:1},{k:'v',l:'Valor',t:'moeda'},{k:'sit',l:'Situação'}];
  const rows=L.map(r=>({n:numAL(r),data:r.data,posto:r.postoNome||'',mot:r.motoristaNome||'',veic:[r.veiculoNome,r.placa].filter(Boolean).join(' · '),comb:r.combNome||'',l:+r.quantidade||'',p:+r.precoLitro||'',v:r.cancelado?0:r2(r.valor),sit:sit(r)}));
- const fx=f=>exportar(f,'Abastecimento_de_lenha_'+hoje(),cols,rows,'Abastecimento de lenha',{filtros:'Período: '+periodo()});
+ /* V331: além do período, o relatório diz os filtros usados */
+ const rf=k=>U[k]?R[k](todosAL().find(r=>(K[k](r)||VZ)===U[k])||{}):'';const sitT={ab:'A pagar',pago:'Pagos',can:'Cancelados',todos:'Todos, com cancelados'}[U.sit];
+ const filtros=['Período: '+periodo(),...[['posto','Posto'],['mot','Motorista'],['veic','Veículo'],['comb','Combustível']].map(([k,l])=>U[k]?l+': '+rf(k):''),sitT?'Situação: '+sitT:'',U.so?'Só os que têm litros':'',String(U.q||'').trim()?'Pesquisa: '+String(U.q).trim():''].filter(Boolean).join(' · ');
+ const fx=f=>exportar(f,'Abastecimento_de_lenha_'+hoje(),cols,rows,'Abastecimento de lenha',{filtros});
  abrirMenuMais(b,[{l:'Visualizar',sub:pl(rows.length,'lançamento'),fn:()=>fx('ver')},{l:'Exportar PDF',fn:()=>fx('pdf')},{l:'Exportar Excel',fn:()=>fx('xlsx')}])}
 function telaCad(c,s){const P=U.aba==='postos';
  c.innerHTML=cab(s)+`<div class="fi-filtros al-f"><input type="search" data-qc value="${esc(U.qc||'')}" placeholder="${P?'Pesquisar posto, CNPJ ou cidade':'Pesquisar motorista, veículo ou placa'}" aria-label="Pesquisar" autocomplete="off"></div><div class="bloco al-g al-cad" data-cad></div>`;ligarCab(c,s);
@@ -80384,13 +80610,16 @@ TELAS_V[RT]=el=>{let s=setorAtualV()==='lenha'?'lenha':'combustivel';if(!liberad
  shellV(el,RT,c=>{if(!APP.carregado){carregandoV(c);return}tela(c,s)},{setor:s})};
 {const a0=ABAS_V;ABAS_V=function(s){const a=a0(s);if((s==='combustivel'||s==='lenha')&&pode(RT)&&!a.some(x=>x&&x.r==='#/'+RT)){const i=a.findIndex(x=>x&&(x.r==='#/combEntrega'||x.r==='#/clComb'));a.splice(i<0?a.length:i+1,0,{r:'#/'+RT,m:RT,ic:'bomba',l:'Abastecimento de lenha',at:[RT]})}return a}}
 
+/* V331: "Ver todos" do quadro no início do Combustível abre o mês do quadro, com o mesmo total */
+if(window.JB_IR)JB_IR.reg('abLenha',o=>{Object.assign(U,{aba:'lanc',de:o.de||'',ate:o.ate||'',posto:'',mot:'',veic:'',comb:'',sit:'',q:'',so:'',lim:40,ini:true});JB_IR.topo('#/'+RT)});
+
 /* ---------- 9. quadro no início da Lenha e do Combustível ---------- */
 {const i0=window.inicioConsumoV;if(typeof i0==='function')window.inicioConsumoV=function(c,s){i0.apply(this,arguments);
  /* V330 (24/12/2026, pedido do Jeferson): botão na frente do Setor de Combustível, junto dos outros lançamentos; abre direto o abastecimento novo */
  try{const ac=s==='combustivel'&&pode(RT,'e')&&c.querySelector('.sec-cab .acoes');
   if(ac&&!ac.querySelector('.al-btn-ini')){const b=`<a class="btn al-btn-ini" href="#/${RT}/novo">${ic('bomba')}Despesa de abastecimento de lenha</a>`;const p=[...ac.children].filter(x=>x.matches('.btn.pri')).pop();if(p)p.insertAdjacentHTML('afterend',b);else ac.insertAdjacentHTML('beforeend',b)}}catch(e){console.warn('V330 botão',e)}
  try{if(!c||!pode(RT)||(s!=='lenha'&&s!=='combustivel')||c.querySelector('.al-ini'))return;const m=JB_MES.de(s);const L=todosAL().filter(r=>vivo(r)&&String(r.data).startsWith(m)).sort((a,b)=>String(b.data+(b.hora||'')).localeCompare(String(a.data+(a.hora||''))));
-  const h=`<div class="bloco al-ini"><h3>Abastecimento de lenha<a href="#/${RT}">Ver todos</a>${pode(RT,'e')?`<a href="#/${RT}/novo">Lançar</a>`:''}</h3><p class="ajuda" style="margin:0 0 8px;padding:0 18px">Despesa de combustível do transporte da lenha em ${esc(fMes(m))}: <b>${esc(fMoeda(soma(L,r=>r.valor)))}</b> (${esc(pl(L.length,'lançamento'))})</p>${lstV(L.slice(0,5).map(r=>({href:irPara(r),ic:'bomba',t:r.postoNome+' · '+r.motoristaNome,s:fData(r.data)+(+r.quantidade>0?' · '+fQtd(r.quantidade)+' L':'')+' · '+(r.combNome||''),v:fMoeda(r.valor)})),'Nenhum abastecimento de lenha neste mês.')}</div>`;
+  const h=`<div class="bloco al-ini"><h3>Abastecimento de lenha<a href="#/${RT}"${s==='combustivel'&&window.JB_IR?' '+JB_IR.attr('abLenha',JB_IR.mes(m)):''}>Ver todos</a>${pode(RT,'e')?`<a href="#/${RT}/novo">Lançar</a>`:''}</h3><p class="ajuda" style="margin:0 0 8px;padding:0 18px">Despesa de combustível do transporte da lenha em ${esc(fMes(m))}: <b>${esc(fMoeda(soma(L,r=>r.valor)))}</b> (${esc(pl(L.length,'lançamento'))})</p>${lstV(L.slice(0,5).map(r=>({href:irPara(r),ic:'bomba',t:r.postoNome+' · '+r.motoristaNome,s:fData(r.data)+(+r.quantidade>0?' · '+fQtd(r.quantidade)+' L':'')+' · '+(r.combNome||''),v:fMoeda(r.valor)})),'Nenhum abastecimento de lenha neste mês.')}</div>`;
   const k=c.querySelector('.lm-ini')||c.querySelector(':scope>.hero')||c.querySelector('.hero');if(k)k.insertAdjacentHTML('afterend',h);else c.insertAdjacentHTML('beforeend',h)}catch(e){console.warn('V329 início',e)}}}
 
 window.AB_LENHA_V329=Object.freeze({CAT,vivo,sit,num:numAL,descr,daBomba,FORA,FAB,numeros,linhas:()=>linhas(),estado:U,postos,motoristas,veiculos,pagar,cancelar,estornarPag,

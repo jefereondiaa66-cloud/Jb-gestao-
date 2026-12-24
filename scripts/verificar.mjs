@@ -3542,6 +3542,39 @@ teste('consulta-combustivel-v328', 'V328: na Despesa com combustível cada núme
   if (ci) assert.ok(ci.includes('node scripts/testar-consulta-combustivel-v328.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('combustivel-modulo-v331', 'V331: todo o Setor de Combustível consulta do mesmo jeito: cada indicador abre a lista que o explica (mesmo total), com período, pesquisa, filtros e relatório do que está filtrado onde faltava; só leitura e só onde faltava', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  /* o mecanismo: o indicador leva o filtro para a tela e a navegação segue como sempre */
+  const ini = app.indexOf('window.JB_IR={'), fim = app.indexOf("JB_IR.reg('lista'", ini);
+  assert.ok(ini > 0 && fim > ini, 'existe o JB_IR');
+  const nucleo = app.slice(ini, app.indexOf('function linhasFiltradas(mod){', fim));
+  assert.ok(!/gravar\w*\(|aplicar\(|DATA\.\w+\s*=[^=]|location\.hash\s*=|history\.back/.test(nucleo), 'o JB_IR não grava dados nem troca de tela por fora do JBNAV');
+  const mes = new Function('return (m)=>{const fimMes=' + /fimMes:(m=>[^\n]+?),\n/.exec(nucleo)[1] + ';return [m+"-01",fimMes(m)]}')();
+  assert.deepEqual(mes('2026-12'), ['2026-12-01', '2026-12-31']); assert.deepEqual(mes('2028-02'), ['2028-02-01', '2028-02-29']); assert.deepEqual(mes('2027-04'), ['2027-04-01', '2027-04-30']);
+  /* início do setor: só no Combustível (a Lenha, que usa a mesma função, fica como estava) */
+  assert.ok(app.includes("const IR=cb&&window.JB_IR?window.JB_IR:null;"), 'os cartões do início só mudam no Combustível');
+  assert.ok(app.includes("{mod:'compras',...perM,f:{status:'Concluída'}}"), 'compras do mês sem as canceladas, como o cartão');
+  assert.ok(app.includes("{k:'_semVeic',l:'Sem veículo cadastrado',op:['Sim'],fn:r=>!r.localId&&!r.combLenha}"), 'filtro do grupo "Sem local"');
+  /* telas que ganharam consulta */
+  for (const [x, m] of [["JB_IR.reg('combLenha'", 'Combustível para lenha'], ["JB_IR.reg('dslc'", 'Estoque central de diesel'], ["JB_IR.reg('abLenha'", 'quadro do Abastecimento de lenha'], ['id="cblLista"', 'filtros do combustível para lenha'], ['id="dslHist"', 'histórico do estoque central'],
+    ["consB:x=>x.setor==='barro'&&x.cls==='saida'", 'consumo do Barro'], ["consF:x=>x.setor==='fabrica'&&x.cls==='saida'", 'consumo da Fábrica'], ['data-cek="baixo"', 'estoque baixo'], ["const cartF=!venda&&s==='combustivel'", 'contas a pagar só no Combustível'],
+    ['data-cbk="mes"', 'compras do barro no mês'], ['data-abmes="1"', 'consumo do barro no mês'], ["c.querySelectorAll('[data-dep]')", 'despesas de entrega do mês e por tipo'], ["fxComb?{filtros:JB_IR.filtrosTxt(mod)}", 'relatório com período e filtros']]) assert.ok(app.includes(x), m);
+  /* segunda leva: as listas que só tinham botões ganharam pesquisa, período e total; Compra do barro, Viagens e Entradas ganharam relatório */
+  for (const [x, m] of [["JB_IR.barra('rbh',RBH", 'Reabastecimento do barro'], ["JB_IR.barra('cph',CPH", 'Compra do barro'], ["JB_IR.barra('abh',ABH", 'Consumo do barro'], ["JB_IR.barra('dsl',DCH", 'Estoque central'], ['id="cpExp"', 'relatório da Compra do barro'],
+    ['id="meExpE"', 'relatório das Entradas de produtos'], ["BTN('de-vexp'", 'relatório das Viagens'], ['<div class="de-filtros fi-filtros" data-def>', 'Despesas de entrega no padrão de filtros'], ["JB_IR.reg('pneus'", 'cartões de Pneus'], ["k:'_grupo',l:'Grupo de custo'", 'serviços de pneu por grupo'], ['id="cbBus"', 'pesquisa nas bombas']]) assert.ok(app.includes(x), m);
+  /* defeitos corrigidos: o relatório do Estoque respeita a pesquisa; saldo não se soma; a lista das Despesas de entrega é cartão no celular, sem tocar na Controladoria */
+  assert.ok(app.includes('const rows=mvF().map(x=>{'), 'o Exportar das movimentações usa a lista filtrada, com a pesquisa');
+  const ns = new RegExp(/const NAO_SOMA=\/(.+)\/i;/.exec(app)[1], 'i'); for (const c of ['Fim', 'Saldo central após', 'Saldo após', 'Início']) assert.ok(ns.test(c), c + ' não soma'); for (const c of ['Litros', 'Entradas', 'Barro', 'Fábrica', 'Total', 'Valor', 'Custo']) assert.ok(!ns.test(c), c + ' continua somando');
+  assert.ok(app.includes("lay.className='ctl-lay de-lay'") && (app.match(/#ctlLay \.tbl(?!:where)/g) || []).length === 1, 'as tabelas da casca da Controladoria só mudam dentro das Despesas de entrega (a regra que sobra é a de impressão)');
+  assert.ok(app.includes('#conteudo #dslTab table.lc>tbody>tr>td.lc-d[data-l="Litros"]{display:block!important'), 'no celular, o histórico do estoque central mostra os litros de cada movimentação');
+  /* o que não podia mudar: a janela do dia no cartão Hoje e as regras de cálculo */
+  assert.ok(app.includes("JB_HOJE.tile('clenha',kpiV('c1','bomba','Hoje'"), 'o cartão Hoje do combustível para lenha segue com a janela do dia');
+  for (const [f, ate] of [['function telaCombLenha(c){', '\n}\n'], ['function kpisDslC(m,href,aqui){', '/* faixa curta do estoque central']]) { const i = app.indexOf(f); assert.ok(i > 0, f); const j = app.indexOf(ate, i); assert.ok(j > i, f + ' tem fim'); const corpo = app.slice(i, j); assert.ok(!/gravar\w*\(|aplicar\(|DATA\.\w+\s*=[^=]/.test(corpo), f + ' só consulta'); }
+  assert.ok(existsSync(join(RAIZ, 'docs/combustivel-modulo-v331.md')), 'nota da versão');
+  assert.ok(ler('scripts/testar-combustivel-modulo-v331.mjs').includes('vidroTodos: true'), 'o teste roda no visual Vidro claro, o da produção');
+  if (ci) assert.ok(ci.includes('node scripts/testar-combustivel-modulo-v331.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('relatorio-condutor', 'V255: relatório "Carradas por condutor" no Setor do Barro (planilha: dono da caçamba, condutor, veículo, descrição, carradas, óleo diesel e acumulados de carradas e de valor), só leitura, com filtro de condutor; o valor padrão da carrada e as 19 t por carrada vêm da configuração do barro', () => {
   /* a pasta .github não vai para a publicação da nuvem: lá esta conferência do CI é pulada */
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
