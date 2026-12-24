@@ -71,12 +71,13 @@ try {
   const c = (id) => page.evaluate((x) => custoPartes(x), id); const cc = async () => (await c('s10')).custo;
   const mais = async (col, rec) => page.evaluate(([k, r]) => { DATA[k] = [...DATA[k], r]; }, [col, rec]);
   let x = await c('s10');
-  ok(x.media === 6.4 && x.buscar === 0.3 && x.custo === 6.7, `S10: 200 L a 8,00 e 800 L a 6,00 dão média 6,40, mais 0,30 de buscar = 6,70 (${x.media}, ${x.custo})`);
+  ok(x.media === 6.4 && x.buscar === 0 && x.custo === 6.4, `S10: 200 L a 8,00 e 800 L a 6,00 dão 6,40, sem frete (${x.media}, ${x.custo})`);
   x = await c('s500'); ok(x.media === 6.5 && x.custo === 6.8, `S500, sem compra no Barro, continua com a média de todas as compras (${x.media})`);
   ok(await page.evaluate(() => saldoP('s10')) === 500, 'o saldo do estoque não muda');
-  await mais('consumos', ab('x1', D(3), '08:00', 's10', 250)[2]); ok(await cc() === 6.7, 'a saída não muda a média');
+  await mais('consumos', ab('x1', D(3), '08:00', 's10', 250)[2]); ok(await cc() === 6.4, 'a saída não muda a média');
   await mais('compras', comp('x2', 9, D(1), 's10', 750, 7.4)[2]); ok((await c('s10')).media === 7.15, `compra nova no Combustível também refaz a média: 250 L a 6,40 e 750 L a 7,40 = 7,15 (${(await c('s10')).media})`);
-  await page.evaluate(() => { DATA.compras = DATA.compras.map((v) => v.id === 'x2' ? { ...v, status: 'Cancelada', cancelamento: { em: v.criadoEm } } : v); }); ok(await cc() === 6.7, 'compra cancelada sai da conta');
+  x = await c('s10'); ok(x.buscar === 0.225 && x.custo === 7.375, `a compra do Combustível traz os 0,30 só nos litros dela: 750 de 1.000 = 0,225 (${x.buscar}, ${x.custo})`);
+  await page.evaluate(() => { DATA.compras = DATA.compras.map((v) => v.id === 'x2' ? { ...v, status: 'Cancelada', cancelamento: { em: v.criadoEm } } : v); }); ok(await cc() === 6.4, 'compra cancelada sai da conta');
   await page.evaluate(() => { DATA.barro = []; }); ok((await c('s10')).media === 8, 'sem compra no Barro, a conta é a de antes');
   ok(antes === await versao(), 'nada foi gravado'); ok(!erros.length, 'sem erros de JavaScript ' + erros.join(' | '));
 } finally { await browser.close(); http.close(); }

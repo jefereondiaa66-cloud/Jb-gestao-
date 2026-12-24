@@ -13795,7 +13795,9 @@ function situacaoEstoque(p){if(!controla(p))return 'Sem controle';const s=saldoP
 /* V325 (24/12/2026, pedido do Jeferson): custo médio ponderado do combustível que o Setor do Barro também compra (o Diesel S10, desde os 5.000 L a R$ 6,39 de
    08/12/2026). O estoque é um só, mas a média só lia as compras do Combustível. Da primeira chegada com preço no Barro em diante, cada chegada refaz a média:
    (litros no estoque x média + valor da chegada) / (litros no estoque + litros que chegaram); a saída não muda a média. Antes dela, vale a média das compras até ali.
-   Combustível sem compra no Barro (hoje, o S500) continua com a média de todas as compras. O custo de buscar é somado depois. Só leitura: nada é gravado aqui. */
+   Combustível sem compra no Barro (hoje, o S500) continua com a média de todas as compras. Só leitura: nada é gravado aqui.
+   V327 (24/12/2026, pedido do Jeferson): essa compra não teve frete, então o custo do S10 é a média, sem os R$ 0,30. O frete passa a acompanhar cada chegada:
+   a do Barro entra sem frete; a do Combustível, com o acréscimo informado nela ou o custo de buscar do cadastro. É ponderado pelos litros, como a média. */
 let MEMO_MV={k:[],r:{}},EM_MV=false;
 function mediaMovelV(pid){
  if(EM_MV||!window.JB_DIESEL||typeof window.CL_MOVS!=='function'||!(DATA.barro||[]).length)return null;const p=PROD(pid);if(!p||p.setor!=='combustivel')return null;
@@ -13805,13 +13807,13 @@ function mediaMovelV(pid){
   const tp=m=>String(m.uid).split(':')[0],val=m=>!(m.qtd>0)||est0.has((m.rec||{}).id)?0:tp(m)==='m'?m.qtd*(+(m.rec||{}).valorUnit||0):tp(m)==='c'||tp(m)==='a'||(tp(m)==='b'&&m.grupo==='ent')?+m.valor||0:0;
   const i0=L.findIndex(m=>tp(m)==='b'&&val(m)>0);
   if(i0>=0){let q=0,t=0;L.slice(0,i0).forEach(m=>{if(tp(m)==='c'){q+=+m.qtdInf||0;t+=+m.valor||0}else{const v=val(m);if(v>0){q+=m.qtd;t+=v}}});
-   let med=q>0?t/q:0,est=saldoP(pid)-L.slice(i0).reduce((n,m)=>n+(+m.qtd||0),0);
-   L.slice(i0).forEach(m=>{const v=val(m);if(v>0)med=est>0&&med>0?(est*med+v)/(est+m.qtd):v/m.qtd;est=round3(est+(+m.qtd||0))});r=med>0?Math.round(med*10000)/10000:null}
+   let med=q>0?t/q:0,fr=0,est=saldoP(pid)-L.slice(i0).reduce((n,m)=>n+(+m.qtd||0),0);
+   L.slice(i0).forEach(m=>{const v=val(m);if(v>0){const a=tp(m)==='c'?acrescLitroV(m.rec):null,f=tp(m)==='b'?0:a!=null?a:custoBuscar(pid),ha=est>0&&med>0;fr=ha?(est*fr+m.qtd*f)/(est+m.qtd):f;med=ha?(est*med+v)/(est+m.qtd):v/m.qtd}est=round3(est+(+m.qtd||0))});r=med>0?{med:Math.round(med*10000)/10000,frete:Math.round(fr*10000)/10000}:null}
  }catch(e){console.warn('V325 custo médio',e);r=null}finally{EM_MV=false}
  return MEMO_MV.r[pid]=r}
 /* custo médio das compras (só o que vem na nota, sem frete); sem compra registrada, vale o preço de referência do cadastro */
 function custoMedioNota(pid){if(ehLenhaM3V(pid)&&window.LENHA_V50&&LENHA_V50.custoMomento){try{const c=LENHA_V50.custoMomento(hoje());if(c>0)return Math.round(c*10000)/10000}catch(e){console.warn('V182 custo da lenha',e)}} /* V182: lenha em m³ vale pelo custo médio do controle de lenha */
- {const mv=mediaMovelV(pid);if(mv>0)return mv} /* V325 */
+ {const mv=mediaMovelV(pid);if(mv)return mv.med} /* V325 */
  let q=0,t=0;DATA.compras.forEach(v=>{if(cancV(v))return;(v.itens||[]).forEach(i=>{if(i.produtoId===pid){q+=+i.qtd||0;t+=+i.total||0}})});
  /* V165: compras feitas pelo Almoxarifado com destino ao setor e transferências entram no custo médio pelo valor */
  if(window.JB_ESTOQUE)try{JB_ESTOQUE.entradasNoSetor().forEach(x=>{if(x.produtoId===pid&&x.valor!=null&&x.qtd>0){q+=x.qtd;t+=x.valor}});const ex=JB_ESTOQUE.custoExtra(pid);q+=ex.q;t+=ex.t}catch(e){}
@@ -13829,7 +13831,8 @@ function custoBuscar(pid){const p=PROD(pid);if(!ehCombustivelV(p))return 0;const
    Nos litros dessa compra o acréscimo dela substitui o custo de buscar do cadastro (não soma os dois); compra sem
    acréscimo informado continua com o custo de buscar do cadastro. Com isso, a parcela "buscar" é a média ponderada pelos litros. */
 const acrescLitroV=v=>{const a=v&&v.acrescimoLitro;return a===''||a==null||!isFinite(+a)||+a<0?null:+a};
-function custoPartes(pid){const media=custoMedioNota(pid);let buscar=media>0?custoBuscar(pid):0;let acresc=false;
+function custoPartes(pid){{const mv=mediaMovelV(pid);if(mv)return{media:mv.med,buscar:mv.frete,acresc:true,custo:Math.round((mv.med+mv.frete)*10000)/10000}} /* V327 */
+ const media=custoMedioNota(pid);let buscar=media>0?custoBuscar(pid):0;let acresc=false;
  if(media>0&&ehCombustivelV(PROD(pid))){let q=0,x=0;DATA.compras.forEach(v=>{if(cancV(v))return;const a=acrescLitroV(v);(v.itens||[]).forEach(i=>{if(i.produtoId!==pid)return;const qq=+i.qtd||0;q+=qq;if(a!=null){acresc=true;x+=qq*a}else x+=qq*buscar})});
   if(acresc&&q>0)buscar=Math.round(x/q*10000)/10000}
  return{media,buscar,acresc,custo:Math.round((media+buscar)*10000)/10000}}
