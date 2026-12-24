@@ -458,13 +458,13 @@
      Os mesmos elementos de antes: logo e nome, usuário, senha, botão Entrar, aviso e rodapé. */
   var JBL_LARGA = '(min-width:1040px),(min-width:900px) and (orientation:landscape)';
   var CSS = '#jbl{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#fff;' +
-      'font:15px Barlow,Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#121318}' +
+      'font:15px var(--jb-fonte);color:#121318}' +
     '#jbl .f{flex:0 0 auto;display:flex;justify-content:center;align-items:center;box-sizing:border-box;padding:calc(28px + env(safe-area-inset-top,0px)) 28px 8px}' +
     '#jbl .c{width:100%;max-width:400px}' +
     '#jbl .m{display:flex;align-items:center;gap:12px;margin-bottom:36px}' +
     '#jbl .lg{width:48px;height:48px;display:block;flex:none}' +
-    '#jbl .mt b{display:block;font-family:"Barlow Condensed","Arial Narrow",Barlow,sans-serif;font-size:26px;font-weight:700;line-height:1}#jbl .mt span{display:block;font-size:13px;line-height:1.3;color:#5B606B;margin-top:2px}' +
-    '#jbl h1{font-size:36px;line-height:1.08;font-weight:600;letter-spacing:-.01em;margin:0}#jbl h1 span{color:#D3121C}' +
+    '#jbl .mt b{display:block;font-family:var(--jb-fonte);font-size:26px;font-weight:700;line-height:1}#jbl .mt span{display:block;font-size:13px;line-height:1.3;color:#5B606B;margin-top:2px}' +
+    '#jbl h1{font-size:36px;line-height:1.08;font-weight:600;letter-spacing:-.005em;margin:0}#jbl h1 span{color:#D3121C}' +
     '#jbl small{display:block;color:#4E5260;font-size:16px;line-height:1.35;margin:8px 0 10px}' +
     '#jbl label{display:block;font-size:13px;font-weight:600;color:#3A3E48;margin:14px 0 6px}' +
     '#jbl input{width:100%;box-sizing:border-box;height:54px;padding:0 14px;border:1px solid #CFD3DA;border-radius:10px;font:inherit;font-size:16px;color:#121318;background:#fff}' +
@@ -493,13 +493,13 @@
       '#jbl .sb{display:none}' +
       '#jbl .cr{position:fixed;left:80px;right:auto;bottom:12px;color:#5B606B}}' +
     '@media (prefers-reduced-motion:no-preference){#jbl .c{animation:jblEntra .25s ease-out}@keyframes jblEntra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}' +
-    '#jbsair{position:fixed;left:12px;bottom:12px;z-index:2147483000;border:1px solid #E8E1DA;background:#fff;color:#5C534C;border-radius:999px;padding:6px 12px;font:12.5px Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 3px rgba(38,28,20,.08)}' +
+    '#jbsair{position:fixed;left:12px;bottom:12px;z-index:2147483000;border:1px solid #E8E1DA;background:#fff;color:#5C534C;border-radius:999px;padding:6px 12px;font:12.5px var(--jb-fonte);cursor:pointer;box-shadow:0 1px 3px rgba(38,28,20,.08)}' +
     '#jbsair:hover{color:#A3461F;border-color:#A3461F}@media(max-width:960px){#jbsair{bottom:auto;top:calc(8px + env(safe-area-inset-top,0px));left:auto;right:64px}}' +
-    '#jbadm{position:fixed;left:130px;bottom:12px;z-index:2147483000;border:1px solid #E8E1DA;background:#fff;color:#5C534C;border-radius:999px;padding:6px 12px;font:12.5px Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 1px 3px rgba(38,28,20,.08)}' +
+    '#jbadm{position:fixed;left:130px;bottom:12px;z-index:2147483000;border:1px solid #E8E1DA;background:#fff;color:#5C534C;border-radius:999px;padding:6px 12px;font:12.5px var(--jb-fonte);text-decoration:none;box-shadow:0 1px 3px rgba(38,28,20,.08)}' +
     '#jbadm:hover{color:#A3461F;border-color:#A3461F}@media(max-width:960px){#jbadm{display:none}}' +
     /* aviso de versão nova: logo abaixo da barra do topo (z 20), acima da barra de baixo do celular (45) e
        abaixo das gavetas (50), das mensagens de salvo/erro (80), do "Sair" e da tela de entrada */
-    '#jbversao{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:49;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;width:max-content;max-width:min(780px,calc(100% - 24px));box-sizing:border-box;background:#A3461F;color:#fff;border-radius:12px;padding:8px 10px 8px 16px;font:13.5px Inter,system-ui,sans-serif;box-shadow:0 10px 30px -8px rgba(38,28,20,.45)}' +
+    '#jbversao{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:49;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;width:max-content;max-width:min(780px,calc(100% - 24px));box-sizing:border-box;background:#A3461F;color:#fff;border-radius:12px;padding:8px 10px 8px 16px;font:13.5px var(--jb-fonte);box-shadow:0 10px 30px -8px rgba(38,28,20,.45)}' +
     '#jbversao>span{flex:1 1 auto;min-width:0}#jbversao b{font-weight:600}#jbversao small{display:block;opacity:.85;font-size:12px;margin-top:1px}' +
     '#jbversao button{flex:none;white-space:nowrap;border:0;border-radius:8px;padding:7px 12px;font:inherit;font-weight:600;cursor:pointer}' +
     '#jbversao .sim{background:#fff;color:#A3461F}#jbversao .nao{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6)}' +

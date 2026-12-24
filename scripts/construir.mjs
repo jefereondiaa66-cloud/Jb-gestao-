@@ -68,6 +68,13 @@ export function montarPonto(app, pagina) {
   }
   return pagina;
 }
+/* V322 · tipografia: a letra é escolhida num lugar só (bloco jb-tipografia do programa); as páginas próprias da nuvem levam o mesmo bloco */
+export function comTipografia(app, pagina, nome) {
+  const m = app.match(/<style id="jb-tipografia">[\s\S]*?<\/style>/);
+  if (!m) throw new Error('não achei o bloco jb-tipografia em app/jb-gestao.html');
+  if (pagina.split('<!--JB-TIPOGRAFIA-->').length !== 2) throw new Error('nuvem/' + nome + ': marca <!--JB-TIPOGRAFIA--> ausente ou repetida');
+  return pagina.replace('<!--JB-TIPOGRAFIA-->', () => m[0]);
+}
 export function montarClaude(app) { return ENVELOPE_CLAUDE + '\n' + app + FIM_CLAUDE; }
 // caminho inverso: tira o envelope de uma página baixada do artifact
 export function extrairDoClaude(pagina) {
@@ -100,7 +107,7 @@ export function construir(saida = RAIZ) {
     if (f !== 'admin.html' && f !== 'motorista.html' && f !== 'funcionario.html' && f !== 'ponto.html') { copyFileSync(join(RAIZ, 'nuvem', f), join(dist, f)); continue; }
     const pg = f === 'ponto.html' ? montarPonto(app, readFileSync(join(RAIZ, 'nuvem', f), 'utf8')) : readFileSync(join(RAIZ, 'nuvem', f), 'utf8');
     if (!pg.includes('<head>\n')) throw new Error('nuvem/' + f + ': não achei o <head>');
-    writeFileSync(join(dist, f), pg.replace('<head>\n', '<head>\n' + metaSite(site)));
+    writeFileSync(join(dist, f), comTipografia(app, pg, f).replace('<head>\n', '<head>\n' + metaSite(site)));
   }
   // V275: biblioteca, modelos e motor do Ponto facial, servidos pelo próprio site (a versão está no nome da pasta)
   cpSync(join(RAIZ, 'nuvem', 'rosto'), join(dist, 'rosto-1.7.15'), { recursive: true });

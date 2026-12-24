@@ -159,7 +159,7 @@ const neutro = (page) => page.evaluate(async () => {
   const emCol = [...sv.querySelectorAll('table.tbl.val3-ic')].filter((t) => { const tr = t.querySelector(':scope>tbody>tr[data-lc]'); return tr && getComputedStyle(tr).display === 'grid'; });
   const tirar = () => emCol.flatMap((t) => [...t.querySelectorAll(':scope>tbody>tr[data-lc]')].map((tr) => ({ h: Math.round(tr.getBoundingClientRect().height), w: [...tr.cells].map((c) => c.getBoundingClientRect().width), fixo: !t.classList.contains('alm11-tab') })));
   const c1 = tirar(); emCol.forEach((t) => t.classList.remove('val3-ic', 'val3-gp')); const c0 = tirar();
-  let maisAlta = 0, perda = 0; c1.forEach((x, i) => { const y = c0[i]; if (!y) return; if (x.h > y.h) maisAlta++; if (x.fixo) x.w.forEach((w, j) => { if (y.w[j] - w > perda) perda = y.w[j] - w; }); });
+  const folga = sv.querySelector('.alm11-c') ? 38 : 0; /* V322: no cartão das movimentações o nome e o resumo aparecem inteiros; com o quadrado, cada um pode ocupar uma linha a mais */ let maisAlta = 0, perda = 0; c1.forEach((x, i) => { const y = c0[i]; if (!y) return; if (x.h > y.h + folga) maisAlta++; if (x.fixo) x.w.forEach((w, j) => { if (y.w[j] - w > perda) perda = y.w[j] - w; }); });
   await new Promise((z) => setTimeout(z, 300));
   const dif = com.map((x, i) => (x === sem[i] ? -1 : i)).filter((i) => i >= 0);
   return { n, dif: dif.length, onde: dif.length ? com[dif[0]].slice(0, 160) + ' ≠ ' + String(sem[dif[0]]).slice(0, 160) : '', voltou: sv.querySelectorAll('table.tbl>tbody>tr[data-lc]>.val3-ri').length,

@@ -192,6 +192,8 @@ try {
     try { await T.esperar(() => window.jspdf && window.jspdf.jsPDF, 15000); } catch (e) { return null; }
     const D = docEntregaLenhaV(DATA.compras.find((x) => x.id === __ids.c2));
     const tem = (doc, ...p) => { const s = doc.output(); return p.every((x) => s.includes(x)); };
+    /* V322: com a Manrope embutida o texto do PDF vai codificado; sem a letra, o PDF sai na Helvetica (a alternativa de segurança) e o texto dá para ler */
+    JB_TIPO.ttf = null;
     let a4 = null; try { if (window.jspdf.jsPDF.API.autoTable) a4 = tem(pdfDoc(D), 'Total devido ao fornecedor', '3.500,00'); } catch (e) { a4 = 'erro: ' + e.message; }
     return { c80: tem(pdfCupom(D.cupom, 80), 'TOTAL DEVIDO', 'CONTA COM O FORNECEDOR', '3.500,00', 'Saldo anterior'), c58: tem(pdfCupom(D.cupom, 58), 'TOTAL DEVIDO', '3.500,00'), a4 };
   });

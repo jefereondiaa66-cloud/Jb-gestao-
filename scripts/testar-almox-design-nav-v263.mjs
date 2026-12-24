@@ -244,7 +244,8 @@ try {
     if (largura > 500) {
       await ir('#/setor-paletes'); await page.waitForTimeout(300); await page.click('[data-c2=funcoes] > button'); await page.waitForTimeout(300);
       const larg = await page.evaluate(() => getComputedStyle(document.querySelector('#c2mega')).width);
-      ok(larg === '1040px', 'em outro setor a janela de funções continua com a largura de sempre (' + larg + ')');
+      const cabe = await page.evaluate(() => { const r = document.querySelector('#c2mega').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
+      ok(cabe && parseFloat(larg) <= 1040, 'V322: em outro setor a janela de funções cabe inteira na tela, até 1040 px (' + larg + ')');
       await page.keyboard.press('Escape');
     }
 

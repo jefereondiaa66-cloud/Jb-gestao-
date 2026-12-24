@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import { RAIZ, construir, montarNuvem, montarClaude, extrairDoClaude, metaSite, ENVELOPE_CLAUDE, FIM_CLAUDE, juntarScripts, sha256, montarPonto } from './construir.mjs';
+import { RAIZ, construir, montarNuvem, montarClaude, extrairDoClaude, metaSite, ENVELOPE_CLAUDE, FIM_CLAUDE, juntarScripts, sha256, montarPonto, comTipografia } from './construir.mjs';
 import { criarServidorFalso } from './lib/servidor-falso.mjs';
 
 const filtro = process.argv[2] || '';
@@ -126,11 +126,11 @@ teste('construcao', 'nuvem e Claude levam exatamente o mesmo programa', () => {
     assert.equal(nuvem.replace(metaSite(v.site) + cab, ''), app, 'a nuvem deve ser o programa + cabeçalho (com a versão do site), sem nenhuma outra diferença');
     assert.ok(nuvem.indexOf('name="jb-site"') < nuvem.indexOf('jb-nuvem.js'), 'a versão do site precisa vir antes do adaptador da nuvem');
     const adm = readFileSync(join(tmp, 'dist/admin.html'), 'utf8');
-    assert.equal(adm.replace(metaSite(v.site), ''), ler('nuvem/admin.html'), 'o admin.html só ganha a versão do site');
+    assert.equal(adm.replace(metaSite(v.site), ''), comTipografia(app, ler('nuvem/admin.html'), 'admin.html'), 'o admin.html só ganha a versão do site e a letra do programa');
     const mot = readFileSync(join(tmp, 'dist/motorista.html'), 'utf8');
-    assert.equal(mot.replace(metaSite(v.site), ''), ler('nuvem/motorista.html'), 'a página do motorista (V177) só ganha a versão do site');
+    assert.equal(mot.replace(metaSite(v.site), ''), comTipografia(app, ler('nuvem/motorista.html'), 'motorista.html'), 'a página do motorista (V177) só ganha a versão do site');
     const fun = readFileSync(join(tmp, 'dist/funcionario.html'), 'utf8');
-    assert.equal(fun.replace(metaSite(v.site), ''), ler('nuvem/funcionario.html'), 'a página do funcionário (V263) só ganha a versão do site');
+    assert.equal(fun.replace(metaSite(v.site), ''), comTipografia(app, ler('nuvem/funcionario.html'), 'funcionario.html'), 'a página do funcionário (V263) só ganha a versão do site');
     assert.ok(claude.startsWith(ENVELOPE_CLAUDE) && claude.endsWith(FIM_CLAUDE));
     assert.equal(extrairDoClaude(claude), app, 'ida e volta Claude ⇄ repositório perde algo');
     assert.equal(montarClaude(extrairDoClaude(claude)), claude);
@@ -3686,6 +3686,24 @@ teste('vidro', 'V316: fora do componente das listas em cartão, nenhuma regra so
   const i = app.indexOf('<style id="v310-lenha-creditos-estilos">'), v310 = app.slice(i, app.indexOf('</style>', i));
   assert.ok(i > 0 && v310.includes('.lc-p .lc-t b{display:block;font-size:clamp(22px,6.4vw,28px)'), 'o total grande continua na tela de créditos da Lenha');
   assert.ok(app.includes('html.casca2 .tabwrap.lc-wrap:is(.v82-rola-dir,.v82-rola-esq){-webkit-mask-image:none!important;mask-image:none!important}'), 'lista em cartões sem o esmaecido de rolagem');
+});
+
+teste('tipografia', 'V322: uma letra só (Manrope) no programa inteiro, escolhida num lugar só; nenhum módulo escreve nome de letra', () => {
+  const app = ler('app/jb-gestao.html');
+  const bloco = (app.match(/<style id="jb-tipografia">[\s\S]*?<\/style>/g) || []);
+  assert.equal(bloco.length, 1, 'o bloco jb-tipografia existe uma vez');
+  assert.ok(/@font-face\{font-family:"Manrope";[^}]*src:url\(data:font\/woff2;base64,/.test(bloco[0]) && /--jb-fonte:"Manrope",system-ui,[^;]*sans-serif;/.test(bloco[0]), 'letra embutida e com alternativa de segurança');
+  assert.ok(app.includes('var JB_FONTE=\'"Manrope",system-ui,') && app.includes('JB_TIPO.pdf();'), 'gráficos, imagens e PDF usam a mesma letra');
+  const textos = { 'app/jb-gestao.html': app.replace(bloco[0], '').replace(/<script id="jb-tipografia-js">[\s\S]*?<\/script>/, '') };
+  for (const f of ['admin.html', 'motorista.html', 'funcionario.html', 'ponto.html', 'jb-nuvem.js', 'cabecalho.html']) textos['nuvem/' + f] = ler('nuvem/' + f);
+  /* exceções: cupom térmico (.cupom e .tk, letra de máquina) e Word (Calibri, letra que existe no computador de quem abre) */
+  const EXC = [/^\.cupom\{/, /^\.tk\{/, /body\{font-family:Calibri,Arial,Helvetica,sans-serif;font-size:10\.5pt/];
+  for (const [nome, t] of Object.entries(textos)) t.split('\n').forEach((l, i) => {
+    if (EXC.some((r) => r.test(l.trim()))) return;
+    for (const m of l.matchAll(/font-family\s*:\s*([^;}"`]+)/g)) assert.ok(/^(var\(--|inherit)/.test(m[1].trim()), `${nome}:${i + 1}: letra escrita no módulo (${m[1].trim().slice(0, 40)}); use var(--jb-fonte)`);
+    assert.ok(!/\bfont\s*:[^;}]*(Inter|Barlow|Lora|Sora|Georgia|Calibri|system-ui),/.test(l), `${nome}:${i + 1}: letra escrita no atalho font:; use var(--jb-fonte)`);
+    assert.ok(!/font-weight\s*:\s*(?!400\b|500\b|600\b|700\b)\d+/.test(l), `${nome}:${i + 1}: peso fora de 400, 500, 600 e 700`);
+  });
 });
 
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);

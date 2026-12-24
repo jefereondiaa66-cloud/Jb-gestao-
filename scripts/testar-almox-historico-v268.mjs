@@ -188,7 +188,7 @@ try {
         t: c0.querySelector('.alm11-t').textContent, d: c0.querySelector('.alm11-d').textContent, v: c0.querySelector('.alm11-v').textContent }; });
     ok(C.dias[0] === 'Hoje' && C.dias[1] === 'Ontem' && C.dias.slice(2).every((x) => /^[a-zçáéíóúâêô]{3}\.?, \d{2}\/\d{2}\/\d{4}$/i.test(x)), 'cabeçalho do dia: Hoje, Ontem e depois "dia da semana, dd/mm/aaaa": ' + C.dias.slice(0, 4).join(' · '));
     ok(/Hoje/.test(C.antes), 'o cabeçalho "Hoje" aparece desenhado em cima do 1º cartão do dia (' + C.antes + ')');
-    ok(C.h.every((x) => x <= (cel ? 96 : 70)), `cartões menores: ${C.h.join(', ')} px de altura (antes ~220 px no celular)`);
+    ok(C.h.every((x) => x <= (cel ? 124 : 70)), `cartões menores (V322: no celular o nome e o resumo aparecem inteiros, até uma linha a mais): ${C.h.join(', ')} px de altura (antes ~220 px no celular)`);
     ok(C.maxTags <= 2, 'no máximo 2 etiquetas por cartão (o resto fica na ficha)');
     ok(C.ic === 0 && C.m === C.n, `os 4 ícones saíram da linha; o "⋯" discreto continua em todos os ${C.n} cartões`);
     ok(C.tds, 'as colunas antigas ficam escondidas por baixo (o cartão novo mostra o resumo delas)');
