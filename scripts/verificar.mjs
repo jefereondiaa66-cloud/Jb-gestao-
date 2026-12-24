@@ -3570,7 +3570,7 @@ teste('combustivel-modulo-v331', 'V331: todo o Setor de Combustível consulta do
   /* o que não podia mudar: a janela do dia no cartão Hoje e as regras de cálculo */
   assert.ok(app.includes("JB_HOJE.tile('clenha',kpiV('c1','bomba','Hoje'"), 'o cartão Hoje do combustível para lenha segue com a janela do dia');
   for (const [f, ate] of [['function telaCombLenha(c){', '\n}\n'], ['function kpisDslC(m,href,aqui){', '/* faixa curta do estoque central']]) { const i = app.indexOf(f); assert.ok(i > 0, f); const j = app.indexOf(ate, i); assert.ok(j > i, f + ' tem fim'); const corpo = app.slice(i, j); assert.ok(!/gravar\w*\(|aplicar\(|DATA\.\w+\s*=[^=]/.test(corpo), f + ' só consulta'); }
-  assert.ok(existsSync(join(RAIZ, 'docs/combustivel-modulo-v331.md')), 'nota da versão');
+  if (ci) assert.ok(existsSync(join(RAIZ, 'docs/combustivel-modulo-v331.md')), 'nota da versão');   /* o pacote que vai para o Netlify não leva docs/ nem .github/ */
   assert.ok(ler('scripts/testar-combustivel-modulo-v331.mjs').includes('vidroTodos: true'), 'o teste roda no visual Vidro claro, o da produção');
   if (ci) assert.ok(ci.includes('node scripts/testar-combustivel-modulo-v331.mjs'), 'teste no navegador roda na conferência automática');
 });
