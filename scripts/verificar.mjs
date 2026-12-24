@@ -3519,13 +3519,27 @@ teste('despesa-combustivel-v254', 'V254: "Despesa com combustível" mostra tamb�
   assert.ok(app.includes("const ent=cb?(DATA.fTitulos||[]).filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&"), 'painel: o diesel do barro continua de fora');
   assert.ok(app.includes('const entAll=[...ent,...(cb&&window.dcBombaV254?window.dcBombaV254():[])];'), 'painel do Combustível soma a bomba');
   /* tela: pesquisa, períodos, origem, últimos lançamentos e relatório */
-  for (const s of ['class="dc-busca"', "DC_PERS=[['tudo','Todo o período']", "'dc-orig'", '<h3>Últimos lançamentos', 'function relDespComb(L,rot)', "baseRel('RELATÓRIO DE DESPESA COM COMBUSTÍVEL'"]) assert.ok(app.includes(s), 'tela: ' + s);
+  for (const s of ['class="dc-busca"', "DC_PERS=[['tudo','Todo o período']", "['orig','Origem'", '<h3>Últimos lançamentos', 'function relDespComb(L,rot,filtros)', "baseRel('RELATÓRIO DE DESPESA COM COMBUSTÍVEL'"]) assert.ok(app.includes(s), 'tela: ' + s);
   /* lançamento curto: só para o novo aberto pela Despesa com combustível (marca rapidoComb), ficha completa em qualquer outro caso */
   assert.ok(app.includes("condicaoT:'À vista (já pago)',rapidoComb:true}};JBNAV.ir('#/fTitulos/novo')"), 'o botão Lançar abre o lançamento curto');
   assert.ok(app.includes('f.sh=r=>(r.criadoEm||!r.rapidoComb||(k===\'contaId\'&&!r.contaId))&&(!s0||s0(r))'), 'campos técnicos só escondidos no lançamento novo; a conta aparece se não houver Caixa');
   assert.ok(app.includes("['cnpjCpf','prioridade'].forEach(k=>"), 'CNPJ e prioridade também ficam escondidos no lançamento curto');
   assert.ok(ler('scripts/testar-despesa-combustivel-v254.mjs').includes('V254'), 'teste no navegador da V254');
   if (ci) assert.ok(ci.includes('node scripts/testar-despesa-combustivel-v254.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+teste('consulta-combustivel-v328', 'V328: na Despesa com combustível cada número abre a consulta com os lançamentos que o compõem (período sempre calculado pela data de hoje), com pesquisa, datas, filtros, ordem e relatório do que está filtrado; só leitura', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const ini = app.indexOf('const DC_PERS='), fim = app.indexOf('/* atributo dos links que levam à consulta', ini);
+  assert.ok(ini > 0 && fim > ini, 'existe o cálculo dos períodos');
+  const per = (h) => new Function('hoje', 'addDias', app.slice(ini, fim) + '; return dcPeriodo;')(() => h, (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); });
+  assert.deepEqual(per('2026-12-24')('mes'), ['2026-12-01', '2026-12-31']); assert.deepEqual(per('2026-12-24')('ano'), ['2026-01-01', '2026-12-31']);
+  assert.deepEqual(per('2027-01-05')('mesAnt'), ['2026-12-01', '2026-12-31']); assert.deepEqual(per('2028-02-10')('mes'), ['2028-02-01', '2028-02-29']);
+  assert.deepEqual(per('2027-01-03')('7d'), ['2026-12-28', '2027-01-03']); assert.deepEqual(per('2027-01-03')('tudo'), ['', '']);
+  for (const x of ["{per:'hoje'}", "{per:'mes'}", "{per:'ano'}"]) assert.ok(app.includes(`'#/combEntrega/lista`) && app.includes(x + ')}'), 'cartão ' + x);
+  const tela = app.slice(app.indexOf('function telaDespCombLista(c){'), app.indexOf('TELAS_V.combEntrega=el=>'));
+  assert.ok(!/gravar\w*\(|aplicar\(|DATA\.\w+\s*=[^=]/.test(tela), 'a consulta não grava nada');
+  if (ci) assert.ok(ci.includes('node scripts/testar-consulta-combustivel-v328.mjs'), 'teste no navegador roda na conferência automática');
 });
 
 teste('relatorio-condutor', 'V255: relatório "Carradas por condutor" no Setor do Barro (planilha: dono da caçamba, condutor, veículo, descrição, carradas, óleo diesel e acumulados de carradas e de valor), só leitura, com filtro de condutor; o valor padrão da carrada e as 19 t por carrada vêm da configuração do barro', () => {

@@ -7,6 +7,7 @@
 //    barro e terceiros ficam de fora; é só leitura (nada é gravado) e tocar na linha abre o abastecimento;
 //  · pesquisa, filtros por período, origem e tipo, e o relatório;
 //  · o lançamento novo aberto por aqui mostra só os campos essenciais e salva com motorista e valor (à vista, no Caixa).
+// V328: a lista, a pesquisa e os filtros ficam na consulta (#/combEntrega/lista); os cenários dos cartões estão no teste da V328.
 // Uso: node scripts/construir.mjs && node scripts/testar-despesa-combustivel-v254.mjs
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -76,7 +77,7 @@ try {
   const ids = (bomba || []).map((x) => x.id).sort().join(',');
   ok(ids === 'c1,c2', `entram só caminhão de entrega e carro do dono de dezembro (c1,c2): ${ids}`);
 
-  await page.evaluate(() => { location.hash = '#/combEntrega'; });
+  await page.evaluate(() => { location.hash = '#/combEntrega/lista'; });
   await page.waitForSelector('.dc-busca', { timeout: 15000 });
   const linhas = await page.$$eval('table.tbl tbody tr[data-id]', (trs) => trs.map((t) => t.innerText.replace(/\s+/g, ' ').trim()));
   console.log(linhas.map((l) => '    · ' + l).join('\n'));
@@ -95,18 +96,18 @@ try {
   await page.click('.dc-limpa');
   await page.waitForTimeout(300);
   // filtro por origem
-  await page.click('.dc-orig[data-v="bomba"]');
+  await page.evaluate(() => { const x = document.querySelector('#dcS_orig'); x.value = 'Bomba da fábrica'; x.dispatchEvent(new Event('change', { bubbles: true })); });
   await page.waitForTimeout(300);
   const l3 = await page.$$eval('table.tbl tbody tr[data-id]', (trs) => trs.length);
   ok(l3 === 2, `origem "Bomba da fábrica" mostra 2: ${l3}`);
-  await page.click('.dc-orig[data-v=""]');
+  await page.click('.dc-limpa');
   // tocar numa linha da bomba abre o abastecimento
   await page.waitForTimeout(300);
   await page.click('tr[data-bomba="1"]');
   await page.waitForTimeout(500);
   const h1 = await page.evaluate(() => location.hash);
   ok(/^#\/consumos\//.test(h1), `linha da bomba abre o abastecimento: ${h1}`);
-  await page.evaluate(() => { location.hash = '#/combEntrega'; });
+  await page.evaluate(() => { location.hash = '#/combEntrega/lista'; });
   await page.waitForSelector('.dc-busca');
 
   // relatório
@@ -118,7 +119,7 @@ try {
   await page.getByRole('button', { name: 'Gerar relatório' }).click().catch(() => {});
   await page.waitForTimeout(1500);
   await page.screenshot({ path: '/tmp/v254-relatorio2.png' });
-  await page.evaluate(() => { location.hash = '#/combEntrega'; });
+  await page.evaluate(() => { location.hash = '#/combEntrega/lista'; });
   await page.waitForSelector('.dc-busca');
   await page.screenshot({ path: '/tmp/v254-tela.png', fullPage: true });
 
