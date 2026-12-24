@@ -93,6 +93,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click('[data-ld-n="-1"]'); await page.waitForFunction((o) => location.hash === '#/combDiario/' + o && /110 L/.test(document.querySelector('.ld-ks').textContent), ontem, { timeout: 8000 });
   ok(true, 'a seta mostra o dia anterior');
+  ok(await page.evaluate(() => { const x = document.querySelector('.ld-g').parentElement.textContent; return /Estoque S10/.test(x) && /estoque anterior/.test(x) && !/fim do dia|começou com/i.test(x); }), 'V324: em dia passado o nome é Estoque, sem começo nem fim do dia');
   await page.evaluate(() => JBNAV.subst('#/combDiario/2020-01-15')); await page.waitForFunction(() => /não foi lançado: abastecimento nem chegada de combustível/.test((document.querySelector('.ld-vz') || {}).textContent || ''), null, { timeout: 8000 });
   ok(await page.evaluate(() => /Abastecido\s*0 L/.test(document.querySelector('.ld-ks').textContent)), 'dia sem nada: zeros e uma frase');
   await page.evaluate((h) => JBNAV.subst('#/combDiario/' + h), hoje); await page.waitForTimeout(400);
