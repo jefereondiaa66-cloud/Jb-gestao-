@@ -289,6 +289,44 @@ teste('programa', 'ponto e jornada (V320): o cartão sugere sem criar marcação
   // aplicativo JB Ponto: mesma sugestão
   assert.ok(ler('nuvem/ponto.html').includes('return{e,s,i,min:s-e-i,ia,ib}'), 'o aplicativo JB Ponto conhece o horário do almoço para a mesma sugestão');
 });
+teste('programa', 'ponto e jornada (V326): Painel do dia, presença de quem está fora do controle, avisos do DP, espelho único e horário por grupo sem mudar regra de negócio', () => {
+  const app = ler('app/jb-gestao.html');
+  const j = /<script id="jornada-v280">([\s\S]*?)<\/script>/.exec(app)[1];
+  // Painel: os sete números do dia e os filtros
+  assert.ok(j.includes('<div class="jn-kpis jn-kp7">') && j.includes('<div class="jn-chips jn-mais"') && ['presentes', 'ausentes', 'atrasados', 'almoco', 'incompletos', 'semrosto', 'pendentes'].every((k) => j.includes("['" + k + "',")), 'o Painel tem os sete números do dia');
+  assert.ok(j.includes("const doV=f=>(!U.vinc||grupoV(f)===U.vinc)&&(!U.setor||f.setor===U.setor)"), 'os números seguem os filtros de vínculo e de setor, como a lista');
+  assert.ok(j.includes("nb(f.nome+' '+(f.matricula||'')+' '+(f.setor||'')).includes(q)"), 'a busca procura por nome, matrícula e setor');
+  // quem está fora do controle: só presença, nunca jornada, falta ou desconto
+  assert.ok(j.includes("function previsto(f,iso){\n if(!controla(f))return{motivo:'Fora do controle de jornada',fora:true};") && j.includes("function itensDesconto(f,mes){\n if(!controla(f))return[];"), 'prestador e outra escala não têm jornada prevista nem item de desconto');
+  const pres = j.slice(j.indexOf('function presencaDia(f,iso){'), j.indexOf('function abaPainel(){'));
+  assert.ok(pres.length > 800 && !/gravar\(|salvarAjuste\(|itensDesconto\(|\.falta\b|\.desc\b/.test(pres), 'a visão de presença só lê as marcações: não grava nada e não fala em falta nem desconto');
+  assert.ok(pres.includes('if(ant!=null&&v<ant){base+=1440;v+=1440}') && pres.includes('if(y.aberto)return{...y,deOntem:true}'), 'turno que passa da meia-noite fica no dia em que começou');
+  assert.ok(j.includes("const controla=f=>!!f&&!ehPrestador(f.tipoContratacao)&&!isento(f);"), 'quem entra no controle continua sendo decidido pelo vínculo e pela lista da administração');
+  // avisos do DP: só para quem pode ver a jornada, com chave própria (não repete) e sem gravar nada
+  const av = j.slice(j.indexOf('function alertasJornada(){'), j.indexOf('{const antGA=gerarAlertas;'));
+  assert.ok(av.includes('if(!ativo()||!pode(ROTA))return[];') && av.includes('mod:ROTA') && !/gravar\(|salvarAjuste\(|decidir\(|fecharMes\(/.test(av), 'os avisos só aparecem para quem pode ver o Controle de jornada e não gravam nada');
+  assert.ok(["'jor-aus-'+H", "'jor-atr-'+H", "'jor-inc-'+m+'-'+inc", "'jor-rosto-'+semR.length", "'jor-hor-'+semH.length"].every((k) => av.includes(k)), 'cada aviso tem chave própria: o do dia aparece uma vez por dia, os outros mudam só quando o número muda');
+  assert.ok(j.includes("try{for(const a of alertasJornada())A.push(a)}catch(e){console.warn('jornada: avisos',e)}return A"), 'os avisos entram na lista de Alertas sem derrubar os outros se algo falhar');
+  // um espelho só
+  assert.ok(j.includes('function avisoEspelho(fid,mes){') && j.includes('é ele que vale para a folha') && j.includes("JBNAV.ir('#/'+ROTA+'/espelho')"), 'a tela antiga do espelho avisa e leva ao espelho que vale');
+  assert.ok((app.match(/JB_JORNADA\.avisoEspelho\(/g) || []).length === 2, 'o aviso aparece nas duas versões da tela antiga do espelho');
+  assert.ok(app.includes("if(k==='ponto'){const jn=seguro(()=>window.JB_JORNADA&&JB_JORNADA.ativo()&&v.find(y=>y.m==='jornada'),null);") && app.includes("const x=jn||v.find(y=>y.m==='ponto')||v.find(y=>!MODS_LANC.includes(y.m));"), 'no Setor Pessoal, "Ponto" abre o Controle de jornada quando ele está valendo (e a tela antiga quando não está)');
+  assert.ok(app.includes("function itensJ(){") && app.includes("b.setAttribute('data-vdp-jtelas','')") && app.includes("seguro(()=>{MSIM.area=J.a.g;msAbrirAba(x)})"), 'o Controle de jornada tem o botão "Telas de Ponto" para as outras telas da área');
+  assert.ok(j.includes("D.fecho='Conferi as marcações deste espelho de ponto.'") && j.includes("D.assinaturas=[{nome:f.nome,sub:'Funcionário'},{nome:'Departamento Pessoal'"), 'o espelho para assinar leva a declaração e as duas assinaturas');
+  assert.ok(j.includes("D.paisagem=false;D.fecho=") && j.includes("{k:'dd',l:'Dia'},{k:'entrada',l:'Entrada'},{k:'saidaIntervalo',l:'Saída almoço'},{k:'retornoIntervalo',l:'Retorno'},{k:'saida',l:'Saída'},{k:'trab',l:'Trabalhado',t:'hm'},{k:'desc',l:'Descontável',t:'hm'},{k:'obs',l:'Situação'}") && j.includes("D.quadros[0]={rot:'FUNCIONÁRIO'"), 'o espelho para assinar é uma folha em pé, com o funcionário no alto e os horários, o trabalhado, o descontável e a situação');
+  assert.ok(j.includes("const COL_ESP=[{k:'data',l:'Data',t:'data'},{k:'dia',l:'Dia'},{k:'prevH',l:'Horário previsto'},{k:'entrada',l:'Entrada'},{k:'saidaIntervalo',l:'Saída almoço'},{k:'retornoIntervalo',l:'Retorno'},{k:'saida',l:'Saída'},{k:'trab',l:'Trabalhado',t:'hm'},{k:'bruto',l:'Déficit bruto',t:'hm'},{k:'atr',l:'Atraso',t:'hm'},{k:'sai',l:'Saída antecip.',t:'hm'},{k:'desc',l:'Descontável',t:'hm'},{k:'sit',l:'Situação'},{k:'just',l:'Justificativa ou conferência'}];"), 'o documento completo do espelho continua com as mesmas colunas');
+  assert.ok(app.includes("it(sh===0,'Horário de trabalho de quem está no Controle de jornada'") && app.includes('Quem está no Controle de jornada segue o horário cadastrado lá, na aba Horários') && j.includes('semHorario:()=>{const H=hoje();return pessoas().filter(f=>!horarioDe(f,H)).map(f=>f.id)}'), 'a Gestão do ponto diz que o horário vem do Controle de jornada quando ele está ligado');
+  const jcss = /<style id="jornada-v280-css">([\s\S]*?)<\/style>/.exec(app)[1];
+  assert.ok(app.includes("try{box.dataset.origem=(typeof DOC_VER!=='undefined'&&DOC_VER&&DOC_VER.origem)||''}catch(e){}") && jcss.includes('#printDoc.folha.paisagem[data-origem="jornada"]{page:jbpaisagem}') && jcss.includes('#printDoc.folha[data-origem="jornada"] .fvd-tb{width:100%;max-width:100%}') && !/#printDoc[^{]*\{[^}]*page:jbpaisagem/.test(jcss.replace('#printDoc.folha.paisagem[data-origem="jornada"]{page:jbpaisagem}', '')), 'na impressão, só a folha larga aberta pelo Controle de jornada passa a sair em paisagem, com a tabela inteira');
+  // horários: só o administrador grava, sempre com confirmação, e nada é inventado
+  const mg = j.slice(j.indexOf('function modalGrupo(h){'), j.indexOf('/* ---------- a tela ---------- */'));
+  assert.ok(mg.includes('if(!edita())return;') && mg.includes("filter(f=>f.situacao!=='Desligado'&&controla(f))") && (mg.match(/salvarCfgJ\(/g) || []).length === 1 && mg.indexOf('salvarCfgJ(') > mg.indexOf("v.addEventListener('click'"), 'o horário de grupo só é gravado no toque em Salvar, por quem pode mudar as regras, e só para quem está no controle');
+  assert.ok(j.includes("if(!await confirmar('Salvar este horário?'") && j.includes('Mudança de horário precisa da autorização da administração.'), 'salvar um horário pede a confirmação antes');
+  assert.ok(j.includes("const h=horarioDe(f,iso);if(!h)return{motivo:'Sem horário cadastrado',fora:true};"), 'quem não tem horário cadastrado fica sem jornada calculada (nenhum horário é inventado)');
+  // o que não mudou
+  assert.ok(j.includes('const DIA_MIN=504,SEM_MIN=2520;') && j.includes("const divisor=iso=>iso>='2027-12-16'?200:iso>='2026-12-16'?210:220;") && !/horasExtras|bancoHoras|gravar\('horas/.test(j), 'jornada de 8h24, divisor e ausência de hora extra continuam como estavam');
+  assert.ok(app.includes("if(!f||f.classList.contains('lc-f')||f.hasAttribute('data-sem-filtro')||!CEL.matches)return;") && j.includes('<div class="filtros" data-sem-filtro><b>Horário de trabalho</b></div>'), 'a barra de título da aba Horários não ganha botão "Filtros" sem função no celular');
+});
 teste('programa', 'ponto facial (V279): sem internet a marcação fica guardada no aparelho e só sai de lá quando o banco confirma', () => {
   const app = ler('app/jb-gestao.html');
   const pz = /<script id="ponto-facial-v126">([\s\S]*?)<\/script>/.exec(app)[1];
