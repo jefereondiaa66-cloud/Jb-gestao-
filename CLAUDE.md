@@ -20,6 +20,10 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
 - Navegação: toda troca de tela passa pelo `JBNAV` (bloco `jb-navegacao`): use `JBNAV.ir('#/tela')`, `JBNAV.subst(...)` e
   `JBNAV.voltar()`; nunca `location.hash = ...`, `location.replace(...)` nem `history.back()` direto. Mexeu em telas ou botões
   de retorno: `node scripts/testar-navegacao.mjs`.
+- **Tipografia padrão (regra do dono, 24/12/2026): toda atualização usa a Manrope.** Tela, janela, relatório, PDF ou página nova:
+  `font-family:var(--jb-fonte)` (ou `inherit`), `JB_FONTE` em gráfico e canvas, pesos só 400, 500, 600 e 700; nunca escrever nome de letra
+  no módulo. No PDF, `setFont('helvetica')` já entrega a Manrope. Texto não pode sair cortado no celular nem no computador.
+  Exceções e detalhes: `docs/tipografia-v322.md`. O `verificar.mjs` (grupo `tipografia`) barra o que fugir disso.
 - Repositório PÚBLICO: nunca colocar dados de pessoas, cópias do banco ou chaves secretas.
 - Textos para o usuário em português do Brasil, linguagem simples.
 

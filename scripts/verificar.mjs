@@ -3758,11 +3758,13 @@ teste('tipografia', 'V322: uma letra só (Manrope) no programa inteiro, escolhid
   const textos = { 'app/jb-gestao.html': app.replace(bloco[0], '').replace(/<script id="jb-tipografia-js">[\s\S]*?<\/script>/, '') };
   for (const f of ['admin.html', 'motorista.html', 'funcionario.html', 'ponto.html', 'jb-nuvem.js', 'cabecalho.html']) textos['nuvem/' + f] = ler('nuvem/' + f);
   /* exceções: cupom térmico (.cupom e .tk, letra de máquina) e Word (Calibri, letra que existe no computador de quem abre) */
-  const EXC = [/^\.cupom\{/, /^\.tk\{/, /body\{font-family:Calibri,Arial,Helvetica,sans-serif;font-size:10\.5pt/];
+  const EXC = [/^\.cupom\{/, /^\.tk\{/, /body\{font-family:Calibri,Arial,Helvetica,sans-serif;font-size:10\.5pt/, /:root\{color-scheme:light;box-sizing:border-box;padding-top:env\(safe-area-inset-top,0px\)/ /* moldura do Claude: tem de ficar igual; o programa põe a Manrope por cima */];
   for (const [nome, t] of Object.entries(textos)) t.split('\n').forEach((l, i) => {
     if (EXC.some((r) => r.test(l.trim()))) return;
     for (const m of l.matchAll(/font-family\s*:\s*([^;}"`]+)/g)) assert.ok(/^(var\(--|inherit)/.test(m[1].trim()), `${nome}:${i + 1}: letra escrita no módulo (${m[1].trim().slice(0, 40)}); use var(--jb-fonte)`);
     assert.ok(!/\bfont\s*:[^;}]*(Inter|Barlow|Lora|Sora|Georgia|Calibri|system-ui),/.test(l), `${nome}:${i + 1}: letra escrita no atalho font:; use var(--jb-fonte)`);
+    for (const m of l.matchAll(/[;{"'\s]font\s*:\s*(?:(?:italic|normal|bold|\d{3})\s+)*[\d.]+(?:px|pt|em|rem)(?:\/[\d.]+(?:px)?)?\s+([^;}"`]+)/g)) assert.ok(/^(var\(--|inherit|'\s*\+)/.test(m[1].trim()), `${nome}:${i + 1}: letra escrita no atalho font: (${m[1].trim().slice(0, 40)}); use var(--jb-fonte)`);
+    for (const m of l.matchAll(/\.font\s*=\s*(['"`])([^'"`]*)\1(?!\s*\+)/g)) assert.ok(!/px\s+\S/.test(m[2]), `${nome}:${i + 1}: letra escrita no canvas; use JB_FONTE`);
     assert.ok(!/font-weight\s*:\s*(?!400\b|500\b|600\b|700\b)\d+/.test(l), `${nome}:${i + 1}: peso fora de 400, 500, 600 e 700`);
   });
 });
