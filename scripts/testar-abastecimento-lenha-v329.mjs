@@ -66,7 +66,8 @@ try {
   console.log('Abastecimento de lenha');
   const foto = async (n, inteira) => { if (!FOTOS) return; await page.evaluate(() => { document.querySelectorAll('#toasts .toast').forEach((x) => x.remove()); if (!document.querySelector('#camada .veu')) scrollTo(0, 0); const g = document.querySelector('#camada .gav-corpo'); if (g) g.scrollTop = 0; }); await page.screenshot({ path: join(FOTOS, n + '.png'), fullPage: !!inteira }); };
   const semRolagem = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
-  const antigos = () => page.evaluate(() => JSON.stringify([...window.__srv.estado.docs.values()].filter((d) => ['consumos', 'fin', 'produtos', 'locais'].includes(d.colecao) && !JSON.stringify(d).includes('transpLenha')).map((d) => [d.colecao, d.id, d.versao])));
+  // compara registro por registro (os do mesmo mês ficam no mesmo pacote do banco)
+  const antigos = () => page.evaluate(() => { const it = [...window.__srv.estado.docs.values()].filter((d) => ['consumos', 'fin', 'produtos', 'locais'].includes(d.colecao)).flatMap((d) => d.dados && d.dados.items ? Object.values(d.dados.items) : [d.dados]); return JSON.stringify(it.filter((x) => x && !x.transpLenha).map((x) => JSON.stringify(x)).sort()); });
   const antes = await antigos();
   const numeros = () => page.evaluate((m) => {
     const A = AB_LENHA_V329; const ctl = CONTROLADORIA.setoresMes(m); const mov = (s) => JB_MOV.linhas(s).filter((r) => String(r.uid).startsWith('al:'));
@@ -106,7 +107,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('#amN') && DATA.motLenha.length === 1, null, { timeout: 8000 }); await page.waitForTimeout(200);
   ok(await page.evaluate(() => { const m = DATA.motLenha[0]; return document.querySelector('#camada [data-k="motoristaId"]').value === m.id && document.querySelector('#camada [data-k="veiculoId"]').value === m.veiculos[0].id && document.querySelector('#camada [data-k="placa"]').value === 'XYZ9A88'; }), 'motorista cadastrado e escolhido; o veículo dele e a placa vêm sozinhos');
   ok(await page.evaluate(() => [...document.querySelector('#camada [data-k="veiculoId"]').options].some((o) => /Caminhão Exemplo · ABC1D23/.test(o.textContent))), 'os veículos já cadastrados no sistema também aparecem');
-  await page.click('#c_motoristaId_q'); await page.fill('#c_motoristaId_q', 'teste');
+  await page.click('#c_motoristaId_q'); await page.fill('#c_motoristaId_q', 'motorista tes');
   ok(await page.evaluate(() => { const b = [...document.querySelectorAll('#camada [data-campo="motoristaId"] .al-cb-l button')]; return b.length === 1 && b[0].textContent === 'Motorista Teste'; }), 'pesquisa rápida dentro do campo de seleção');
   await page.keyboard.press('Escape');
 
@@ -228,6 +229,46 @@ try {
   await page.evaluate(() => { Object.assign(AB_LENHA_V329.estado, { aba: 'lanc', posto: '', mot: '', veic: '', comb: '', sit: '', q: '', so: '' }); JBNAV.ir('#/abLenha'); renderTela(); }); await page.waitForSelector('tr[data-ir^="#/consumos/"]', { timeout: 15000 });
   ok(await page.evaluate(() => document.querySelectorAll('tr[data-ir^="#/consumos/"]').length === 1 && /Bomba da fábrica/.test(document.querySelector('tr[data-ir^="#/consumos/"]').textContent)) && await semRolagem(), 'a lista mostra o abastecimento da fábrica como Bomba da fábrica');
   await page.click('tr[data-ir^="#/consumos/"]'); await page.waitForTimeout(1200); ok(await page.evaluate(() => /^#\/consumos\//.test(location.hash) && /Transporte de lenha/.test([...document.querySelectorAll('#camada input')].map((i) => i.value).join('|'))), 'tocar na linha abre a saída da bomba');
+
+  /* ---- V332: motorista que é fornecedor de lenha: a despesa também desconta do que a cerâmica deve a ele ---- */
+  await page.evaluate(async () => { await gravar('compras', { id: 'cl1', numero: 1, tipoOp: 'compra', setor: 'lenha', data: hoje(), fornecedorId: 'fl1', parte: { nome: 'Lenheiro Teste' }, itens: [{ produtoId: 'lenha1', nome: 'Lenha', quantidade: 10, unidade: 'm³', preco: 160, total: 1600 }], total: 1600, pagamentos: [], status: 'Em aberto', criadoEm: new Date().toISOString() }, null); JBNAV.ir('#/abLenha'); });
+  await page.waitForTimeout(900);
+  const deve = () => page.evaluate(() => finVenda(DATA.compras.find((c) => c.id === 'cl1')).saldo);
+  ok(await deve() === 1600, 'antes: a cerâmica deve R$ 1.600,00 ao fornecedor');
+  await page.evaluate(() => JBNAV.ir('#/abLenha/novo')); await page.waitForSelector('#c_postoId_q', { timeout: 15000 }); await page.waitForTimeout(500);
+  const fm = await page.evaluate(() => AB_LENHA_V329.motoristas().find((x) => x.nome === 'Lenheiro Teste'));
+  ok(!!fm, 'o fornecedor de lenha já aparece na lista de motoristas, sem cadastrar de novo');
+  ok(await page.evaluate(() => (AB_LENHA_V329.fornDe('Lenheiro Teste da lenha') || {}).id === 'fl1' && AB_LENHA_V329.fornDe('Motorista Teste') === null), '"Fulano da lenha" é reconhecido como o fornecedor Fulano; outro motorista não');
+  await poe('postoId', 'fp0'); await poe('motoristaId', fm.id); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => document.querySelector('#camada [data-k="descFornId"]').value === 'fl1'), 'escolher o motorista já marca de quem descontar');
+  await poe('produtoId', 's500'); await poe('quantidade', '60'); await poe('valor', '444,00'); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => /Desconta R\$\s444,00/.test(document.querySelector('#camada [data-campo="_forn"]').textContent) && /1\.156,00/.test(document.querySelector('#camada [data-campo="_forn"]').textContent)), 'antes de salvar mostra quanto fica a pagar a ele (R$ 1.156,00)');
+  await page.evaluate(() => document.querySelector('#camada [data-campo="descFornId"]').scrollIntoView({ block: 'center' })); if (FOTOS) await page.screenshot({ path: join(FOTOS, 'lenha-desconto-celular.png') });
+  await page.waitForTimeout(800); await page.click('#camada [data-acao="salvar"]'); await page.waitForTimeout(900);
+  ok(await page.evaluate(() => !/Confirmar mesmo assim/.test(document.body.innerText)), 'não aparece mais o aviso "não desconta do que a cerâmica deve"');
+  await page.waitForFunction(() => DATA.abLenha.some((r) => r.descFornId === 'fl1'), null, { timeout: 10000 }); await page.waitForTimeout(700);
+  ok(await deve() === 1156, 'depois: a cerâmica deve R$ 1.156,00 ao fornecedor');
+  const d1 = await page.evaluate(() => { const r = DATA.abLenha.find((x) => x.descFornId === 'fl1'); const cr = CB_LENHA.creds().filter((c) => c.rec.id === r.id); return { id: r.id, n: cr.length, v: cr[0].valor, posto: FINANCEIRO_SETOR.obrigacoes().filter((o) => o.ref === 'al:' + r.id).map((o) => o.valor), dc: AB_LENHA_V329.comoDespesa().filter((x) => x.id === r.id).length, dup: !!CB_LENHA.dup({ id: 'z', fornecedorId: 'fl1', data: r.data, litros: 60, valor: 444 }), ctl: JSON.stringify(CONTROLADORIA.setoresMes(mesAtual())) }; });
+  ok(d1.n === 1 && d1.v === 444, 'um desconto só, de R$ 444,00'); ok(d1.posto.length === 1 && d1.posto[0] === 444 && d1.dc === 1, 'continua como conta a pagar ao posto e na Despesa com combustível, uma vez');
+  ok(d1.dup, 'lançar o mesmo combustível à mão na Lenha é barrado'); ok(/combustível descontado do fornecedor de lenha Lenheiro Teste/.test(d1.ctl), 'na Controladoria não conta como custo de novo (o custo da lenha entra pela queima)');
+  /* extrato do fornecedor de lenha (o relatório que a Lenha abre): a linha do abastecimento e o saldo já descontado */
+  const ex = await page.evaluate(() => { const r = controleLenhaFornV('fl1'); const l = r.rows.filter((x) => x.pago === 444); return { n: l.length, desc: l[0] && l[0].desc, saldo: r.pe.saldo, doc: JSON.stringify(docExtratoLenhaFornV({}, 'fl1') || '') }; });
+  ok(ex.n === 1 && /Combustível/.test(ex.desc) && ex.saldo === 1156, 'extrato do fornecedor: "' + ex.desc + '", pagamento de R$ 444,00 e saldo de R$ 1.156,00');
+  ok(ex.doc.length > 200 && /1\.?156/.test(ex.doc), 'o documento do extrato sai com o saldo descontado');
+  await page.evaluate(() => { SV = 'lenha'; JBNAV.ir('#/clComb'); }); await page.waitForSelector('tr[data-cr^="al:"]', { timeout: 15000 });
+  ok(await page.evaluate(() => /Lenheiro Teste/.test(document.querySelector('tr[data-cr^="al:"]').textContent) && /444,00/.test(document.querySelector('tr[data-cr^="al:"]').textContent) && !/À mão/.test(document.querySelector('tr[data-cr^="al:"]').textContent)) && await semRolagem(), 'Setor da Lenha: o desconto aparece em Combustível e produtos dos fornecedores'); await foto('lenha-descontos-celular');
+  await page.click('tr[data-cr^="al:"]'); await page.waitForSelector('#frm', { timeout: 10000 }); ok(await page.evaluate((id) => location.hash === '#/abLenha/' + id, d1.id), 'tocar no desconto abre o abastecimento de origem');
+  await page.evaluate(() => JBNAV.voltar()); await page.waitForTimeout(700);
+  await page.evaluate((id) => AB_LENHA_V329.cancelar(id), d1.id); await page.waitForSelector('#alM'); await page.fill('#alM', 'lançado errado'); await page.click('.fi-modal [data-ok]'); await page.waitForFunction((id) => !!DATA.abLenha.find((r) => r.id === id).cancelado, d1.id, { timeout: 8000 });
+  ok(await deve() === 1600, 'cancelar devolve o desconto: volta a dever R$ 1.600,00');
+  /* fornecedor de lenha na bomba da fábrica: o mesmo abastecimento de sempre, com desconto e sem conta a pagar */
+  await page.evaluate(() => JBNAV.ir('#/abLenha/novo')); await page.waitForSelector('#c_postoId_q', { timeout: 15000 }); await page.waitForTimeout(500);
+  await poe('onde', 'Na fábrica (bomba)'); await page.waitForTimeout(300); await poe('motoristaId', fm.id); await poe('produtoId', 's500'); await poe('quantidade', '20'); await page.waitForTimeout(900); await page.evaluate(() => { const p = PROD('s500'); p.precoFornLenha = p.precoFornLenha || 7.9; });
+  await page.click('#camada [data-acao="salvar"]'); await page.waitForTimeout(800);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /Salvar assim mesmo/.test(x.textContent)); if (b) b.click(); });
+  await page.waitForFunction(() => DATA.consumos.some((c) => c.combLenha), null, { timeout: 10000 }); await page.waitForTimeout(600);
+  const fb = await page.evaluate(() => { const c = DATA.consumos.filter((x) => x.combLenha); return { n: c.length, f: c[0].combLenha.fornecedorId, v: c[0].combLenha.valor, cr: CB_LENHA.creds().filter((x) => x.rec.id === c[0].id).length, lista: AB_LENHA_V329.daBomba().some((x) => x.id === c[0].id) }; });
+  ok(fb.n === 1 && fb.f === 'fl1' && fb.cr === 1 && fb.lista && await deve() === Math.round((1600 - fb.v) * 100) / 100, 'na fábrica, o fornecedor de lenha também é descontado, uma vez só (' + fb.v + ')');
 
   /* ---- 10. o que já existia ---- */
   ok(antes === await antigos(), 'lançamentos antigos (abastecimentos, Financeiro, produtos e veículos) não foram alterados');

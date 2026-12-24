@@ -51,3 +51,15 @@ Botão "Despesa de abastecimento de lenha" na frente do Setor de Combustível, l
   `transpLenha`. Baixa o estoque, o totalizador soma os litros e o custo é o do combustível. Não vira conta a pagar.
   A tela, a Despesa com combustível, a Controladoria (linha Combustível, origem Setor da Lenha) e as Movimentações
   da Lenha leem esse registro. Como toda saída da bomba, ela não é cancelada por aqui.
+
+## V332 · desconto do fornecedor de lenha
+
+Quando o motorista é fornecedor de lenha, a cerâmica paga o posto e o valor é descontado do que ela deve a ele.
+
+- Campo "Descontar do fornecedor de lenha" (`descFornId`; `nao` = despesa da cerâmica). Vem sozinho quando o nome do
+  motorista é o do fornecedor (ou "Fulano da lenha"). Os fornecedores de lenha já aparecem na lista de motoristas.
+- `credsCB()` lê o próprio `abLenha` (crédito `al:<id>`): abate da compra mais antiga em aberto e o que sobrar vira
+  crédito. Não há cópia; editar ou cancelar refaz a conta. Fechado em acerto, só muda com o estorno do acerto.
+- A conta a pagar ao posto continua inteira. Na Controladoria o valor sai do custo de combustível (o custo da lenha
+  já entra pela queima), igual ao combustível dado na bomba.
+- O mesmo combustível lançado à mão na Lenha é barrado (`dupCombLenha`).
