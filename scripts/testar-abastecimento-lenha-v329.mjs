@@ -66,7 +66,7 @@ try {
   console.log('Abastecimento de lenha');
   const foto = async (n, inteira) => { if (!FOTOS) return; await page.evaluate(() => { document.querySelectorAll('#toasts .toast').forEach((x) => x.remove()); if (!document.querySelector('#camada .veu')) scrollTo(0, 0); const g = document.querySelector('#camada .gav-corpo'); if (g) g.scrollTop = 0; }); await page.screenshot({ path: join(FOTOS, n + '.png'), fullPage: !!inteira }); };
   const semRolagem = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
-  const antigos = () => page.evaluate(() => JSON.stringify([...window.__srv.estado.docs.values()].filter((d) => ['consumos', 'fin', 'produtos', 'locais'].includes(d.colecao)).map((d) => [d.colecao, d.id, d.versao])));
+  const antigos = () => page.evaluate(() => JSON.stringify([...window.__srv.estado.docs.values()].filter((d) => ['consumos', 'fin', 'produtos', 'locais'].includes(d.colecao) && !JSON.stringify(d).includes('transpLenha')).map((d) => [d.colecao, d.id, d.versao])));
   const antes = await antigos();
   const numeros = () => page.evaluate((m) => {
     const A = AB_LENHA_V329; const ctl = CONTROLADORIA.setoresMes(m); const mov = (s) => JB_MOV.linhas(s).filter((r) => String(r.uid).startsWith('al:'));
@@ -202,6 +202,32 @@ try {
   await page.click('[data-aba-al="mots"]'); await page.waitForSelector('[data-cad] [data-c]');
   ok(await page.evaluate(() => [...document.querySelectorAll('[data-cad] [data-c] b')].some((b) => b.textContent === 'Motorista Teste')), 'aba Motoristas com o cadastro e os veículos');
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); ok(await semRolagem(), 'cadastros sem rolagem lateral no celular');
+  /* V330: botão na frente do Setor de Combustível */
+  await page.evaluate(() => { SV = 'combustivel'; JBNAV.ir('#/setor-combustivel'); }); await page.waitForSelector('.al-btn-ini', { timeout: 15000 }); await page.waitForTimeout(700);
+  ok(await page.evaluate(() => { const b = document.querySelectorAll('.al-btn-ini'); const r = b[0].getBoundingClientRect(); return b.length === 1 && r.width > 0 && r.left >= 0 && r.right <= innerWidth && b[0].scrollWidth <= b[0].clientWidth + 1 && /Despesa de abastecimento de lenha/.test(b[0].textContent); }) && await semRolagem(), 'botão Despesa de abastecimento de lenha no início do Combustível, inteiro no celular'); await foto('combustivel-inicio-celular');
+  await page.click('.al-btn-ini'); await page.waitForSelector('#c_postoId_q', { timeout: 15000 }); ok(true, 'o botão abre direto o abastecimento novo');
+  /* V330: na fábrica (bomba) ou fora da fábrica (posto) */
+  const vis = (k) => page.evaluate((x) => { const e = document.querySelector(`#camada [data-campo="${x}"]`); return !!e && e.getBoundingClientRect().height > 0; }, k);
+  const poe = (k, v) => page.evaluate(([x, y]) => { const e = document.querySelector(`#camada [data-k="${x}"]`); e.value = y; e.dispatchEvent(new Event('input', { bubbles: true })); }, [k, v]);
+  ok(await vis('onde') && await vis('postoId') && await vis('valor'), 'fora da fábrica: pede o nome do posto e o valor');
+  await poe('onde', 'Na fábrica (bomba)'); await page.waitForTimeout(400);
+  ok(!(await vis('postoId')) && !(await vis('valor')) && !(await vis('precoLitro')) && !(await vis('pgto')) && await vis('_bomba'), 'na fábrica: posto, valor e pagamento somem; aparece a saída da bomba');
+  const a0 = await page.evaluate(() => { const p = AB_LENHA_V329 && DATA.produtos.find((x) => /S10/.test(x.nome) && x.setor === 'combustivel'); const m = AB_LENHA_V329.motoristas().find((x) => /Motorista Teste/.test(x.nome)); return { p: p.id, m: m.id, saldo: saldoP(p.id), al: DATA.abLenha.length, tit: DATA.fTitulos.length, ob: FINANCEIRO_SETOR.obrigacoes().length, ctl: CONTROLADORIA.setoresMes(mesAtual()) && 1 }; });
+  await poe('motoristaId', a0.m); await page.waitForTimeout(200); await poe('produtoId', a0.p); await poe('quantidade', '40'); await page.waitForTimeout(300); await foto('lenha-na-fabrica-celular');
+  await page.waitForTimeout(800); await page.click('#camada [data-acao="salvar"]'); await page.waitForTimeout(700);
+  if (await page.evaluate(() => /passam do estoque/.test(document.body.innerText))) await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Salvar assim mesmo/.test(b.textContent)).click());
+  await page.waitForFunction(() => DATA.consumos.some((c) => c.transpLenha), null, { timeout: 10000 }); await page.waitForTimeout(900);
+  const a1 = await page.evaluate((x) => { const c = DATA.consumos.filter((k) => k.transpLenha); return { n: c.length, c: c[0], saldo: saldoP(x.p), al: DATA.abLenha.length, tit: DATA.fTitulos.length, ob: FINANCEIRO_SETOR.obrigacoes().length, dc: dcBombaV254().filter((k) => k.id === c[0].id).length, dv: AB_LENHA_V329.comoDespesa().filter((k) => k.id === c[0].id).length, fab: AB_LENHA_V329.daBomba().length }; }, a0);
+  ok(a1.n === 1 && a1.c.origem === 'Estoque da fábrica' && a1.c.setor === 'combustivel' && a1.c.operador === 'Motorista Teste' && a1.c.onde === undefined, 'na fábrica grava uma saída da bomba só, com o motorista');
+  ok(Math.abs(a0.saldo - a1.saldo - 40) < 0.001, 'na fábrica baixa os 40 litros do estoque');
+  ok(a1.al === a0.al && a1.tit === a0.tit && a1.ob === a0.ob, 'na fábrica não cria conta a pagar nem abastecimento de posto');
+  ok(a1.dc === 1 && a1.dv === 0 && a1.fab === 1, 'Despesa com combustível mostra a saída da bomba uma vez só');
+  /* totalizador da bomba: soma o que saiu na fábrica e ignora o que foi abastecido no posto */
+  const tot = await page.evaluate((x) => { const p = PROD(x.p), c = DATA.consumos.find((k) => k.transpLenha); const q = { ...p, bombaLeitura: 1000, bombaLeituraEm: '2026-01-01T00:00:00.000Z' }; const E = BOMBA_V55.eventos(q, []); return { t: E && E.total, tem: !!E && JSON.stringify(E).includes(c.id), al: !!E && DATA.abLenha.some((r) => JSON.stringify(E).includes(r.id)) }; }, a0).catch((e) => ({ erro: String(e) }));
+  ok(tot.tem === true && tot.al === false, 'totalizador da bomba: entra o da fábrica, não entra o do posto ' + JSON.stringify(tot));
+  await page.evaluate(() => { Object.assign(AB_LENHA_V329.estado, { aba: 'lanc', posto: '', mot: '', veic: '', comb: '', sit: '', q: '', so: '' }); JBNAV.ir('#/abLenha'); renderTela(); }); await page.waitForSelector('tr[data-ir^="#/consumos/"]', { timeout: 15000 });
+  ok(await page.evaluate(() => document.querySelectorAll('tr[data-ir^="#/consumos/"]').length === 1 && /Bomba da fábrica/.test(document.querySelector('tr[data-ir^="#/consumos/"]').textContent)) && await semRolagem(), 'a lista mostra o abastecimento da fábrica como Bomba da fábrica');
+  await page.click('tr[data-ir^="#/consumos/"]'); await page.waitForTimeout(1200); ok(await page.evaluate(() => /^#\/consumos\//.test(location.hash) && /Transporte de lenha/.test([...document.querySelectorAll('#camada input')].map((i) => i.value).join('|'))), 'tocar na linha abre a saída da bomba');
 
   /* ---- 10. o que já existia ---- */
   ok(antes === await antigos(), 'lançamentos antigos (abastecimentos, Financeiro, produtos e veículos) não foram alterados');

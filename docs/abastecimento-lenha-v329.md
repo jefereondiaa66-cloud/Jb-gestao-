@@ -38,3 +38,16 @@ atrapalhar nada.
 
 `node scripts/testar-abastecimento-lenha-v329.mjs` (dados fictícios; `FOTOS=<pasta>`
 guarda as telas no celular e no computador).
+
+## V330
+
+Botão "Despesa de abastecimento de lenha" na frente do Setor de Combustível, logo depois de
+"Novo abastecimento". Abre direto o lançamento novo; só aparece para quem pode lançar.
+
+**Na fábrica ou fora da fábrica** (campo "Onde abasteceu"):
+
+- Fora da fábrica: pede o posto e o valor. É conta do posto; não mexe no estoque nem no totalizador da bomba.
+- Na fábrica: grava uma saída da bomba em `consumos` (o mesmo registro de "Novo abastecimento"), com a marca
+  `transpLenha`. Baixa o estoque, o totalizador soma os litros e o custo é o do combustível. Não vira conta a pagar.
+  A tela, a Despesa com combustível, a Controladoria (linha Combustível, origem Setor da Lenha) e as Movimentações
+  da Lenha leem esse registro. Como toda saída da bomba, ela não é cancelada por aqui.
