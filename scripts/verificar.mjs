@@ -3514,10 +3514,10 @@ teste('despesa-combustivel-v254', 'V254: "Despesa com combustível" mostra tamb�
   /* só leitura: o trecho da bomba não grava nada e a tela abre o abastecimento de origem */
   const bloco = app.slice(ini, app.indexOf('function dcLinhas()', fim));
   assert.ok(!/gravar\(|aplicar\(|\.insert\(|DATA\.consumos\s*=|DATA\.fTitulos\s*=/.test(bloco), 'só lê: não grava nada');
-  assert.ok(app.includes("const hrefDC=t=>t.bomba?'#/consumos/'+t.id:'#/fTitulos/'+t.id;"), 'tocar na linha da bomba abre o abastecimento');
+  assert.ok(app.includes("t.bomba?'#/consumos/'+t.id:'#/fTitulos/'+t.id;"), 'tocar na linha da bomba abre o abastecimento');
   /* o critério do diesel do barro, no painel, continua no lugar */
   assert.ok(app.includes("const ent=cb?(DATA.fTitulos||[]).filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&"), 'painel: o diesel do barro continua de fora');
-  assert.ok(app.includes('const entAll=[...ent,...(cb&&window.dcBombaV254?window.dcBombaV254():[])];'), 'painel do Combustível soma a bomba');
+  assert.ok(app.includes('const entAll=[...ent,...(cb&&window.dcBombaV254?window.dcBombaV254():[])'), 'painel do Combustível soma a bomba');
   /* tela: pesquisa, períodos, origem, últimos lançamentos e relatório */
   for (const s of ['class="dc-busca"', "DC_PERS=[['tudo','Todo o período']", "['orig','Origem'", '<h3>Últimos lançamentos', 'function relDespComb(L,rot,filtros)', "baseRel('RELATÓRIO DE DESPESA COM COMBUSTÍVEL'"]) assert.ok(app.includes(s), 'tela: ' + s);
   /* lançamento curto: só para o novo aberto pela Despesa com combustível (marca rapidoComb), ficha completa em qualquer outro caso */
@@ -3819,6 +3819,19 @@ teste('tipografia', 'V322: uma letra só (Manrope) no programa inteiro, escolhid
     for (const m of l.matchAll(/\.font\s*=\s*(['"`])([^'"`]*)\1(?!\s*\+)/g)) assert.ok(!/px\s+\S/.test(m[2]), `${nome}:${i + 1}: letra escrita no canvas; use JB_FONTE`);
     assert.ok(!/font-weight\s*:\s*(?!400\b|500\b|600\b|700\b)\d+/.test(l), `${nome}:${i + 1}: peso fora de 400, 500, 600 e 700`);
   });
+});
+
+teste('abastecimento-lenha', 'V329: Abastecimento de lenha (combustível de posto dos motoristas que transportam lenha) — bloco próprio que só acrescenta; usa a coleção clCtrl que já existia (sem migração); um registro só por abastecimento, lido pelo Financeiro, Controladoria, Movimentações e Despesa com combustível (nada é copiado, então nada conta duas vezes); nada é apagado: cancelar guarda motivo e histórico; navegação só pelo JBNAV', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('<script id="v329-abastecimento-lenha">'); assert.ok(i > 0, 'bloco v329-abastecimento-lenha');
+  const b = app.slice(i, app.indexOf('</script>', i));
+  assert.ok(!/location\.hash\s*=|location\.replace\(|history\.back\(/.test(b), 'navegação só pelo JBNAV');
+  assert.ok(!/DATA\.fTitulos\s*=|DATA\.fTitulos\.push|gravar\('fTitulos'|gravar\('fornecedores'[^)]*apagar|\.delete\(/.test(b), 'não copia para o Financeiro nem apaga');
+  assert.ok(/apagar=async function\(col\)\{if\(TIPO\[col\]\)\{const e=new Error/.test(b), 'lançamento não é apagado, é cancelado');
+  assert.equal(app.split('<script id="v329-abastecimento-lenha">').length - 1, 1, 'o bloco existe uma vez só');
+  ["FIN_ORIGENS", "'al:'+", "MOV_EXTRA", "AB_LENHA_V329", "motivoEdicao", "historico", "numAL", "cnpjValido"].forEach((x) => assert.ok(b.includes(x), 'tem ' + x));
+  assert.ok(app.includes("t.abLenha?'#/abLenha/'+t.id:"), 'a Despesa com combustível abre o abastecimento de lenha');
+  assert.ok(app.includes("'Combustível da lenha (posto)'"), 'a Controladoria lê o abastecimento de lenha');
 });
 
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
