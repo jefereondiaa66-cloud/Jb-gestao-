@@ -12,3 +12,5 @@ Pedido do dono (23/12/2026): um relatório diário do Setor de Combustível igua
 - PDF em uma página num dia normal, Excel com as partes detalhadas, resumo para o WhatsApp.
 
 Código: `COMB_DIARIO_V323`. Teste: `node scripts/testar-combustivel-diario-v323.mjs`.
+
+V324 (24/12/2026), pedido do dono: no lugar de "começo do dia" e "fim do dia", os nomes são "Estoque anterior" e "Estoque". Só o texto.
