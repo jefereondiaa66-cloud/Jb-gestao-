@@ -105,7 +105,7 @@ try {
   const L = (n) => r.rows.find((x) => x.forn === n);
   const a = L('Fornecedor Exemplo A'), b = L('Fornecedor Exemplo B'), c = L('Fornecedor Exemplo C');
   ok(r.rows.length === 3, `um fornecedor por linha (${r.rows.length}); a compra cancelada fica fora`);
-ok(r.nome === 'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES', 'nome exato pedido pelo dono');
+ok(r.nome === 'Saldos devedores e pagamentos a fornecedores', 'nome exato pedido pelo dono');
   ok(r.cols.join('|') === 'Fornecedor|Total pago|Falta pagar', `colunas do extrato impresso (${r.cols.join(', ')})`);
   ok(r.cls === 'cim,tij,pix,din,epi,merc,out,cf,cf,comb', 'cada forma na modalidade certa; cimento e tijolos separados do dinheiro: ' + r.cls);
   ok(/^Extrato do fornecedor de lenha · Fornecedor Exemplo A · posição de /.test(r.um.tit) && r.um.partes.slice(0, 2).join('|') === 'Entregas e quanto foi pago, de que forma|Todas as entregas e pagamentos, um a um' && /^Créditos ainda não abatidos/.test(r.um.partes[2] || '') && r.um.cols.join('|') === 'Data|M³|Entrega|Descrição|Pagamento|Saldo', `um fornecedor: o extrato igual ao do papel (${r.um.partes.join(' / ')})`);
@@ -147,12 +147,12 @@ ok(r.nome === 'SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES', 'nome exato pedido
   const tela = await page.evaluate(() => ({ aberto: (document.querySelector('.rel-itens a.on') || {}).textContent, ths: [...document.querySelectorAll('.relgrid table.tbl')[0].querySelectorAll('thead th')].map((x) => x.textContent),
     total: (document.querySelectorAll('.relgrid table.tbl')[0].querySelector('tfoot') || {}).textContent, botoes: [...document.querySelectorAll('[data-x]')].map((x) => x.dataset.x), menu: [...document.querySelectorAll('a[href="#/lenhaSaldoForn"]')].length,
     lista: [...document.querySelectorAll('.rel-itens a')].map((x) => x.textContent.trim()), periodo: (document.querySelector('.filtros [data-r="ini"]') || {}).value }));
-  ok(/^SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES$/.test(tela.aberto || ''), 'o atalho abre o relatório');
+  ok(/^Saldos devedores e pagamentos a fornecedores$/.test(tela.aberto || ''), 'o atalho abre o relatório');
   ok(['Total pago', 'Falta pagar'].every((t) => tela.ths.includes(t)), `colunas na tela (${tela.ths.join(', ')})`);
   ok(/11\.000,00|11.000/.test(tela.total || '') || /4\.700,00/.test(tela.total || ''), `linha de total (${(tela.total || '').replace(/\s+/g, ' ').slice(0, 160)})`);
   ok(tela.botoes.includes('pdf') && tela.botoes.includes('xlsx'), 'exporta PDF e Excel');
   ok(!tela.periodo, 'abre em todo o período (sem data de início)');
-  { const i1 = tela.lista.findIndex((t) => /^SALDOS DEVEDORES E PAGAMENTOS A FORNECEDORES$/.test(t)), i2 = tela.lista.indexOf('Contas a pagar'); ok(i1 >= 0 && i2 >= 0 && i1 < i2, `na lista de relatórios vem antes do “Contas a pagar” genérico (${i1} < ${i2})`); }
+  { const i1 = tela.lista.findIndex((t) => /^Saldos devedores e pagamentos a fornecedores$/.test(t)), i2 = tela.lista.indexOf('Contas a pagar'); ok(i1 >= 0 && i2 >= 0 && i1 < i2, `na lista de relatórios vem antes do “Contas a pagar” genérico (${i1} < ${i2})`); }
   { const vis = await page.evaluate(() => { const th = [...document.querySelectorAll('.relgrid table.tbl')[0].querySelectorAll('thead th')].find((z) => /Falta pagar/.test(z.textContent)); const w = document.querySelector('.relgrid table.tbl').closest('.tabwrap, .relgrid') || document.body; const a = th.getBoundingClientRect(), b = w.getBoundingClientRect(); return { dir: Math.round(a.right), borda: Math.round(b.right) }; });
     ok(vis.dir <= vis.borda + 2, `a coluna “Falta pagar” aparece sem rolar para o lado (${vis.dir} <= ${vis.borda})`); }
   if (FOTOS) await page.screenshot({ path: join(FOTOS, 'saldo-fornecedores-tela.png'), fullPage: true });

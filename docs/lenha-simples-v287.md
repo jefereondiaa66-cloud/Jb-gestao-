@@ -86,3 +86,10 @@ V319: quando não houve chegada ou queima, o número é "0 m³" (antes "Nada").
 
 Pedido do dono (25/12/2026). `#/lenhaPagForma` passou a ter tela própria: um cartão por fornecedor (total, quanto em cada forma, cada pagamento ao abrir e o que
 falta pagar), por mês, tudo ou datas. PDF, Excel e WhatsApp no mesmo formato. Só leitura (`LENHA_PAG_V334`). Teste: `node scripts/testar-lenha-pagamentos-v334.mjs`.
+
+## V335: setor colorido
+
+Pedido do dono (25/12/2026). Cada função tem uma cor, a mesma no botão, no módulo e na faixa do alto da tela: verde (chegou lenha, compras, metragem), laranja
+(queima, combustível), vermelho (pagar, saldos), azul (estoque), roxo (créditos), turquesa (pagamentos por forma), marrom (início, diário, relatórios). Títulos de
+22 px iguais em todas as telas e nomes de relatório sem caixa alta na tela (nos documentos continuam em maiúsculas). Só aparência: classe `lv335` na casca do setor,
+bloco `v335-lenha-cores`. Os módulos passaram para logo depois dos indicadores. Desfazer: apagar os dois blocos. Teste: `node scripts/testar-lenha-cores-v335.mjs`.
