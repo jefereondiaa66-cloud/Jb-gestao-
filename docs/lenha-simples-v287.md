@@ -81,3 +81,8 @@ pelo gancho `opc.montar` de `exportar`; `m3ok` deixa o PDF mostrar m³.
 V318: cada item do dia em uma linha só (sem nº da carga, preço por m³, destino e custo, que ficam no Excel).
 
 V319: quando não houve chegada ou queima, o número é "0 m³" (antes "Nada").
+
+## V334: Pagamentos por forma, separado por fornecedor
+
+Pedido do dono (25/12/2026). `#/lenhaPagForma` passou a ter tela própria: um cartão por fornecedor (total, quanto em cada forma, cada pagamento ao abrir e o que
+falta pagar), por mês, tudo ou datas. PDF, Excel e WhatsApp no mesmo formato. Só leitura (`LENHA_PAG_V334`). Teste: `node scripts/testar-lenha-pagamentos-v334.mjs`.
