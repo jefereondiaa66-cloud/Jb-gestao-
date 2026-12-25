@@ -65,7 +65,7 @@ const iniciar = ({ codigo, docs, selo }) => {
   /* selo "Powered by Netlify" simulado: na nuvem ele fica fixo embaixo (acima da barra do celular) */
   if (selo) addEventListener('DOMContentLoaded', () => { const f = document.createElement('div'); f.id = 'nl-badge-frame'; f.style.cssText = selo; document.body.appendChild(f); });
 };
-const ROTAS = ['setor-control', 'ctlLanc', 'ctlCustos', 'ctlPerdas', 'ctlPreco', 'ctlPE', 'ctlDRE', 'ctlInd', 'ctlGiro', 'ctlImob', 'ctlDesc', 'ctlPrem', 'ctlAcesso'];
+const ROTAS = ['setor-control', 'ctlLanc', 'ctlCustos', 'ctlPerdas', 'ctlPreco', 'ctlPE', 'ctlDRE', 'ctlBal', 'ctlInd', 'ctlGiro', 'ctlImob', 'ctlDesc', 'ctlPrem', 'ctlAcesso'];
 /* o que está no banco (o autodiagnóstico diário do sistema, coleção diagnostico, grava sozinho e fica de fora da conta) */
 const escritas = (page) => page.evaluate(() => [...window.__srv.estado.docs.entries()].filter(([k]) => !k.startsWith('diagnostico/')).map(([k, d]) => k + ':' + d.versao).sort().join('|'));
 

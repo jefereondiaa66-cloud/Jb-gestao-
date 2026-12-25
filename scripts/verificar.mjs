@@ -3619,6 +3619,20 @@ teste('guia-controller', 'V242: Guia do controller na Controladoria — manual v
   assert.ok(app.includes('O sistema ainda não calcula este indicador') || app.includes('O sistema ainda não tem este número'), 'o que falta aparece como falta, nunca inventado');
 });
 
+teste('balanco', 'V333: Balanço Patrimonial na Controladoria — bloco próprio, nasce vazio, não lê saldo de nenhum setor, grava só bpconta e bpsaldo na coleção ctl, não apaga nada, integração desligada', () => {
+  const app = ler('app/jb-gestao.html');
+  const b = app.slice(app.indexOf('<script id="balanco-v333">'), app.indexOf('</script>', app.indexOf('<script id="balanco-v333">')));
+  assert.ok(b.length > 5000 && app.split('<script id="balanco-v333">').length === 2, 'bloco do balanço uma vez só');
+  assert.ok(app.includes("{r:'#/ctlBal',m:'ctlBal'") && app.includes("['ctlDRE','ctlBal',"), 'rota, aba e item do menu');
+  const cod = b.slice(b.indexOf('(()=>{'));
+  assert.ok(!/calcMes|setoresMes|docMes|valorContabil|deprMes/.test(cod), 'não lê os números da Controladoria nem dos setores');
+  assert.deepEqual([...new Set(cod.match(/DATA(\.\w+|\[[^\]]+\])/g))], ['DATA[COL]'], 'só lê a própria coleção');
+  assert.ok([...cod.matchAll(/await gravar\((\w+)/g)].every((x) => x[1] === 'COL') && !/apagar\(/.test(cod), 'só grava na coleção ctl e nunca apaga');
+  assert.deepEqual([...new Set([...cod.matchAll(/tipo:'(bp\w+)'/g)].map((x) => x[1]))].sort(), ['bpconta', 'bpsaldo'], 'só dois tipos de registro');
+  assert.ok(cod.includes("INTEGRACAO=Object.freeze({ativa:false"), 'integração desligada');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-balanco-v333.mjs')), 'teste no navegador');
+});
+
 teste('contas-receber', 'V243: Contas a receber no Setor Financeiro — módulo à parte (títulos, recebimentos e cobranças em tipos próprios do Financeiro), entrada única no Caixa e bancos, Contas a pagar intacto', () => {
   const app = ler('app/jb-gestao.html');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
