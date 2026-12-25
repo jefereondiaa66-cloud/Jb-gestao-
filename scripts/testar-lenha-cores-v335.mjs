@@ -85,8 +85,14 @@ try {
   const bt = await page.evaluate(() => { const L = (c) => { const v = c.match(/[\d.]+/g).slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
     return [...document.querySelectorAll('.ls287-b .btn')].map((b) => { const c = getComputedStyle(b); return { cor: c.backgroundColor, k: 1.05 / (L(c.backgroundColor) + 0.05), txt: c.color }; }); });
   ok(bt.length === 4 && new Set(bt.map((x) => x.cor)).size === 4 && bt.every((x) => x.k >= 4.5 && x.txt === 'rgb(255, 255, 255)'), `quatro botões, quatro cores, letra branca legível (${bt.map((x) => x.k.toFixed(1)).join(', ')})`);
+  /* V336: painel Funções numa cor só e letras iguais */
+  const painel = () => page.evaluate(() => { const m = document.querySelector('.c2-mega'); m.parentElement.classList.add('aberto'); const v = [...m.querySelectorAll('.c2-mega-corpo .c2-op')]; const u = (k) => [...new Set(v.map((x) => getComputedStyle(x)[k]))];
+    return { fundo: getComputedStyle(m).backgroundColor, n: v.length, itens: u('backgroundColor'), letra: [...new Set([...m.querySelectorAll('.c2-mega-corpo .c2-op span')].map((x) => { const c = getComputedStyle(x); return c.fontSize + c.fontWeight + c.color; }))], caixa: [...m.querySelectorAll('*')].filter((x) => getComputedStyle(x).textTransform === 'uppercase').length }; });
+  const fn = await painel();
+  ok(fn.n > 15 && fn.fundo === 'rgb(31, 51, 71)' && fn.itens.length === 1 && fn.letra.length === 1 && fn.caixa === 0, `painel Funções: uma cor só, letras iguais, sem maiúsculas (${fn.n} funções, ${fn.letra.join(' / ')})`);
   await page.evaluate(() => { SV = 'vendas'; JBNAV.ir('#/setor-vendas'); }); await page.waitForTimeout(900);
   ok(await page.evaluate(() => !document.querySelector('.lv335')), 'os outros setores não mudam');
+  ok((await painel()).fundo !== 'rgb(31, 51, 71)', 'o painel Funções dos outros setores não muda');
   ok(antes === await versao(), 'nada foi gravado'); ok(!erros.length, 'sem erros de JavaScript ' + erros.join(' | '));
 } finally { await browser.close(); http.close(); }
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo.'); process.exit(falhas ? 1 : 0);

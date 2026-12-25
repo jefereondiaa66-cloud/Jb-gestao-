@@ -93,3 +93,8 @@ Pedido do dono (25/12/2026). Cada função tem uma cor, a mesma no botão, no m�
 (queima, combustível), vermelho (pagar, saldos), azul (estoque), roxo (créditos), turquesa (pagamentos por forma), marrom (início, diário, relatórios). Títulos de
 22 px iguais em todas as telas e nomes de relatório sem caixa alta na tela (nos documentos continuam em maiúsculas). Só aparência: classe `lv335` na casca do setor,
 bloco `v335-lenha-cores`. Os módulos passaram para logo depois dos indicadores. Desfazer: apagar os dois blocos. Teste: `node scripts/testar-lenha-cores-v335.mjs`.
+
+## V336: painel Funções da Lenha
+
+Pedido do dono (25/12/2026): o painel Funções saiu do branco e ficou numa cor só (azul escuro, escolha dele), com todas as letras do mesmo tamanho e peso e sem
+maiúsculas; as legendas das listas da Lenha também saíram da caixa alta. Bloco `v336-lenha-funcoes-estilos` (só CSS, só na Lenha).
