@@ -98,3 +98,8 @@ bloco `v335-lenha-cores`. Os módulos passaram para logo depois dos indicadores.
 
 Pedido do dono (25/12/2026): o painel Funções saiu do branco e ficou numa cor só (azul escuro, escolha dele), com todas as letras do mesmo tamanho e peso e sem
 maiúsculas; as legendas das listas da Lenha também saíram da caixa alta. Bloco `v336-lenha-funcoes-estilos` (só CSS, só na Lenha).
+
+## V337: início da Lenha com a parte de cima branca
+
+Pedido do dono (25/12/2026, foto marcada): no início, da saudação até os módulos volta ao branco; só "Chegou lenha" (verde) e "Estoque atual" (azul) ficam coloridos.
+De "Créditos com fornecedores" para baixo continua colorido, e as outras telas também. O início usa a classe `lvini` na casca, no lugar de `lv335`.

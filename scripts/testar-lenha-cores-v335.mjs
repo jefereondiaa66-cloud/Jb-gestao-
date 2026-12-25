@@ -68,7 +68,7 @@ try {
   console.log('Cores do Setor da Lenha');
   const versao = () => page.evaluate(() => JSON.stringify([...window.__srv.estado.docs.values()].filter((d) => ['compras', 'fin', 'fornecedores'].includes(d.colecao)).map((d) => [d.colecao, d.id, d.versao])));
   const antes = await versao();
-  const TELAS = { 'setor-lenha': 'marrom', lenhaLancar: 'verde', compras: 'verde', lenhaMetragem: 'verde', consumos: 'laranja', abLenha: 'laranja', lenhaPagar: 'vermelho', pagar: 'vermelho', estoque: 'azul', lenhaLevar: 'azul', lenhaCreditos: 'roxo', lenhaPagForma: 'turquesa', lenhaDiario: 'marrom', relvendas: 'marrom' };
+  const TELAS = { lenhaLancar: 'verde', compras: 'verde', lenhaMetragem: 'verde', consumos: 'laranja', abLenha: 'laranja', lenhaPagar: 'vermelho', pagar: 'vermelho', estoque: 'azul', lenhaLevar: 'azul', lenhaCreditos: 'roxo', lenhaPagForma: 'turquesa', lenhaDiario: 'marrom', relvendas: 'marrom' };
   for (const vidro of [false, true]) {
     await page.evaluate((v) => document.documentElement.classList.toggle('vis-vc', v), vidro);
     const ruins = [];
@@ -83,15 +83,20 @@ try {
   }
   await page.evaluate(() => { SV = 'lenha'; JBNAV.ir('#/setor-lenha'); }); await page.waitForSelector('.ls287-b .btn'); await page.waitForTimeout(900);
   const bt = await page.evaluate(() => { const L = (c) => { const v = c.match(/[\d.]+/g).slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
-    return [...document.querySelectorAll('.ls287-b .btn')].map((b) => { const c = getComputedStyle(b); return { cor: c.backgroundColor, k: 1.05 / (L(c.backgroundColor) + 0.05), txt: c.color }; }); });
-  ok(bt.length === 4 && new Set(bt.map((x) => x.cor)).size === 4 && bt.every((x) => x.k >= 4.5 && x.txt === 'rgb(255, 255, 255)'), `quatro botões, quatro cores, letra branca legível (${bt.map((x) => x.k.toFixed(1)).join(', ')})`);
+    return [...document.querySelectorAll('.ls287-b .btn')].map((b) => { const c = getComputedStyle(b); return { cor: c.backgroundColor, k: 1.05 / (L(c.backgroundColor) + 0.05), txt: c.color, ic: getComputedStyle(b.querySelector('svg')).stroke }; }); });
+  /* V337: em cima, só Chegou lenha e Estoque atual coloridos; de Créditos para baixo continua colorido */
+  ok(bt.length === 4 && bt[0].k >= 4.5 && bt[0].txt === 'rgb(255, 255, 255)' && bt.slice(1).every((x) => x.cor === 'rgb(255, 255, 255)' && x.txt !== 'rgb(255, 255, 255)' && x.ic !== 'rgb(255, 255, 255)'), `Chegou lenha verde e legível (${bt[0].k.toFixed(1)}), os outros três botões brancos`);
+  const ini = await page.evaluate(() => { const g = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e) : {}; };
+    return { casca: document.querySelector('.spot.sv').className, est: g('.kpi.c2-kdest').backgroundImage, faixa: g('.c2-home-set').backgroundImage, kpi: g('.hero .kpi.c4').borderLeftWidth, blocos: [...document.querySelectorAll('.ls287-topo>.bloco>h3')].map((x) => getComputedStyle(x).color) }; });
+  ok(/lvini/.test(ini.casca) && !/lv335/.test(ini.casca) && /gradient/.test(ini.est) && !/138, 74, 28/.test(ini.faixa) && ini.kpi !== '5px', 'Estoque atual azul; faixa do nome e os outros números sem cor');
+  ok(ini.blocos.length > 1 && ini.blocos.every((x) => x === 'rgb(255, 255, 255)'), `quadros de baixo continuam com a faixa colorida (${ini.blocos.length})`);
   /* V336: painel Funções numa cor só e letras iguais */
   const painel = () => page.evaluate(() => { const m = document.querySelector('.c2-mega'); m.parentElement.classList.add('aberto'); const v = [...m.querySelectorAll('.c2-mega-corpo .c2-op')]; const u = (k) => [...new Set(v.map((x) => getComputedStyle(x)[k]))];
     return { fundo: getComputedStyle(m).backgroundColor, n: v.length, itens: u('backgroundColor'), letra: [...new Set([...m.querySelectorAll('.c2-mega-corpo .c2-op span')].map((x) => { const c = getComputedStyle(x); return c.fontSize + c.fontWeight + c.color; }))], caixa: [...m.querySelectorAll('*')].filter((x) => getComputedStyle(x).textTransform === 'uppercase').length }; });
   const fn = await painel();
   ok(fn.n > 15 && fn.fundo === 'rgb(31, 51, 71)' && fn.itens.length === 1 && fn.letra.length === 1 && fn.caixa === 0, `painel Funções: uma cor só, letras iguais, sem maiúsculas (${fn.n} funções, ${fn.letra.join(' / ')})`);
   await page.evaluate(() => { SV = 'vendas'; JBNAV.ir('#/setor-vendas'); }); await page.waitForTimeout(900);
-  ok(await page.evaluate(() => !document.querySelector('.lv335')), 'os outros setores não mudam');
+  ok(await page.evaluate(() => !document.querySelector('.lv335,.lvini')), 'os outros setores não mudam');
   ok((await painel()).fundo !== 'rgb(31, 51, 71)', 'o painel Funções dos outros setores não muda');
   ok(antes === await versao(), 'nada foi gravado'); ok(!erros.length, 'sem erros de JavaScript ' + erros.join(' | '));
 } finally { await browser.close(); http.close(); }
