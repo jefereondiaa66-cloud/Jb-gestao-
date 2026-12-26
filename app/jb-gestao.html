@@ -54823,7 +54823,8 @@ function editarForn(id,depois){
 /* ---------- o que a compra de lenha guarda a mais ---------- */
 const prodsL=()=>DATA.produtos.filter(p=>p.setor===LS&&p.situacao!=='Inativo'&&String(p.unidade||'').trim()==='m³');
 const prodPadrao=()=>{const ps=prodsL();return ps.find(p=>/lenha/i.test(String(p.nome||'')))||ps[0]||DATA.produtos.find(p=>p.setor===LS&&p.situacao!=='Inativo')||null};
-const comprasDe=fid=>DATA.compras.filter(c=>c.setor===LS&&c.tipoOp==='compra'&&!cancV(c)&&c.fornecedorId===fid).sort((a,b)=>String((b.data||'')+' '+(b.hora||'')+' '+(b.criadoEm||'')).localeCompare(String((a.data||'')+' '+(a.hora||'')+' '+(a.criadoEm||''))));
+/* V340 (26/12/2026): só carga de verdade (com o item da lenha); o lançamento "Saldo anterior a pagar" não é carga e o valor dele não serve de preço por m³ */
+const comprasDe=fid=>DATA.compras.filter(c=>c.setor===LS&&c.tipoOp==='compra'&&!cancV(c)&&c.fornecedorId===fid&&(c.itens||[]).some(i=>i.produtoId)).sort((a,b)=>String((b.data||'')+' '+(b.hora||'')+' '+(b.criadoEm||'')).localeCompare(String((a.data||'')+' '+(a.hora||'')+' '+(a.criadoEm||''))));
 function medicaoDe(d){const comp=+d.lenhaComp,larg=+d.lenhaLarg,alt=+d.lenhaAlt;if(!(comp>0&&larg>0&&alt>0))return null;
  const f=FORN(d.parteId);const c=camsDe(f).find(x=>x.id===d.lenhaCam);return{caminhaoId:c?c.id:'',caminhao:c?c.nome:'',comp,larg,alt,m3:r3(comp*larg*alt)}}
 function precoDe(f,cl,pid){const t=tiposDe(f).find(x=>norm(x.classe)===norm(cl));if(t&&t.preco!==''&&t.preco!=null)return +t.preco;
@@ -54897,7 +54898,7 @@ function costume(d,f){ /* o que este fornecedor costuma usar */
  const cam=(u&&u.lenhaMedicao&&cs.find(x=>x.id===u.lenhaMedicao.caminhaoId))||(cs.length===1?cs[0]:null);
  if(cam){d.lenhaCam=cam.id;d.lenhaComp=cam.comp;d.lenhaLarg=cam.larg;d.lenhaAlt=cam.alt;it.qtd=m3Cam(cam)}else{d.lenhaCam='';d.lenhaComp=d.lenhaLarg=d.lenhaAlt='';it.qtd=''}
  d.lenhaClasse=(u&&u.lenhaClasse)||(ts.length===1?ts[0].classe:'')||'';
- it.preco=precoDe(f,d.lenhaClasse,it.produtoId);
+ it.preco=precoDe(f,d.lenhaClasse,it.produtoId);d.lxPrecoAuto=it.preco;
  if(u){if(u.forma)d.forma=u.forma;const pg=(u.pagamentos||[]).find(p=>!p.estornado&&p.contaId);if(pg)d.contaId=pg.contaId;
   d.lxPrazo=u.condicao==='A prazo'&&u.vencimento&&u.data?Math.max(0,diasEntre(u.data,u.vencimento)):null;d.lxSemVencCostume=u.condicao==='A prazo'&&!u.vencimento}
  else{d.lxPrazo=null;d.lxSemVencCostume=false}
@@ -54973,7 +54974,7 @@ function telaLancar(c){
     ${ps.length>1?`<div class="cmp"><label for="lxProd">Item do estoque</label><select id="lxProd">${ps.map(p=>`<option value="${esc(p.id)}" ${it.produtoId===p.id?'selected':''}>${esc(nomeProduto(p))}</option>`).join('')}</select></div>`:''}</div></div>
   <div class="lx-c"><h3><span class="lx-n">3</span>Tipo da lenha e preço</h3>
    <div class="lx-chips">${cls.map(x=>{const t=tiposDe(f).find(y=>norm(y.classe)===norm(x));return chip('data-cl',x,norm(d.lenhaClasse)===norm(x),x,t&&t.preco!==''&&t.preco!=null?fMoeda(t.preco)+'/m³':'')}).join('')}${pode(CL,'e')?`<button type="button" class="lx-chip tr" id="lxNovoCl">+ Tipo novo</button>`:''}</div>
-   <div class="lx-g2" style="margin-top:10px"><div class="cmp"><label for="lxPreco">Preço por m³<i> *</i></label><input id="lxPreco" data-masc="moeda" inputmode="decimal" placeholder="0,00" value="${esc(it.preco===''||it.preco==null?'':fMoedaCampo(it.preco))}"><span class="ajuda">Vem do combinado com o fornecedor ou da última compra. Pode alterar.</span></div></div></div>
+   <div class="lx-g2" style="margin-top:10px"><div class="cmp"><label for="lxPreco">Preço por m³<i> *</i></label><input id="lxPreco" data-masc="moeda" inputmode="decimal" placeholder="0,00" value="${esc(it.preco===''||it.preco==null?'':fMoedaCampo(it.preco))}"><span class="ajuda">Vem da última carga dele com este tipo (ou do preço no cadastro do fornecedor, se houver). Confira e altere se mudou.</span></div></div></div>
   <div class="lx-c"><h3><span class="lx-n">4</span>Para onde foi a lenha?</h3>
    <div class="lx-chips">${depositos().map(x=>chip('data-dep',x.id,d.lenhaLocal===x.id,x.curto||x.nome,'hoje: '+fM3(x.id===CHAO?S.chao:(S.L[x.id]||{q:0}).q))).join('')}</div></div>
   <div class="lx-c"><h3><span class="lx-n">5</span>Pagamento</h3>
@@ -55019,12 +55020,12 @@ function telaLancar(c){
  c.oninput=e=>{const t=e.target;
   if(t.dataset.md){d[t.dataset.md]=t.value===''?'':+t.value;setQtd();fim();return}
   if(t.id==='lxQtd'){it.qtd=t.value===''?'':+t.value;fim();return}
-  if(t.id==='lxPreco'){it.preco=lerMoeda(t.value);fim();return}
+  if(t.id==='lxPreco'){it.preco=lerMoeda(t.value);d.lxPrecoAuto=null;fim();return}
   if(t.dataset.dx&&t.type!=='date'){d[t.dataset.dx]=t.value}};
  c.onclick=async e=>{const t=e.target.closest('button,a');if(!t||!c.contains(t))return;
   if((t.dataset.lvadd||t.dataset.lvx)&&levouClick(t,d,f,redes))return;
   if(t.dataset.cam!=null){const cm=cs.find(x=>x.id===t.dataset.cam);d.lenhaCam=cm?cm.id:'';if(cm){d.lenhaComp=cm.comp;d.lenhaLarg=cm.larg;d.lenhaAlt=cm.alt;it.qtd=m3Cam(cm)}else{d.lenhaComp=d.lenhaLarg=d.lenhaAlt=''}redes();return}
-  if(t.dataset.cl!=null){d.lenhaClasse=norm(d.lenhaClasse)===norm(t.dataset.cl)?'':t.dataset.cl;if(d.lenhaClasse){const p=precoDe(f,d.lenhaClasse,it.produtoId);if(p!=='')it.preco=p}redes();return}
+  if(t.dataset.cl!=null){d.lenhaClasse=norm(d.lenhaClasse)===norm(t.dataset.cl)?'':t.dataset.cl;if(d.lenhaClasse){const p=precoDe(f,d.lenhaClasse,it.produtoId);if(p!=='')it.preco=p;else if(d.lxPrecoAuto!=null&&it.preco===d.lxPrecoAuto)it.preco='';if(it.preco===p)d.lxPrecoAuto=p}redes();return}   /* V340: tipo sem preço conhecido: o preço que veio sozinho de outro tipo sai, o digitado fica */
   if(t.dataset.dep!=null){d.lenhaLocal=t.dataset.dep;redes();return}
   if(t.dataset.pag!=null){d.lxPag=t.dataset.pag;if(d.lxPag==='prazo'&&!d.vencimento&&!d.semVenc){if(d.lxSemVencCostume)d.semVenc=true;else if(d.lxPrazo!=null)d.vencimento=somaDias(d.data||hoje(),d.lxPrazo)}aplicarPag(d);redes();return}
   if(t.id==='lxUsaPrazo'){d.vencimento=somaDias(d.data||hoje(),d.lxPrazo);redes();return}

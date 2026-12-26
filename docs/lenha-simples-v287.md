@@ -124,3 +124,10 @@ Técnico: blocos `v339-lenha-listas` e `v339-lenha-listas-estilos`. O desenho é
 dentro de `.lv335` e só na tela (impressão, PDF e Excel não mudam). O script só esconde linha vazia, junta a unidade ao número, completa o nome da linha, pinta "falta
 pagar" e tira o botão sem função. O início do setor (`.lvini`) e os outros setores não mudam. Desfazer: apagar os dois blocos. Teste:
 `node scripts/testar-lenha-listas-v339.mjs`.
+
+## V340: preço sem tabela por fornecedor
+
+Pedido do dono (26/12/2026): tirar a tabela de preços por fornecedor da tela "Chegou lenha", porque estava desatualizada. Os preços foram apagados do cadastro dos 8
+fornecedores que tinham (os tipos ficaram). O campo passa a vir da última carga do mesmo tipo. Correções no programa: o lançamento "Saldo anterior a pagar" não conta mais
+como carga (o valor dele aparecia como preço por m³ em dois fornecedores), e, quando o tipo escolhido não tem preço conhecido, o campo fica em branco (o que foi digitado
+não é apagado). Teste: `node scripts/testar-lenha-preco-v340.mjs`.
