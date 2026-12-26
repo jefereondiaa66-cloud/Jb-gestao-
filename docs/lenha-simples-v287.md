@@ -112,3 +112,15 @@ falta pagar somado. Ordena por quem tem mais a receber (ou combustível, ou nome
 de lançamentos, os botões da linha, que só avisavam "não tem comprovante", passaram a abrir o comprovante (o da bomba é o do Setor de Combustível: `COMB_FORN_V338`), e o
 filtro de fornecedor entrou na barra de filtros (saía da tela no celular). PDF e Excel ganharam a conta de cada fornecedor. Números de sempre (`resumoForn`, `alocCB`);
 nada é gravado. Teste: `node scripts/testar-lenha-comb-forn-v338.mjs`.
+
+## V339: todas as listas do setor em forma de conta
+
+Pedido do dono (26/12/2026, com foto de Compras): deixar todos os relatórios do Setor da Lenha que estavam em linhas corridas como ficou a V338. Vale para toda lista em
+cartões do setor (Compras, Consumo, Estoque, Movimentações, Fornecedores, Contas a pagar, Pagamentos, Relatórios, Custo, Diagnóstico, cadastros): nome e situação numa
+faixa, uma informação por linha, valor principal grande embaixo, botões no pé e o total no mesmo desenho. No computador, os cartões ficam lado a lado (até três por linha,
+ou mais em tela larga). As tabelas mês a mês seguem o mesmo cartão no celular e continuam tabela no computador.
+
+Técnico: blocos `v339-lenha-listas` e `v339-lenha-listas-estilos`. O desenho é CSS sobre as classes de `lista-cartoes` (`lc-t`, `lc-s`, `lc-d`, `lc-g`, `lc-v`, `lc-a`), só
+dentro de `.lv335` e só na tela (impressão, PDF e Excel não mudam). O script só esconde linha vazia, junta a unidade ao número, completa o nome da linha, pinta "falta
+pagar" e tira o botão sem função. O início do setor (`.lvini`) e os outros setores não mudam. Desfazer: apagar os dois blocos. Teste:
+`node scripts/testar-lenha-listas-v339.mjs`.
