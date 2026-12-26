@@ -170,7 +170,7 @@ try {
   { const temRota = await page.evaluate(() => { try { return typeof pode === 'function' ? pode('barroReb') : true; } catch (e) { return true; } });
     await page.evaluate(() => T.ir('#/barroCompra')); await esp(page, 600);
     const t = await page.evaluate(() => T.txt());
-    ok(!/Combustível › Reabastecimento do barro/.test(t), 'a tela não manda mais para "Combustível › Reabastecimento do barro"');
+    ok(!/Combustível › Chegada de diesel do barro/.test(t), 'a tela não manda mais para "Combustível › Chegada de diesel do barro"');
     ok(temRota !== false, 'o dono pode abrir Barro › Receber diesel'); }
 
   console.log('10. Cadastro rápido volta para o formulário');

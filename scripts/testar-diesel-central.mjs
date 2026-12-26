@@ -118,8 +118,11 @@ async function receber(page, { data, hora, litros, resp }) {
   await page.fill('#rbResp', resp || 'Bayron Teste');
   await page.click('#rbOk'); await esp(page, 800); await sim(page); await esp(page, 500);
 }
+/* V342: o formulário do Barro ficou para quem não tem o Setor de Combustível liberado; aqui a pessoa do Barro é esse caso (o caminho novo,
+   Novo abastecimento › Barro, é testado em testar-combustivel-dois-botoes-v342.mjs) */
+const soBarro = (page, liga) => page.evaluate((liga) => { if (liga) { window.__sl = window.__sl || setoresLiberados; setoresLiberados = () => SETOR_IDS.filter((x) => x !== 'combustivel'); } else if (window.__sl) setoresLiberados = window.__sl; }, liga);
 async function abastecerBarro(page, { data, hora, litros, preco, aut }) {
-  await page.evaluate(() => T.ir('#/barroAbast'));
+  await soBarro(page, true); await page.evaluate(() => T.ir('#/barroAbast'));
   await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400);
   await page.fill('#abData', data); await page.fill('#abHora', hora); await page.fill('#abLitros', String(litros)); await page.fill('#abPreco', String(preco || 6.39));
   await page.fill('#abResp', 'Operador Teste'); await esp(page, 200);
@@ -128,6 +131,7 @@ async function abastecerBarro(page, { data, hora, litros, preco, aut }) {
   else await sim(page);
   await esp(page, 500);
   await page.evaluate(() => { try { if (window.JB_COMP1) JB_COMP1.fechar(false); } catch (e) {} });
+  await soBarro(page, false);
 }
 
 try {
@@ -207,11 +211,12 @@ try {
     ok(todosIguais(t, 3888), `saldo igual em todas as telas: 4.000 − 112 = 3.888 L (${fmt(t)})`);
     /* dois toques seguidos no botão de abastecer: um lançamento só */
     const n0 = await page.evaluate(() => T.dsl().length);
-    await page.evaluate(() => T.ir('#/barroAbast'));
+    await soBarro(page, true); await page.evaluate(() => T.ir('#/barroAbast'));
     await page.selectOption('#abMaq', 'l_esc'); await esp(page, 400);
     await page.fill('#abLitros', '8'); await page.fill('#abPreco', '6.39'); await page.fill('#abResp', 'Operador Teste');
     await page.dblclick('#abOk'); await esp(page, 1200); await sim(page); await esp(page, 400);
     await page.evaluate(() => { try { if (window.JB_COMP1) JB_COMP1.fechar(false); } catch (e) {} });
+    await soBarro(page, false);
     ok(await page.evaluate(() => T.dsl().length) === n0 + 1, 'dois toques seguidos no botão: um abastecimento só');
     ok(await page.evaluate(() => saldoP('p_s10')) === 3880, 'saldo 3.880 L');
     semErros(erros); }

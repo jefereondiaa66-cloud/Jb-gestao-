@@ -262,9 +262,9 @@ try {
     await fecharJanelas();
     await poe('#dslQ', ''); await poe('#dslDe', '2001-01-01'); await poe('#dslAte', '2001-01-31'); await page.waitForTimeout(400);
     ok(/Não há movimentações neste período/.test(await txt('#dslTab')) && /^0 L 0 movimentações/.test(await tot()), 'período sem movimentação: zero e o aviso "Não há movimentações neste período"');
-    /* vindo do Reabastecimento do barro */
+    /* vindo do Chegada de diesel do barro */
     await ir('rebBarro'); await topo(); await page.locator('#conteudo .hero a.kpi').filter({ hasText: /Consumido pela Fábrica/ }).first().click(); await page.waitForTimeout(1300);
-    ok((await hash()) === '#/dieselCentral' && (await txt('#dslChips .btn.pri')).startsWith('Consumo da Fábrica') && (await tot()).includes('saídas ' + lt(E.fabS10Mes)), `Reabastecimento do barro › cartão leva ao histórico já filtrado (${await tot()})`);
+    ok((await hash()) === '#/dieselCentral' && (await txt('#dslChips .btn.pri')).startsWith('Consumo da Fábrica') && (await tot()).includes('saídas ' + lt(E.fabS10Mes)), `Chegada de diesel do barro › cartão leva ao histórico já filtrado (${await tot()})`);
 
     /* as mesmas telas dentro do Setor do Barro: o cartão fica no Barro e leva o filtro */
     await page.evaluate(() => { marcarSetor('barro'); SV = 'barro'; }); await ir('barroReb'); await topo(); await page.locator('#conteudo .hero a.kpi').filter({ hasText: /Consumido pelo Barro/ }).first().click(); await page.waitForTimeout(1400);
@@ -313,12 +313,12 @@ try {
     ex = await exporta('#cpExp'); ok(!!ex && ex.n === 2 && /Período: /.test(ex.filtros) && /Pesquisa: posto barro/.test(ex.filtros), `Compra do barro agora tem relatório, com o filtro (${ex && ex.n} linhas · ${ex && ex.filtros})`);
     await cabe('Compra do barro'); await page.screenshot({ path: `/tmp/v331-${nome}-compraBarro.png` });
     await poe('#cphQ', ''); await poe('#cphDe', ''); await poe('#cphAte', '');
-    await ir('rebBarro'); tb = await txt('#rbTot'); ok(tb.startsWith('+135 L') && tb.includes('3 movimentações') && tb.includes('entradas 200 L') && tb.includes('saídas 65 L'), `Reabastecimento do barro › total do histórico: ${tb}`);
+    await ir('rebBarro'); tb = await txt('#rbTot'); ok(tb.startsWith('+135 L') && tb.includes('3 movimentações') && tb.includes('entradas 200 L') && tb.includes('saídas 65 L'), `Chegada de diesel do barro › total do histórico: ${tb}`);
     ok(!/Saldo central após: [\d.]+ L.*Litros|Total de \d+ linhas.*Saldo central após/.test(await txt('#rbTab tfoot')), 'o total da lista não soma mais o "Saldo central após" (somar saldos não tem sentido)');
     await poe('#rbhDe', M + '-01'); await poe('#rbhAte', fimM); await page.waitForTimeout(400); tb = await txt('#rbTot');
-    ok(tb.startsWith('-40 L') && tb.includes('1 movimentação'), `Reabastecimento do barro › período: ${tb}`);
+    ok(tb.startsWith('-40 L') && tb.includes('1 movimentação'), `Chegada de diesel do barro › período: ${tb}`);
     ex = await exporta('#rbExp'); ok(!!ex && ex.n === 1 && /Período: /.test(ex.filtros), `o relatório do Reabastecimento segue o filtro (${ex && ex.n} linha · ${ex && ex.filtros})`);
-    await poe('#rbhDe', '2001-01-01'); await poe('#rbhAte', '2001-01-31'); await page.waitForTimeout(400); ok(/Não há movimentações neste período/.test(await txt('#rbTab')), 'Reabastecimento do barro › período vazio avisa que não há movimentações');
+    await poe('#rbhDe', '2001-01-01'); await poe('#rbhAte', '2001-01-31'); await page.waitForTimeout(400); ok(/Não há movimentações neste período/.test(await txt('#rbTab')), 'Chegada de diesel do barro › período vazio avisa que não há movimentações');
     await poe('#rbhDe', ''); await poe('#rbhAte', ''); await page.waitForTimeout(300);
     await ir('abastBarro'); ok((await page.evaluate(() => [document.querySelector('#abhDe').value, document.querySelector('#abhAte').value].join())) === [M + '-01', fimM].join() && (await txt('#abTot')).includes('1 abastecimento'), 'Consumo do barro › a consulta começa no mês escolhido no alto');
     await poe('#abhDe', A + '-01-01'); await poe('#abhAte', A + '-12-31'); await page.waitForTimeout(400); tb = await txt('#abTot');

@@ -175,7 +175,7 @@ const veu = (page) => page.evaluate(() => (document.querySelector('.cpv-veu') ||
 }
 { const { page, erros } = await abrir(1280);
   console.log('— Telas do diesel dentro do Barro');
-  for (const [rota, texto] of [['#/barroReb', /Reabastecimento do barro/], ['#/barroCompra', /compra de combustível do barro/i], ['#/barroAbast', /Consumo de combustível do barro/]]) {
+  for (const [rota, texto] of [['#/barroReb', /Chegada de diesel do barro/], ['#/barroCompra', /compra de combustível do barro/i], ['#/barroAbast', /Consumo de combustível do barro/]]) {
     await page.evaluate((r) => T.ir(r), rota);
     const t = await page.evaluate(() => document.getElementById('svCorpo').textContent);
     ok(texto.test(t) && (await page.locator('.sv-abas').count()) === 1 && /Setor do Barro/.test(await page.evaluate(() => document.body.textContent)), rota + ' abre dentro do Setor do Barro (com as abas do setor)');
