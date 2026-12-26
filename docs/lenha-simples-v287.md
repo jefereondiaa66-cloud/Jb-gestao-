@@ -103,3 +103,12 @@ maiúsculas; as legendas das listas da Lenha também saíram da caixa alta. Bloc
 
 Pedido do dono (25/12/2026, foto marcada): no início, da saudação até os módulos volta ao branco; só "Chegou lenha" (verde) e "Estoque atual" (azul) ficam coloridos.
 De "Créditos com fornecedores" para baixo continua colorido, e as outras telas também. O início usa a classe `lvini` na casca, no lugar de `lv335`.
+
+## V338: Combustível e produtos dos fornecedores em forma de conta
+
+Pedido do dono (26/12/2026, com fotos): deixar o relatório mais fácil e mais bonito de ler. Em `#/clComb`, as linhas corridas viraram um cartão por fornecedor com a
+conta em pé (compras em aberto − combustível = falta pagar), a situação escrita (Falta pagar, Nada a pagar, Tem crédito) e os abastecimentos ao abrir. No alto, quanto
+falta pagar somado. Ordena por quem tem mais a receber (ou combustível, ou nome). O `⋯` do cartão visualiza, imprime ou compartilha a conta só daquele fornecedor. Na lista
+de lançamentos, os botões da linha, que só avisavam "não tem comprovante", passaram a abrir o comprovante (o da bomba é o do Setor de Combustível: `COMB_FORN_V338`), e o
+filtro de fornecedor entrou na barra de filtros (saía da tela no celular). PDF e Excel ganharam a conta de cada fornecedor. Números de sempre (`resumoForn`, `alocCB`);
+nada é gravado. Teste: `node scripts/testar-lenha-comb-forn-v338.mjs`.

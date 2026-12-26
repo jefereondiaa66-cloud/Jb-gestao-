@@ -43004,36 +43004,75 @@ function telaCombLenha(c){
 }
 
 /* ---------- tela: Combustível dos fornecedores (Setor da Lenha) ---------- */
-const UI_CB={f:''};
+/* V338 (26/12/2026, pedido do Jeferson: "deixe esse relatório mais fácil e mais bonito de ler"): no lugar das linhas corridas, a conta de cada
+   fornecedor em pé (compras em aberto − combustível = falta pagar), num cartão por fornecedor, com os lançamentos ao abrir. Em cima, a conta somada.
+   Na lista de baixo os ícones passaram a abrir o comprovante do próprio lançamento. Só leitura e aparência: mesmos números de resumoForn e alocCB. */
+const UI_CB={f:'',ord:'falta',ab:new Set()};
+const ORD_CF={falta:['Quem tem mais a receber',(a,b)=>b.saldo-a.saldo||b.total-a.total],comb:['Quem levou mais combustível',(a,b)=>b.total-a.total],nome:['Nome (A a Z)',(a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR')]};
+const oQueCF=L=>{const p=L.some(x=>x.prodPag),c=L.some(x=>!x.prodPag);return p&&c?'Combustível e produtos':p?'Produtos':'Combustível'};
+const origCF=x=>x.prodPag?'Produto · '+x.prod:x.al?x.origem:x.man?'À mão · '+x.origem:'Bomba da cerâmica';
+const itemCF=x=>x.prodPag?(x.qtd?fQtd(x.qtd)+' '+x.un+' de ':'')+x.prod:x.qtd?fQtd(x.qtd)+' '+x.un+(x.prod?' de '+x.prod:''):'Combustível';
+/* endereço do lançamento, para o documento dos botões da linha, só quando o perfil abre aquela tela. O da bomba é do Setor de Combustível: V338, no fim do arquivo */
+const goCF=x=>{const i=String(x.id),v=i.slice(i.indexOf(':')+1);const [m,ok]=i.startsWith('al:')?['abLenha',pode('abLenha')]:i.startsWith('m:')?['clComb',1]:i.startsWith('p:')?['clProd',1]:i.startsWith('a:')?['almSaida',0]:['consumos',0];return ok?'#/'+m+'/'+v:''};
+const contaCF=o=>{const q=oQueCF(o.L).toLowerCase(),masc=q!=='combustível';const n=[['Compras em aberto',fMoeda(o.aberto),'']];
+ if(o.comb>0.004)n.push([(q.charAt(0).toUpperCase()+q.slice(1))+(masc?' descontados':' descontado'),'− '+fMoeda(o.comb),'menos']);
+ if(o.acerto>0.004)n.push(['Já fechado em acertos',fMoeda(o.acerto),'nota']);
+ if(o.credito>0.004)n.push(['Crédito para a próxima compra',fMoeda(o.credito),o.saldo>0.004?'cred':'cred tot']);
+ if(o.saldo>0.004||!(o.credito>0.004))n.push(['Falta pagar',fMoeda(o.saldo),'tot'+(o.saldo>0.004?' deve':' zero')]);return n};
+const sitCF=o=>o.saldo>0.004?['deve','Falta pagar']:o.credito>0.004?['cred','Tem crédito']:['zero','Nada a pagar'];
+const linhasCF=n=>n.map(([l,v,k])=>`<li class="${k}"><span>${esc(l)}</span><b>${esc(v)}</b></li>`).join('');
+function cartaoCF(o){const [k,t]=sitCF(o),n=o.L.length;const nome=(o.L.some(x=>x.prodPag)?'lançamento':'abastecimento')+(n===1?'':'s');
+ return `<section class="painel pf-c cf-c" data-cf="${esc(o.fid)}"><header><h3>${esc(o.nome)}</h3><span class="cf-s ${k}">${t}</span></header>
+  <ul class="cf-l">${linhasCF(contaCF(o))}</ul>
+  <div class="cf-pe"><details${UI_CB.ab.has(o.fid)?' open':''}><summary>${n===1?'Ver o':'Ver os '+n} ${nome}</summary>
+   <div class="cf-is">${o.L.slice().reverse().map(x=>`<button type="button" class="cf-i" data-cr="${esc(x.id)}"><time>${esc(fData(x.data).slice(0,6)+fData(x.data).slice(8))}</time><span>${esc(itemCF(x))}<small>${esc(x.prodPag?'Pago com produto':x.al?x.origem:x.man?'À mão · '+x.origem:'Bomba da cerâmica')}</small></span><b>${esc(fMoeda(x.valor))}</b></button>`).join('')}
+    ${n>1?`<p><span>Total</span><b>${esc(fMoeda(o.total))}</b></p>`:''}</div></details>
+   <button type="button" class="cf-m" data-cfm="${esc(o.fid)}" aria-haspopup="menu" aria-label="Imprimir, enviar e mais: ${esc(o.nome)}" title="Imprimir, enviar e mais">⋯</button></div></section>`}
 function telaCombForn(c){
  if(!pode('clComb')){c.innerHTML='<div class="vazio"><b>Sem acesso aos valores da lenha</b>Fale com o administrador.</div>';return}
  const A=alocCB();const P=PER.comb||(PER.comb={de:hoje().slice(0,8)+'01',ate:hoje(),p:'mes'});const h=hoje(),m=h.slice(0,7);
  const todos=A.creds;const L=todos.filter(x=>(!UI_CB.f||x.fornecedorId===UI_CB.f)&&String(x.data)>=P.de&&String(x.data)<=P.ate).slice().reverse();
- const R=Object.keys(A.porForn).map(resumoForn).sort((a,b)=>b.total-a.total);
+ const R=Object.keys(A.porForn).map(f=>({...resumoForn(f),L:A.porForn[f].creds})).sort((ORD_CF[UI_CB.ord]||ORD_CF.falta)[1]);
  const dia=todos.filter(x=>x.data===h),mes=todos.filter(x=>String(x.data).startsWith(m));
  const forns=[...new Map(todos.map(x=>[x.fornecedorId,x.fornecedorNome])).entries()].sort((a,b)=>String(a[1]).localeCompare(String(b[1]),'pt-BR'));
- c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('bomba')}</span><div><h1>Combustível e produtos dos fornecedores</h1><p>Combustível e produtos (bota, EPI, material…) que a cerâmica deu aos fornecedores de lenha. É descontado sozinho do que a cerâmica deve a cada um, da compra mais antiga para a mais nova. O que passar do que está em aberto fica como crédito e desconta da próxima compra.</p></div></div>
+ const T=k=>r2(soma(R,x=>x[k]));const nd=R.filter(o=>o.saldo>0.004).length;
+ const filtro=forns.length>1?`<select data-cbf aria-label="Fornecedor"><option value="">Todos os fornecedores</option>${forns.map(([id,n])=>`<option value="${esc(id)}" ${id===UI_CB.f?'selected':''}>${esc(n)}</option>`).join('')}</select>`:'';
+ c.innerHTML=`<div class="sec-cab cf-cab"><div class="sec-id"><span class="sec-ic">${ic('bomba')}</span><div><h1>Combustível e produtos dos fornecedores</h1><p>O que a cerâmica deu aos fornecedores de lenha (combustível, bota, EPI, material) e quanto ainda falta pagar a cada um.</p></div></div>
   <div class="acoes"><a class="btn" href="#/clAPagar">${ic('carteira')}Valores a pagar</a><button type="button" class="btn" id="cbExp">${ic('baixar')}Exportar ▾</button>${pode('clProd','e')?`<a class="btn" href="#/clProd/novo">${ic('caixa')}Pagar com produto</a>`:''}${pode('clComb','e')?`<a class="btn pri" href="#/clComb/novo">${ic('mais')}Combustível à mão</a>`:''}</div></div>
-  <div class="cl-totais"><div><b>${esc(fMoeda(soma(dia,x=>x.valor)))}</b><span>Hoje</span></div><div><b>${esc(fMoeda(soma(mes,x=>x.valor)))}</b><span>Em ${esc(fMes(m))}</span></div><div><b>${esc(fMoeda(soma(R,x=>x.comb)))}</b><span>Descontado das compras em aberto</span></div><div><b>${esc(fMoeda(soma(R,x=>x.acerto)))}</b><span>Já fechado em acertos</span></div><div class="liq"><b>${esc(fMoeda(soma(R,x=>x.credito)))}</b><span>Crédito para as próximas compras</span></div></div>
-  <h3 class="grupo-t">Por fornecedor</h3>
-  ${R.length?`<div class="painel tabwrap"><table class="tbl cartao"><thead><tr><th>Fornecedor</th><th class="num">Combustível e produtos</th><th class="num">Compras em aberto</th><th class="num">Descontado</th><th class="num">No acerto</th><th class="num">Crédito</th><th class="num">Resta a pagar</th></tr></thead><tbody>
-   ${R.map(o=>`<tr class="clic" data-forn="${esc(o.fid)}"><td data-l="Fornecedor"><b>${esc(o.nome)}</b></td><td data-l="Combustível lançado" class="num">${esc(fMoeda(o.total))}</td><td data-l="Compras em aberto" class="num">${esc(fMoeda(o.aberto))}</td><td data-l="Descontado" class="num">${o.comb?esc(fMoeda(o.comb)):'—'}</td><td data-l="No acerto" class="num">${o.acerto?esc(fMoeda(o.acerto)):'—'}</td><td data-l="Crédito" class="num">${o.credito?esc(fMoeda(o.credito)):'—'}</td><td data-l="Resta a pagar" class="num"><b>${esc(fMoeda(o.saldo))}</b></td></tr>`).join('')}</tbody></table></div>`:'<div class="ex-vazio">Nenhum combustível lançado para fornecedor de lenha ainda.</div>'}
+  <div class="cf-topo"><section class="painel cf-r"><span>Falta pagar a estes fornecedores</span><strong class="${T('saldo')>0.004?'deve':'zero'}">${esc(fMoeda(T('saldo')))}</strong><small>${nd?(nd===1?'1 fornecedor':nd+' fornecedores')+' ainda '+(nd===1?'tem':'têm')+' valor a receber':'Nenhum fornecedor com valor a receber'}</small>
+    <ul class="cf-l">${linhasCF([['Compras em aberto',fMoeda(T('aberto')),''],['Combustível e produtos descontados','− '+fMoeda(T('comb')),'menos']])}</ul></section>
+   <div class="cl-totais">${[['Lançado hoje',soma(dia,x=>x.valor),'lj'],['Lançado em '+fMes(m),soma(mes,x=>x.valor),'az'],['Fechado em acertos',T('acerto'),'vd'],['Crédito a descontar',T('credito'),'rx']].map(([l,v,k])=>`<div style="--k:var(--${k})"${v>0.004?'':' class="nada"'}><b>${esc(fMoeda(v))}</b><span>${esc(l)}</span></div>`).join('')}</div></div>
+  <div class="cf-h"><h3 class="grupo-t">Por fornecedor</h3>${R.length>1?`<button type="button" class="btn min" id="cfOrd" aria-haspopup="menu" title="${esc(ORD_CF[UI_CB.ord][0])}">Ordenar ▾</button>`:''}</div>
+  ${R.length?`<div class="pf-g cf-g">${R.map(cartaoCF).join('')}</div><p class="ajuda cf-aj">O desconto começa pela compra mais antiga. O que passar do que está em aberto vira crédito para a próxima compra.</p>`:'<div class="ex-vazio">Nenhum combustível lançado para fornecedor de lenha ainda.</div>'}
   <h3 class="grupo-t">Lançamentos</h3>
-  ${barraPeriodo(c,'comb')}
-  ${forns.length>1?`<div class="cl-periodo"><label class="inline" style="gap:6px;font-size:12.5px;color:var(--suave)">Fornecedor <select data-cbf aria-label="Filtrar por fornecedor"><option value="">Todos</option>${forns.map(([id,n])=>`<option value="${esc(id)}" ${id===UI_CB.f?'selected':''}>${esc(n)}</option>`).join('')}</select></label></div>`:''}
-  ${L.length?`<div class="painel tabwrap"><table class="tbl cartao"><thead><tr><th>Data</th><th>Fornecedor</th><th>Origem</th><th class="num">Quantidade</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>
-   ${L.map(x=>{const s=sitCred(x);return `<tr class="clic" data-cr="${esc(x.id)}"><td data-l="Data">${esc(fData(x.data))}${x.hora?' '+esc(x.hora):''}</td><td data-l="Fornecedor"><b>${esc(x.fornecedorNome)}</b></td><td data-l="Origem">${esc(x.prodPag?'Produto · '+x.prod:x.al?x.origem:x.man?'À mão · '+x.origem:'Bomba da cerâmica')}</td><td data-l="Quantidade" class="num">${x.qtd?esc(fQtd(x.qtd)+' '+x.un):'—'}</td><td data-l="Valor" class="num">${esc(fMoeda(x.valor))}</td><td data-l="Situação">${tag(s.curto,s.cls)}<div style="font-size:11.5px;color:var(--suave);margin-top:2px">${esc(s.t)}</div></td></tr>`}).join('')}</tbody>
+  ${barraPeriodo(c,'comb').replace(/<\/div>\s*$/,filtro+'</div>')}
+  ${L.length?`<div class="painel tabwrap cf-lan"><table class="tbl cartao"><thead><tr><th>Data</th><th>Fornecedor</th><th>Origem</th><th class="num">Quantidade</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>
+   ${L.map(x=>{const s=sitCred(x),go=goCF(x);return `<tr class="clic" data-cr="${esc(x.id)}"${go?` data-go="${esc(go)}"`:''}><td data-l="Data">${esc(fData(x.data))}${x.hora?' '+esc(x.hora):''}</td><td data-l="Fornecedor"><b>${esc(x.fornecedorNome)}</b></td><td data-l="Origem">${x.qtd&&!x.prodPag?`<span class="cf-q">${esc(fQtd(x.qtd)+' '+x.un)} · </span>`:''}${esc(origCF(x))}</td><td data-l="Quantidade" class="num">${x.qtd?esc(fQtd(x.qtd)+' '+x.un):'—'}</td><td data-l="Valor" class="num">${esc(fMoeda(x.valor))}</td><td data-l="Situação">${tag(s.t,s.cls)}</td></tr>`}).join('')}</tbody>
    <tfoot><tr><td colspan="4">Total</td><td class="num">${esc(fMoeda(soma(L,x=>x.valor)))}</td><td></td></tr></tfoot></table></div>`:'<div class="ex-vazio">Nenhum lançamento no período.</div>'}`;
  ligarPeriodo(c,'comb');
  const sel=c.querySelector('[data-cbf]');if(sel)sel.onchange=()=>{UI_CB.f=sel.value;renderTela()};
- c.querySelectorAll('tr[data-forn]').forEach(tr=>tr.onclick=()=>{UI_CB.f=UI_CB.f===tr.dataset.forn?'':tr.dataset.forn;renderTela()});
- c.querySelectorAll('tr[data-cr]').forEach(tr=>tr.onclick=()=>{const id=tr.dataset.cr;if(id.startsWith('al:')){if(!pode('abLenha')){toast('Este abastecimento foi lançado no Setor de Combustível, que seu perfil não abre.','erro');return}JBNAV.ir('#/abLenha/'+id.slice(3));return}if(id.startsWith('m:')){JBNAV.ir('#/clComb/'+id.slice(2));return}if(id.startsWith('p:')){JBNAV.ir('#/clProd/'+id.slice(2));return}if(id.startsWith('a:')){JBNAV.ir('#/almSaida/'+id.slice(2));return}
+ const abrirCr=id=>{if(id.startsWith('al:')){if(!pode('abLenha')){toast('Este abastecimento foi lançado no Setor de Combustível, que seu perfil não abre.','erro');return}JBNAV.ir('#/abLenha/'+id.slice(3));return}if(id.startsWith('m:')){JBNAV.ir('#/clComb/'+id.slice(2));return}if(id.startsWith('p:')){JBNAV.ir('#/clProd/'+id.slice(2));return}if(id.startsWith('a:')){JBNAV.ir('#/almSaida/'+id.slice(2));return}
   if(!libV('combustivel')||!pode('consumos')){toast('Este abastecimento foi lançado no Setor de Combustível, que seu perfil não abre.','erro');return}
-  SV='combustivel';if(typeof marcarSetor==='function')marcarSetor('combustivel');JBNAV.ir('#/consumos/'+id.slice(2))});
- $('#cbExp',c).onclick=()=>{const cols=[{k:'data',l:'Data',t:'data'},{k:'forn',l:'Fornecedor'},{k:'orig',l:'Origem'},{k:'qtd',l:'Litros',t:'num'},{k:'valor',l:'Valor',t:'moeda'},{k:'sit',l:'Situação'}];
-  const rows=L.map(x=>({data:x.data,forn:x.fornecedorNome,orig:x.prodPag?'Produto · '+x.prod:x.al?x.origem:x.man?'À mão · '+x.origem:'Bomba da cerâmica',qtd:x.qtd||'',valor:x.valor,sit:sitCred(x).t}));
-  const fx=f=>exportar(f,'Combustivel_fornecedores_'+P.de+'_'+P.ate,cols,rows,'Combustível e produtos dos fornecedores de lenha · '+fData(P.de)+' a '+fData(P.ate));
-  abrirMenuMais($('#cbExp',c),[{l:'Visualizar',fn:()=>fx('ver')},{l:'Exportar PDF',fn:()=>fx('pdf')},{l:'Exportar Excel',fn:()=>fx('xlsx')}])};
+  SV='combustivel';if(typeof marcarSetor==='function')marcarSetor('combustivel');JBNAV.ir('#/consumos/'+id.slice(2))};
+ c.querySelectorAll('[data-cr]').forEach(e=>e.onclick=()=>abrirCr(e.dataset.cr));
+ c.querySelectorAll('.cf-c details').forEach(d=>d.ontoggle=()=>{const f=d.closest('.cf-c').dataset.cf;if(d.open)UI_CB.ab.add(f);else UI_CB.ab.delete(f)});
+ const bo=$('#cfOrd',c);if(bo)bo.onclick=()=>abrirMenuMais(bo,Object.entries(ORD_CF).map(([k,[l]])=>({l,sub:k===UI_CB.ord?'ordem de agora':'',fn:()=>{UI_CB.ord=k;renderTela()}})));
+ /* documento: a conta de cada fornecedor e os lançamentos. fid = só um fornecedor, com todos os lançamentos dele */
+ const sair=(f,fid)=>{const RR=R.filter(o=>fid?o.fid===fid:!UI_CB.f||o.fid===UI_CB.f);const LL=fid?RR[0].L.slice().reverse():L;const per=fid?'desde o início':fData(P.de)+' a '+fData(P.ate);const um=RR.length===1?RR[0].nome:'';
+  const cols=[{k:'data',l:'Data',t:'data'},{k:'forn',l:'Fornecedor'},{k:'orig',l:'Origem'},{k:'qtd',l:'Quantidade',t:'num'},{k:'un',l:'Unidade'},{k:'valor',l:'Valor',t:'moeda'},{k:'sit',l:'Situação'}];
+  const rows=LL.map(x=>({data:x.data,forn:x.fornecedorNome,orig:origCF(x),qtd:x.qtd||'',un:x.qtd?x.un:'',valor:x.valor,sit:sitCred(x).t}));
+  const S=k=>r2(soma(RR,x=>x[k])),mv=v=>v>0.004?fMoeda(v):'—';
+  const montar=D=>{D.m3ok=D.compacto=true;D.quadros=[];D.notaFinal='';D.paisagem=false;D.tipo=('Combustível e produtos dos fornecedores'+(um?' · '+um:'')).toUpperCase();
+   D.blocos=[{tipo:'indicadores',itens:[['Falta pagar',fMoeda(S('saldo'))],['Compras em aberto',fMoeda(S('aberto'))],['Combustível e produtos descontados',fMoeda(S('comb'))],['Crédito para a próxima compra',fMoeda(S('credito'))]]}];
+   if(RR.length>1)D.blocos.push({tipo:'secao',n:'1',titulo:'Conta de cada fornecedor hoje'},{tipo:'tabela',head:['Fornecedor','Compras em aberto','Descontado','Crédito','Falta pagar'],body:RR.map(o=>[o.nome,mv(o.aberto),mv(o.comb),mv(o.credito),mv(o.saldo)]),foot:['Total',fMoeda(S('aberto')),fMoeda(S('comb')),mv(S('credito')),fMoeda(S('saldo'))],dir:[1,2,3,4],vmC:[4],fonte:9.2});
+   D.blocos.push({tipo:'secao',n:RR.length>1?'2':'1',titulo:'Lançamentos: '+per});
+   if(LL.length)D.blocos.push({tipo:'tabela',head:um?['Data','O que levou','Situação','Valor']:['Data','Fornecedor','O que levou','Situação','Valor'],body:LL.map(x=>[fData(x.data),...(um?[]:[x.fornecedorNome]),itemCF(x)+(x.prodPag?'':' · '+(x.al?x.origem:x.man?'à mão, '+x.origem:'bomba da cerâmica')),sitCred(x).t,fMoeda(x.valor)]),foot:[...(um?['Total','','']:['Total','','','']),fMoeda(soma(LL,x=>x.valor))],dir:[um?3:4],fonte:9});
+   else D.blocos.push({tipo:'p',texto:'Nenhum lançamento no período.'});return D};
+  return exportar(f,'Combustivel_fornecedores_'+(fid?hoje():P.de+'_'+P.ate),cols,rows,'Combustível e produtos dos fornecedores de lenha · '+(fid?um:fData(P.de)+' a '+fData(P.ate)),
+   {filtros:[um?'Fornecedor: '+um:'','Período: '+per].filter(Boolean).join(' · '),montar,extras:[{titulo:'Conta de cada fornecedor',total:true,cols:[{k:'nome',l:'Fornecedor'},{k:'aberto',l:'Compras em aberto',t:'moeda'},{k:'comb',l:'Descontado',t:'moeda'},{k:'acerto',l:'Já fechado em acertos',t:'moeda'},{k:'credito',l:'Crédito',t:'moeda'},{k:'saldo',l:'Falta pagar',t:'moeda'}],rows:RR}]})};
+ c.querySelectorAll('[data-cfm]').forEach(b=>b.onclick=()=>{const f=b.dataset.cfm;abrirMenuMais(b,[{l:'Visualizar',sub:'a conta deste fornecedor',fn:()=>sair('ver',f)},{l:'Imprimir',fn:()=>sair('imprimir',f)},{l:'Compartilhar',sub:'PDF por WhatsApp, e-mail…',fn:()=>sair('compartilhar',f)},
+  {l:UI_CB.f===f?'Mostrar todos na lista de baixo':'Mostrar só ele na lista de baixo',fn:()=>{UI_CB.f=UI_CB.f===f?'':f;renderTela()}}])});
+ $('#cbExp',c).onclick=()=>abrirMenuMais($('#cbExp',c),[{l:'Visualizar',fn:()=>sair('ver')},{l:'Exportar PDF',fn:()=>sair('pdf')},{l:'Compartilhar',sub:'PDF por WhatsApp, e-mail…',fn:()=>sair('compartilhar')},{l:'Imprimir',fn:()=>sair('imprimir')},{l:'Exportar Excel',fn:()=>sair('xlsx')}]);
 }
 
 /* ---------- compra de lenha: mostra o combustível descontado ---------- */
@@ -81242,6 +81281,60 @@ html:has(.spot:is(.lv335,.lvini)) .c2-mega .c2-filtro input{background:#fff!impo
 html:has(.spot:is(.lv335,.lvini)) .c2-mega .c2-filtro svg{stroke:#1f3347!important;color:#1f3347!important}
 /* nas telas da Lenha também: nenhuma legenda em maiúsculas */
 :is(.lv335,.lvini) #svCorpo *,:is(.lv335,.lvini) #svCorpo *::before,:is(.lv335,.lvini) #svCorpo *::after{text-transform:none!important}
+</style>
+<script id="v338-comb-forn">
+"use strict";
+/* V338 (26/12/2026) · Lenha, Combustível e produtos dos fornecedores: os botões da linha (Visualizar, Imprimir, Compartilhar, Abrir) dos abastecimentos da
+   bomba usam o comprovante do Setor de Combustível, que é o dono do lançamento. Antes só mostravam "não tem comprovante". Nada é gravado. */
+(()=>{const ant=window.JB_MENU_LINHA;
+const doc=id=>{const s0=SV;try{SV='combustivel';const f=window.JB_DOCL&&JB_DOCL.fazerDoc('consumos',id);const D=f?f():null;if(D&&!D.setor&&typeof nomeSetorDoc==='function')D.setor=nomeSetorDoc('combustivel');return D}catch(e){console.warn('V338 documento',e);return null}finally{SV=s0}};
+window.JB_MENU_LINHA=function(tr,it){const cr=tr&&tr.closest('.cf-lan')?String(tr.dataset.cr||''):'';
+ if(!cr.startsWith('u:'))return ant?ant.apply(this,arguments):undefined;
+ if(!pode('consumos')||(typeof liberadoV==='function'&&!liberadoV('combustivel')))return it;
+ const com=fn=>()=>{const D=doc(cr.slice(2));if(D)fn(D);else toast('Este lançamento não tem documento para mostrar.')};
+ return [{l:'Visualizar',sub:'comprovante do abastecimento',fn:com(D=>verDoc(D))},{l:'Imprimir',sub:'documento no padrão da empresa',fn:com(D=>verDoc(D,{imprimir:true}))},{l:'Compartilhar',sub:'PDF por WhatsApp, e-mail…',fn:com(D=>compartilharDoc(D))},
+  {l:'Abrir',sub:'o lançamento, no Setor de Combustível',fn:()=>tr.onclick&&tr.onclick()}]};
+window.COMB_FORN_V338=Object.freeze({doc});
+})();
+</script>
+<style id="v338-comb-forn-estilos">
+/* V338 (26/12/2026) · Lenha: Combustível e produtos dos fornecedores em forma de conta. Só aparência, só nesta tela (classes cf-*) */
+.cf-topo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:stretch;margin-bottom:6px}
+.painel.cf-r{margin:0!important;padding:18px 20px!important;border-top:5px solid var(--vm,#c2202b)!important}.cf-r>span{display:block;font-size:15px;font-weight:600;color:var(--tinta)}.cf-r>strong{display:block;margin-top:2px;font-size:32px;font-weight:700;line-height:1.2;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums}.cf-r>small{display:block;font-size:13.5px;color:var(--suave)}
+.cf-r .cf-l{margin-top:12px;border-top:1px solid var(--linha);padding-top:4px}
+.cf-topo .cl-totais{grid-template-columns:repeat(2,minmax(0,1fr));margin:0!important}.cf-topo .cl-totais>div{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:14px 16px}.cf-topo .cl-totais b{font-size:19px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cf-l{list-style:none;margin:0;padding:0}.cf-l li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:5px 0;font-size:15px;line-height:1.35}.cf-l span{min-width:0;color:var(--tinta)}.cf-l b{flex:none;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cf-l .menos b{color:color-mix(in srgb,var(--lj) 84%,var(--tinta))}.cf-l .nota :is(span,b){color:var(--suave)}.cf-l .cred b{color:color-mix(in srgb,var(--rx) 88%,var(--tinta))}
+.cf-l .tot{margin-top:5px;padding-top:11px;border-top:2px solid var(--linha);align-items:center}.cf-l .tot span{font-weight:700;font-size:15.5px}.cf-l .tot b{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.cf-l .tot.deve b,.cf-r strong.deve{color:color-mix(in srgb,var(--vm) 88%,var(--tinta))}.cf-l .tot.zero b,.cf-r strong.zero{color:color-mix(in srgb,var(--vd) 86%,var(--tinta))}
+.cf-h{display:flex;align-items:center;gap:12px}.cf-h .grupo-t{flex:1;min-width:0}.cf-h .btn{flex:none;min-height:40px}
+.cf-g{margin-top:2px}.cf-c header h3{min-width:0}
+.cf-s{flex:none;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap}.cf-s{--s:var(--vm);background:color-mix(in srgb,var(--s) 15%,var(--cx));color:color-mix(in srgb,var(--s) 78%,var(--tinta))}.cf-s.zero{--s:var(--vd)}.cf-s.cred{--s:var(--rx)}
+.cf-c .cf-l{margin-top:8px}.cf-aj{margin:10px 2px 4px!important;font-size:13px}
+.cf-pe{position:relative;margin-top:8px;border-top:1px solid var(--linha)}.cf-c .cf-pe details{margin:0;border:0;padding:0}.painel.cf-c{padding-bottom:6px!important}.cf-c .cf-pe summary{min-height:48px;padding-right:52px}
+.cf-m{position:absolute;right:-6px;top:2px;width:44px;height:44px;border:0;border-radius:12px;background:none;color:var(--suave);font:700 20px/1 var(--jb-fonte);cursor:pointer}.cf-m:is(:hover,:focus-visible){background:rgba(120,90,60,.12)}
+.cf-is{padding-bottom:4px}.cf-i{display:flex;align-items:flex-start;gap:12px;width:100%;padding:10px 0;border:0;border-top:1px solid var(--linha);background:none;color:var(--tinta);font:500 14.5px/1.35 var(--jb-fonte);text-align:left;cursor:pointer}.cf-i:hover span{text-decoration:underline;text-underline-offset:3px}
+.cf-i time{flex:none;color:var(--suave);font-variant-numeric:tabular-nums}.cf-i span{flex:1;min-width:0;overflow-wrap:anywhere}.cf-i small{display:block;font-size:13px;color:var(--suave)}.cf-i b,.cf-is p b{flex:none;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cf-is p{display:flex;justify-content:space-between;margin:0;padding:10px 0;border-top:1px solid var(--linha);font-size:14.5px;font-weight:700}
+.cf-q{display:none}.cf-lan tfoot td[data-l]::before{margin-right:6px}.cf-lan .tag{white-space:normal;text-align:left;line-height:1.3;font-size:13px}
+@media(max-width:900px){.cf-topo{grid-template-columns:minmax(0,1fr);gap:10px}}
+@media(max-width:700px){
+ .cf-cab .acoes{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}.cf-cab .acoes .btn{width:100%;min-width:0;min-height:46px;justify-content:center;gap:6px;padding:6px 4px!important;font-size:13.5px!important;letter-spacing:-.015em;line-height:1.2;white-space:normal!important}.cf-cab .acoes .btn svg{width:16px;height:16px;flex:none}
+ .painel.cf-r{padding:16px!important}.painel.cf-c{padding:14px 14px 4px!important}
+ .cl-periodo select[data-cbf]{flex:1 1 100%;width:100%}
+}
+/* lista de lançamentos no celular: nome e valor na 1ª linha; dia, litros e origem na 2ª; situação; ações */
+@media(max-width:900px){
+ html.casca2 #conteudo .cf-lan table.lc.cartao>tbody>tr[data-cr]{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:3px 12px!important;align-items:start!important;padding:14px 14px 8px!important}
+ html.casca2 #conteudo .cf-lan table.lc.cartao>tbody>tr[data-cr]>.lc-t{grid-area:1/1/2/2!important;width:auto!important;max-width:none!important;font-size:16px!important}
+ html.casca2 #conteudo .cf-lan table.lc.cartao>tbody>tr[data-cr]>.lc-v{grid-area:1/2/2/3!important;width:auto!important;text-align:right!important;font-size:18px!important;line-height:1.3!important;white-space:nowrap}
+ html.casca2 #conteudo .cf-lan table.lc.cartao>tbody>tr[data-cr]>.lc-v::after{content:none!important}
+ html.casca2 #conteudo .cf-lan table.lc.cartao>tbody>tr[data-cr]>.lc-d1{grid-area:2/1/3/3!important;width:auto!important;font-size:14.5px!important}
+ html.casca2 #conteudo .cf-lan table.lc.cartao>tbody>tr[data-cr]>.lc-d1::after{content:none!important}.cf-lan .cf-q{display:inline}
+ html.casca2 #conteudo .cf-lan table.lc.cartao>tbody>tr[data-cr]>.lc-s{grid-area:3/1/4/3!important;width:auto!important;margin:4px auto 0 0!important;text-align:left!important;justify-self:start!important}
+ html.casca2 #conteudo .cf-lan table.lc.cartao>tbody>tr[data-cr]>.vc-rac{grid-area:4/1/5/2!important;margin:4px 0 0 -8px!important}
+ html.casca2 #conteudo .cf-lan table.lc.cartao>tbody>tr[data-cr]>.jbl-m{grid-area:4/2/5/3!important;position:static!important;justify-self:end!important;align-self:center!important;transform:none!important}
+}
 </style>
 </body>
 </html>
