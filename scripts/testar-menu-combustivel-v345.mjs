@@ -149,6 +149,12 @@ try {
     await page.locator('[data-cb345="nova"]').click(); await esp(1100); ok(/compraBarro/.test(await hash()) && await page.locator('#cbLista').count() === 0 && await page.locator('#cbForm').count() === 1 && (await txt('#svCorpo h1')) === 'Nova compra', 'Nova compra › Barro: só o formulário, sem a lista repetida'); await foto('nova-compra-barro');
     await page.evaluate(() => JBNAV.voltar()); await esp(900); ok((await hash()) === '#/compras', 'Nova compra › Voltar cai em Compras');
 
+    /* 4b. relatórios de contas em aberto: a conta vencida do mês passado aparece ao abrir pelo menu (V346) */
+    const rel = async (id) => { await page.evaluate((id) => JB_REL_ABRIR('combustivel', id), id); await esp(900); return page.evaluate(() => ({ n: document.querySelectorAll('#svCorpo tbody tr').length, t: document.querySelector('#svCorpo').innerText.replace(/\s+/g, ' '), r: UIRV.rapido })); };
+    let rr = await rel('rc_vencidas'); ok(rr.r === 'tudo' && rr.n >= 2 && /Posto Exemplo/i.test(rr.t), `Relatório › Contas a pagar vencidas traz as de meses anteriores (${rr.n} linhas)`);
+    rr = await rel('rc_pagar'); ok(rr.r === 'tudo' && rr.n >= 2, 'Relatório › Contas a pagar abre em todo o período');
+    rr = await rel('rc_consumo'); ok(rr.r === 'mes', 'Relatório › Abastecimentos continua abrindo no mês');
+
     /* 5. endereços antigos e Setor do Barro */
     await ir('setor-combustivel'); await ir('abastBarro'); await esp(400); ok((await hash()) === '#/consumos' && (await linhas()).length === 3, `endereço antigo do consumo › Abastecimentos já em Barro (${await hash()})`);
     await page.evaluate(() => JBNAV.voltar()); await esp(900); ok((await hash()) === '#/setor-combustivel', 'Voltar não fica preso no endereço antigo');

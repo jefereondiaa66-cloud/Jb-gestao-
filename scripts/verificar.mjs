@@ -3574,6 +3574,7 @@ teste('menu-combustivel-v345', 'V345: o menu do Combustível só tem o que se us
   assert.ok(app.includes("JBNAV.subst(rota==='abastBarro'?'#/consumos':'#/compras')"), 'os endereços antigos levam ao lugar novo, sem prender o Voltar');
   assert.ok(app.includes("TELAS_V.barroReb") || app.includes('barroReb:'), 'no Setor do Barro as telas continuam');
   assert.equal(app.split('<style id="v345-menu-combustivel-css">').length - 1, 1, 'um bloco de aparência só');
+  assert.ok(app.includes("const ABERTAS346=['rc_pagar','rc_pagar_forn','rc_vencidas'];") && app.includes('abertasCb346(UIRV,s);'), 'V346: contas em aberto do Combustível não escondem as de meses anteriores');
 });
 
 teste('combustivel-modulo-v331', 'V331: todo o Setor de Combustível consulta do mesmo jeito: cada indicador abre a lista que o explica (mesmo total), com período, pesquisa, filtros e relatório do que está filtrado onde faltava; só leitura e só onde faltava', () => {

@@ -24,6 +24,11 @@ estavam "por estar", como os três do barro.
   quadro vazio nas telas do Combustível.
 - No consumo do barro (Setor do Barro), tocar em qualquer linha abre o comprovante.
 
+## V346: relatórios de contas em aberto
+
+"Contas a pagar", "Contas a pagar por fornecedor" e "Contas a pagar vencidas" do Combustível abriam só com as compras do mês, então uma conta
+de mês anterior já vencida não aparecia. Agora abrem em Todo o período (o mesmo que a Lenha já fazia); os outros continuam no mês.
+
 ## O que não mudou
 
 Nenhum dado, cálculo, estoque, Financeiro ou DRE. O Setor do Barro continua com as três telas inteiras. Quem não lança no Setor de
