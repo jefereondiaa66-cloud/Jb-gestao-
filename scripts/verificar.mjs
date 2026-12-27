@@ -3909,6 +3909,15 @@ teste('lancamentos', 'V343: listas em cartões com as mesmas colunas em todas as
   assert.ok(app.includes('table.lc:not(.lc-estreito):has(>tbody>tr.vc-tem-rac.jbl-ts)>tbody>tr:not(.lc-msg){padding-right:178px!important}'), 'linha sem botões guarda o mesmo espaço');
 });
 
+teste('documentos', 'V344: nomes digitados em maiúscula com a escrita normal na saída dos documentos, sem gravar e sem mexer em título, contrato e razão social', () => {
+  const app = ler('app/jb-gestao.html'); const i = app.indexOf('<script id="v344-nomes-documentos">'); assert.ok(i > 0, 'bloco v344-nomes-documentos'); const b = app.slice(i, app.indexOf('</script>', i));
+  assert.ok(!/gravar|apagar|DATA\[[^\]]+\]\s*=|DATA\.\w+\s*=|\.push\(/.test(b), 'só leitura');
+  assert.ok(b.includes("c.classe==='formal'") && /raz\[aã\]o social/.test(b) && /observa/.test(b), 'contrato, razão social e observação ficam de fora');
+  for (const f of ['function htmlDoc(D,opc){', 'function pdfDoc(D){', 'function wordDoc(D){']) assert.ok(app.includes(f + '\n D=window.JB_NOMES_DOC?JB_NOMES_DOC.doc(D):D;'), f + ' usa a cópia com os nomes');
+  for (const f of ['function htmlCupom(C,w,opc){', 'function pdfCupom(C,w){']) assert.ok(app.includes(f + '\n C=window.JB_NOMES_DOC?JB_NOMES_DOC.cupom(C):C;'), f + ' usa a cópia com os nomes');
+  assert.ok(app.includes("if(formato==='xlsx'&&window.JB_NOMES_DOC)"), 'Excel com os nomes; CSV como foi digitado');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
