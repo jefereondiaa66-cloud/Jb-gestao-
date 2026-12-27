@@ -3901,6 +3901,14 @@ teste('abastecimento-lenha', 'V329: Abastecimento de lenha (combustível de post
   assert.ok(app.includes("'Combustível da lenha (posto)'"), 'a Controladoria lê o abastecimento de lenha');
 });
 
+teste('lancamentos', 'V343: listas em cartões com as mesmas colunas em todas as linhas (valor, detalhes, situação e margem dos botões)', () => {
+  const app = ler('app/jb-gestao.html'); const i = app.indexOf('<script id="lista-cartoes-js">'), js = app.slice(i, app.indexOf('</script>', i));
+  assert.ok(js.includes('c+=`minmax(${lin.length?contaValor(M,lin):0}px,max-content) `') && !/c\+='max-content /.test(js), 'a coluna do valor não pode voltar a ter a largura de cada linha');
+  assert.ok(js.includes('valorV343(t,') && js.includes('pesosV343(M,cols,lin)') && js.includes('roValV343.observe(td)'), 'o valor e os detalhes são medidos na lista inteira');
+  const n = js.slice(js.indexOf('function nomesV343('), js.indexOf('function aplicar(t)')); assert.ok(n.includes('n.nodeValue=x') && !/DATA|gravar/.test(n), 'os nomes em maiúscula mudam só na tela');
+  assert.ok(app.includes('table.lc:not(.lc-estreito):has(>tbody>tr.vc-tem-rac.jbl-ts)>tbody>tr:not(.lc-msg){padding-right:178px!important}'), 'linha sem botões guarda o mesmo espaço');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

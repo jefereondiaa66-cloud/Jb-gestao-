@@ -87,12 +87,12 @@ try {
   console.log('Contas a pagar da Lenha por fornecedor (V159)');
   await ir('#/pagar');
   let L = await cartoes(); await foto('01-por-fornecedor');
-  ok(L.length === 3 && L.filter((t) => /VASCO/.test(t)).length === 1, `um cartão por fornecedor, VASCO uma vez só (${L.length} cartões)`);
+  ok(L.length === 3 && L.filter((t) => /VASCO/i.test(t)).length === 1, `um cartão por fornecedor, VASCO uma vez só (${L.length} cartões)`);
   ok(/5\.259,15/.test(L[0]) && /3 compras em aberto/.test(L[0]) && /Vencido/.test(L[0]) && /3\.469,70/.test(L[0]), 'VASCO: 3 compras somadas (R$ 5.259,15), R$ 3.469,70 vencido, primeiro da lista');
   ok(await page.evaluate(() => { const s = CPL_LENHA.contas(); const v = s.find((x) => x.fid === 'f_v'); return v && Math.abs(v.saldo - 5259.15) < 0.01; }), 'o total do VASCO é o mesmo do Financeiro (Contas a pagar – Lenha)');
   ok(await page.evaluate(() => /Falta pagar R\$\s?8\.743,95 a 3 fornecedores/.test(document.querySelector('#svCorpo').innerText)), 'frase com o total geral');
   /* tocar no cartão abre as compras do fornecedor */
-  await page.evaluate(() => [...document.querySelectorAll('#svCorpo table.fin-forn tbody tr')].find((tr) => /VASCO/.test(tr.innerText)).click()); await page.waitForTimeout(1200);
+  await page.evaluate(() => [...document.querySelectorAll('#svCorpo table.fin-forn tbody tr')].find((tr) => /VASCO/i.test(tr.innerText)).click()); await page.waitForTimeout(1200);
   const det = await page.evaluate(() => ({ h: location.hash, n: document.querySelectorAll('#svCorpo tr[data-go^="#/compra/"]').length, t: document.querySelector('#svCorpo h1').textContent }));
   await foto('02-compras-do-vasco');
   ok(det.h === '#/pagar/f_v' && det.n === 3 && det.t === 'VASCO', `tocando no VASCO aparecem as 3 compras dele (${det.h}, ${det.n})`);
@@ -100,7 +100,7 @@ try {
   ok(await page.evaluate(() => location.hash === '#/pagar' && !!document.querySelector('table.fin-forn')), 'Voltar retorna à lista por fornecedor');
   /* pesquisa */
   await page.fill('#frQ', 'eduardo'); await page.waitForTimeout(900); L = await cartoes();
-  ok(L.length === 1 && /EDUARDO/.test(L[0]), 'pesquisa pelo nome deixa só o fornecedor');
+  ok(L.length === 1 && /EDUARDO/i.test(L[0]), 'pesquisa pelo nome deixa só o fornecedor');
   await page.fill('#frQ', ''); await page.waitForTimeout(900);
   /* Pagar no cartão: PAGAR / DAR BAIXA do Financeiro, das compras mais antigas para as mais novas */
   await page.evaluate(() => document.querySelector('[data-fpag="f_v"]').click()); await page.waitForTimeout(500);
@@ -109,7 +109,7 @@ try {
     v('#cpV', '2.000,00'); v('#cpF', 'PIX'); const cc = document.querySelector('.veu .modal #cpC'); if (cc && !cc.closest('[hidden]')) v('#cpC', cc.options[1] ? cc.options[1].value : ''); await T.dorme(800);
     document.querySelector('.veu .modal [data-ok]').click(); await T.esperar(() => !document.querySelector('.veu .modal #cpV'), 15000); await T.sincronizado(); await T.dorme(800); });
   L = await cartoes(); await foto('03-depois-de-pagar');
-  const vas = L.find((t) => /VASCO/.test(t)) || '';
+  const vas = L.find((t) => /VASCO/i.test(t)) || '';
   ok(/3\.259,15/.test(vas) && /327,55/.test(vas) && /2 compras em aberto/.test(vas), `depois de pagar R$ 2.000: a compra mais antiga quitada sai da lista e o VASCO fica com R$ 3.259,15 (R$ 327,55 já pagos na seguinte): ${vas}`);
   /* Combustível continua com uma linha por compra */
   await ir('comb#/setor-combustivel'); await ir('comb#/pagar');
