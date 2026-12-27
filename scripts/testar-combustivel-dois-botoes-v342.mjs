@@ -138,11 +138,11 @@ try {
     await page.locator('#camada .x[data-fechar]').first().click(); await esp(900); { const n = page.locator('.veu .modal button', { hasText: /sem salvar|Descartar/i }); if (await n.count()) { await n.first().click(); await esp(700); } }
     ok(/barroExtracao/.test(await hash()), `Setor do Barro › fechar volta para o Barro (${await hash()})`);
 
-    /* 4. consumo do barro: lista única */
-    await page.evaluate(() => marcarSetor('combustivel')); await ir('abastBarro');
+    /* 4. consumo do barro: lista única (V345: a tela fica no Setor do Barro; o endereço antigo do Combustível leva a Abastecimentos) */
+    await ir('barroAbast');
     ok(await page.locator('#abForm').count() === 0 && (await botoes())[0] === 'Novo abastecimento', 'Consumo do barro › sem formulário repetido, com o botão Novo abastecimento');
     q = await txt('#abTot'); ok(q.includes('4 abastecimentos') && q.includes('410 L') && q.includes('1 anulado'), `Consumo do barro › total dos dois caminhos (${q})`);
-    ok(await page.locator('#abTab [data-abx]').count() === 1 && await page.locator('#abTab [data-abg^="#/consumos/"]').count() === 3, 'Consumo do barro › os antigos continuam com Anular e os novos com Abrir'); ok(await cabe(), 'Consumo do barro › cabe na tela'); await foto('consumo');
+    ok(await page.locator('#abTab [data-abx]').count() === 1 && await page.locator('#abTab [data-abg^="#/consumos/"]').count() === 3, 'Consumo do barro › os antigos continuam com Anular e os novos com Abrir'); ok(await cabe(), 'Consumo do barro › cabe na tela'); await foto('consumo'); await page.evaluate(() => marcarSetor('combustivel'));
     await ir('dieselCentral'); q = await txt('#dslTab'); ok(/Abastecimento do Barro/.test(q) && /Abastecimento da Fábrica/.test(q), 'Estoque central › cada abastecimento diz para onde foi');
     ok(await page.evaluate(() => { const o = JB_DIESEL.origem(); return Math.abs(o.fab + o.barro - o.total) < 0.001 && o.total === saldoP('s10'); }), 'Estoque central › a conciliação fecha com o saldo');
 
@@ -183,7 +183,8 @@ try {
     ok(await saldo('s10') === s10 + 700, `compra do barro › entra no estoque central (${await saldo('s10')} L)`);
     ok(await page.evaluate(() => DATA.fTitulos.length) === nT && !(await page.evaluate(() => DATA.compras.some((x) => (x.itens || []).some((i) => i.qtd === 700)))), 'compra do barro › continua fora do Financeiro');
     ok(await page.evaluate(() => RASC_V.compra === null), 'compra do barro › o rascunho da Nova compra não sobra');
-    await page.locator('#cbForm [data-evv="fabrica"]').click(); await esp(1000); ok(/compra\/nova/.test(await hash()), 'compra do barro › "Fábrica" volta para a compra normal');
+    ok(/compras/.test(await hash()) && /4\.550,00/.test(await txt('#cp345Tab')), 'compra do barro › depois de comprar, cai em Compras › Barro (V345)');
+    await page.locator('[data-cb345="nova"]').click(); await esp(1100); await page.locator('#cbForm [data-evv="fabrica"]').click(); await esp(1000); ok(/compra\/nova/.test(await hash()), 'compra do barro › "Fábrica" volta para a compra normal');
 
     /* 8. nada antigo mudou */
     const depois = await retratoAntigos(page); const mudou = Object.keys(antes).filter((x) => antes[x] !== depois[x]);

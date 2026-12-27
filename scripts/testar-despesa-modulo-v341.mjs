@@ -138,7 +138,8 @@ try {
     /* 1. todo lançamento tem o seu módulo */
     await ir('setor-combustivel');
     const mod = await p.evaluate(() => [...document.querySelectorAll('#c2mega [data-f]:not([data-c2rel])')].map((a) => a.getAttribute('href')));
-    for (const r of ['consumos', 'combEntrega', 'abLenha', 'combLenha', 'compras', 'rebBarro', 'compraBarro', 'abastBarro', 'despEnt']) ok(mod.filter((h) => h === '#/' + r).length === 1, `Módulos tem #/${r}, uma vez`);
+    for (const r of ['consumos', 'combEntrega', 'abLenha', 'combLenha', 'compras', 'despEnt']) ok(mod.filter((h) => h === '#/' + r).length === 1, `Módulos tem #/${r}, uma vez`);
+    ok(!mod.some((h) => /#\/(rebBarro|compraBarro|abastBarro)$/.test(h)), 'Módulos sem as três telas do barro (V345: ficam em Abastecimentos, Compras e no Setor do Barro)');
 
     /* 2. indicadores sem a lista de produtos */
     const ind = await p.evaluate(() => [...document.querySelectorAll('#conteudo .hero .kpi')].map((k) => k.innerText.replace(/\s+/g, ' ')));

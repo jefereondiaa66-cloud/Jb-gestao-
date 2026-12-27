@@ -109,9 +109,9 @@ try {
     JBNAV.ir('#/bombasConf'); await new Promise((r) => setTimeout(r, 900));
     const el = document.querySelector('#svCorpo') || document.querySelector('main') || document.body; const txt = el.textContent;
     const linhas = [...el.querySelectorAll('tr.clic')].filter((tr) => /Barro:/.test(tr.textContent));
-    return { barro: /Barro:/.test(txt), linhas: linhas.length, go: linhas.map((tr) => tr.getAttribute('data-go')) };
+    return { barro: /Barro:/.test(txt), linhas: linhas.length, go: linhas.map((tr) => tr.getAttribute('data-bdoc') || '') };
   });
-  ok(tela.barro && tela.linhas >= 2 && tela.go.every((g) => g === '#/abastBarro'), `a Conferência das bombas lista as saídas da retro como "Barro: …" e abre o abastecimento do Barro (${tela.linhas} linhas)`);
+  ok(tela.barro && tela.linhas >= 2 && tela.go.every((g) => /^dsl:/.test(g)), `a Conferência das bombas lista as saídas da retro como "Barro: …" e abre o comprovante do abastecimento do Barro (${tela.linhas} linhas)`);
 
   const relevantes = erros.filter((e) => !/Chart|XLSX|jspdf|fonts|Failed to fetch|NetworkError/i.test(e));
   ok(relevantes.length === 0, `sem erros de JavaScript${relevantes.length ? ': ' + relevantes.slice(0, 3).join(' | ') : ''}`);

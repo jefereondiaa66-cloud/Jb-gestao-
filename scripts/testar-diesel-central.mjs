@@ -177,8 +177,8 @@ try {
     ok(todosIguais(t, 4000), `4.000 L em todas as telas (${fmt(t)})`);
     const h = await page.evaluate(async () => { await T.ir('#/barroReb'); return T.txt(); });
     ok(/Histórico do diesel lançado pelo Barro/.test(h) && !/Pá carregadeira da fábrica/.test(h), 'o histórico do Barro mostra só os lançamentos do Barro');
-    const hf = await page.evaluate(async () => { SV = 'combustivel'; await T.ir('#/consumos'); const l = document.querySelector('#corpoLista'); return (l ? l.textContent : T.txt()).replace(/\s+/g, ' '); });
-    ok(/Pá carregadeira da fábrica/.test(hf) && !/Escavadeira Teste/.test(hf), 'a lista de abastecimentos da Fábrica mostra só os da Fábrica');
+    const hf = await page.evaluate(async () => { SV = 'combustivel'; await T.ir('#/consumos'); const b = document.querySelector('[data-ab345="Máquina da fábrica"]'); if (b) { b.click(); await new Promise((r) => setTimeout(r, 500)); } const l = document.querySelector('#corpoLista'); return (l ? l.textContent : T.txt()).replace(/\s+/g, ' '); });
+    ok(/Pá carregadeira da fábrica/.test(hf) && !/Escavadeira Teste/.test(hf), 'a lista de Abastecimentos, em Fábrica, mostra só os da Fábrica (V345)');
     semErros(erros); }
 
   console.log('4. TESTE 4: sair e entrar de novo (sessão nova lendo o mesmo banco) → 4.000 L');

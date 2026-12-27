@@ -3058,7 +3058,7 @@ teste('diesel-barro', 'V219: Consumo do barro dentro do Combustível (máquina, 
   /* tela, rota, permissão, menu, central e botões nos três lugares */
   assert.ok(app.includes('TELAS_V.abastBarro=') && bloco.includes("ROTAS_SETOR.push('abastBarro')") && bloco.includes('PERM.abastBarro'), 'tela, rota e permissão');
   assert.ok(app.includes("['#/abastBarro','ferramenta','Consumo de combustível do barro',['abastBarro'],'abastBarro']") && app.includes("'Central de lançamentos','Consumo de combustível do barro','Compra de combustível do barro'"), 'opção Consumo de combustível do barro no menu e no alto do Combustível');
-  assert.ok(app.includes("add(pode('abastBarro','e'),'#/abastBarro'"), 'ação na Central de lançamentos');
+  assert.ok(app.includes("add(vel345&&pode('abastBarro','e'),'#/abastBarro'"), 'ação na Central de lançamentos, só para quem ainda usa a tela antiga (V345)');
   assert.ok(app.includes('href="#/abastBarro">${ic(\'mais\')}Lançar consumo de combustível do barro') && app.includes("'Consumo do barro · hoje'"), 'botão e indicador do consumo na tela inicial do Combustível');
   for (const proibido of ['location.hash', 'location.replace(', 'history.back(']) assert.ok(!bloco.includes(proibido), 'bloco V219 não pode usar ' + proibido);
   /* o diesel do barro tem preço próprio: digitado em cada lançamento, sem cair no preço do diesel da fábrica */
@@ -3560,6 +3560,20 @@ teste('dois-botoes-v342', 'V342: Novo abastecimento e Nova compra valem para o B
   /* quem não lança no Combustível não perde o formulário */
   assert.ok(app.includes("const unicoAb=()=>centralDsl()&&pode('consumos','e')") && app.includes('id="abForm"'), 'o formulário do Barro continua para quem precisa dele');
   assert.equal(app.split('<style id="v342-dois-botoes-css">').length - 1, 1, 'um bloco de aparência só');
+});
+
+teste('menu-combustivel-v345', 'V345: o menu do Combustível só tem o que se usa: Consumo, Compra e Chegada do barro saíram (continuam no Setor do Barro) e o que mostravam está em Abastecimentos, Compras e Estoque central, só leitura; Programações só aparece se houver alguma; quem não lança no Combustível continua com as telas antigas', () => {
+  const app = ler('app/jb-gestao.html');
+  const i = app.indexOf('/* ===== V345 (26/12/2026, pedido do Jefferson): menu do Combustível sem módulo sobrando'), j = app.indexOf("TELAS_V.abastBarro=telaBarroCb('abastBarro'", i); assert.ok(i > 0 && j > i, 'bloco da V345');
+  const b = app.slice(i, j); assert.ok(!/gravar\(|gravarRegistro\(|apagar\(|registrarLog\(/.test(b), 'as listas novas só leem');
+  assert.ok(b.includes('MODS.consumos.extra=abAntigos345;') && b.includes('abastAtivos()'), 'os lançamentos antigos do barro entram na lista de Abastecimentos, sem os anulados');
+  assert.ok(app.includes("if(M.extra&&!st.f._semExtra)rows=[...rows,...M.extra()];") && app.includes('return M.extra?[...b,...M.extra()]:b'), 'a lista e a contagem usam as mesmas linhas');
+  for (const r of ['rebBarro', 'compraBarro', 'abastBarro']) assert.ok(app.includes(`pode('${r}')&&!unicoAb())`), `${r} fora das abas de quem lança no Combustível`);
+  assert.ok(app.includes("const FORA345=[...(so345?['#/abastBarro','#/compraBarro','#/rebBarro']:[]),...(temProg345(s)?[]:['#/clProg'])];") && app.split('!FORA345.includes(').length - 1 === 2, 'fora do menu fixo e de "Outras funções"');
+  assert.ok(app.includes("const temProg345=s=>!ehCb(s)||(DATA.clProg||[]).some(p=>p.setor===s);"), 'Programações volta sozinha se houver alguma; a Lenha não muda');
+  assert.ok(app.includes("JBNAV.subst(rota==='abastBarro'?'#/consumos':'#/compras')"), 'os endereços antigos levam ao lugar novo, sem prender o Voltar');
+  assert.ok(app.includes("TELAS_V.barroReb") || app.includes('barroReb:'), 'no Setor do Barro as telas continuam');
+  assert.equal(app.split('<style id="v345-menu-combustivel-css">').length - 1, 1, 'um bloco de aparência só');
 });
 
 teste('combustivel-modulo-v331', 'V331: todo o Setor de Combustível consulta do mesmo jeito: cada indicador abre a lista que o explica (mesmo total), com período, pesquisa, filtros e relatório do que está filtrado onde faltava; só leitura e só onde faltava', () => {
