@@ -29534,6 +29534,7 @@ window.LANC_IA_V65={motorLeitura,andamento,lerPartes,contar,aquecerLeitura,pagin
 .ctl-mini td.num{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ctl-tb td.ctl-f{color:var(--suave);font-size:12px;min-width:200px}
 .ctl-tb tr.ctl-sub td{background:var(--papel2);font-weight:600}
+.ctl-pdt .ctl-pdc{display:block;margin-top:2px;color:var(--suave);font-size:12.5px;white-space:normal;overflow-wrap:anywhere}html #conteudo #ctlLay .ctl-tx table.tbl.ctl-pdt{min-width:0!important}html .ctl-tx table.ctl-t.ctl-pdt td:first-child{white-space:normal!important}
 .ctl-tb tr.ctl-tt td{background:var(--papel2);font-weight:700;border-top:2px solid var(--tinta)}
 .ctl-tb tr.ctl-tot td{border-top:2px solid var(--linha)}
 .ctl-tb td .sub{display:block;font-size:11.5px;color:var(--fraco)}
@@ -29730,6 +29731,14 @@ let MEMO_S={k:null,v:{}};
 function chaveDados(){return [DATA[COLC],DATA.pfornadas,DATA.pdesenf,DATA.compras,DATA.consumos,DATA.vendas,DATA.prodFab,DATA.fin,DATA.alm,DATA.pal,DATA.folhas,DATA.desligamentos,DATA.funcionarios,DATA.estoqueMov,DATA.produtos,DATA.locais,CFG,DATA.despEnt,DATA.clCtrl]}
 const mesmaChave=(a,b)=>a&&b&&a.length===b.length&&a.every((x,i)=>x===b[i]);
 const G_FCC='Folha com carteira (com encargos)',G_FSC='Folha sem carteira';
+/* V351: perdas de combustível do mês (Setor de Combustível, lançamento de estoque tipo Perda) e quanto delas entrou na DRE */
+const G_PDC='Perda de combustível';
+const perdasCombC=m=>(DATA.estoqueMov||[]).filter(x=>x&&x.setor==='combustivel'&&x.tipo==='Perda'&&emMes(x.data,m)).sort((a,b)=>(String(a.data)+(a.hora||'')).localeCompare(String(b.data)+(b.hora||'')));
+const qtdPerdaC=x=>fQtd(x.quantidade)+' '+(x.unidade||'L'),nomePerdaC=x=>(PROD(x.produtoId)||{}).nome||'item';
+const txtPerdaC=x=>'Perda de '+qtdPerdaC(x)+' · '+nomePerdaC(x)+(x.motivo?' · '+x.motivo:'');
+function situPerdaC(R,L){const t=r2(soma(L,x=>+x.custoTotal||0)),d=R.orig&&R.orig.adm==='setores'?r2(soma(((R.det||{}).adm||[]).filter(x=>x.g===G_PDC),x=>+x.v||0)):0;
+ return{t,ok:Math.abs(t-d)<0.01,tx:Math.abs(t-d)<0.01?'Entrou na DRE, em Despesas administrativas. Não mexe no custo do milheiro.':R.fechado?'O mês está fechado: a DRE ficou como estava. Para a perda entrar, reabra o mês.':
+  R.orig&&R.orig.adm==='manual'?'Não entrou na DRE: Despesas administrativas deste mês foi digitada à mão em Lançamentos. Some a perda lá, se ainda não somou.':'Não entrou na DRE: este mês não usa os números dos setores.'}}
 function setoresMes(m){
  const k=chaveDados();if(!mesmaChave(MEMO_S.k,k))MEMO_S={k,v:{}};if(MEMO_S.v[m])return MEMO_S.v[m];
  const v={},det={},fora=[];const avisos=[];   /* V270: avisos da ligação com os setores (lenha negativa, abastecimento sem custo, veículo sem setor) */
@@ -29783,8 +29792,8 @@ function setoresMes(m){
   /* 29/11/2026: diesel das máquinas do barro fica na linha Combustível (pedido do Jeferson) */
   else if(c.abastecidoEm==='Veículo da empresa (entrega e administrativo)'){add('adm',val,o,t,gc);avisos.push({k:'veicSemSetor',t:t+' · '+fMoeda(val)})} /* V270: veículo sem "Setor onde trabalha" (Entrega ou Administrativo): fica em Administrativo e avisa */
   else add('combustivel',val,o,t,gc)})}catch(e){console.warn('ctl combustível',e)}
- /* V350: perda de combustível: sai do estoque e aparece aqui como fora do custo (a DRE não muda) */
- try{(DATA.estoqueMov||[]).filter(x=>x&&x.setor==='combustivel'&&x.tipo==='Perda'&&+x.custoTotal>0&&emMes(x.data,m)).forEach(x=>fora.push({o:'Setor de Combustível',t:'Perda de '+fNum(x.quantidade,0)+' '+(x.unidade||'L')+' · '+((PROD(x.produtoId)||{}).nome||'item')+(x.motivo?' · '+x.motivo:'')+' ('+fData(x.data)+')',v:+x.custoTotal,porque:'perda de combustível'}))}catch(e){console.warn('ctl perda de combustível',e)}
+ /* V351 (28/12/2026, decisão do Jefferson): a perda de combustível é despesa do mês: Despesas administrativas, com o nome próprio. Baixa o lucro e não entra no custo do milheiro. */
+ perdasCombC(m).forEach(x=>add('adm',+x.custoTotal||0,'Setor de Combustível',txtPerdaC(x)+' ('+fData(x.data)+')',G_PDC));
  /* V329: abastecimento de lenha em posto: despesa de combustível do setor de Lenha, pela data do abastecimento e uma vez só (a conta no Financeiro é o mesmo registro) */
  try{(window.AB_LENHA_V329?window.AB_LENHA_V329.validos():[]).filter(r=>emMes(r.data,m)).forEach(r=>r.descFornId&&r.descFornId!=='nao'?fora.push({o:'Setor da Lenha',t:window.AB_LENHA_V329.descr(r)+' ('+fData(r.data)+')',v:+r.valor||0,porque:'combustível descontado do fornecedor de lenha '+(r.descFornNome||'')+': quita parte da compra e não é custo de combustível; o custo da lenha entra pela queima'}):add('combustivel',+r.valor||0,'Setor da Lenha',window.AB_LENHA_V329.descr(r)+' · '+(r.postoNome||'posto')+' · '+fData(r.data),'Combustível da lenha (posto)'))}catch(e){console.warn('ctl abastecimento de lenha',e)}
  /* Almoxarifado, Cozinha e Limpeza: só as requisições (o que saiu do estoque), pelo custo médio. Competência: data da saída */
@@ -30829,6 +30838,10 @@ function telaPerdasC(c){
    ${blocoC('Caminho dos tijolos em '+fMes(m),`<div class="cv"><canvas id="cgCam" aria-label="Caminho dos tijolos por etapa"></canvas></div>`)}
    <div>${tabC(['Etapa',['Perdido',1],['Perda',1],['Meta',1],'Situação'],et.map(([n,id,mk,q])=>{const x=R[id];const mt=meta(mk);return `<tr>${tdC('Etapa',esc(n)+' '+(IND[id]?btnQ(id):''))}${tdC('Perdido',esc(q),1)}${tdC('Perda',esc(fPct(x)),1)}${tdC('Meta',esc(mt==null?'—':fPct(mt)),1)}${tdC('Situação',st(x,mt)||'—')}</tr>`}))}</div>
   </div>
+  <h3 class="grupo-t">Perda de combustível em ${esc(fMes(m))}</h3>
+  ${(()=>{const P=perdasCombC(m);if(!P.length)return `<p class="ajuda" id="cgPdc" style="margin:0 0 14px">Nenhuma perda de combustível lançada neste mês.</p>`;const Z=situPerdaC(R,P);
+   return tabC(['O que perdeu',['Quantidade',1],['Valor',1]],[...P.map(x=>`<tr>${tdC('O que perdeu',`${esc(nomePerdaC(x))}<small class="ctl-pdc">${esc(fData(x.data)+(x.motivo?' · '+x.motivo:''))}</small>`)}${tdC('Quantidade',esc(qtdPerdaC(x)),1)}${tdC('Valor',esc(+x.custoTotal>0?fMoeda(x.custoTotal):'sem valor'),1)}</tr>`),
+    `<tr class="ctl-sub">${tdC('O que perdeu','<b>Total</b>')}${tdC('Quantidade','',1)}${tdC('Valor','<b>'+esc(fMoeda(Z.t))+'</b>',1)}</tr>`],'ctl-pdt')+`<p class="ajuda" id="cgPdc" style="margin:6px 2px 14px">${esc(Z.tx)}</p>`})()}
   <h3 class="grupo-t">Mês a mês</h3>
   ${tabC(['Mês',['Moldados',1],['Secagem',1],['Enforna',1],['Forno',1],['Desenforna',1],['Total',1],['Bons',1]],L.slice(-12).reverse().map(x=>{const Q=calcMes(x);return `<tr>${tdC('Mês',esc(fMes(x)))}${tdC('Moldados',esc(fMil(Q.v.moldados)),1)}${tdC('Secagem',esc(fPct(Q.pSec)),1)}${tdC('Enforna',esc(fPct(Q.pEnf)),1)}${tdC('Forno',esc(fPct(Q.pForno)),1)}${tdC('Desenforna',esc(fPct(Q.pDes)),1)}${tdC('Total',esc(fPct(Q.pTotal)),1)}${tdC('Bons',esc(fMil(Q.bonsEtapa)),1)}</tr>`}))}`;
  const pas=[['Moldados',v.moldados],['Secos',v.moldados!=null&&v.perdaSec!=null?v.moldados-v.perdaSec:null],['Enfornados',v.enfornados],['Desenfornados',v.desenfornados],['Bons',R.bonsEtapa]];
@@ -31222,7 +31235,7 @@ function telaPremC(c){
  const MAPA=[['Setor de Produção','Produzidos, perdas após o forno, moldados, perdas na secagem, enfornados, desenfornados, perda na desenforna e queimas (só lançamentos confirmados; tijolos ÷ 1.000)'],
   ['Setor de Vendas','Receita bruta (produtos + frete + outros), devoluções e descontos, milheiros vendidos e entregues pela cerâmica (vendas faturadas, pela data do faturamento). Embalagem das vendas → Insumos: milheiros vendidos × 2 paletes × (filme + fita PET + selos) das Premissas'],
   ['Setor da Lenha','Lenha (m³ queimados × custo médio do momento, com a perda padrão das compras), estoque de lenha no fim do mês e lenha queimada e perdida (m³)'],
-  ['Setor de Combustível','Combustível das máquinas da produção; da frota de entrega vai para Fretes (óleo e graxa para Peças da frota); de máquinas do barro para Barro; administrativo para Despesas administrativas; óleo e graxa das outras máquinas para Manutenção. Abastecimento de veículo de terceiro fica de fora.'],
+  ['Setor de Combustível','Combustível das máquinas da produção; da frota de entrega vai para Fretes (óleo e graxa para Peças da frota); de máquinas do barro para Barro; administrativo para Despesas administrativas; óleo e graxa das outras máquinas para Manutenção. Perda de combustível (vazou, derramou, furto…) vai para Despesas administrativas. Abastecimento de veículo de terceiro fica de fora.'],
   ['Almoxarifado / Cozinha','Requisições pelo custo médio: peças, ferramentas e elétrico → Manutenção; EPI e material de produção → Insumos; limpeza e escritório → Despesas administrativas; o resto → Outros custos indiretos. A cozinha entra na compra, como outros custos indiretos. Filme stretch, fita de arquear e selos PET ficam fora: o custo deles entra pela venda.'],
   ['Setor de Paletes','Compras e consertos de paletes → Insumos'],
   ['Setor Pessoal','Folha fechada do mês: com carteira, (salário + diárias + produção + extras + noturno − faltas − atrasos) × 1,29; sem carteira, pelo bruto. Férias e 13º pagos não entram de novo (o fator já guardou). Rescisões: só o custo novo (aviso indenizado e reflexos, multa do FGTS, férias de antes de 2026, multa por atraso), pelas verbas do TRCT no DP; acerto sem carteira entra inteiro. Administrativo (escritório, vendas, gerência geral) → Folha administrativa (despesa); os demais setores → Mão de obra da produção (custo).'],
@@ -31331,6 +31344,7 @@ function secoesRel(aba,m){
   S('Indicadores de custo e da operação',tR(['Indicador','Valor','Fórmula'],indRows(R,['CVprod','CFprod','cvpm','cfpm','custoTransf','custoPrim','CPV','lenhaMil','modMil','arrendMil','milQueima','prodFunc','idxPerdas'])));
   const cm=mesesCpm(m);S('Custo por milheiro bom, mês a mês',cm.length?tabCpm(cm):null,cm.length?{nota:NOTA_CPM}:{vazio:'Nenhum mês com dados até '+fMes(m)+'.'})}
  if(aba==='ctlPerdas')S('Perdas por etapa',tR(['Indicador','Valor','Fórmula'],indRows(R,['pLenha','pSec','pEnf','pForno','pDes','pTotal','idxPerdas'])),{nota:'Custo estimado das perdas: '+fR(R.custoPerdas)+' (estimativa por cima: o tijolo perdido na secagem ainda não recebeu lenha nem queima).'});
+ if(aba==='ctlPerdas'){const P=perdasCombC(m);if(P.length){const Z=situPerdaC(R,P);S('Perda de combustível',{...tR(['Dia','O que perdeu','Quantidade','Como perdeu','Valor'],P.map(x=>[fData(x.data),nomePerdaC(x),qtdPerdaC(x),x.motivo||'—',+x.custoTotal>0?fMoeda(x.custoTotal):'sem valor']),[2,4]),foot:['Total','','','',fMoeda(Z.t)]},{nota:Z.tx})}}   /* V351 */
  if(aba==='ctlPreco'){S('Margem e preço do mês',tR(['Indicador','Valor','Fórmula'],indRows(R,['MC','mcMil','IMC','pm','cpm','precoSug','precoRet','freteMil','freteCobrar','precoEnt','custoKm'])));
   S('Preço alvo (média de 3 meses)',tR(['Preço','Valor'],A.n?[['Meses usados',A.meses.map(fMes).join(', ')],['Preço sugerido geral',fR(A.sug)],['Preço de retirada',fR(A.ret)],['Frete a cobrar por milheiro',fR(A.frete)],['Preço de entrega',fR(A.ent2)],['Preço piso',fR(A.piso)],['Preço de equilíbrio',fR(A.eq)],['Preço praticado no período',fR(A.prat)]]:[['Sem base',A.falta]]));
   S('Frete por distância (só ida)',tR(['Distância','Frete por milheiro · mês','Frete por milheiro · alvo'],[10,20,30,40,50,75,100,150].map(d=>[d+' km',fR(R.freteDist(d)),fR(A.n?A.freteDist(d):null)]),[1,2]))}
@@ -82878,7 +82892,8 @@ window.CONTROLLER_IA=Object.freeze({tela,pdf,consultar,analisar,regras,conferir,
    · A perda já existia no estoque (estoqueMov, tipo Perda), escondida em Estoque › Mais lançamentos e num formulário comprido. Aqui é o MESMO
      lançamento, com as mesmas regras (permissão, saldo, histórico, comprovante, Excluir), numa janela curta: combustível, litros e como perdeu.
    · O valor perdido (litros × custo do litro do momento, o mesmo do abastecimento) fica gravado no lançamento, em custoUnit e custoTotal.
-   · Sai do estoque na hora. Não entra no custo do abastecimento, no Financeiro nem na DRE: na Controladoria aparece em "fora do custo". */
+   · Sai do estoque na hora. Não entra no custo do abastecimento nem no Financeiro (o combustível já foi pago na compra).
+   · V351: na Controladoria é despesa do mês (Despesas administrativas › Perda de combustível) e aparece na tela Perdas; não entra no custo do milheiro. */
 (()=>{
 const CB='combustivel',COMO=['Vazou','Derramou','Furto ou sumiço','Contaminou','Outro'];
 const n=v=>{const x=parseFloat(String(v??'').replace(',','.'));return isFinite(x)?x:0};

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Teste de ponta a ponta da V350 (perda de combustível num toque): botão discreto no início do Setor de Combustível, janela curta (combustível,
-// quanto, como perdeu), baixa no estoque, valor perdido gravado, comprovante, relatório diário, "fora do custo" na Controladoria e Excluir.
+// quanto, como perdeu), baixa no estoque, valor perdido gravado, comprovante, relatório diário e Excluir. V351: na Controladoria é despesa do mês
+// (Despesas administrativas › Perda de combustível), baixa o lucro, não mexe no custo do milheiro e aparece na tela Perdas.
 // Programa REAL (saida/claude.html), banco simulado. Dados só de teste (fictícios), em memória. Pedido do Jefferson (28/12/2026). Computador (1300) e celular (390).
 // Uso: node scripts/construir.mjs && node scripts/testar-perda-combustivel-v350.mjs [--fotos=pasta]
 import { readFileSync, existsSync, statSync, mkdirSync } from 'node:fs';
@@ -86,7 +87,8 @@ try {
     const perdas = () => page.evaluate(() => JB_PERDA350.perdas());
     const janela = () => page.evaluate(() => !!document.querySelector('.pd350'));
     const lancar = async () => { await page.click('.vv-modal [data-ok]'); await esp(1100); };
-    const dre = () => page.evaluate((m) => { const C = window.CONTROLADORIA.setoresMes(m); if (!C.det || !Object.keys(C.det).length) throw new Error('sem DRE'); return { v: JSON.stringify(C.det), fora: (C.fora || []).filter((x) => x.porque === 'perda de combustível') }; }, M);
+    const dre = () => page.evaluate((m) => { const C = window.CONTROLADORIA.setoresMes(m); if (!C.det || !Object.keys(C.det).length) throw new Error('sem DRE'); const R = window.CONTROLADORIA.calcMes(m), PD = 'Perda de combustível'; const d = { ...C.det, adm: (C.det.adm || []).filter((x) => x.g !== PD) }; if (!d.adm.length) delete d.adm;
+      return { resto: JSON.stringify(d), perda: (C.det.adm || []).filter((x) => x.g === PD), fora: JSON.stringify(C.fora || []), adm: +R.v.adm || 0, DF: R.DF, custoProd: R.custoProd, CV: R.CVprod }; }, M);
     const a0 = await antigos(page), d0 = await dre(), s0 = await saldo('s500'), s10 = await saldo('s10');
 
     await ir('setor-combustivel');
@@ -111,7 +113,15 @@ try {
     ok(/R\$\s?292,00 em/.test(await page.innerText('.pd350-b')), 'o botão mostra o total do mês'); await foto('depois');
 
     const d1 = await dre();
-    ok(d1.v === d0.v && d1.fora.length === 1 && d1.fora[0].v === 292, 'Controladoria: aparece em "fora do custo" e nenhum total da DRE muda');
+    const c2 = (x) => Math.round(x * 100) / 100;
+    ok(d1.perda.length === 1 && d1.perda[0].v === 292 && c2(d1.adm - d0.adm) === 292 && c2(d1.DF - d0.DF) === 292, 'DRE: a perda entra uma vez, em Despesas administrativas');
+    ok(d1.custoProd === d0.custoProd && d1.CV === d0.CV && d1.resto === d0.resto && d1.fora === d0.fora, 'o custo de produção (e o do milheiro) não muda, nem nenhuma outra conta');
+    await ir('ctlPerdas');
+    { const t = await page.innerText('#conteudo'); ok(/Perda de combustível em/i.test(t) && /mangueira furou/.test(t) && /292,00/.test(t) && /Entrou na DRE, em Despesas administrativas/.test(t), 'Controladoria › Perdas mostra o dia, o motivo, o valor e que entrou na DRE'); }
+    ok(await page.evaluate(() => { const t = document.querySelector('.ctl-pdt'), w = t.closest('.ctl-tw'); return document.documentElement.scrollWidth <= innerWidth + 1 && w.scrollWidth <= w.clientWidth + 1 && [...t.querySelectorAll('td')].every((d) => d.getBoundingClientRect().right <= innerWidth); }), 'a tabela da perda aparece inteira, com o valor, sem rolar para o lado');
+    await esp(6000); await page.evaluate(() => document.querySelector('#cgPdc').scrollIntoView({ block: 'center' })); await esp(300); await foto('controladoria-perdas');
+    await ir('ctlDRE'); await page.evaluate(() => { const l = [...document.querySelectorAll('td')].find((x) => /Despesas administrativas/.test(x.innerText)); if (l) l.scrollIntoView({ block: 'center' }); }); await esp(300); await foto('dre');
+    ok(await page.evaluate((m) => { const C = window.CONTROLADORIA, R = C.calcMes(m); const L = C.linhasDREDet(R, null)[0]; const a = L.find((x) => x[0] === 'Despesas administrativas'); return a && Math.abs(a[1]) >= 292; }, M), 'a DRE detalhada traz o valor');
     await ir('movCombustivel'); ok(/Perda/.test(await page.innerText('#conteudo')) && /R\$\s?292,00/.test(await page.innerText('#conteudo')), 'Movimentações mostra a perda com o valor'); await foto('movimentacoes');
     await ir('combDiario'); { const t = await page.innerText('#conteudo'); ok(/Perdeu/.test(t) && /mangueira furou/.test(t) && /Perdas no mês/.test(t), 'Relatório diário: "Perdeu", com o motivo, e o total do mês'); } await foto('diario');
     await ir('estoqueMov/' + P[0].id); { const t = await page.innerText('body'); ok(/Comprovante/i.test(t) && /VALOR PERDIDO/i.test(t) && /R\$\s?292,00/.test(t), 'tocar na perda abre o comprovante com o valor perdido'); } await foto('comprovante');
@@ -130,6 +140,7 @@ try {
     await page.evaluate((id) => { JB_EXCLUIR_V200.excluir('estoqueMov', id); }, P.find((x) => x.produtoId === 's500').id); await esp();
     await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /Sim, excluir/.test(b.innerText)).pop().click()); await esp(1200);
     ok((await saldo('s500')) === s0, 'Excluir devolve os litros ao estoque');
+    { const d2 = await dre(); ok(d2.perda.length === 1 && d2.perda[0].v === 40, 'perda excluída sai também da DRE (fica só a do óleo)'); }
 
     /* quem só consulta não vê o botão */
     await page.evaluate(() => { window.__e = PERM.estoqueMov.e; PERM.estoqueMov.e = []; }); await ir('clConf'); await ir('setor-combustivel');

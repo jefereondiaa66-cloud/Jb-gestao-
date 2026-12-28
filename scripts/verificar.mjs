@@ -3622,14 +3622,16 @@ teste('menu-combustivel-v345', 'V345: o menu do Combustível só tem o que se us
   assert.ok(app.includes("const ABERTAS346=['rc_pagar','rc_pagar_forn','rc_vencidas'];") && app.includes('abertasCb346(UIRV,s);'), 'V346: contas em aberto do Combustível não escondem as de meses anteriores');
 });
 
-teste('perda-combustivel-v350', 'V350: perda de combustível num toque: botão discreto no início do Setor de Combustível e janela curta que grava o mesmo lançamento de estoque de sempre (tipo Perda), com o valor perdido; não entra no Financeiro nem muda a DRE', () => {
+teste('perda-combustivel-v350', 'V350: perda de combustível num toque: botão discreto no início do Setor de Combustível e janela curta que grava o mesmo lançamento de estoque de sempre (tipo Perda), com o valor perdido; não entra no Financeiro; na Controladoria é despesa do mês (V351)', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const b = (/<script id="perda-comb-v350">([\s\S]*?)<\/script>/.exec(app) || [])[1]; assert.ok(b, 'bloco da V350');
   assert.ok(b.includes("await gravarRegistro('estoqueMov',st,null,true)") && b.includes("conferirRegistro('estoqueMov',st)"), 'grava pelo caminho de sempre, com as mesmas conferências');
   assert.equal(b.split('gravarRegistro(').length - 1, 1, 'um lançamento só por perda');
   assert.ok(!/apagar\(|gravar\(|fTitulos|consumos/.test(b.replace(/\/\*[\s\S]*?\*\//g, '')), 'não apaga nada nem mexe em abastecimento ou Financeiro');
   assert.ok(b.includes("const podeP=()=>pode('estoqueMov','e');") && b.includes("if(!podeP()){toast("), 'só para quem já movimenta o estoque');
-  assert.ok(app.includes("porque:'perda de combustível'") && !/add\([^)]*Perda de /.test(app), 'na Controladoria fica em "fora do custo"');
+  /* V351: na Controladoria é despesa do mês, com nome próprio, e aparece na tela Perdas */
+  assert.ok(app.includes("perdasCombC(m).forEach(x=>add('adm',+x.custoTotal||0,'Setor de Combustível',") && !app.includes("porque:'perda de combustível'"), 'V351: entra uma vez só, em Despesas administrativas (não sobe o custo do milheiro)');
+  assert.ok(app.includes('<h3 class="grupo-t">Perda de combustível em ${esc(fMes(m))}</h3>') && app.includes("S('Perda de combustível',{...tR("), 'V351: aparece na tela Perdas e no relatório dela');
   assert.ok(app.includes("if(tipo==='Perda'&&window.JB_PERDA350){JB_PERDA350.abrir(pid);return}"), 'Estoque › Mais lançamentos usa a mesma janela');
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-perda-combustivel-v350.mjs')), 'teste no navegador');
   if (ci) assert.ok(ci.includes('node scripts/testar-perda-combustivel-v350.mjs'), 'teste no navegador roda na conferência automática');
