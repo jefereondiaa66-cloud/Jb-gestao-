@@ -2451,7 +2451,7 @@ teste('entrega-lancamento-v348', 'V348: Despesas de entrega com a cara do Combus
   assert.ok(b.includes("let n=await novoItem(rec,'lançou no escritório');") && b.includes("st:'aguardando',origemLanc:'escritorio'"), 'grava um registro só, aguardando conferência');
   assert.ok(b.includes("if(aprovaJa(st)&&ehAprovador(n)&&n.origem)"), '"Já conferi" só aprova para quem confere aquele tipo');
   /* motorista digitado, não lista; nome no padrão; nome novo entra no cadastro sem login */
-  assert.ok(b.includes("{k:'motoristaNome',l:'Motorista',t:'txt',req:1") && b.includes('async function garantirMot(nome,veiculoId)') && b.includes('const nomePadrao=n=>'), 'motorista digitado, com o nome no padrão');
+  assert.ok(b.includes("{k:'motoristaNome',l:r=>terc(r)?'Quem recebeu o combustível':'Motorista',t:'txt',req:r=>!eComb(r)||terc(r)") && b.includes('async function garantirMot(nome,veiculoId)') && b.includes('const nomePadrao=n=>'), 'motorista digitado, com o nome no padrão');
   assert.ok(!/userId/.test(b.slice(b.indexOf('async function garantirMot('), b.indexOf('/* lista que aparece embaixo'))), 'motorista criado pelo lançamento não ganha acesso ao sistema');
   /* tipos novos: gasto da entrega, na linha dos fretes */
   assert.ok(b.includes("['descarrego','Descarrego','deDescarga'],['diaria','Diária do motorista','deDiaria']") && b.includes("descarrego:{destino:'gerais',categoria:'Fretes'},diaria:{destino:'gerais',categoria:'Fretes'}"), 'descarrego e diária do motorista');
@@ -2462,6 +2462,29 @@ teste('entrega-lancamento-v348', 'V348: Despesas de entrega com a cara do Combus
   assert.ok(app.includes("c.classList.add('de-tela');"), 'casca normal do Setor de Combustível');
   if (ci) assert.ok(existsSync(join(RAIZ, 'docs/entrega-lancamento-v348.md')), 'nota da versão');
   if (ci) assert.ok(ci.includes('node scripts/testar-entrega-lancamento-v348.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+teste('combustivel-entrega-v349', 'V349: o combustível da entrega é um lançamento só, que aparece em Despesas de entrega e na Despesa com combustível; nada copiado, nada em dobro no Financeiro nem na Controladoria', () => {
+  const app = ler('app/jb-gestao.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const b = /<script id="despesas-entrega-v177">([\s\S]*?)<\/script>/.exec(app)[1];
+  /* as linhas de fora só leem; a Controladoria, as viagens e a conferência não usam elas */
+  const ext = b.slice(b.indexOf('function EXT(){'), b.indexOf('const ordD='));
+  assert.ok(ext.length > 500 && !/gravar\w*\(|salvarItem\(|novoItem\(|apagar\(/.test(ext), 'as linhas do Financeiro e da bomba são só leitura');
+  assert.ok(ext.includes('t.cancelado||t.despEntId||t.despEntAdiant||t.categoria!==CAT_ENT'), 'cancelado, o que nasceu aqui, adiantamento e terceiros não entram (nada aparece em dobro)');
+  assert.ok(ext.includes('!titDe(finIdDe(d))'), 'na Despesa com combustível, o que tem compromisso aparece por ele; o que não tem, pelo lançamento');
+  const ctl = b.slice(b.indexOf('function controladoria(m,CAT){'), b.indexOf('/* ---------- 17.'));
+  assert.ok(ctl.includes('DATA.deLanc.filter(') && !/TUDO\(|EXT\(/.test(ctl), 'Controladoria só com os lançamentos daqui');
+  assert.ok(!/TUDO\(|EXT\(/.test(b.slice(b.indexOf('function contasViagem(v){'), b.indexOf('/* ---------- 7b.'))), 'custo da viagem só com os lançamentos daqui');
+  assert.ok(app.includes('...window.dcDespEntV349(),...(window.dcBombaV254?'), 'a Despesa com combustível lê as despesas de entrega');
+  /* uma janela só; terceiros não viram despesa de entrega; pago na hora nasce pago */
+  assert.ok(app.includes("D.lancarEscritorio({tipoDesp:'combustivel',_comb:1});return}"), 'o botão do Combustível abre a janela da entrega');
+  assert.ok(b.includes('if(terc(st))return gravarTerc(st,g0);') && b.includes('categoria:CAT_TER'), 'terceiros ficam só no Financeiro');
+  assert.ok(b.includes("pagoD(d)?{condicaoT:'À vista (já pago)',contaId:d.contaId||CX}:{condicaoT:'A prazo'}"), 'pago na hora nasce pago');
+  assert.ok(b.includes('if(o&&o.pagamentos.length&&!pagAuto(t,o))') && b.includes('!(o&&o.s&&(o.s.banco||[]).length)'), 'pagamento conferido no banco continua travado');
+  assert.ok(app.includes("if(rec.despEntId&&!rec.cancelado)return {bloq:"), 'o compromisso da despesa não é excluído sozinho');
+  if (ci) assert.ok(existsSync(join(RAIZ, 'docs/combustivel-entrega-v349.md')), 'nota da versão');
+  if (ci) assert.ok(ci.includes('node scripts/testar-combustivel-entrega-v349.mjs'), 'teste no navegador roda na conferência automática');
 });
 
 teste('almoco', 'Controle de refeições da Cozinha (V160 almoço; V162 café, almoço e janta): telas só da Cozinha, desconto na folha do Pessoal, mês fechado travado, nada apagado', () => {
@@ -3537,14 +3560,14 @@ teste('despesa-combustivel-v254', 'V254: "Despesa com combustível" mostra tamb�
   /* só leitura: o trecho da bomba não grava nada e a tela abre o abastecimento de origem */
   const bloco = app.slice(ini, app.indexOf('function dcLinhas()', fim));
   assert.ok(!/gravar\(|aplicar\(|\.insert\(|DATA\.consumos\s*=|DATA\.fTitulos\s*=/.test(bloco), 'só lê: não grava nada');
-  assert.ok(app.includes("t.bomba?'#/consumos/'+t.id:'#/fTitulos/'+t.id;"), 'tocar na linha da bomba abre o abastecimento');
+  assert.ok(app.includes("t.bomba?'#/consumos/'+t.id:t.despEntId&&pode('deLanc')"), 'tocar na linha da bomba abre o abastecimento');
   /* o critério do diesel do barro, no painel, continua no lugar */
   assert.ok(app.includes("const ent=cb?(DATA.fTitulos||[]).filter(t=>!t.cancelado&&!ehTitDslBarro(t)&&"), 'painel: o diesel do barro continua de fora');
   assert.ok(app.includes('const entAll=[...ent,...(cb&&window.dcBombaV254?window.dcBombaV254():[])'), 'painel do Combustível soma a bomba');
   /* tela: pesquisa, períodos, origem, últimos lançamentos e relatório */
   for (const s of ['class="dc-busca"', "DC_PERS=[['tudo','Todo o período']", "['orig','Origem'", '<h3>Últimos lançamentos', 'function relDespComb(L,rot,filtros)', "baseRel('RELATÓRIO DE DESPESA COM COMBUSTÍVEL'"]) assert.ok(app.includes(s), 'tela: ' + s);
   /* lançamento curto: só para o novo aberto pela Despesa com combustível (marca rapidoComb), ficha completa em qualquer outro caso */
-  assert.ok(app.includes("condicaoT:'À vista (já pago)',rapidoComb:true}};JBNAV.ir('#/fTitulos/novo')"), 'o botão Lançar abre o lançamento curto');
+  assert.ok(app.includes("condicaoT:'À vista (já pago)',rapidoComb:true}};JBNAV.ir('#/fTitulos/novo')"), 'o lançamento curto continua para quem só tem o Financeiro (V349: os outros usam a janela das Despesas de entrega)');
   assert.ok(app.includes('f.sh=r=>(r.criadoEm||!r.rapidoComb||(k===\'contaId\'&&!r.contaId))&&(!s0||s0(r))'), 'campos técnicos só escondidos no lançamento novo; a conta aparece se não houver Caixa');
   assert.ok(app.includes("['cnpjCpf','prioridade'].forEach(k=>"), 'CNPJ e prioridade também ficam escondidos no lançamento curto');
   assert.ok(ler('scripts/testar-despesa-combustivel-v254.mjs').includes('V254'), 'teste no navegador da V254');

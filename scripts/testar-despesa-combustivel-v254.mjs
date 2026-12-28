@@ -123,7 +123,7 @@ try {
   await page.waitForSelector('.dc-busca');
   await page.screenshot({ path: '/tmp/v254-tela.png', fullPage: true });
 
-  // lançamento curto
+  // lançamento curto (V349: a janela é a das Despesas de entrega, curta, e o lançamento vale para as duas telas)
   await page.evaluate(() => novoCombEntrega());
   await page.waitForTimeout(1200);
   const rot = await page.evaluate(() => [...document.querySelectorAll('.cmp label')].filter((l) => l.offsetParent !== null).map((l) => l.textContent.replace(/\s*\*\s*$/, '').trim()));
@@ -133,9 +133,11 @@ try {
   await page.screenshot({ path: '/tmp/v254-lancar.png', fullPage: true });
 
   // salva só com motorista e valor
-  await page.fill('#c_motorista', 'Motorista Três');
+  await page.fill('#c_motoristaNome', 'Motorista Três');
   await page.fill('#c_valor', '120,50');
-  await page.getByRole('button', { name: 'Salvar' }).last().click();
+  await page.waitForTimeout(400);
+  await page.locator('#camada [data-acao="salvar"]').click(); await page.waitForTimeout(700);
+  await page.locator('.modal button', { hasText: 'Salvar assim mesmo' }).click({ timeout: 3000 }).catch(() => {});   // nome novo parecido com outro: confirma
   await page.waitForFunction(() => (DATA.fTitulos || []).some((t) => t.motorista === 'Motorista Três'), null, { timeout: 15000 }).catch(() => {});
   const novo = await page.evaluate(() => (DATA.fTitulos || []).find((t) => t.motorista === 'Motorista Três') || null);
   ok(!!novo, 'o lançamento curto salvou só com motorista e valor');

@@ -91,11 +91,14 @@ const E = {
   semVeic: C.filter((x) => noMes(x) && !x.localId && !x.combLenha).length,
   len: (f) => { const l = C.filter((x) => x.combLenha && f(x)); return { n: l.length, v: som(l, (x) => x.combLenha.valor), l: som(l, (x) => x.quantidade) }; },
   fabS10Mes: som(C.filter((x) => noMes(x) && x.produtoId === 's10'), (x) => x.quantidade),
+  /* V349: as despesas de entrega somam também o que o caminhão de entrega abasteceu na bomba (a partir de 01/12/2026) */
+  bombaEnt: (f) => som(C.filter((x) => x.localId === 'v1' && x.data >= '2026-12-01' && f(x)), (x) => x.custoTotal),
   despMes: som(Object.values(desp).filter((x) => x.tipo === 'desp' && noMes(x) && x.st !== 'rejeitado'), (x) => x.valor),
   alMes: { v: som(Object.values(al).filter((x) => noMes(x) && !x.cancelado), (x) => x.valor), n: Object.values(al).filter((x) => noMes(x) && !x.cancelado).length },
   despCombMes: som(Object.values(desp).filter((x) => noMes(x) && x.st !== 'rejeitado' && x.tipoDesp === 'combustivel'), (x) => x.valor),
 };
 
+E.despMes = som([E.despMes, E.bombaEnt(noMes)], (x) => x); E.despCombMes = som([E.despCombMes, E.bombaEnt(noMes)], (x) => x);
 const http = createServer((req, res) => {
   const p = join(RAIZ, decodeURIComponent(req.url.split('?')[0]));
   if (!p.startsWith(RAIZ) || !existsSync(p) || statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
@@ -342,7 +345,7 @@ try {
     ok((await txt('.de-tot')).includes(rs(400)) && (await page.evaluate(() => document.querySelector('[data-def] [data-f="de"]').value + document.querySelector('[data-def] [data-f="ate"]').value)) === H + H, `Lançamentos: o atalho "Hoje" filtra junto com o tipo (${(await txt('.de-tot')).slice(0, 60)})`);
     ex = await exporta('.de-exp'); ok(!!ex && ex.n === 1 && /Período: /.test(ex.filtros) && /Tipo: Combust/.test(ex.filtros), `o relatório dos lançamentos leva e diz os filtros (${ex && ex.n} linha · ${ex && ex.filtros})`);
     await page.evaluate(() => document.querySelector('.de-filtros .jbf-lim').click()); await page.waitForTimeout(900);
-    ok((await page.evaluate(() => [...document.querySelectorAll('[data-def] [data-f]')].every((e) => e.value === ''))) && (await txt('.de-tot')).includes(rs(som(Object.values(desp).filter((x) => x.tipo === 'desp' && x.st !== 'rejeitado'), (x) => x.valor))), '"Limpar" tira todos os filtros e volta o total geral');
+    ok((await page.evaluate(() => [...document.querySelectorAll('[data-def] [data-f]')].every((e) => e.value === ''))) && (await txt('.de-tot')).includes(rs(som([...Object.values(desp).filter((x) => x.tipo === 'desp' && x.st !== 'rejeitado').map((x) => x.valor), E.bombaEnt(() => true)], (x) => x))), '"Limpar" tira todos os filtros e volta o total geral');
     await ir('despEnt'); const kv = page.locator('#conteudo a.kpi[data-dev]'); ok((await valor(kv)) === '4', 'Despesas de entrega › "Paletes com clientes" = 4'); await kv.click(); await page.waitForTimeout(1200);
     ok((await hash()) === '#/deViag' && (await page.evaluate(() => document.querySelectorAll('#conteudo tr[data-vg]').length)) === 1 && /Paletes com clientes 4/i.test(await txt('.de-tot')), 'o cartão abre só a viagem que tem paletes no cliente, com o mesmo número');
     await poe('[data-vf="vst"]', ''); await page.waitForTimeout(500); ok((await txt('.de-tot')).includes(rs(som(['d1', 'd2', 'd5'], (k2) => desp[k2].valor))) && /3 viagens/.test(await txt('.de-tot')), `Viagens › total do gasto, sem a cancelada (${(await txt('.de-tot')).slice(0, 80)})`);

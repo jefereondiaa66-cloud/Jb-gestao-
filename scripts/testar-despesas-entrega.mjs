@@ -277,7 +277,8 @@ try {
     const r = {}; const eu0 = { i: APP.isOwner, u: APP.uid, p: APP.papel };
     const como = (uid) => { APP.isOwner = !uid; APP.uid = uid || eu0.u; APP.papel = uid ? 'gerente' : eu0.p; };
     const lancar = async (tipo, valor, extra) => { await T.lancar({ tipoDesp: tipo, motoristaNome: 'MOTORISTA TESTE B', ...(extra || {}), valor }); };
-    await lancar('combustivel', '33,00', { litros: '10' }); await lancar('alimentacao', '22,00');
+    await lancar('combustivel', '33,00', { litros: '10', pago: 'nao', conferir: 'nao' });   /* V349: o combustível já vem pago e conferido; aqui fica para conferir depois */
+    await lancar('alimentacao', '22,00');
     const id = (tipo, v) => (T.banco('despEnt').find((x) => x.tipo === 'desp' && x.tipoDesp === tipo && x.valor === v && x.origemLanc === 'escritorio') || {}).id;
     const IDC = id('combustivel', 33), IDA = id('alimentacao', 22), IDH = id('hospedagem', 120);
     r.ids = !!(IDC && IDA && IDH);

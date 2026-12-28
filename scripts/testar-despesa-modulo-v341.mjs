@@ -133,7 +133,7 @@ try {
     const ir = async (r) => { await p.evaluate((r) => JBNAV.ir('#/' + r), r); await p.waitForTimeout(1400); };
     const onde = () => p.evaluate(() => ({ h: location.hash, t: ((document.querySelector('#conteudo h1') || {}).textContent || '').trim(), s: ((document.querySelector('#c2snome .c3-nl') || {}).textContent || '').trim() }));
     const cabe = async (rot) => ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${rot}: cabe na largura da tela`);
-    const lancar = async () => { await p.evaluate(() => document.querySelector('.jb-ent-novo').click()); await p.waitForSelector('#c_motorista'); await p.waitForTimeout(500); };
+    const lancar = async () => { await p.evaluate(() => document.querySelector('.jb-ent-novo').click()); await p.waitForSelector('#c_motoristaNome'); await p.waitForTimeout(500); };
 
     /* 1. todo lançamento tem o seu módulo */
     await ir('setor-combustivel');
@@ -158,22 +158,22 @@ try {
     /* 4. abrir, cancelar e salvar a despesa sem sair do Combustível */
     await lancar(); let o = await onde(); ok(/Combustível/.test(o.s) && !/Contas a pagar/.test(o.t), `ao abrir, a tela de trás é do Combustível: ${o.s} · ${o.t}`);
     await p.evaluate(() => [...document.querySelectorAll('#camada [data-fechar]')].pop().click()); await p.waitForTimeout(1200); o = await onde(); ok(o.h === '#/setor-combustivel', `Cancelar volta para onde estava: ${o.h}`);
-    await lancar(); await p.fill('#c_motorista', 'Motorista Novo'); await p.fill('#c_valor', '150,00'); await p.getByRole('button', { name: 'Salvar' }).last().click();
+    await lancar(); await p.fill('#c_motoristaNome', 'Motorista Novo'); await p.fill('#c_valor', '150,00'); await p.waitForTimeout(400); await p.locator('#camada [data-acao="salvar"]').click(); await p.waitForTimeout(700); await p.locator('.modal button', { hasText: 'Salvar assim mesmo' }).click({ timeout: 3000 }).catch(() => {});
     await p.waitForFunction(() => (DATA.fTitulos || []).some((t) => t.motorista === 'Motorista Novo'), null, { timeout: 15000 }); await p.waitForTimeout(1800);
     o = await onde(); ok(o.h === '#/combEntrega' && /Combustível/.test(o.s), `Salvar leva para a Despesa com combustível: ${o.h} · ${o.s}`);
     const t = await p.evaluate(() => (DATA.fTitulos || []).filter((t) => t.motorista === 'Motorista Novo'));
-    ok(t.length === 1 && t[0].valor === 150 && t[0].categoria === 'Combustível para entrega', 'gravou uma vez só, no mesmo lugar de antes (Financeiro)');
+    ok(t.length === 1 && t[0].valor === 150 && t[0].categoria === 'Combustível para entrega', 'gravou uma vez só no Financeiro (V349: junto com a despesa de entrega, que é a mesma)');
 
     /* 5. lançamentos do dia */
     const dia = () => p.evaluate(() => ({ t: document.querySelector('.dc-dia').innerText.replace(/\s+/g, ' '), n: document.querySelectorAll('.dc-dia .xl-l').length, v: document.querySelector('.dc-dia .dc-tot b').textContent.replace(/\s+/g, ' ') }));
-    let d = await dia(); ok(/Hoje, /.test(d.t) && /Motorista Novo/.test(d.t), 'o lançamento aparece no dia de hoje'); ok(d.n === 2 && d.v === rs(430), `total do dia confere (280 + 150): ${d.n} · ${d.v}`);
-    await p.evaluate(() => document.querySelectorAll('[data-dcdia]')[1].click()); await p.waitForTimeout(300); d = await dia(); ok(d.n === 2 && d.v === rs(829), `outro dia (469 + 360): ${d.n} · ${d.v}`);
+    let d = await dia(); ok(/Hoje, /.test(d.t) && /Motorista Novo/.test(d.t), 'o lançamento aparece no dia de hoje'); ok(d.n === 3 && d.v === rs(830), `total do dia confere (280 + 150 + 400 da despesa de entrega, V349): ${d.n} · ${d.v}`);
+    await p.evaluate(() => document.querySelectorAll('[data-dcdia]')[1].click()); await p.waitForTimeout(300); d = await dia(); ok(d.n === 3 && d.v === rs(1079), `outro dia (469 + 360 + 250 da despesa de entrega, V349): ${d.n} · ${d.v}`);
     await cabe('Despesa com combustível');
     await p.evaluate(() => { const i = document.querySelector('.dc-dia-i'); i.value = '2020-01-01'; i.dispatchEvent(new Event('change')); }); await p.waitForTimeout(300); d = await dia(); ok(d.n === 0 && /Nenhuma despesa/.test(d.t), 'dia sem lançamento avisa');
     await p.evaluate(() => document.querySelectorAll('[data-dcdia]')[0].click()); await p.waitForTimeout(300);
     await p.evaluate(() => [...document.querySelectorAll('.dc-dia .xl-l')].find((e) => /Motorista Novo/.test(e.textContent)).click()); await p.waitForTimeout(1400);
-    o = await onde(); ok(/^#\/fTitulos\//.test(o.h) && /Combustível/.test(o.s), `abrir o lançamento continua no Combustível: ${o.h.slice(0, 12)} · ${o.s}`);
-    await p.keyboard.press('Escape'); await p.waitForTimeout(1300); o = await onde(); ok(o.h === '#/combEntrega', `fechar volta para a Despesa: ${o.h}`);
+    o = await onde(); ok(/^#\/deLanc\//.test(o.h) && /Combustível/.test(o.s), `abrir o lançamento continua no Combustível: ${o.h.slice(0, 12)} · ${o.s}`);
+    await p.locator('#svCorpo a.btn.min', { hasText: 'Despesa com combustível' }).click(); await p.waitForTimeout(1300); o = await onde(); ok(o.h === '#/combEntrega', `fechar volta para a Despesa: ${o.h}`);
 
     /* 6. pelo Financeiro nada muda */
     await ir('fTitulos/novo'); o = await onde(); ok(/Financeiro/.test(o.s), `compromisso comum continua no Financeiro: ${o.s}`);
