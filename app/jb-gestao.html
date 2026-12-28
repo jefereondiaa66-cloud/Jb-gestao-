@@ -3976,16 +3976,19 @@ function calcDiaBase(r){
  const{m,seg}=segmentos(r);
  const trab=seg.reduce((a,[x,y])=>a+(y-x),0);
  const tm=+CFG.ponto.tolMarcacao||0,td=+CFG.ponto.tolDiaria||0;
- let atraso=0,antecipada=0,extra=0;
+ let atraso=0,antecipada=0,extra=0,atrasoLegal=0;
  const falta=r.tipo==='Falta não justificada';
  if(esp&&tipoDia==='Normal'&&trab>0){
-  if(m[0]!=null&&m[0]-esp.e>tm)atraso=m[0]-esp.e;
-  if(m[3]!=null&&esp.s-m[3]>tm)antecipada=esp.s-m[3];
+  /* V352: no dia que segue o horário do Controle de jornada não há tolerância: conta desde o primeiro minuto. Em dinheiro
+     (atrasoLegal) continua o limite configurado, que é o da CLT, art. 58, § 1º. Os dias de antes ficam como estavam. */
+  const tc=window.JB_JORNADA&&JB_JORNADA.esperado(f,r.data)!==undefined?0:tm;
+  if(m[0]!=null){const v=m[0]-esp.e;if(v>tc)atraso=v;if(v>tm)atrasoLegal=v}
+  if(m[3]!=null&&esp.s-m[3]>tc)antecipada=esp.s-m[3];
   const dif=trab-esp.min;if(dif>td)extra=dif;
  }else if(trab>0&&(tipoDia!=='Normal'||!esp))extra=trab;
  const marc=m.filter(x=>x!=null).length;
  const incompleto=marc>0&&(m[3]==null||(m[1]!=null&&m[2]==null));
- return{trab,esperado:esp?esp.min:0,atraso,antecipada,extra,noturno:noturnoMin(seg),tipoDia,falta,incompleto};
+ return{trab,esperado:esp?esp.min:0,atraso,atrasoLegal,antecipada,extra,noturno:noturnoMin(seg),tipoDia,falta,incompleto};
 }
 const tipoDiaDe=iso=>!iso?'Normal':feriado(iso)?'Feriado':dt(iso).getDay()===0?'Domingo':'Normal';
 const pctPorTipo=t=>t==='Feriado'?+CFG.ponto.pctFeriado:t==='Domingo'?+CFG.ponto.pctDomingo:+CFG.ponto.pctNormal;
@@ -4203,7 +4206,7 @@ function extratoMes(fid,mes,opc){
  const cs=di.map(calcDia);
  const faltasNJ=di.filter(r=>r.tipo==='Falta não justificada').length;
  const faltasJ=di.filter(r=>r.tipo==='Falta justificada').length;
- const atrasoMin=soma(cs,c=>c.atraso);
+ const atrasoMin=soma(cs,c=>c.atraso),atrasoDesc=soma(cs,c=>c.atrasoLegal);   // V352: o que aparece e o que pode ser descontado
  const extraMin=soma(cs,c=>c.extra);
  const noturnoMin=soma(cs,c=>c.noturno);
  const diasTrab=new Set(di.filter(r=>calcDia(r).trab>0).map(r=>r.data)).size;
@@ -4234,7 +4237,7 @@ function extratoMes(fid,mes,opc){
  const DJ=descJornada(fid,mes);
  if(DJ){if(DJ.vFaltas+DJ.vDsr>0)linhas.push(['(–) Faltas aprovadas ('+DJ.faltas+' dia(s)'+(DJ.dsr?' e '+DJ.dsr+' descanso(s) semanal(is)':'')+')',-round2(DJ.vFaltas+DJ.vDsr)]);if(DJ.vMin>0)linhas.push(['(–) Atrasos e saídas aprovados ('+fHm(DJ.min)+')',-DJ.vMin])}
  else if(faltasNJ&&temFixo(f)&&sal&&opc.descontarFaltas!==false)linhas.push(['(–) Faltas não justificadas ('+faltasNJ+' dia(s))',-round2(faltasNJ*sal/30)]);
- if(!DJ&&opc.descontarAtrasos&&atrasoMin&&vh)linhas.push(['(–) Atrasos ('+fHm(atrasoMin)+')',-round2(atrasoMin/60*vh)]);
+ if(!DJ&&opc.descontarAtrasos&&atrasoDesc&&vh)linhas.push(['(–) Atrasos ('+fHm(atrasoDesc)+')',-round2(atrasoDesc/60*vh)]);
  if(vales.length)linhas.push(['(–) Vales e adiantamentos a descontar ('+vales.length+')',-soma(vales,r=>r.valor)]);
  if(refeicao.valor>0)linhas.push(['(–) Desconto refeição ('+txtRefeicoes(refeicao)+' na fábrica)',-refeicao.valor]);
  const pgProd=soma(prod.filter(r=>r.situacao==='Pago'),r=>+r.valorPago||totalProducao(r));
@@ -4245,7 +4248,7 @@ function extratoMes(fid,mes,opc){
   const pagoSal=iti?round2((+iti.fixo||0)+(+iti.diarias||0)+(adInsal?+iti.insalubridade||0:0)+(adNot?+iti.noturno||0:0)-(+iti.descFaltas||0)-(+iti.descAtrasos||0)):0;
   if(pagoSal>0)linhas.push(['(–) Salário e diárias pagos no fechamento da folha',-pagoSal])}
  const total=soma(linhas,l=>l[1]);
- return{f,mes,forma:formaRem(f),sal,vh,vd,adInsal,adNot,adNotRef,linhas,total,di,cs,DJ,faltasNJ:DJ?DJ.faltas:faltasNJ,faltasJ,atrasoMin:DJ?DJ.min:atrasoMin,extraMin,noturnoMin,diasTrab,heOk,hePend,prod,vales,refeicao,adv,fer,falta,
+ return{f,mes,forma:formaRem(f),sal,vh,vd,adInsal,adNot,adNotRef,linhas,total,di,cs,DJ,faltasNJ:DJ?DJ.faltas:faltasNJ,faltasJ,atrasoMin:DJ?DJ.min:atrasoMin,atrasoDesc:DJ?DJ.min:atrasoDesc,extraMin,noturnoMin,diasTrab,heOk,hePend,prod,vales,refeicao,adv,fer,falta,
   prodPendente:soma(prod.filter(r=>r.situacao!=='Pago'),totalProducao),prodPago:pgProd,jaPago:round2(pgProd+pgHe)};
 }
 const UIE={func:'',mes:mesAtual(),atrasos:false};
@@ -4918,7 +4921,7 @@ function itemFolha(f,mes,opc){
  const producao=round2(soma(ex.prod,totalProducao));
  const extras=round2(soma(ex.heOk,estimadoHE));
  const dFaltas=ex.DJ?round2(ex.DJ.vFaltas+ex.DJ.vDsr):(ex.faltasNJ&&temFixo(f)&&ex.sal)?round2(ex.faltasNJ*ex.sal/30):0;
- const dAtrasos=ex.DJ?ex.DJ.vMin:(opc&&opc.descontarAtrasos&&ex.atrasoMin&&ex.vh)?round2(ex.atrasoMin/60*ex.vh):0;
+ const dAtrasos=ex.DJ?ex.DJ.vMin:(opc&&opc.descontarAtrasos&&ex.atrasoDesc&&ex.vh)?round2(ex.atrasoDesc/60*ex.vh):0;
  const dVales=round2(soma(ex.vales,r=>r.valor));
  const dRefeicao=round2((ex.refeicao||{}).valor||0),qRefeicao=(ex.refeicao||{}).qtd||0,tRefeicao=qRefeicao?txtRefeicoes(ex.refeicao,true):'';
  const jaPago=round2(ex.jaPago);
@@ -8009,7 +8012,7 @@ function holerite(fid,mes,opc){
  if(ex.DJ){if(ex.DJ.vFaltas)addD('501','Faltas não justificadas',ex.DJ.faltas+' dia(s)',ex.DJ.vFaltas);if(ex.DJ.vDsr)addD('503','Descanso semanal (DSR)',ex.DJ.dsr+' semana(s)',ex.DJ.vDsr);if(ex.DJ.vMin)addD('502','Atrasos e saídas antecipadas',fHm(ex.DJ.min),ex.DJ.vMin)}
  else if(ex.faltasNJ&&temFixo(f)&&sal)addD('501','Faltas não justificadas',ex.faltasNJ+' dia(s)',round2(ex.faltasNJ*sal/30));
  /* atrasos só quando o fechamento manda descontar: mesma regra da folha */
- if(!ex.DJ&&opc.descontarAtrasos&&ex.atrasoMin&&ex.vh)addD('502','Atrasos',fHm(ex.atrasoMin),round2(ex.atrasoMin/60*ex.vh));
+ if(!ex.DJ&&opc.descontarAtrasos&&ex.atrasoDesc&&ex.vh)addD('502','Atrasos',fHm(ex.atrasoDesc),round2(ex.atrasoDesc/60*ex.vh));
  const baseInss=round2(Math.max(0,baseTrib-soma(des,x=>x.v)));
  const inss=calcINSS(baseInss);
  if(inss.valor)addD('301','INSS',fNum(baseInss?inss.valor/baseInss*100:0,2)+'%',inss.valor);
@@ -46857,7 +46860,7 @@ function telaConfig(el){
  ${sec('Jornadas de trabalho',`${(R.jornadas||[]).map((j,ji)=>`<div class="painel" style="padding:10px;margin-bottom:10px"><div class="inline" style="margin-bottom:8px"><input data-jn="${ji}" value="${esc(j.nome)}" placeholder="Nome da jornada" style="flex:1"><span style="font-size:12.5px;color:var(--suave)">${fNum(cargaJornada(j),2)} h/semana</span><button class="btn min" data-rmj="${ji}">Remover</button></div>
   <div class="tabwrap"><table class="tbl jorn"><thead><tr><th>Dia</th><th>Entrada</th><th>Saída</th><th>Intervalo (min)</th></tr></thead><tbody>${[1,2,3,4,5,6,0].map(d=>{const x=(j.dias||{})[d]||{};return `<tr><td>${DIAS_SEM[d]}</td><td><input type="time" data-j="${ji}" data-d="${d}" data-jf="e" value="${esc(x.e||'')}"></td><td><input type="time" data-j="${ji}" data-d="${d}" data-jf="s" value="${esc(x.s||'')}"></td><td><input type="number" data-j="${ji}" data-d="${d}" data-jf="i" value="${esc(x.i??'')}"></td></tr>`}).join('')}</tbody></table></div></div>`).join('')}
   <button class="btn min" id="addJ">Adicionar jornada</button>`,'Deixe entrada e saída em branco nos dias de folga. A jornada é usada para apurar atrasos e horas extras no ponto.')}
- ${sec('Regras de ponto e horas extras',`<div class="campos">${inp('ponto.tolMarcacao','Tolerância por marcação (min)','number')}${inp('ponto.tolDiaria','Tolerância diária (min)','number','CLT art. 58, §1º: até 5 min por marcação e 10 por dia.')}${inp('ponto.divisor','Divisor para valor da hora','number','220 para 44 h semanais.')}${inp('ponto.pctNormal','Adicional de hora extra em dia normal (%)','number')}${inp('ponto.pctDomingo','Adicional em domingo (%)','number')}${inp('ponto.pctFeriado','Adicional em feriado (%)','number')}${inp('ponto.pctNoturno','Adicional noturno (%)','number')}${inp('ponto.noturnoIni','Início do horário noturno','time')}${inp('ponto.noturnoFim','Fim do horário noturno','time')}</div>`,'Confira os percentuais na convenção coletiva do sindicato da sua região; eles podem ser maiores que os mínimos da lei.')}
+ ${sec('Regras de ponto e horas extras',`<div class="campos">${inp('ponto.tolMarcacao','Limite para descontar atraso (min)','number','No controle não há tolerância: o atraso aparece desde o primeiro minuto. Este limite só vale para o desconto no salário.')}${inp('ponto.tolDiaria','Tolerância diária (min)','number','CLT art. 58, §1º: até 5 min por marcação e 10 por dia.')}${inp('ponto.divisor','Divisor para valor da hora','number','220 para 44 h semanais.')}${inp('ponto.pctNormal','Adicional de hora extra em dia normal (%)','number')}${inp('ponto.pctDomingo','Adicional em domingo (%)','number')}${inp('ponto.pctFeriado','Adicional em feriado (%)','number')}${inp('ponto.pctNoturno','Adicional noturno (%)','number')}${inp('ponto.noturnoIni','Início do horário noturno','time')}${inp('ponto.noturnoFim','Fim do horário noturno','time')}</div>`,'Confira os percentuais na convenção coletiva do sindicato da sua região; eles podem ser maiores que os mínimos da lei.')}
  ${sec('Feriados',`${(R.feriados||[]).slice().sort((a,b)=>a.data.localeCompare(b.data)).map(fe=>`<div class="inline" style="margin-bottom:6px"><span style="min-width:90px">${fData(fe.data)}</span><span style="flex:1">${esc(fe.nome)}</span><button class="btn min" data-rmf="${esc(fe.data)}">Remover</button></div>`).join('')||'<p style="color:var(--fraco);font-size:13px;margin:0 0 8px">Nenhum feriado cadastrado.</p>'}<div class="inline"><input type="date" id="fDt"><input id="fNm" placeholder="Nome do feriado"><button class="btn min" id="addF">Adicionar</button></div>`,'Cadastre os feriados nacionais, estaduais e municipais. Horas trabalhadas neles são apuradas com o adicional de feriado.')}
  ${sec('Quinzena',`<p class="sub" style="margin:0 0 10px">Define os períodos da folha quinzenal. A 1ª quinzena vai do dia 1 até o dia de corte; a 2ª, do dia seguinte até o fim do mês.</p><div class="campos">${inp('quinzena.corte','Último dia da 1ª quinzena','number')}${inp('quinzena.pag1','Dia de pagamento da 1ª quinzena','number')}${inp('quinzena.pag2','Dia de pagamento da 2ª quinzena (mês seguinte)','number')}</div>`)}
  ${sec('Alertas',`<div class="campos">${inp('alertas.diasContrato','Avisar vencimento de contrato com (dias)','number')}${inp('alertas.diasFerias','Avisar limite de férias com (dias)','number')}${inp('alertas.diasDocumento','Avisar vencimento de documento com (dias)','number')}</div>`)}
@@ -50184,7 +50187,7 @@ const RELS={
     trab:c.trab||0,previsto:x.esp?x.esp.min:0,atraso:c.atraso||0,antecipada:c.antecipada||0,extra:c.extra||0,noturno:c.noturno||0,og:x.og,obs:x.oc.join(', ')||(x.presDiario?'Presença lançada no Diário do DP':!x.tem&&x.esp&&d<H?'Sem marcação':'')+(c.incompleto&&d<H?'Incompleto':'')}})}}},
  entsai:{n:'Entradas e saídas',d:'Todas as marcações do mês, uma por linha, na ordem em que aconteceram.',
   b(mes,fs){const ids=new Set(fs.map(f=>f.id));return{cols:COLS_MARC,rows:DATA[COL_M].filter(m=>String(m.data).startsWith(mes)&&ids.has(m.funcionarioId)).sort((a,b)=>String(a.em).localeCompare(String(b.em))).map(linhaMarc)}}},
- atrasos:{n:'Atrasos',d:'Dias em que a entrada passou do horário da jornada, além da tolerância configurada.',
+ atrasos:{n:'Atrasos',d:'Dias em que a entrada passou do horário da jornada, desde o primeiro minuto. Nos dias antes de 16/12/2026 vale a tolerância que existia.',
   b(mes,fs,H){return porDia(mes,fs,H,x=>x.c&&x.c.atraso>0,[{k:'previstoE',l:'Entrada prevista'},{k:'entrada',l:'Entrada'},hmC('atraso')],(x)=>({atraso:x.c.atraso}))}},
  extras:{n:'Horas extras (além da jornada)',d:'Dias com horas trabalhadas além da jornada. O lançamento e a aprovação continuam em Horas extras.',
   b(mes,fs,H){return porDia(mes,fs,H,x=>x.c&&x.c.extra>0,[{k:'entrada',l:'Entrada'},{k:'saida',l:'Saída'},hmC('trab'),hmC('previsto'),hmC('extra'),{k:'tipoDia',l:'Tipo de dia'}],(x)=>({trab:x.c.trab,previsto:x.esp?x.esp.min:0,extra:x.c.extra,tipoDia:x.c.tipoDia}))}},
@@ -50756,16 +50759,18 @@ const TIPOS_AJ=Object.keys(TIPOS).filter(k=>k!=='tipo');
 
 /* ---------- a conta do dia ----------
    bruto      = o que faltou para a jornada do dia (nunca negativo)
-   tolerância = se nenhuma das quatro marcações passa de 5 min e a soma não passa de 10 min, nada é descontável;
-                passou, conta o déficit inteiro do dia (é o critério da Súmula 366 do TST para os minutos)
-   descontável= bruto − tolerância − abonos − compensações. Dia com marcação faltando não gera desconto: vira pendência. */
+   V352 (28/12/2026, pedido do dono) · não há tolerância no controle: atraso e saída antecipada aparecem desde o primeiro minuto.
+   falt       = bruto − abonos − compensações: o tempo que faltou, em atr (atraso) e sai (saída antecipada)
+   descontável= o mesmo falt, menos no dia que fica dentro do limite da lei (nenhuma das quatro marcações passa de 5 min e a soma
+                não passa de 10 min): a CLT, art. 58, § 1º, não deixa descontar do salário. Passou, conta o déficit inteiro do dia
+                (é o critério da Súmula 366 do TST para os minutos). Dia com marcação faltando não gera desconto: vira pendência. */
 function dia(f,iso){
  idx();const key=f.id+'|'+iso;let r=MEMO.get(key);if(r)return r;
  r=diaBase(f,iso);MEMO.set(key,r);return r;
 }
 function diaBase(f,iso){
  const H=hoje(),ajs=ajustesDe(f.id,iso),{m,og,rs,bruta,ogBruta,corr}=marcacoes(f,iso,ajs),P=previsto(f,iso),n=K4.filter(k=>m[k]).length;
- const x={f,data:iso,prev:P.min||0,P,m,og,n,trab:0,bruto:0,desc:0,tolerado:false,atr:0,sai:0,dev:{e:0,ia:0,ib:0,s:0},abono:0,comp:0,falta:false,incompleto:false,exced:0,inter:null,inc:[],pend:[],pc:[],ajs,sit:'',cor:'',bruta,ogBruta,corr};
+ const x={f,data:iso,prev:P.min||0,P,m,og,n,trab:0,bruto:0,falt:0,desc:0,noLimite:false,atr:0,sai:0,dev:{e:0,ia:0,ib:0,s:0},abono:0,comp:0,falta:false,incompleto:false,exced:0,inter:null,inc:[],pend:[],pc:[],ajs,sit:'',cor:'',bruta,ogBruta,corr};
  const pe=(c,t)=>{x.pend.push(t);x.pc.push(c)};   // V320: cada pendência com o seu tipo (marc, ordem, rosto, mais, folga)
  const T=K4.map(k=>m[k]?min1(m[k]):null);
  const ordem=T.filter(v=>v!=null).every((v,i,a)=>!i||v>=a[i-1]);
@@ -50789,10 +50794,10 @@ function diaBase(f,iso){
      conferir (presença confirmada, justificativa ou falta confirmada). Falta lançada no Diário ou confirmada pelo DP continua valendo. */
   const semR=!naoJust&&!temRosto(f.id,iso);
   if(abre&&semR){x.semRosto=true;x.sit='Sem cadastro facial';x.cor='at';return x}
-  if(abre&&!naoJust){const ag=new Date().getHours()*60+new Date().getMinutes();x.sit=ag>P.e+5?'Ainda não marcou':'Não começou';x.cor=ag>P.e+5?'at':'';x.ausenteAgora=ag>P.e+5;return x}
+  if(abre&&!naoJust){const ag=new Date().getHours()*60+new Date().getMinutes();x.sit=ag>P.e?'Ainda não marcou':'Não começou';x.cor=ag>P.e?'at':'';x.ausenteAgora=ag>P.e;return x}
   if(!x.vale){x.sit='Antes do início do controle';return x}
   if(semR){x.semRosto=true;x.sit='Sem cadastro facial: conferir';x.cor='at';pe('rosto','O dia ficou sem marcação e a pessoa não tinha rosto cadastrado');return x}
-  x.bruto=P.min;x.abono=Math.min(P.min,abMin);x.comp=Math.min(P.min-x.abono,cpMin);x.desc=P.min-x.abono-x.comp;
+  x.bruto=P.min;x.abono=Math.min(P.min,abMin);x.comp=Math.min(P.min-x.abono,cpMin);x.desc=x.falt=P.min-x.abono-x.comp;
   x.falta=x.desc===P.min;x.sit=x.falta?'Falta sem justificativa':x.desc?'Ausência em parte justificada':'Ausência compensada';x.cor=x.desc?'pe':'at';if(!x.falta)x.sai=x.desc;
   return x;
  }
@@ -50801,7 +50806,7 @@ function diaBase(f,iso){
  if(T[1]!=null&&T[2]!=null&&ordem){x.inter=T[2]-T[1];const pi=P.ib-P.ia;
   if(x.inter<60)x.inc.push('Almoço de '+curto(x.inter)+': menos que 1 hora (CLT, art. 71)');else if(x.inter>pi+5)x.inc.push('Almoço passou '+curto(x.inter-pi)+' do previsto')}
  if(!ordem){x.incompleto=true;x.inc.push('Horários fora de ordem')}
- if(abre){x.andamento=true;x.sit=T[1]!=null&&T[2]==null?'Em almoço':'Trabalhando';x.cor=x.dev.e>5?'at':'ok';
+ if(abre){x.andamento=true;x.sit=T[1]!=null&&T[2]==null?'Em almoço':'Trabalhando';x.cor=x.dev.e||x.dev.ib?'at':'ok';
   /* V320 · o que já foi trabalhado até agora (o período em aberto conta até o minuto atual): só para mostrar; a conta do dia não muda */
   const ag=new Date().getHours()*60+new Date().getMinutes();x.trabAgora=x.trab;
   if(ordem){if(T[0]!=null&&T[1]==null&&T[2]==null&&T[3]==null)x.trabAgora+=Math.max(0,ag-T[0]);else if(T[2]!=null&&T[3]==null)x.trabAgora+=Math.max(0,ag-T[2])}
@@ -50813,23 +50818,25 @@ function diaBase(f,iso){
  }
  x.bruto=Math.max(0,P.min-x.trab);x.exced=Math.max(0,x.trab-P.min);
  const ds=Object.values(x.dev),sd=ds.reduce((a,b)=>a+b,0);
- x.tolerado=x.bruto>0&&ds.every(v=>v<=5)&&sd<=10;
- let q=x.tolerado?0:x.bruto;
+ x.noLimite=x.bruto>0&&ds.every(v=>v<=5)&&sd<=10;   // só decide o desconto no salário (CLT, art. 58, § 1º); o tempo aparece do mesmo jeito
+ let q=x.bruto;
  if(inteiro){x.abono=q;q=0}else{x.abono=Math.min(q,abMin);q-=x.abono;x.comp=Math.min(q,cpMin);q-=x.comp}
- x.desc=x.vale?q:0;x.atr=Math.min(x.desc,x.dev.e+x.dev.ib);x.sai=x.desc-x.atr;
+ x.falt=x.vale?q:0;x.desc=x.noLimite?0:x.falt;x.atr=Math.min(x.falt,x.dev.e+x.dev.ib);x.sai=x.falt-x.atr;
  const mais=[neg(T[0],P.e),pos(T[1],P.ia),neg(T[2],P.ib),pos(T[3],P.s)];
  x.excedConf=x.exced>0&&!(mais.every(v=>v<=5)&&mais.reduce((a,b)=>a+b,0)<=10);
  if(x.vale&&x.excedConf&&!ajs.some(a=>a.tipo==='conferido'))pe('mais','Trabalhou '+curto(x.exced)+' além da jornada: conferir');
- x.sit=!x.bruto?'Jornada cumprida':x.tolerado?'Cumprida (dentro da tolerância)':q?'Faltaram '+curto(q):'Diferença abonada ou compensada';
- x.cor=!q?'ok':'pe';x.cumpriu=x.bruto===0||x.tolerado;
+ x.sit=!x.bruto?'Jornada cumprida':q?'Faltaram '+curto(q):'Diferença abonada ou compensada';
+ x.cor=!q?'ok':'pe';x.cumpriu=x.bruto===0;
  return x;
 }
+/* V352 · de onde vieram os minutos que faltaram, um a um, para o painel e o espelho */
+const motivosDia=x=>!x.prev||x.falta||x.abonado||x.futuro?[]:[x.dev.e?'Atraso de '+curto(x.dev.e)+' na entrada':'',x.dev.ia?'Saiu '+curto(x.dev.ia)+' antes para o almoço':'',x.dev.ib?'Atraso de '+curto(x.dev.ib)+' na volta do almoço':'',x.dev.s?'Saiu '+curto(x.dev.s)+' antes no fim do dia':''].filter(Boolean);
 /* semana de segunda a domingo; déficit de um dia nunca é compensado com sobra de outro */
 function semana(f,seg){
  const ds=diasDe(seg,addDias(seg,6)).map(d=>dia(f,d)),u=ds.filter(x=>x.prev&&!x.futuro),t=k=>soma(u,x=>x[k]);
- const s={f,seg,ds,previstoTotal:soma(ds,x=>x.prev),previsto:t('prev'),trab:soma(ds,x=>x.trab),trabUteis:t('trab'),bruto:t('bruto'),desc:t('desc'),atr:t('atr'),sai:t('sai'),abono:t('abono'),comp:t('comp'),
+ const s={f,seg,ds,previstoTotal:soma(ds,x=>x.prev),previsto:t('prev'),trab:soma(ds,x=>x.trab),trabUteis:t('trab'),bruto:t('bruto'),falt:t('falt'),desc:t('desc'),atr:t('atr'),sai:t('sai'),abono:t('abono'),comp:t('comp'),
   faltas:u.filter(x=>x.falta).length,pend:soma(ds,x=>x.pend.length),exced:soma(ds,x=>x.exced),incompletos:u.filter(x=>x.incompleto).length,encerrada:addDias(seg,6)<hoje()};
- s.valeAlgum=ds.some(x=>x.vale&&x.prev);s.ok=s.valeAlgum&&u.length>0&&u.every(x=>x.cumpriu||x.abonado||(!x.desc&&!x.incompleto&&!x.andamento&&x.bruto>0));
+ s.valeAlgum=ds.some(x=>x.vale&&x.prev);s.ok=s.valeAlgum&&u.length>0&&u.every(x=>x.cumpriu||x.abonado||(!x.falt&&!x.incompleto&&!x.andamento&&x.bruto>0));
  s.cumpriu42=ds.every(x=>!x.futuro)&&u.length>0&&u.every(x=>x.cumpriu);
  s.pct=s.previsto?Math.min(100,Math.round(soma(u,x=>Math.min(x.trab,x.prev))/s.previsto*1000)/10):0;
  s.dsr=s.encerrada&&s.faltas>0;return s;
@@ -50946,19 +50953,19 @@ function abaPainel(){
  if(U.vinc==='presenca')return nota()+filtros+painelPresenca(d,filtra(fora));
  const doV=f=>(!U.vinc||grupoV(f)===U.vinc)&&(!U.setor||f.setor===U.setor),ps=pessoas().filter(doV),   /* os números seguem os filtros de vínculo e de setor, como a lista; a busca só procura na lista */xs=ps.map(f=>dia(f,d)),seg=segDe(d),mes=d.slice(0,7),sems=ps.map(f=>semana(f,seg)),dm=doMes(mes).filter(doV);
  const its=[].concat(...dm.map(f=>itensDesconto(f,mes)));
- const naoTrab=dm.map(f=>({f,v:soma(diasDe(mes+'-01',fimMes(mes)>H?H:fimMes(mes)),q=>{const x=dia(f,q);return x.vale?x.desc:0})}));
+ const naoTrab=dm.map(f=>({f,v:soma(diasDe(mes+'-01',fimMes(mes)>H?H:fimMes(mes)),q=>{const x=dia(f,q);return x.vale?x.falt:0})}));
  const pendMes=pendenciasMes(mes,dm).length+its.filter(i=>(i.st==='A decidir'||i.st==='Rever')&&!i.semFixo).length;
- const L={ativos:xs,presentes:xs.filter(x=>x.andamento&&x.sit!=='Em almoço'||(x.n===4&&!x.incompleto)||x.presenca),atrasados:xs.filter(x=>x.prev&&(x.dev.e>5||x.dev.ib>5)),ausentes:xs.filter(x=>x.falta||x.ausenteAgora&&x.vale),
-  almoco:xs.filter(x=>x.sit==='Em almoço'),incompletos:xs.filter(x=>x.prev&&x.incompleto),semrosto:xs.filter(x=>!temRostoAgora(x.f.id)),faltou:xs.filter(x=>x.prev&&!x.incompleto&&x.desc>0&&!x.falta),cumpriram:xs.filter(x=>x.cumpriu)};
+ const L={ativos:xs,presentes:xs.filter(x=>x.andamento&&x.sit!=='Em almoço'||(x.n===4&&!x.incompleto)||x.presenca),atrasados:xs.filter(x=>x.prev&&(x.dev.e>0||x.dev.ib>0)),ausentes:xs.filter(x=>x.falta||x.ausenteAgora&&x.vale),
+  almoco:xs.filter(x=>x.sit==='Em almoço'),incompletos:xs.filter(x=>x.prev&&x.incompleto),semrosto:xs.filter(x=>!temRostoAgora(x.f.id)),faltou:xs.filter(x=>x.prev&&!x.incompleto&&x.falt>0&&!x.falta),cumpriram:xs.filter(x=>x.cumpriu)};
  /* os sete que o DP olha primeiro */
- const defs=[['presentes',d===H?'Presentes':'Trabalharam no dia',L.presentes.length,'ok',d===H?'Presentes agora ou que já encerraram o dia':'Trabalharam no dia'],['ausentes','Ausentes',L.ausentes.length,'pe','Ausentes'],['atrasados','Atrasados',L.atrasados.length,'at','Atrasados (mais de 5 min)'],['almoco','Em intervalo',L.almoco.length,'','Em intervalo (almoço)'],
+ const defs=[['presentes',d===H?'Presentes':'Trabalharam no dia',L.presentes.length,'ok',d===H?'Presentes agora ou que já encerraram o dia':'Trabalharam no dia'],['ausentes','Ausentes',L.ausentes.length,'pe','Ausentes'],['atrasados','Atrasados',L.atrasados.length,'at','Atrasados (a partir de 1 min)'],['almoco','Em intervalo',L.almoco.length,'','Em intervalo (almoço)'],
   ['incompletos','Registros incompletos',L.incompletos.length,'at','Registros incompletos (marcação faltando ou fora de ordem)'],['semrosto','Sem cadastro facial',L.semrosto.length,'at','Sem cadastro facial'],['pendentes','Pendências do DP',pendMes,'at','Pendências do DP em '+fMes(mes)]];
  /* o resto, numa linha menor */
  const mais=[['ativos','Todos',L.ativos.length,'Todos os funcionários do controle'],['cumpriram','Cumpriram as '+hm(minDia(d)),L.cumpriram.length,'Cumpriram as '+hm(minDia(d))+' do dia'],['semana','Cumpriram a semana',sems.filter(s=>s.cumpriu42).length,'Cumpriram as '+(minDia(d)*5/60)+' h da semana'],['faltou','Faltou tempo no dia',L.faltou.length,'Faltou tempo no dia (sem ser falta inteira)'],
   ['horas','Horas não trabalhadas no mês',hm(soma(naoTrab,x=>x.v)),'Horas não trabalhadas em '+fMes(mes)],['valor','Descontos estimados',veValor()?fMoeda(soma(its.filter(i=>i.st!=='Dispensado'),i=>i.st==='Aprovado'?+i.dec.valor:i.valor)):pl(its.length,'item','itens'),'Descontos estimados em '+fMes(mes)]];
  const k=[...defs,...mais].some(x=>x[0]===U.kpi)&&U.kpi!=='pendentes'?U.kpi:'ativos',tit=(defs.find(x=>x[0]===k)||[])[4]||(mais.find(x=>x[0]===k)||[])[3]||'';let corpo='';
  if(k==='semana')corpo=tabSemana(sems.filter(s=>s.cumpriu42&&filtra([s.f]).length),'Ninguém completou a semana ainda. A semana só conta depois do último dia de trabalho.');
- else if(k==='horas'){const l=naoTrab.filter(x=>x.v&&filtra([x.f]).length).sort((a,b)=>b.v-a.v);corpo=tab(['Funcionário','Horas não trabalhadas no mês'],l.map(x=>[pessoaH(x.f),`<b>${hm(x.v)}</b>`]),l.map(x=>x.f.id),'Nenhuma hora a descontar neste mês.')}
+ else if(k==='horas'){const l=naoTrab.filter(x=>x.v&&filtra([x.f]).length).sort((a,b)=>b.v-a.v);corpo=tab(['Funcionário','Horas não trabalhadas no mês'],l.map(x=>[pessoaH(x.f),`<b>${hm(x.v)}</b>`]),l.map(x=>x.f.id),'Nenhuma hora faltando neste mês.')}
  else if(k==='valor')corpo=tabDesc(its.filter(i=>i.st!=='Dispensado'&&filtra([i.f]).length));
  else corpo=tabDia(L[k].filter(x=>filtra([x.f]).length));
  return `${nota()}${filtros}
@@ -50970,7 +50977,7 @@ function tab(cab,ls,ids,vazio,rod,opc){
  if(!ls.length)return `<div class="vazio"><b>${esc(vazio)}</b></div>`;const tit=opc&&opc.tit!=null?opc.tit:-1;
  return `<div class="tabwrap"><table class="tbl cartao jn-tab"><thead><tr>${cab.map((c,j)=>`<th${j===tit?' data-lc-t="1"':''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${ls.map((l,i)=>`<tr ${opc&&opc.attr?opc.attr[i]||'':ids&&ids[i]?`class="clic" data-a="verFunc" data-id="${esc(ids[i])}"`:''}>${l.map((v,j)=>`<td data-l="${esc(cab[j])}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rod||''}`;
 }
-const tabDia=xs=>tab(['Funcionário','Entrada','Saída almoço','Retorno','Saída final','Trabalhado','Faltou','Situação'],xs.map(x=>[pessoaH(x.f),...K4.map(k=>hx(x,k)),x.n?(x.andamento&&x.trabAgora!=null?hm(x.trabAgora)+' <small style="color:var(--suave)">até agora</small>':hm(x.trab)):'—',x.prev&&x.bruto&&!x.andamento?hm(x.bruto):'—',tagX(x)+[...x.pend.filter(p=>p!==x.sit),...x.inc].map(p=>`<div class="jn-obs">${esc(p)}</div>`).join('')]),xs.map(x=>x.f.id),'Ninguém nesta situação no dia escolhido.');
+const tabDia=xs=>tab(['Funcionário','Entrada','Saída almoço','Retorno','Saída final','Trabalhado','Faltou','Situação'],xs.map(x=>[pessoaH(x.f),...K4.map(k=>hx(x,k)),x.n?(x.andamento&&x.trabAgora!=null?hm(x.trabAgora)+' <small style="color:var(--suave)">até agora</small>':hm(x.trab)):'—',x.prev&&x.bruto&&!x.andamento?hm(x.bruto):'—',tagX(x)+[...motivosDia(x),...x.pend.filter(p=>p!==x.sit),...x.inc].map(p=>`<div class="jn-obs">${esc(p)}</div>`).join('')]),xs.map(x=>x.f.id),'Ninguém nesta situação no dia escolhido.');
 function tabSemana(ss,vazio){
  return tab(['Funcionário','Segunda a sexta','Previsto','Trabalhado','Déficit bruto','Descontável','Cumprimento'],ss.map(s=>[pessoaH(s.f),`<div class="jn-sem">${s.ds.slice(0,5).map(x=>`<div class="jn-d ${x.folga||x.futuro||!x.vale&&!x.n?'':x.cor}" title="${esc(fData(x.data)+': '+x.sit)}"><small>${SEMANA[dt(x.data).getDay()].slice(0,3)}</small>${x.folga?'folga':x.futuro||(!x.n&&!x.vale)?'—':hm(x.trab)}</div>`).join('')}</div>`,
   hm(s.previstoTotal),hm(s.trabUteis),s.bruto?hm(s.bruto):'—',s.desc?`<b>${hm(s.desc)}</b>`:'—',s.previsto&&s.valeAlgum?fNum(s.pct,1)+'%':'—']),ss.map(s=>s.f.id),vazio);
@@ -50981,7 +50988,7 @@ function abaSemana(){
  return `${nota()}<div class="jn-nav"><button type="button" class="btn min" data-a="semAnt">${ic('esquerda')}Anterior</button><b>${fData(g)} a ${fData(addDias(g,6))}</b><button type="button" class="btn min" data-a="semProx" ${addDias(g,7)>hoje()?'disabled':''}>Próxima${ic('direita')}</button></div><div class="painel"><div class="filtros pg-filtros">${selSetor()}${busca()}</div>
  ${tabSemana(ss,'Nenhum funcionário neste filtro.')}
  <div class="jn-tot"><span>Trabalhado: <b>${hm(t('trabUteis'))}</b></span><span>Déficit bruto: <b>${hm(t('bruto'))}</b></span><span>Descontável: <b>${hm(t('desc'))}</b></span><span>Atrasos: <b>${hm(t('atr'))}</b></span><span>Saídas antecipadas: <b>${hm(t('sai'))}</b></span><span>Faltas: <b>${t('faltas')}</b></span><span>Abonos: <b>${hm(t('abono'))}</b></span><span>Compensações: <b>${hm(t('comp'))}</b></span></div></div>
- <p class="ajuda" style="margin-top:10px">Déficit bruto é tudo o que faltou para a jornada. Descontável é o que sobra depois da tolerância, das justificativas e das compensações. O que alguém trabalhou a mais num dia não apaga a falta de outro.</p>`;
+ <p class="ajuda" style="margin-top:10px">Déficit bruto é tudo o que faltou para a jornada, sem tolerância. Descontável é o que pode sair do salário depois das justificativas, das compensações e do limite da CLT (até 5 min por batida e 10 no dia não podem ser descontados). O que alguém trabalhou a mais num dia não apaga a falta de outro.</p>`;
 }
 /* ---------- Espelho ---------- */
 function periodoE(){const a=U.de||mesU()+'-01';let b=U.ate||fimMes(a.slice(0,7));if(b<a)b=fimMes(a.slice(0,7));return[a,b]}
@@ -50989,7 +50996,7 @@ function linhasEspelho(f,a,b){
  const ap=new Map(DATA[CD].filter(d=>d.funcionarioId===f.id&&d.situacao==='Aprovado').map(d=>[d.id,d]));
  return diasDe(a,b).map(d=>{const x=dia(f,d),P=x.P,mes=d.slice(0,7),i=x.desc?ap.get(f.id+'-'+d):null,s=dt(d).getDay()===0?ap.get('dsr-'+f.id+'-'+segDe(d)):null;
   return{x,data:d,dia:SEMANA[dt(d).getDay()],prevH:x.prev?[P.h.e,P.h.ia,P.h.ib,P.h.s].join(' · '):'',entrada:x.m.entrada||'',saidaIntervalo:x.m.saidaIntervalo||'',retornoIntervalo:x.m.retornoIntervalo||'',saida:x.m.saida||'',
-   previsto:x.futuro?0:x.prev,trab:x.trab,bruto:x.andamento?0:x.bruto,atr:x.atr,sai:x.sai,falta:x.falta?1:0,abono:x.abono+x.comp,desc:x.desc,exced:x.exced,sit:x.sit,just:x.ajs.map(j=>TIPOS[j.tipo]+(j.motivo?': '+j.motivo:'')).concat(x.pend,x.inc).join('; '),valor:round2((i?+i.valor:0)+(s?+s.valor:0))||''}});
+   previsto:x.futuro?0:x.prev,trab:x.trab,bruto:x.andamento?0:x.bruto,atr:x.atr,sai:x.sai,falt:x.falt,falta:x.falta?1:0,abono:x.abono+x.comp,desc:x.desc,exced:x.exced,sit:x.sit,just:x.ajs.map(j=>TIPOS[j.tipo]+(j.motivo?': '+j.motivo:'')).concat(motivosDia(x),x.pend,x.inc).join('; '),valor:round2((i?+i.valor:0)+(s?+s.valor:0))||''}});
 }
 function abaEspelho(){
  const l=filtra(doMes(periodoE()[1].slice(0,7)));if(!l.some(f=>f.id===U.func))U.func=l.length?l[0].id:'';
@@ -50997,7 +51004,7 @@ function abaEspelho(){
  const ls=linhasEspelho(f,a,b),t=k=>soma(ls,r=>r[k]),h=horarioDe(f,b),util=ls.filter(r=>r.x.vale||r.x.n);
  const gera=['ver','pdf','xlsx','assinar'].map(x=>`<button type="button" class="btn min" data-a="expEsp" data-id="${x}">${ic(x==='ver'?'doc':x==='assinar'?'imprimir':'baixar')}${{ver:'Visualizar',pdf:'PDF',xlsx:'Excel',assinar:'Para assinar'}[x]}</button>`).join('');
  return `${nota()}<div class="painel"><div class="filtros pg-filtros">${selFunc(l)}${selSetor()}<input type="date" data-u="de" value="${periodoE()[0]}" aria-label="De"><input type="date" data-u="ate" value="${periodoE()[1]}" aria-label="Até"><button type="button" class="btn min" data-a="espSem">Esta semana</button>${U.de||U.ate?'<button type="button" class="btn min" data-a="limpaPer">Mês inteiro</button>':''}<span style="flex:1"></span>${gera}</div>
- <dl class="jn-ficha">${[['Funcionário',f.nome],['Matrícula',f.matricula||'—'],['Cargo',f.cargo||'—'],['Setor',f.setor||'—'],['Jornada',hm(minDia(b))+' por dia, '+minDia(b)*5/60+' h por semana, segunda a sexta'],['Horário previsto',h?h.e+' às '+h.ia+' e '+h.ib+' às '+h.s:'—'],['Trabalhado no período',hm(t('trab'))],['Saldo negativo no período',util.length?hm(-t('desc')):'—'],['Descontos aprovados',veValor()?fMoeda(t('valor')):'—']].map(([r,v])=>`<div><small>${r}</small><b>${esc(v)}</b></div>`).join('')}</dl>
+ <dl class="jn-ficha">${[['Funcionário',f.nome],['Matrícula',f.matricula||'—'],['Cargo',f.cargo||'—'],['Setor',f.setor||'—'],['Jornada',hm(minDia(b))+' por dia, '+minDia(b)*5/60+' h por semana, segunda a sexta'],['Horário previsto',h?h.e+' às '+h.ia+' e '+h.ib+' às '+h.s:'—'],['Trabalhado no período',hm(t('trab'))],['Saldo negativo no período',util.length?hm(-t('falt')):'—'],['Descontos aprovados',veValor()?fMoeda(t('valor')):'—']].map(([r,v])=>`<div><small>${r}</small><b>${esc(v)}</b></div>`).join('')}</dl>
  ${tab(['Data','Entrada','Saída almoço','Retorno','Saída final','Trabalhado','Faltou','Descontável','Situação',''],ls.map(r=>[`${fData(r.data).slice(0,5)} <small style="color:var(--suave)">${r.dia.slice(0,3)}</small>`,...K4.map(k=>hx(r.x,k)),r.trab?hm(r.trab):'—',r.bruto?hm(r.bruto):'—',r.desc?`<b>${hm(r.desc)}</b>`:'—',tagX(r.x)+(r.just?`<div class="jn-obs">${esc(r.just)}</div>`:''),edita()&&!r.x.futuro&&!fechDe(r.data.slice(0,7))&&(r.x.prev||r.x.n)?`<button type="button" class="btn min" data-a="ajuste" data-id="${esc(f.id)}" data-d="${r.data}">Ajustar</button>`:'']),null,'Sem dias no período.','',{tit:0})}
  <div class="jn-tot"><span>Previsto: <b>${hm(t('previsto'))}</b></span><span>Trabalhado: <b>${hm(t('trab'))}</b></span><span>Atrasos: <b>${hm(t('atr'))}</b></span><span>Saídas antecipadas: <b>${hm(t('sai'))}</b></span><span>Faltas: <b>${t('falta')}</b></span><span>Abonado ou compensado: <b>${hm(t('abono'))}</b></span><span>Descontável: <b>${hm(t('desc'))}</b></span><span>Além da jornada: <b>${hm(t('exced'))}</b></span></div></div>
  <p class="ajuda" style="margin-top:10px">* marcação lançada ou informada pelo DP. As marcações originais do ponto facial nunca são alteradas.</p>`;
@@ -51026,7 +51033,7 @@ function abaDescontos(){
  <div class="jn-kpis">${c(all.filter(i=>i.atr&&!i.falta),'Atrasos','')}${c(all.filter(i=>i.falta),'Faltas','')}${c(all.filter(i=>i.sai&&!i.falta&&!i.atr),'Só saída antecipada','')}${c(all.filter(i=>i.tipo==='dsr'),'Descanso semanal','')}${c(all.filter(i=>i.st==='A decidir'||i.st==='Rever'),'A decidir','at')}${c(all.filter(i=>i.st==='Aprovado'),'Aprovado para a folha','ok')}</div>
  <div class="painel">${tabDesc(is)}</div>
  ${orf.length?`<div class="grupo-t">Aprovados que perderam o motivo (não entram na folha)</div><div class="painel">${tab(['Funcionário','Data','Valor'],orf.map(d=>[esc(nomeF(d.funcionarioId)),fData(d.data),veValor()?fMoeda(d.valor):'—']),null,'')}</div>`:''}
- <p class="ajuda" style="margin-top:10px">Nada é descontado sozinho: só o que estiver "Aprovado" vai para a folha. Falta vale 1 dia (salário ÷ 30). Atraso e saída valem o tempo exato (salário ÷ ${divisor(m+'-28')} por hora). O descanso semanal é decidido à parte.</p>`;
+ <p class="ajuda" style="margin-top:10px">Nada é descontado sozinho: só o que estiver "Aprovado" vai para a folha. O dia com até 5 min por batida e 10 no total aparece no espelho, mas não entra aqui: a CLT (art. 58, § 1º) não deixa descontar. Falta vale 1 dia (salário ÷ 30). Atraso e saída valem o tempo exato (salário ÷ ${divisor(m+'-28')} por hora). O descanso semanal é decidido à parte.</p>`;
 }
 /* ---------- Pendências e ajustes (V320: as exceções ficam numa área só; o endereço continua #/jornada/ajustes) ---------- */
 /* o que não é de um dia só: aparece junto, com o caminho para resolver */
@@ -51288,11 +51295,11 @@ const porDia=(fs,ds,cond,cols,linha)=>({cols:[{k:'data',l:'Data',t:'data'},...CP
 const RELS={
  espelho:['Espelho de ponto',(fs,ds)=>({cols:[...(fs.length>1?CP:[]),...COL_ESP,...(veValor()?[{k:'valor',l:'Desconto aprovado',t:'moeda'}]:[])],rows:[].concat(...fs.map(f=>linhasEspelho(f,ds[0],ds[ds.length-1]).map(r=>{const{x,...o}=r;return{...pf(f),...o}})))})],
  frequencia:['Frequência',(fs,ds)=>({cols:[...CP,N('prev','Dias previstos'),N('pres','Dias trabalhados'),N('faltas','Faltas'),N('just','Dias justificados'),{k:'pct',l:'Frequência'}],rows:fs.map(f=>{const u=ds.map(d=>dia(f,d)).filter(x=>x.prev&&!x.futuro&&x.vale),p=u.filter(x=>x.n||x.presenca).length;return{...pf(f),prev:u.length,pres:p,faltas:u.filter(x=>x.falta).length,just:u.filter(x=>x.abonado&&!x.presenca).length,pct:u.length?fNum(p/u.length*100,1)+'%':'—'}})})],
- atrasos:['Atrasos',(fs,ds)=>porDia(fs,ds,x=>x.prev&&(x.dev.e>5||x.dev.ib>5||x.atr>0),[H('e','Atraso na entrada'),H('ib','Atraso no retorno'),H('atr','Descontável'),{k:'sit',l:'Situação'}],x=>({e:x.dev.e,ib:x.dev.ib,atr:x.atr,sit:x.sit}))],
- saidas:['Saídas antecipadas',(fs,ds)=>porDia(fs,ds,x=>x.prev&&(x.dev.s>5||x.dev.ia>5||x.sai>0)&&!x.falta,[H('ia','Antes do almoço'),H('s','No fim do dia'),H('sai','Descontável'),{k:'sit',l:'Situação'}],x=>({ia:x.dev.ia,s:x.dev.s,sai:x.sai,sit:x.sit}))],
+ atrasos:['Atrasos',(fs,ds)=>porDia(fs,ds,x=>x.prev&&(x.dev.e>0||x.dev.ib>0||x.atr>0),[H('e','Atraso na entrada'),H('ib','Atraso no retorno'),H('atr','Descontável'),{k:'sit',l:'Situação'}],x=>({e:x.dev.e,ib:x.dev.ib,atr:x.desc?x.atr:0,sit:x.sit}))],
+ saidas:['Saídas antecipadas',(fs,ds)=>porDia(fs,ds,x=>x.prev&&(x.dev.s>0||x.dev.ia>0||x.sai>0)&&!x.falta,[H('ia','Antes do almoço'),H('s','No fim do dia'),H('sai','Descontável'),{k:'sit',l:'Situação'}],x=>({ia:x.dev.ia,s:x.dev.s,sai:x.desc?x.sai:0,sit:x.sit}))],
  faltas:['Faltas',(fs,ds)=>porDia(fs,ds,x=>x.falta||x.abonado&&!x.presenca,[{k:'sit',l:'Situação'},{k:'just',l:'Justificativa'}],x=>({sit:x.sit,just:x.ajs.map(a=>TIPOS[a.tipo]+': '+a.motivo).join('; ')}))],
  descontos:['Descontos',(fs,ds)=>{const ms=[...new Set(ds.map(d=>d.slice(0,7)))];return{cols:[{k:'data',l:'Data',t:'data'},...CP,{k:'desc',l:'Motivo'},H('min','Tempo'),{k:'valor',l:'Calculado',t:'moeda'},{k:'ap',l:'Aprovado',t:'moeda'},{k:'st',l:'Situação'},{k:'por',l:'Decidido por'}],rows:!veValor()?[]:[].concat(...fs.map(f=>[].concat(...ms.map(m=>itensDesconto(f,m)))).map(l=>l.filter(i=>i.data>=ds[0]&&i.data<=ds[ds.length-1]).map(i=>({data:i.data,...pf(i.f),desc:i.desc,min:i.min,valor:i.valor,ap:i.st==='Aprovado'?+i.dec.valor:'',st:i.st,por:i.dec?nomeUsuario(i.dec.por):''}))))}}],
- diaria:['Cumprimento das 8h24 diárias',(fs,ds)=>porDia(fs,ds,x=>x.prev&&!x.futuro,[H('prev','Previsto'),H('trab','Trabalhado'),H('bruto','Déficit bruto'),{k:'ok',l:'Cumpriu'}],x=>({prev:x.prev,trab:x.trab,bruto:x.andamento?0:x.bruto,ok:x.andamento?'Em andamento':x.cumpriu?(x.tolerado?'Sim (tolerância)':'Sim'):x.abonado?'Justificado':x.incompleto?'A conferir':'Não'}))],
+ diaria:['Cumprimento das 8h24 diárias',(fs,ds)=>porDia(fs,ds,x=>x.prev&&!x.futuro,[H('prev','Previsto'),H('trab','Trabalhado'),H('bruto','Déficit bruto'),{k:'ok',l:'Cumpriu'}],x=>({prev:x.prev,trab:x.trab,bruto:x.andamento?0:x.bruto,ok:x.andamento?'Em andamento':x.cumpriu?'Sim':x.abonado?'Justificado':x.incompleto?'A conferir':'Não'}))],
  semanal:['Cumprimento das 42 horas semanais',(fs,ds)=>{const ss=[...new Set(ds.map(segDe))];return{cols:[{k:'sem',l:'Semana de',t:'data'},...CP,H('prev','Previsto'),H('trab','Trabalhado'),H('bruto','Déficit bruto'),H('desc','Descontável'),N('faltas','Faltas'),{k:'pct',l:'Cumprimento'}],rows:[].concat(...ss.map(g=>fs.map(f=>semana(f,g)).filter(s=>s.valeAlgum||s.trab).map(s=>({sem:g,...pf(s.f),prev:s.previstoTotal,trab:s.trabUteis,bruto:s.bruto,desc:s.desc,faltas:s.faltas,pct:fNum(s.pct,1)+'%'}))))}}],
  horas:['Horas não trabalhadas',(fs,ds)=>({cols:[...CP,H('prev','Previsto'),H('trab','Trabalhado'),H('bruto','Déficit bruto'),H('abono','Abonado ou compensado'),H('desc','Descontável')],rows:fs.map(f=>{const u=ds.map(d=>dia(f,d)).filter(x=>x.prev&&!x.futuro&&x.vale),t=k=>soma(u,x=>x[k]);return{...pf(f),prev:t('prev'),trab:t('trab'),bruto:t('bruto'),abono:t('abono')+t('comp'),desc:t('desc')}})})],
  pendentes:['Marcações pendentes',(fs,ds)=>porDia(fs,ds,x=>x.incompleto,[...K4.map(k=>({k,l:NK[k]})),{k:'sit',l:'O que falta'}],x=>({...x.m,sit:x.sit}))],
@@ -51331,7 +51338,7 @@ function abaCfg(){
  <div class="grupo-t">Quem não segue esta jornada</div><div class="painel"><div class="filtros pg-filtros">${ed?`<select id="jcIs" aria-label="Funcionário">${ts.filter(f=>!(c.isentos||[]).includes(f.id)).map(f=>`<option value="${esc(f.id)}">${esc(f.nome)}${f.setor?' · '+esc(f.setor):''}</option>`).join('')}</select><button type="button" class="btn" data-a="isenta">Tirar do controle</button>`:''}<span class="jn-obs">Para quem tem outra escala (vigia, 12x36, turno que passa da meia-noite, trabalho externo). Prestadores já ficam de fora. Eles continuam marcando o ponto: a presença aparece no Painel, no filtro "Prestadores e outra escala", sempre no dia em que o turno começou, sem atraso, falta ou desconto.</span></div>
  ${tab(['Funcionário',''],DATA.funcionarios.filter(f=>(c.isentos||[]).includes(f.id)).map(f=>[pessoaH(f),ed?`<button type="button" class="btn min" data-a="volta" data-id="${esc(f.id)}">Voltar para o controle</button>`:'']),null,'Todos seguem a jornada de segunda a sexta.')}</div>
  <div class="grupo-t">Feriados</div><div class="painel">${ed?'<div class="filtros pg-filtros"><input type="date" id="jfD" aria-label="Data do feriado"><input type="text" id="jfN" placeholder="Nome (ex.: aniversário da cidade)" aria-label="Nome do feriado"><button type="button" class="btn" data-a="addFer">Incluir feriado</button></div>':''}${tab(['Data','Feriado',''],fer.map(([d,n,meu])=>[fData(d)+' · '+SEMANA[dt(d).getDay()],esc(n),meu&&ed?`<button type="button" class="btn min" data-a="tiraFer" data-id="${d}">Tirar</button>`:'']),null,'')}</div>
- <div class="grupo-t">Regras usadas na conta</div><div class="painel"><ul class="jn-regras"><li>Jornada de 8h24 por dia (504 min) e 42 h por semana (2.520 min), de segunda a sexta. O almoço não conta.</li><li>Tolerância: até 5 min por marcação e 10 min no dia (CLT, art. 58, § 1º). Passou disso, conta todo o tempo que faltou.</li><li>Valor da hora: salário ÷ 210 (Decreto 13.173/2026). Falta: salário ÷ 30.</li><li>Descanso semanal: só em semana com falta sem justificativa, uma vez por semana, com aprovação à parte.</li><li>Dia com marcação faltando não gera desconto: vira pendência.</li><li>Dia sem marcação de quem ainda não tinha rosto cadastrado não vira falta: vira pendência para o DP conferir.</li><li>Corrigir o tipo de uma marcação não muda a marcação original: a correção fica registrada à parte, com responsável e motivo.</li><li>Tempo a mais não vira hora extra aqui: fica guardado e vai para a conferência do DP.</li><li>Em 16/12/2027 a lei baixa para 40 h: será preciso cadastrar o horário novo.</li></ul></div>`;
+ <div class="grupo-t">Regras usadas na conta</div><div class="painel"><ul class="jn-regras"><li>Jornada de 8h24 por dia (504 min) e 42 h por semana (2.520 min), de segunda a sexta. O almoço não conta.</li><li>Sem tolerância: atraso e saída antecipada aparecem desde o primeiro minuto, no painel, no espelho e nos relatórios.</li><li>Desconto no salário: até 5 min por batida e 10 min no dia a CLT (art. 58, § 1º) não deixa descontar. Passou disso, conta todo o tempo que faltou, sempre com a aprovação do DP.</li><li>Valor da hora: salário ÷ 210 (Decreto 13.173/2026). Falta: salário ÷ 30.</li><li>Descanso semanal: só em semana com falta sem justificativa, uma vez por semana, com aprovação à parte.</li><li>Dia com marcação faltando não gera desconto: vira pendência.</li><li>Dia sem marcação de quem ainda não tinha rosto cadastrado não vira falta: vira pendência para o DP conferir.</li><li>Corrigir o tipo de uma marcação não muda a marcação original: a correção fica registrada à parte, com responsável e motivo.</li><li>Tempo a mais não vira hora extra aqui: fica guardado e vai para a conferência do DP.</li><li>Em 16/12/2027 a lei baixa para 40 h: será preciso cadastrar o horário novo.</li></ul></div>`;
 }
 /* V326 · o mesmo horário para várias pessoas de uma vez (um grupo: o escritório, o secador, um turno). Cada pessoa marcada fica com
    o horário próprio dela, a partir da mesma data; para as outras nada muda. Só grava depois do toque em Salvar. */
@@ -51386,7 +51393,7 @@ async function acao(a,id,d,b){
  if(a==='decidir'){modalDecidir(id);return}
  if(a==='expEsp'||a==='expRel'){const f=F(U.func);let r;if(a==='expEsp'){const[x,y]=periodoE();r={cols:[...COL_ESP,...(veValor()?[{k:'valor',l:'Desconto aprovado',t:'moeda'}]:[])],rows:linhasEspelho(f,x,y).map(l=>{const{x:_,...o}=l;return o}),titulo:'Espelho de ponto · '+f.nome+' · '+fData(x)+' a '+fData(y)}}else r=relatorio(U.rel);
   if(!r.rows.length){toast('Nada a exportar neste período.');return}
-  const t=k=>soma(r.rows,l=>l[k]),opE=a==='expEsp'?{extras:[{tipo:'quadro',titulo:'Resumo do período',itens:[['Matrícula',f.matricula||'—'],['Cargo e setor',[f.cargo,f.setor].filter(Boolean).join(' · ')||'—'],['Jornada contratual','8h24 por dia, 42 h por semana'],['Previsto',hm(t('previsto'))],['Trabalhado',hm(t('trab'))],['Déficit bruto',hm(t('bruto'))],['Atrasos',hm(t('atr'))],['Saídas antecipadas',hm(t('sai'))],['Faltas sem justificativa',String(t('falta'))],['Saldo negativo (descontável)',hm(t('desc'))],['Além da jornada, para conferência',hm(t('exced'))]]}]}:{};
+  const t=k=>soma(r.rows,l=>l[k]),opE=a==='expEsp'?{extras:[{tipo:'quadro',titulo:'Resumo do período',itens:[['Matrícula',f.matricula||'—'],['Cargo e setor',[f.cargo,f.setor].filter(Boolean).join(' · ')||'—'],['Jornada contratual','8h24 por dia, 42 h por semana'],['Previsto',hm(t('previsto'))],['Trabalhado',hm(t('trab'))],['Déficit bruto',hm(t('bruto'))],['Atrasos',hm(t('atr'))],['Saídas antecipadas',hm(t('sai'))],['Faltas sem justificativa',String(t('falta'))],['Saldo negativo',hm(t('falt'))],['Descontável',hm(t('desc'))],['Além da jornada, para conferência',hm(t('exced'))]]}]}:{};
   /* V326 · o espelho para assinar: folha em pé (cabe em frente e verso), com o dia, os quatro horários, o trabalhado, o descontável e
      a situação com a justificativa do DP; no alto, quem é o funcionário e o horário dele; no fim, os totais, a declaração, local,
      data e as duas assinaturas. As linhas e os totais são os mesmos do documento completo, que continua em Visualizar, PDF e Excel.
@@ -51429,9 +51436,9 @@ function alertasJornada(){
  const viva=['alertas',ROTA].includes((lerRota()||{}).mod),agora=Date.now(),sig=[APP.uid,DATA[CA],DATA[CD],DATA[CF],DATA[CC],DATA.funcionarios];
  if(AL_JOR&&AL_JOR.sig.every((x,i)=>x===sig[i])&&(viva?AL_JOR.i===idx():agora-AL_JOR.t<180000))return AL_JOR.l;
  const l=[],H=hoje(),mes=H.slice(0,7),ps=pessoas(),R='#/'+ROTA+'/',add=(key,prio,titulo,det,rota)=>l.push({key,prio,titulo,det,rota,mod:ROTA});
- const hj=ps.map(f=>dia(f,H)),aus=hj.filter(x=>x.ausenteAgora&&x.vale),atr=hj.filter(x=>x.prev&&(x.dev.e>5||x.dev.ib>5));
+ const hj=ps.map(f=>dia(f,H)),aus=hj.filter(x=>x.ausenteAgora&&x.vale),atr=hj.filter(x=>x.prev&&(x.dev.e>0||x.dev.ib>0));
  if(aus.length)add('jor-aus-'+H,'media','Marcação não realizada: '+pl(aus.length,'pessoa ainda não marcou a entrada hoje','pessoas ainda não marcaram a entrada hoje'),nomesCurtos(aus.map(x=>x.f))+'. Só vira falta se o dia terminar sem marcação e sem justificativa.',R+'painel');
- if(atr.length)add('jor-atr-'+H,'baixa','Atraso: '+pl(atr.length,'pessoa chegou','pessoas chegaram')+' mais de 5 minutos depois do horário hoje',nomesCurtos(atr.map(x=>x.f))+'. O desconto, se houver, depende da decisão do DP.',R+'painel');
+ if(atr.length)add('jor-atr-'+H,'baixa','Atraso: '+pl(atr.length,'pessoa chegou','pessoas chegaram')+' depois do horário hoje',nomesCurtos(atr.map(x=>x.f))+'. O desconto, se houver, depende da decisão do DP.',R+'painel');
  for(const m of [mesMenos(mes,1),mes]){if(!controlado(m)||fechDe(m))continue;const dm=doMes(m),pd=pendenciasMes(m,dm),inc=pd.filter(p=>p.c==='marc'||p.c==='ordem').length;
   if(inc)add('jor-inc-'+m+'-'+inc,m<mes?'alta':'media','Registro incompleto: '+pl(inc,'dia com marcação faltando','dias com marcação faltando')+' em '+fMes(m),'Marcação esquecida ou fora de ordem não gera desconto: fica esperando a conferência do DP.',R+'ajustes');
   if(pd.length-inc)add('jor-pend-'+m+'-'+(pd.length-inc),m<mes?'alta':'media',pl(pd.length-inc,'pendência do ponto a conferir','pendências do ponto a conferir')+' em '+fMes(m),(t=>t.charAt(0).toUpperCase()+t.slice(1))(resumoCats(pd.filter(p=>p.c!=='marc'&&p.c!=='ordem')))+'.',R+'ajustes');
@@ -72823,7 +72830,7 @@ const aconteceu=r=>{const c=calc(r);
  if(c.extra>0)return hmin(c.extra)+' além da jornada';
  if(ehFalta(r))return 'Sem justificativa';
  return [r.entrada,r.saidaIntervalo,r.retornoIntervalo,r.saida].filter(Boolean).join(' · ')||'—'};
-const desconta=r=>{const c=calc(r);if(NJ(r)){const f=seguro(()=>F(r.funcionarioId),null);const v=f&&seguro(()=>temFixo(f),false)&&sens()?seguro(()=>Math.round(salarioF(r.funcionarioId)/30*100)/100,0):0;return v?R(v):'1 dia'}if(c.atraso>0)return Math.round(c.atraso)+' min';return 'não'};
+const desconta=r=>{const c=calc(r);if(NJ(r)){const f=seguro(()=>F(r.funcionarioId),null);const v=f&&seguro(()=>temFixo(f),false)&&sens()?seguro(()=>Math.round(salarioF(r.funcionarioId)/30*100)/100,0):0;return v?R(v):'1 dia'}if(c.atrasoLegal>0)return Math.round(c.atrasoLegal)+' min';return 'não'};
 const CAT_D={'':['Ocorrências',r=>ehFalta(r)||(r.tipo&&r.tipo!=='Presença normal')||calc(r).atraso>0||calc(r).antecipada>0||calc(r).extra>0||!!r.justificativa||!!r.obs||r.statusAjuste==='Pendente de aprovação'],
  atr:['Atrasos',r=>calc(r).atraso>0||/atraso/i.test(r.tipo||'')],fal:['Faltas',ehFalta],ext:['Horas extras',r=>calc(r).extra>0||/hora extra/i.test(r.tipo||'')],
  pen:['Ajustes pendentes',r=>r.statusAjuste==='Pendente de aprovação'],todos:['Todos os dias',()=>true]};

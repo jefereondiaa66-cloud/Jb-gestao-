@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // V280 · Controle de jornada (8h24 por dia, 42 h por semana). Programa real, banco simulado, pessoas fictícias.
+// V352 · sem tolerância: todo minuto fora do horário aparece; só o desconto no salário segue o limite da CLT, art. 58, § 1º.
 // O relógio do navegador fica em 01/03/2027 para o mês de fevereiro/2027 já ter terminado.
 // Uso: npm install --no-save playwright && node scripts/construir.mjs && node scripts/testar-jornada.mjs   (FOTOS=pasta guarda as telas)
 import { existsSync, readFileSync, mkdirSync, statSync } from 'node:fs';
@@ -15,7 +16,7 @@ const uteis = Array.from({ length: 28 }, (_, i) => D(i + 1)).filter((d) => ![0, 
 const nomes = { exato: 'Ana Exata', tol: 'Beto Tolerancia', atraso: 'Caio Atrasado', almoco: 'Davi Almoco', saida: 'Edu Saida', falta: 'Fabio Falta', atest: 'Gil Atestado', incomp: 'Hugo Incompleto', inter: 'Ivo Intervalo', comp: 'Joao Compensa', soma: 'Kaua Soma', folga: 'Lia Folga', ferias: 'Mara Ferias', prest: 'Nilo Prestador', prod: 'Otto Producao', exemplo: 'Paulo Exemplo' };
 const N = ['07:00', '11:00', '13:00', '17:24'];
 const muda = {
-  tol: { [D(1)]: ['07:05', '11:00', '13:05', '17:24'], [D(2)]: ['07:04', '11:00', '13:00', '17:20'] },
+  tol: { [D(1)]: ['07:05', '11:00', '13:05', '17:24'], [D(2)]: ['07:04', '11:00', '13:00', '17:20'], [D(3)]: ['07:01', '11:00', '13:00', '17:24'] },
   atraso: { [D(1)]: ['07:06', '11:00', '13:00', '17:24'], [D(2)]: ['07:30', '11:00', '13:00', '17:24'], [D(3)]: ['07:10', '11:00', '13:00', '17:34'] },
   almoco: { [D(1)]: ['07:00', '11:00', '13:20', '17:24'] }, saida: { [D(1)]: ['07:00', '11:00', '13:00', '16:24'] },
   falta: { [D(3)]: null, [D(4)]: null }, atest: { [D(3)]: null }, incomp: { [D(1)]: ['07:00', '11:00', null, '17:24'], [D(2)]: ['07:00', null, null, '17:24'] },
@@ -58,9 +59,12 @@ try {
   console.log('Cálculo do dia e da semana');
   x = await dia('exato', D(1)); ok(x.prev === 504 && x.trab === 504 && x.bruto === 0 && x.cumpriu, 'jornada de exatamente 8h24: cumprida, déficit 0', x);
   x = await sem('exato', D(1)); ok(x.previstoTotal === 2520 && x.trab === 2520 && x.cumpriu42 && x.pct === 100, 'semana de exatamente 42 h: cumprida, 100%', x);
-  x = await dia('tol', D(1)); y = await dia('tol', D(2)); ok(x.bruto === 10 && x.tolerado && x.desc === 0 && y.bruto === 8 && y.desc === 0, 'atraso dentro da tolerância (5 + 5 e 4 + 4 min): aparece no bruto e não desconta', [x, y]);
+  x = await dia('tol', D(1)); y = await dia('tol', D(2)); ok(x.bruto === 10 && x.falt === 10 && x.atr === 10 && !x.cumpriu && x.sit === 'Faltaram 10 min' && y.falt === 8 && y.atr === 4 && y.sai === 4 && !y.cumpriu, 'V352 · sem tolerância: 5 + 5 e 4 + 4 min aparecem inteiros e o dia não conta como cumprido', [x, y]);
+  ok(x.desc === 0 && y.desc === 0 && !(await its('tol')).length, 'V352 · até 5 min por batida e 10 no dia: nada vai para a lista de descontos (CLT, art. 58, § 1º)', [x.desc, y.desc]);
+  x = await dia('tol', D(3)); ok(x.bruto === 1 && x.falt === 1 && x.atr === 1 && x.desc === 0 && !x.cumpriu && x.sit === 'Faltaram 1 min', 'V352 · bateu 07:01: aparece com 1 minuto de atraso, sem desconto', x);
+  x = await sem('tol', D(1)); ok(x.atr === 15 && x.sai === 4 && x.bruto === 19 && x.desc === 0 && !x.cumpriu42 && !x.ok, 'V352 · na semana, 15 min de atraso e 4 de saída antecipada; não cumpriu as 42 h; nada a descontar', x);
   x = await dia('atraso', D(1)); y = await dia('atraso', D(2)); ok(x.desc === 6 && y.desc === 30 && y.atr === 30, 'atraso acima da tolerância: 6 min e 30 min, por inteiro', [x, y]);
-  x = await dia('soma', D(1)); ok(x.bruto === 14 && !x.tolerado && x.desc === 14, 'três diferenças de até 5 min que somam 14: passa dos 10 do dia', x);
+  x = await dia('soma', D(1)); ok(x.bruto === 14 && x.falt === 14 && x.desc === 14, 'três diferenças de até 5 min que somam 14: passa dos 10 do dia', x);
   x = await dia('atraso', D(3)); ok(x.dev.e === 10 && x.desc === 0, 'atrasou 10 min e saiu 10 min depois: cumpriu as 8h24, nada a descontar', x);
   x = await dia('almoco', D(1)); ok(x.dev.ib === 20 && x.atr === 20 && x.inc.length === 1, 'retorno atrasado do almoço: 20 min e aviso de almoço excedido', x);
   x = await dia('saida', D(1)); ok(x.sai === 60 && x.atr === 0 && x.trab === 444, 'saída antecipada de 1 h: trabalhou 7h24', x);
@@ -113,6 +117,19 @@ try {
   await page.setViewportSize({ width: 1360, height: 900 }); await ir('painel'); ok((await page.$$('.jn-kp7 [data-a="kpi"]')).length === 7 && (await page.$$('.jn-mais [data-a="kpi"]')).length === 6, 'painel com os 7 indicadores principais e 6 na linha menor (V326), todos abrindo a lista');
   x = await page.evaluate((M) => JB_JORNADA.relatorios.map((k) => { const r = JB_JORNADA.relatorio(k, { mes: M, func: '', setor: '', busca: '', de: '', ate: '' }); return [k, r.cols.length, r.rows.length]; }), M); ok(x.length === 13 && x.every((r) => r[1] > 3 && r[2] > 0), 'os 13 relatórios têm linhas (V326: mais a presença de quem está fora do controle): ' + x.map((r) => r[0] + ' ' + r[2]).join(', '), x);
   x = await page.evaluate((M) => { const r = JB_JORNADA.relatorio('espelho', { mes: M, func: 'exemplo' }); const d = exportar('pdf', 'x', r.cols, r.rows, r.titulo, { devolver: true }); return !!(d && d.blocos.length); }, M); ok(x, 'espelho monta o documento do PDF');
+  console.log('V352 · sem tolerância nas telas, nos relatórios e nos avisos');
+  await ir('painel'); await poe('dia', D(3)); await page.waitForTimeout(500); await page.click('[data-a="kpi"][data-id="atrasados"]'); await page.waitForTimeout(400); x = (await estado()).t;
+  ok(/Beto Tolerancia/.test(x) && /Atraso de 1 min na entrada/.test(x) && !/toler[âa]ncia\b/i.test(x.replace(/Beto Tolerancia/g, '')) && !/mais de 5/.test(x), 'painel: quem bateu 07:01 está em Atrasados, com "Atraso de 1 min na entrada"', x.slice(0, 900));
+  x = await page.evaluate((D) => { const g = (k) => JB_JORNADA.relatorio(k, { mes: '2027-02', func: 'tol', setor: '', busca: '', de: '', ate: '' }).rows.find((r) => r.data === D); return [g('atrasos'), g('diaria'), g('espelho'), g('saidas')]; }, D(3));
+  ok(x[0] && x[0].e === 1 && x[0].atr === 0 && x[1].ok === 'Não' && x[2].atr === 1 && x[2].desc === 0 && /Atraso de 1 min na entrada/.test(x[2].just) && !x[3], 'relatórios: 1 min de atraso, 0 descontável, jornada não cumprida e o motivo no espelho', x);
+  x = await page.evaluate((D) => JB_JORNADA.relatorio('saidas', { mes: '2027-02', func: 'tol' }).rows.find((r) => r.data === D), D(2)); ok(x && x.s === 4 && x.sai === 0, 'relatório de saídas antecipadas: 4 min aparecem, 0 descontável', x);
+  await ir('horarios'); x = (await estado()).t; ok(/Sem tolerância/.test(x) && /art\. 58/.test(x), 'as regras dizem que não há tolerância e que o desconto segue a CLT', x.slice(-900));
+  x = await page.evaluate(() => { const ant = DATA.diario, r = (id, data, entrada) => ({ id, funcionarioId: 'exato', data, tipo: 'Presença normal', entrada, saidaIntervalo: '11:00', retornoIntervalo: '13:00', saida: '17:24', setor: 'Produção' });
+    const f = F('exato'), a0 = [f.entrada, f.saida, f.intervalo]; f.entrada = '07:00'; f.saida = '17:24'; f.intervalo = 120; DATA.diario = [...ant, r('dd1', '2026-12-28', '07:03'), r('dd2', '2026-12-29', '07:20'), r('dd3', '2026-11-10', '07:03')];
+    const c = ['dd1', 'dd2', 'dd3'].map((i) => { const y = calcDia(DATA.diario.find((q) => q.id === i)); return [y.atraso, y.atrasoLegal]; }), e = extratoMes('exato', '2026-12', { descontarAtrasos: true }), i = itemFolha(f, '2026-12', { descontarAtrasos: true });
+    DATA.diario = ant; [f.entrada, f.saida, f.intervalo] = a0; return { c, min: e.atrasoMin, desc: e.atrasoDesc, folha: i.descAtrasos, vh: e.vh }; });
+  ok(JSON.stringify(x.c) === '[[3,0],[20,20],[0,0]]', 'Gestão do ponto e Diário: 07:03 mostra 3 min desde o horário novo (16/12/2026); meses antigos ficam como estavam', x);
+  ok(x.min === 23 && x.desc === 20 && Math.abs(x.folha - Math.round(20 / 60 * x.vh * 100) / 100) < 0.011, 'folha de mês sem o controle: mostra 23 min e desconta só os 20 que a lei deixa', x);
   console.log('Fechamento do mês');
   x = await page.evaluate(async () => { const m = '2027-02', o = []; for (const f of DATA.funcionarios) { for (let i = 1; i <= 28; i++) { const d = m + '-' + String(i).padStart(2, '0'); if (ehPrestador(f.tipoContratacao)) continue; const x = JB_JORNADA.dia(f, d); if (x.pend.length) o.push(await JB_JORNADA.salvarAjuste(x.incompleto ? { funcionarioId: f.id, tipo: 'justificada', data: d, motivo: 'Conferido no teste' } : { funcionarioId: f.id, tipo: 'conferido', data: d, motivo: 'Conferido no teste' })); }
       for (const i of JB_JORNADA.itensDesconto(f, m)) if (i.st !== 'Aprovado' && !i.semFixo) o.push(await JB_JORNADA.decidir(i.id, 'Dispensado', 0, 'Dispensado no teste')); } return [o.filter(Boolean), await JB_JORNADA.fecharMes(m)]; });
