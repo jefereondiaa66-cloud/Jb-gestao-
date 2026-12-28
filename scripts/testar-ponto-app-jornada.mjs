@@ -34,6 +34,6 @@ try {
   const r = await q.evaluate((ds) => { const f = F('f1'), o = {}; for (const d of ds) { const x = JB_JORNADA.dia(f, d); o[d] = { trab: x.trab, desc: x.desc, sit: x.sit, exced: x.exced, pend: x.pend.length, og: x.og.entrada }; } const w = JB_JORNADA.semana(f, ds[0]); return { o, prev: w.previstoTotal, apr: JB_JORNADA.itensDesconto(f, '2027-01').length }; }, Object.keys(DIAS));
   const D = Object.values(r.o); console.log('   ', JSON.stringify(D));
   ok(D[0].trab === 504 && !D[0].desc && D[0].og === 'Facial', 'ponto do aplicativo fecha 8h24 no Controle de jornada'); ok(r.prev === 2520, 'semana prevista: 42 horas');
-  ok(!D[1].desc, '4 minutos de atraso: dentro da tolerância'); ok(D[2].desc === 20, '20 minutos de atraso: ficam para o DP decidir'); ok(!D[3].desc && D[3].exced === 36 && D[3].pend === 1, '36 minutos a mais: vai para conferência, sem virar hora extra'); ok(!D[4].desc && D[4].pend === 1, 'esqueceu uma marcação: vira pendência, sem desconto');
+  ok(!D[1].desc, '4 minutos de atraso: aparecem, mas a CLT não deixa descontar (V352)'); ok(D[2].desc === 20, '20 minutos de atraso: ficam para o DP decidir'); ok(!D[3].desc && D[3].exced === 36 && D[3].pend === 1, '36 minutos a mais: vai para conferência, sem virar hora extra'); ok(!D[4].desc && D[4].pend === 1, 'esqueceu uma marcação: vira pendência, sem desconto');
 } catch (e) { ok(false, e.stack); }
 await b.close(); http.close(); console.log(falhas ? falhas + ' falha(s)' : 'JB Ponto e jornada: tudo certo'); process.exit(falhas ? 1 : 0);

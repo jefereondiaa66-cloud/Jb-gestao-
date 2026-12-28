@@ -49,7 +49,7 @@ try {
   x = await cartoes(A.page);
   ok(x.sete.map((c) => c[1]).join('|') === 'Presentes|Ausentes|Atrasados|Em intervalo|Registros incompletos|Sem cadastro facial|Pendências do DP' && x.mais.length === 6, 'o Painel abre com os sete números do dia e seis números menores', x);
   const num = Object.fromEntries(x.sete.map((c) => [c[0], +c[2]]));
-  ok(num.presentes === 5 && num.ausentes === 1 && num.atrasados === 1 && num.almoco === 4 && num.incompletos === 0 && num.semrosto === 1, 'presentes 5, ausentes 1, atrasados 1, em intervalo 4, incompletos 0 e sem cadastro facial 1', num);
+  ok(num.presentes === 5 && num.ausentes === 1 && num.atrasados === 3 && num.almoco === 4 && num.incompletos === 0 && num.semrosto === 1, 'presentes 5, ausentes 1, atrasados 3 (V352: sem tolerância, 07:01 e 07:02 contam), em intervalo 4, incompletos 0 e sem cadastro facial 1', num);
   y = await A.page.evaluate((M) => JB_JORNADA.pendencias(M).length + [].concat(...DATA.funcionarios.filter((f) => !DATA.jorCfg[0].isentos.includes(f.id) && !/Prestador/.test(f.tipoContratacao)).map((f) => JB_JORNADA.itensDesconto(f, M))).filter((i) => (i.st === 'A decidir' || i.st === 'Rever') && !i.semFixo).length, M);
   ok(num.pendentes === y && y > 0, 'o número de "Pendências do DP" é a soma das pendências do mês com os descontos sem decisão', [num.pendentes, y]);
   for (const [id, , n] of x.sete.filter((c) => c[0] !== 'pendentes')) {
@@ -59,8 +59,10 @@ try {
     if (id === 'almoco') ok(['Alice', 'Caio', 'Helena', 'Ivo'].every((p) => y.some((l) => de(l, p))), 'em intervalo: quem saiu para o almoço e ainda não voltou', y.map((l) => l.slice(0, 20)));
     if (id === 'ausentes') ok(y.length === 1 && de(y[0], 'Olívia') && !y.some((l) => de(l, 'Sílvia')), 'ausente é quem tem rosto e não marcou; quem não tem rosto não entra como ausente', y.map((l) => l.slice(0, 20)));
     if (id === 'semrosto') ok(y.length === 1 && de(y[0], 'Sílvia') && /Sem cadastro facial/.test(y[0]), 'sem cadastro facial: aparece a pessoa, como pendência de cadastro', y.map((l) => l.slice(0, 90)));
-    if (id === 'atrasados') ok(y.length === 1 && de(y[0], 'Caio'), 'atrasado: quem chegou mais de 5 minutos depois do horário', y.map((l) => l.slice(0, 20)));
+    if (id === 'atrasados') ok(y.length === 3 && ['Caio', 'Helena', 'Larissa'].every((p) => y.some((l) => de(l, p))) && y.some((l) => de(l, 'Helena') && /Atraso de 1 min na entrada/.test(l)), 'atrasado (V352): quem chegou a partir de 1 minuto depois do horário, com os minutos escritos', y.map((l) => l.slice(0, 20)));
   }
+  const naHora = async (h) => { await A.page.clock.setFixedTime(new Date('2027-01-15T' + h + '-03:00')); const r = await A.page.evaluate(() => { const d = JB_JORNADA.dia(F('olivia'), '2027-01-15'); return [d.sit, !!d.ausenteAgora]; }); await A.page.clock.setFixedTime(new Date(relogio)); return r; };
+  x = [await naHora('07:00:30'), await naHora('07:01:30')]; ok(JSON.stringify(x) === '[["Não começou",false],["Ainda não marcou",true]]', 'V352: às 07:00 ainda não começou; às 07:01, quem não bateu já aparece como "Ainda não marcou"', x);
   await A.page.click('#jnCorpo [data-a="kpi"][data-id="ativos"]'); await A.page.waitForTimeout(350);
   x = await A.page.evaluate(() => [...document.querySelectorAll('#jnCorpo table.jn-tab tbody tr')].map((r) => { const c = [...r.cells].map((td) => td.innerText.replace(/\s+/g, ' ').trim()); return { nome: c[0], marcou: c.slice(1, 5).some((v) => /\d\d:\d\d/.test(v)), trab: c[5] }; }));
   ok(x.length === 11 && x.filter((r) => r.marcou).every((r) => /^\d+h\d\d/.test(r.trab) && !/^0h00/.test(r.trab)) && x.filter((r) => !r.marcou).every((r) => ['—', ''].includes(r.trab)), 'quem já marcou hoje aparece com o tempo trabalhado até agora (nenhum total zerado com marcação)', x.map((r) => [r.nome.slice(0, 12), r.marcou, r.trab]));
@@ -197,7 +199,7 @@ try {
   ok(x.ass && x.ass.includes(y) && /Funcionário/.test(x.ass) && /Departamento Pessoal/.test(x.ass) && /Conferi as marcações deste espelho de ponto/.test(x.tudo), '"Para assinar" abre o espelho com a declaração e as linhas de assinatura do funcionário e do DP', x.ass);
   ok(!/paisagem/.test(x.cls) && x.cab.join('|') === 'DIA|ENTRADA|SAÍDA ALMOÇO|RETORNO|SAÍDA|TRABALHADO|DESCONTÁVEL|SITUAÇÃO' && x.linhas === 31 && /^03\/01\u00a0·\u00a0dom$/.test(x.dia) && x.cabe, 'ele sai numa folha em pé, com o dia, os quatro horários, o trabalhado, o descontável e a situação, sem coluna cortada', [x.cls, x.cab, x.linhas, x.dia, x.cabe]);
   ok(/FUNCIONÁRIO/i.test(x.quadro) && x.quadro.includes(y) && /Horário previsto 07:00 · 11:00 · 13:00 · 17:24/.test(x.quadro) && /8h24 por dia, 42 h por semana/.test(x.quadro), 'no alto, quem é o funcionário, a jornada e o horário previsto', x.quadro);
-  ok(new RegExp('Trabalhado ' + (/Trabalhado: (\d+h\d\d)/.exec(totTela || '') || [])[1]).test(x.tudo) && /Saldo negativo \(descontável\)/.test(x.tudo), 'os totais do documento são os mesmos do espelho da tela', [totTela, x.tudo.slice(-420)]);
+  ok(new RegExp('Trabalhado ' + (/Trabalhado: (\d+h\d\d)/.exec(totTela || '') || [])[1]).test(x.tudo) && /Saldo negativo \d+h\d\d Descontável \d+h\d\d/.test(x.tudo), 'os totais do documento são os mesmos do espelho da tela', [totTela, x.tudo.slice(-420)]);
   ok(x.impr.length === 1 && x.impr[0] && /folha/.test(x.impr[0].cls) && !/paisagem/.test(x.impr[0].cls) && x.impr[0].origem === 'jornada' && x.impr[0].cols === 8, 'e vai direto para a impressão, como folha em pé do Controle de jornada', x.impr);
   await A.foto('v326-para-assinar');
   await A.page.evaluate(() => JBNAV.voltar()); await A.page.waitForTimeout(700);

@@ -283,7 +283,7 @@ teste('programa', 'ponto e jornada (V320): o cartão sugere sem criar marcação
   assert.ok(j.includes("if(!r.motivo||r.motivo.length<3)return'Escreva o motivo.';") && j.includes("canceladoPor:APP.uid||'local'"), 'todo ajuste exige motivo; cancelar guarda quem cancelou');
   // regras de negócio intocadas e sem hora extra
   assert.ok(!/horasExtras|bancoHoras|gravar\('horas/.test(j), 'o Controle de jornada não cria hora extra nem banco de horas');
-  assert.ok(j.includes('const DIA_MIN=504,SEM_MIN=2520;') && j.includes("const divisor=iso=>iso>='2027-12-16'?200:iso>='2026-12-16'?210:220;") && j.includes('x.tolerado=x.bruto>0&&ds.every(v=>v<=5)&&sd<=10;'), 'jornada de 8h24, divisor e tolerância (5 min por marcação, 10 no dia) continuam os mesmos');
+  assert.ok(j.includes('const DIA_MIN=504,SEM_MIN=2520;') && j.includes("const divisor=iso=>iso>='2027-12-16'?200:iso>='2026-12-16'?210:220;") && j.includes('x.noLimite=x.bruto>0&&ds.every(v=>v<=5)&&sd<=10;') && j.includes('x.falt=x.vale?q:0;x.desc=x.noLimite?0:x.falt;'), 'jornada de 8h24 e divisor iguais; o limite da CLT (5 min por marcação, 10 no dia) só decide o desconto (V352)');
   assert.ok(j.includes("if(a==='fechar'){") && j.includes("await confirmar('Fechar a jornada de '+fMes(m)+'?'") && (j.match(/fecharMes\(m\)/g) || []).length === 2 && j.includes("await fazer(fecharMes(m),'Mês fechado.')"), 'o mês só fecha pelo botão do responsável, depois da confirmação (a função e uma única chamada)');
   assert.ok(j.includes("if(c.pend){const pd=pendenciasMes(m,c.fs),p0=pd[0];return'Ainda há '"), 'fechamento com pendência é recusado dizendo qual registro falta conferir');
   // aplicativo JB Ponto: mesma sugestão
@@ -3622,6 +3622,14 @@ teste('menu-combustivel-v345', 'V345: o menu do Combustível só tem o que se us
   assert.ok(app.includes("const ABERTAS346=['rc_pagar','rc_pagar_forn','rc_vencidas'];") && app.includes('abertasCb346(UIRV,s);'), 'V346: contas em aberto do Combustível não escondem as de meses anteriores');
 });
 
+teste('sem-tolerancia-v352', 'V352: controle de jornada sem tolerância: o atraso aparece desde o primeiro minuto; o limite da CLT (art. 58, § 1º) só vale para o desconto no salário', () => {
+  const app = ler('app/jb-gestao.html'), j = /<script id="jornada-v280">([\s\S]*?)<\/script>/.exec(app)[1];
+  assert.ok(!/dev\.\w+>5/.test(j) && !j.includes('mais de 5 min') && !j.includes('dentro da tolerância') && !j.includes('P.e+5'), 'nenhuma tela, relatório ou aviso da jornada espera 5 minutos');
+  assert.ok(j.includes('const motivosDia=x=>') && (j.match(/motivosDia\(x\)/g) || []).length === 2, 'painel e espelho dizem de onde vieram os minutos');
+  assert.ok(j.includes('if(!x.desc||!x.vale)continue;') && j.includes('min:x.desc,atr:x.atr'), 'só o tempo descontável vira item de desconto');
+  assert.ok(app.includes('JB_JORNADA.esperado(f,r.data)!==undefined?0:tm;') && app.includes('if(v>tm)atrasoLegal=v'), 'Gestão do ponto e Diário: atraso exato no horário novo; meses antigos ficam como estavam');
+  assert.ok((app.match(/ex\.atrasoDesc\/60\*ex\.vh/g) || []).length === 2 && !/atrasoMin\/60\*/.test(app), 'folha e holerite descontam pelo limite da lei, nunca pelo atraso exato');
+});
 teste('perda-combustivel-v350', 'V350: perda de combustível num toque: botão discreto no início do Setor de Combustível e janela curta que grava o mesmo lançamento de estoque de sempre (tipo Perda), com o valor perdido; não entra no Financeiro; na Controladoria é despesa do mês (V351)', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const b = (/<script id="perda-comb-v350">([\s\S]*?)<\/script>/.exec(app) || [])[1]; assert.ok(b, 'bloco da V350');

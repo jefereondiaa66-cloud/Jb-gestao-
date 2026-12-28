@@ -9,8 +9,9 @@ e "Atrasos" por uma caixinha, sem aprovação. Não havia semana, abono em minut
 
 ## Regras de cálculo
 - Déficit bruto = 504 − trabalhado (manhã + tarde; o almoço não conta). Um dia nunca compensa outro sozinho.
-- Tolerância (CLT, art. 58, § 1º): nenhuma marcação passa de 5 min e a soma não passa de 10 min → nada a descontar. Passou → déficit inteiro.
-- Descontável = bruto − tolerância − abonos − compensações.
+- Sem tolerância no controle (V352, pedido do dono em 28/12/2026): atraso e saída antecipada aparecem desde o primeiro minuto. Faltou = bruto − abonos − compensações.
+- Desconto no salário (CLT, art. 58, § 1º): nenhuma marcação passa de 5 min e a soma não passa de 10 min → nada a descontar. Passou → déficit inteiro.
+- Descontável = o que faltou, menos os dias dentro do limite da CLT.
 - Marcação faltando → pendência, sem desconto. Almoço < 60 min → aviso (CLT, art. 71).
 - Hora = salário ÷ 210 (Decreto 13.173/2026; 200 a partir de 16/12/2027). Falta = salário ÷ 30. DSR = salário ÷ 30, no máximo um por semana, só com falta sem justificativa.
 - Só mensalista tem desconto em valor. Tempo além da jornada fica guardado e vai para conferência.
