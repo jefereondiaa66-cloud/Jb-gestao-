@@ -3622,6 +3622,19 @@ teste('menu-combustivel-v345', 'V345: o menu do Combustível só tem o que se us
   assert.ok(app.includes("const ABERTAS346=['rc_pagar','rc_pagar_forn','rc_vencidas'];") && app.includes('abertasCb346(UIRV,s);'), 'V346: contas em aberto do Combustível não escondem as de meses anteriores');
 });
 
+teste('perda-combustivel-v350', 'V350: perda de combustível num toque: botão discreto no início do Setor de Combustível e janela curta que grava o mesmo lançamento de estoque de sempre (tipo Perda), com o valor perdido; não entra no Financeiro nem muda a DRE', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const b = (/<script id="perda-comb-v350">([\s\S]*?)<\/script>/.exec(app) || [])[1]; assert.ok(b, 'bloco da V350');
+  assert.ok(b.includes("await gravarRegistro('estoqueMov',st,null,true)") && b.includes("conferirRegistro('estoqueMov',st)"), 'grava pelo caminho de sempre, com as mesmas conferências');
+  assert.equal(b.split('gravarRegistro(').length - 1, 1, 'um lançamento só por perda');
+  assert.ok(!/apagar\(|gravar\(|fTitulos|consumos/.test(b.replace(/\/\*[\s\S]*?\*\//g, '')), 'não apaga nada nem mexe em abastecimento ou Financeiro');
+  assert.ok(b.includes("const podeP=()=>pode('estoqueMov','e');") && b.includes("if(!podeP()){toast("), 'só para quem já movimenta o estoque');
+  assert.ok(app.includes("porque:'perda de combustível'") && !/add\([^)]*Perda de /.test(app), 'na Controladoria fica em "fora do custo"');
+  assert.ok(app.includes("if(tipo==='Perda'&&window.JB_PERDA350){JB_PERDA350.abrir(pid);return}"), 'Estoque › Mais lançamentos usa a mesma janela');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-perda-combustivel-v350.mjs')), 'teste no navegador');
+  if (ci) assert.ok(ci.includes('node scripts/testar-perda-combustivel-v350.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('combustivel-modulo-v331', 'V331: todo o Setor de Combustível consulta do mesmo jeito: cada indicador abre a lista que o explica (mesmo total), com período, pesquisa, filtros e relatório do que está filtrado onde faltava; só leitura e só onde faltava', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   /* o mecanismo: o indicador leva o filtro para a tela e a navegação segue como sempre */
