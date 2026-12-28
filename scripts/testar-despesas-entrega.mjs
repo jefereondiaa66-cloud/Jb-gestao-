@@ -93,6 +93,10 @@ try {
       ir: async (h, sel) => { location.hash = h; await T.esperar(() => document.querySelector(sel || '#svCorpo .de-sub')); await T.dorme(150); },
       D: (id) => T.banco('despEnt').find((x) => x.id === id),
       fin: () => T.banco('fin').filter((x) => x.tipo === 'titulo'),
+      /* V348: lançamento do escritório pela janela padrão (#/deDesp/novo) */
+      lancar: async (c) => { DESP_ENTREGA_V177.lancarEscritorio({}); await T.esperar(() => document.querySelector('#camada #frm [data-k="tipoDesp"]')); await T.dorme(150);
+        Object.entries(c).forEach(([k, v]) => { const el = document.querySelector('#camada [data-k="' + k + '"]'); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+        await T.dorme(750); document.querySelector('#camada [data-acao="salvar"]').click(); await T.esperar(() => !document.querySelector('#camada #frm'), 10000); await T.dorme(500); await T.sincronizado(); },
     };
   });
   const foto = async (nome) => { if (FOTOS) await page.screenshot({ path: join(FOTOS, nome), fullPage: true }); };
@@ -107,13 +111,13 @@ try {
   const p1 = await page.evaluate(async () => {
     await T.ir('#/despEnt', '.de-hero');
     const t = document.querySelector('#svCorpo').innerText;
-    return { aguard: document.querySelectorAll('#svCorpo tr[data-de]').length, aba: [...document.querySelectorAll('.sv-abas a')].some((a) => /Despesas de entrega/.test(a.textContent)),
+    return { aguard: document.querySelectorAll('#svCorpo .de-conf .xl-l').length, aba: [...document.querySelectorAll('.sv-abas a')].some((a) => /Despesas de entrega/.test(a.textContent)),
       pend: window.LEMBRETES_V61().filter((x) => x.mod === 'despEnt').map((x) => x.titulo + ' ' + x.det).join(' | '), kpi: [...document.querySelectorAll('.de-hero .kpi .v')].map((x) => x.textContent), menu: [...document.querySelectorAll('a[href="#/despEnt"]')].some((a) => /Despesas de entrega/.test(a.textContent)) };
   });
   ok(p1.aguard === 5, `painel mostra os 5 lançamentos aguardando conferência (${p1.aguard})`);
   ok(p1.aba && p1.menu, 'Despesas de entrega na barra do Setor de Combustível e no menu do setor');
   ok(/2 tipos sem categoria no Financeiro/.test(p1.pend) && /Pedágio, Hospedagem/.test(p1.pend) && /5 despesas de entrega esperando conferência/.test(p1.pend), 'botão PENDÊNCIAS: 5 despesas a conferir e pedágio e hospedagem sem categoria (para o administrador)');
-  ok(/^R\$\s1\.095,00$/.test(p1.kpi[1]) && /^R\$\s850,00$/.test(p1.kpi[2]), `indicadores do dia: despesas ${p1.kpi[1]}, combustível ${p1.kpi[2]}`);
+  ok(/^R\$\s1\.095,00$/.test(p1.kpi[0]) && /^R\$\s850,00$/.test(p1.kpi[2]), `indicadores do dia: despesas ${p1.kpi[0]}, combustível ${p1.kpi[2]}`);
   await foto('desp-01-painel.png');
 
   /* 2. aprovar o diesel (dinheiro do motorista): vira UM compromisso no Financeiro, categoria Combustível para entrega */
@@ -240,8 +244,7 @@ try {
 
   /* 13. lançamento pelo escritório, com número e situação */
   const p13 = await page.evaluate(async () => {
-    DESP_ENTREGA_V177.lancarEscritorio({}); await T.janela(); T.campo('leM', 'mt_testeB'); T.campo('leT', 'hospedagem'); T.campo('leV', '120,00'); T.campo('leJ', 'Pernoite na estrada');
-    await T.ok(); await T.sincronizado();
+    await T.lancar({ tipoDesp: 'hospedagem', motoristaNome: 'motorista teste b', valor: '120,00', obs: 'Pernoite na estrada' });
     const d = T.banco('despEnt').find((x) => x.tipo === 'desp' && x.origemLanc === 'escritorio'); return d && { st: d.st, n: d.numero, cat: d.categoria, dest: d.destino, v: d.valor };
   });
   ok(p13 && p13.st === 'aguardando' && p13.n === 6 && p13.dest === 'gerais' && p13.v === 120, `lançamento do escritório nº ${p13 && p13.n}: aguardando conferência`);
@@ -273,9 +276,8 @@ try {
   const p17 = await page.evaluate(async () => {
     const r = {}; const eu0 = { i: APP.isOwner, u: APP.uid, p: APP.papel };
     const como = (uid) => { APP.isOwner = !uid; APP.uid = uid || eu0.u; APP.papel = uid ? 'gerente' : eu0.p; };
-    const lancar = async (tipo, valor, extra) => { DESP_ENTREGA_V177.lancarEscritorio({}); await T.janela(); T.campo('leM', 'mt_testeB'); T.campo('leT', tipo); T.campo('leV', valor); T.campo('leJ', 'Teste de quem confere');
-      Object.entries(extra || {}).forEach(([k, v]) => T.campo(k, v)); await T.ok(); await T.sincronizado(); };
-    await lancar('combustivel', '33,00', { leLi: '10' }); await lancar('alimentacao', '22,00');
+    const lancar = async (tipo, valor, extra) => { await T.lancar({ tipoDesp: tipo, motoristaNome: 'MOTORISTA TESTE B', ...(extra || {}), valor }); };
+    await lancar('combustivel', '33,00', { litros: '10' }); await lancar('alimentacao', '22,00');
     const id = (tipo, v) => (T.banco('despEnt').find((x) => x.tipo === 'desp' && x.tipoDesp === tipo && x.valor === v && x.origemLanc === 'escritorio') || {}).id;
     const IDC = id('combustivel', 33), IDA = id('alimentacao', 22), IDH = id('hospedagem', 120);
     r.ids = !!(IDC && IDA && IDH);

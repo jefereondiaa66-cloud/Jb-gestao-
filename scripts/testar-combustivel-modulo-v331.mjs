@@ -329,7 +329,7 @@ try {
     ok((await txt('#abTot')).includes('1 abastecimento') && (await page.evaluate(() => scrollY)) > y0 && (await txt('#abLista')).includes(lt(40)), 'Consumo do barro › o cartão do mês desce até a lista do mês, com o mesmo total (40 L)');
 
     /* ===== 7. Despesas de entrega ===== */
-    await ir('despEnt'); let kd = page.locator('#conteudo a.kpi[data-dep]'); const vd = await valor(kd); await kd.click(); await page.waitForTimeout(1200);
+    await ir('despEnt'); let kd = page.locator('#conteudo a.kpi[data-dep=""]'); const vd = await valor(kd); await kd.click(); await page.waitForTimeout(1200);
     ok((await hash()) === '#/deLanc' && vd === rs(E.despMes) && (await txt('.de-tot')).includes(rs(E.despMes)), `Despesas de entrega › cartão do mês (${vd}) abre os lançamentos do mês com o mesmo total`);
     await ir('despEnt'); await page.locator('#conteudo li a[data-dep="combustivel"]').click(); await page.waitForTimeout(1200);
     ok((await hash()) === '#/deLanc' && (await txt('.de-tot')).includes(rs(E.despCombMes)), `linha "Por tipo" abre só o tipo no mês (${rs(E.despCombMes)})`);

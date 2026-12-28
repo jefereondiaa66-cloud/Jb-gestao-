@@ -2442,6 +2442,28 @@ teste('despesas-entrega', 'V177: Despesas de Entrega (Combustível): coleções 
   if (ci) assert.ok(ci.includes('node scripts/testar-despesas-entrega.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('entrega-lancamento-v348', 'V348: Despesas de entrega com a cara do Combustível e o lançamento na janela do Novo abastecimento: motorista digitado com o nome no padrão, descarrego e diárias, janela que rola no celular', () => {
+  const app = ler('app/jb-gestao.html'), mot = ler('nuvem/motorista.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const b = /<script id="despesas-entrega-v177">([\s\S]*?)<\/script>/.exec(app)[1];
+  /* a janela padrão do sistema, com o mesmo registro de despEnt */
+  assert.ok(b.includes("MODS.deDesp={titulo:'Despesas de entrega',sing:'despesa de entrega'") && b.includes("JBNAV.ir('#/deDesp/novo')") && !b.includes("modalX('Lançar despesa de entrega"), 'o lançamento abre na janela do Novo abastecimento');
+  assert.ok(b.includes("let n=await novoItem(rec,'lançou no escritório');") && b.includes("st:'aguardando',origemLanc:'escritorio'"), 'grava um registro só, aguardando conferência');
+  assert.ok(b.includes("if(aprovaJa(st)&&ehAprovador(n)&&n.origem)"), '"Já conferi" só aprova para quem confere aquele tipo');
+  /* motorista digitado, não lista; nome no padrão; nome novo entra no cadastro sem login */
+  assert.ok(b.includes("{k:'motoristaNome',l:'Motorista',t:'txt',req:1") && b.includes('async function garantirMot(nome,veiculoId)') && b.includes('const nomePadrao=n=>'), 'motorista digitado, com o nome no padrão');
+  assert.ok(!/userId/.test(b.slice(b.indexOf('async function garantirMot('), b.indexOf('/* lista que aparece embaixo'))), 'motorista criado pelo lançamento não ganha acesso ao sistema');
+  /* tipos novos: gasto da entrega, na linha dos fretes */
+  assert.ok(b.includes("['descarrego','Descarrego','deDescarga'],['diaria','Diária do motorista','deDiaria']") && b.includes("descarrego:{destino:'gerais',categoria:'Fretes'},diaria:{destino:'gerais',categoria:'Fretes'}"), 'descarrego e diária do motorista');
+  assert.ok(b.includes("const totL=st=>eDia(st)?") && b.includes("d.origem==='motorista'||d.tipoDesp==='diaria'?(m.nome||'Motorista')"), 'diária: quantidade x valor, a pagar ao motorista');
+  assert.ok(mot.includes("{ k: 'diaria', l: 'Diária do motorista', escritorio: true }") && (mot.match(/!(t|x)\.escritorio/g) || []).length === 2, 'no celular o motorista vê os tipos novos, mas não escolhe');
+  /* a janela pequena rola por dentro (o defeito da foto) e o campo de data do iPhone não passa da borda */
+  assert.ok(/\.fi-modal\{max-height:calc\(100vh - 20px\);max-height:calc\(100dvh - 20px\);overflow-y:auto/.test(app) && app.includes('@supports (-webkit-touch-callout:none)'), 'janelas rolam no celular');
+  assert.ok(app.includes("c.classList.add('de-tela');"), 'casca normal do Setor de Combustível');
+  if (ci) assert.ok(existsSync(join(RAIZ, 'docs/entrega-lancamento-v348.md')), 'nota da versão');
+  if (ci) assert.ok(ci.includes('node scripts/testar-entrega-lancamento-v348.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('almoco', 'Controle de refeições da Cozinha (V160 almoço; V162 café, almoço e janta): telas só da Cozinha, desconto na folha do Pessoal, mês fechado travado, nada apagado', () => {
   const app = ler('app/jb-gestao.html'), nv = ler('nuvem/jb-nuvem.js'), adm = ler('nuvem/admin.html');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
@@ -3600,7 +3622,8 @@ teste('combustivel-modulo-v331', 'V331: todo o Setor de Combustível consulta do
   /* defeitos corrigidos: o relatório do Estoque respeita a pesquisa; saldo não se soma; a lista das Despesas de entrega é cartão no celular, sem tocar na Controladoria */
   assert.ok(app.includes('const rows=mvF().map(x=>{'), 'o Exportar das movimentações usa a lista filtrada, com a pesquisa');
   const ns = new RegExp(/const NAO_SOMA=\/(.+)\/i;/.exec(app)[1], 'i'); for (const c of ['Fim', 'Saldo central após', 'Saldo após', 'Início']) assert.ok(ns.test(c), c + ' não soma'); for (const c of ['Litros', 'Entradas', 'Barro', 'Fábrica', 'Total', 'Valor', 'Custo']) assert.ok(!ns.test(c), c + ' continua somando');
-  assert.ok(app.includes("lay.className='ctl-lay de-lay'") && (app.match(/#ctlLay \.tbl(?!:where)/g) || []).length === 1, 'as tabelas da casca da Controladoria só mudam dentro das Despesas de entrega (a regra que sobra é a de impressão)');
+  /* V348: as Despesas de entrega saíram da casca da Controladoria (pedido do dono, 28/12/2026): ficam na casca do Setor de Combustível */
+  assert.ok(!app.includes('ctl-lay de-lay') && (app.match(/#ctlLay \.tbl(?!:where)/g) || []).length === 1, 'as Despesas de entrega não usam a casca da Controladoria, e as tabelas dela continuam como estavam (a regra que sobra é a de impressão)');
   assert.ok(app.includes('#conteudo #dslTab table.lc>tbody>tr>td.lc-d[data-l="Litros"]{display:block!important'), 'no celular, o histórico do estoque central mostra os litros de cada movimentação');
   /* o que não podia mudar: a janela do dia no cartão Hoje e as regras de cálculo */
   assert.ok(app.includes("JB_HOJE.tile('clenha',kpiV('c1','bomba','Hoje'"), 'o cartão Hoje do combustível para lenha segue com a janela do dia');
