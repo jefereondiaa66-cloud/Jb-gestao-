@@ -196,6 +196,19 @@ export function criarServidorFalso(opcoes) {
     if (x.r && x.r.erro) return { pronto: true, status: null, erro: x.r.erro, corpo: null };
     return { pronto: true, status: x.r.status, erro: null, corpo: clone(x.r.corpo) };
   }
+  /* V347 · histórico do Controller Virtual (as mesmas regras de ctlia.executar): fica fora de docs, como no banco */
+  var conversas = new Map();
+  function historicoChat(acao, d, u) {
+    if (admins.indexOf(u) < 0) throw erroSql('42501', 'controller: acesso restrito');
+    var c = conversas.get(d.id), minha = c && c.user === u && !c.excluida;
+    if (acao === 'listar') return { conversas: Array.from(conversas.values()).filter(function (x) { return x.user === u && !x.excluida && x.empresa === d.empresa; }).reverse().map(function (x) { return { id: x.id, titulo: x.titulo, periodo: x.periodo, atualizado_em: x.em }; }) };
+    if (c && !minha) throw erroSql('P0002', 'conversa não encontrada');
+    if (acao === 'gravar') { if (!c) { c = { id: d.id, user: u, empresa: d.empresa, titulo: d.titulo, periodo: d.periodo, msgs: [] }; conversas.set(d.id, c); } c.em = new Date().toISOString(); d.mensagens.forEach(function (m) { c.msgs.push(clone(m)); }); return { ok: true, id: d.id }; }
+    if (!c) throw erroSql('P0002', 'conversa não encontrada');
+    if (acao === 'abrir') return { id: c.id, titulo: c.titulo, periodo: c.periodo, mensagens: clone(c.msgs) };
+    if (acao === 'excluir') { c.excluida = true; return { ok: true }; }
+    throw erroSql('22023', 'ação desconhecida');
+  }
   function executar(q) {
     var a = args(q);
     if (/jbcore\.instantaneo_pagina\(/.test(q)) return pagina(a[0], a[1], a[2], a[3]);
@@ -204,11 +217,12 @@ export function criarServidorFalso(opcoes) {
     if (/jbcore\.fiscal\(/.test(q)) return fiscalPedir(a[0], a[1], a[2]);
     if (/jbcore\.resposta\(/.test(q)) return fiscalResposta(a[0]);
     if (/jbcore\.estoque_ponte\(/.test(q)) return estoquePonte(a[0], a[1], a[2]);
+    if (/ctlia\.api_ponte\(/.test(q)) return historicoChat(a[0], a[1], a[2]);
     if (/from public\.docs d where d\.colecao = /.test(q)) { var d = docs.get(k(a[0], a[1])); return d ? [clone(d.dados), d.versao] : null; }
     throw erroSql('42883', 'consulta não prevista no servidor falso: ' + q.slice(0, 80));
   }
   var estado = {
-    docs: docs, operacoes: operacoes, chamadas: chamadas, falhas: falhas, sinais: [], fiscal: fiscal,
+    docs: docs, conversas: conversas, operacoes: operacoes, chamadas: chamadas, falhas: falhas, sinais: [], fiscal: fiscal,
     gravarDireto: gravarDireto, apagarDireto: apagarDireto, versoesEstoque: versoesEst, juntarCriacao: juntarCriacao, emBlocos: emBlocos, todosOsBlocos: TODOS_OS_BLOCOS.slice(),
     contarAplicadas: function () { var n = 0; operacoes.forEach(function (o) { if (o.resultado === 'aplicada') n++; }); return n; }
   };

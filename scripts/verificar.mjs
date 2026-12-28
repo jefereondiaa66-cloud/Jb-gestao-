@@ -3933,6 +3933,25 @@ teste('documentos', 'V344: nomes digitados em maiúscula com a escrita normal na
   assert.ok(app.includes("if(formato==='xlsx'&&window.JB_NOMES_DOC)"), 'Excel com os nomes; CSV como foi digitado');
 });
 
+teste('controller-ia', 'V347: Controller Virtual (chat da Controladoria) — bloco próprio que só consulta: não grava, não apaga, não muda cálculo nem permissão; histórico em esquema à parte; a chave da IA nunca vai para o navegador', () => {
+  const app = ler('app/jb-gestao.html'), nv = ler('nuvem/jb-nuvem.js'); const i = app.indexOf('<script id="controller-ia-v347">'); assert.ok(i > 0, 'bloco controller-ia-v347'); const b = app.slice(i, app.indexOf('</script>', i));
+  assert.ok(!/\b(gravar|apagar|salvarMes|gravarLote|excluirDoc|gravarMes)\(/.test(b) && !/\.(set|update|add|delete)\(\s*\{/.test(b) && !/jb_gravar|jb_apagar|jbcore\.aplicar|DATA\.\w+\s*=[^=]|DATA\[[^\]]+\]\s*=[^=]|DATA[.\w\[\]']*\.(push|splice)\(/.test(b), 'só leitura: nenhum comando que grave, altere ou apague registro');
+  assert.ok(!/location\.hash\s*=|location\.replace|history\.back/.test(b), 'troca de tela só pelo JBNAV'); assert.ok(!/sk-ant-|api\.anthropic\.com|x-api-key/.test(b + nv), 'nenhuma chave nem chamada direta à IA no navegador');
+  assert.ok(!/eval\(|new Function/.test(b), 'a calculadora não executa código'); assert.match(b, /window\.CONTROLLER_IA=Object\.freeze\(/);
+  for (const f of ['resultado', 'comparar', 'indicadores', 'evolucao', 'composicao', 'posicao', 'fluxo_caixa', 'diagnostico', 'calcular']) assert.ok(b.includes(" ['" + f + "','"), 'consulta ' + f);
+  for (const t of ['Analisar resultado financeiro', 'Analisar indicadores de liquidez', 'Avaliar endividamento', 'Calcular necessidade de capital de giro', 'Comparar resultados mensais', 'Identificar despesas que mais cresceram', 'Avaliar a rentabilidade da empresa', 'Fazer um diagnóstico financeiro geral']) assert.ok(b.includes(t), 'sugestão: ' + t);
+  assert.match(nv, /functions\/v1\/jb-controller-ia/); assert.match(nv, /if \(nome === 'controller'\) \{ await pronto; return controller; \}/);
+  const fn = ler('supabase/functions/jb-controller-ia/index.ts');
+  assert.match(fn, /rpc\/jb_eu/, 'a sessão é conferida pela mesma regra do sistema'); assert.match(fn, /!!eu\.admin \|\| !!\(p\.controladoria && p\.controladoria\.ler\)/, 'só quem já lê a Controladoria');
+  assert.match(fn, /Deno\.env\.get\("ANTHROPIC_API_KEY"\)/); assert.ok(!/sk-ant-[A-Za-z0-9]/.test(fn), 'nenhuma chave escrita na função'); assert.match(fn, /includes\(MARCA\)/); assert.ok(!/SERVICE_ROLE|rest\/v1\/(?!rpc\/jb_eu)/.test(fn), 'a função da IA não lê nem grava dado do sistema');
+  const m = ler('supabase/migrations/20261228140000_ctlia_01_historico.sql').replace(/^\s*--.*$/gm, '');
+  assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261228140000_ctlia_01_historico.down.sql')), 'reversão descrita');
+  assert.ok(!/\b(drop|truncate|alter table (?!ctlia\.))\b/i.test(m) && !/delete from/i.test(m) && !/(insert into|update|references)\s+(public|seg|jbcore|inv)\./i.test(m), 'só acrescenta: nada que já existia é alterado, apagado ou ligado');
+  assert.match(m, /if not seg\.pode\('controladoria', 'ler'\) then raise exception/); assert.match(m, /c\.user_id <> p_user/, 'cada pessoa só abre as próprias conversas'); assert.match(m, /revoke all on ctlia\.conversas, ctlia\.mensagens from public, anon, authenticated/);
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-controller-ia-v347.mjs')), 'teste no navegador');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : ''; if (ci) assert.ok(ci.includes('node scripts/testar-controller-ia-v347.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

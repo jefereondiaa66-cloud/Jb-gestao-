@@ -317,7 +317,9 @@
         if (cancelou()) throw erro('cancelado', '');
         if (!fim) throw erro('rede', 'A leitura foi interrompida antes de terminar. Tente de novo.');
         if (fim.t === 'erro') throw erro(fim.erro || 'erro', fim.mensagem || 'A leitura não deu certo. Tente de novo.');
-        return { ok: true, texto: fim.texto, modelo: fim.modelo, cortado: !!fim.cortado };
+        var res = { ok: true, texto: fim.texto, modelo: fim.modelo, cortado: !!fim.cortado };
+        if (Array.isArray(fim.conteudo)) { res.conteudo = fim.conteudo; res.parada = fim.parada; res.uso = fim.uso; }   // V347: Controller Virtual (pedido de consulta da IA)
+        return res;
       }
       var j = {}; try { j = await r.json(); } catch (e) {}
       if (!r.ok) throw erro(j.erro || 'erro', j.mensagem || ('O servidor de leitura respondeu com erro (' + r.status + ').'));
@@ -342,6 +344,14 @@
   var REDATOR = SB_URL + '/functions/v1/jb-contratos-ia';
   var redator = Object.freeze({
     escrever: function (corpo, sinal, aoAndar) { return pedirFluxo(REDATOR, corpo, sinal, aoAndar); }
+  });
+
+  /* Controller Virtual (chat da Controladoria, V347): a função jb-controller-ia confere a sessão e a permissão de ler a
+     Controladoria e chama a IA com a chave guardada no Supabase. A IA pede consultas; quem consulta é o programa, aqui,
+     com os dados que a pessoa já pode ver. */
+  var CONTROLLER = SB_URL + '/functions/v1/jb-controller-ia';
+  var controller = Object.freeze({
+    perguntar: function (corpo, sinal, aoAndar) { return pedirFluxo(CONTROLLER, corpo, sinal, aoAndar); }
   });
 
   /* serviço fiscal (Setor Fiscal · NF-e pela Focus NFe): a função jb-fiscal do servidor confere a sessão e o
@@ -374,6 +384,7 @@
       if (nome === 'assets') { await pronto; return assets; }
       if (nome === 'leitor') { await pronto; return leitor; }
       if (nome === 'redator') { await pronto; return redator; }
+      if (nome === 'controller') { await pronto; return controller; }
       return null; // assistente, editor por IA e versões do Claude não existem fora dele (o serviço fiscal vem por JB_NUVEM_API.fiscal)
     }
   });
