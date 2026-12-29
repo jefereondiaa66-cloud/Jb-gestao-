@@ -41,7 +41,7 @@ function semente() {
   recs.push({ id: id('fn'), tipo: 'fornada', data: D(1), hora: '08:00', fornoId: 'fo1', numero: 1, quantidade: 55000, confirmacao: 'Confirmada', responsavel: 'Responsável Exemplo', criadoPor: 'u_DONO' });
   const docs = {}; recs.forEach((r) => { const k = r.data.slice(0, 7) + '-s' + (hashTxt(r.id) % 6); (docs[k] = docs[k] || { chave: k, items: {} }).items[r.id] = r; });
   return [...Object.entries(docs).map(([k, v]) => ['prodFab', k, v]), ['locais', 'fo1', { id: 'fo1', nome: 'Forno Exemplo', setor: 'lenha', tipo: 'Forno', situacao: 'Ativo' }],
-    ['config', 'empresa', { producao: { tijolosPorGrade: 116, fimExpediente: '17:00', inicioExpediente: '06:00' } }], ['config', 'aparencia', { dono: 'u_DONO' }]];
+    ['config', 'empresa', { producao: { tijolosPorGrade: 116, fimExpediente: '17:00', inicioExpediente: '06:00' } }], /* V368: este teste guarda o desenho de antes, que volta quando o dono desliga a chave “Lançamentos em cartões” */ ['config', 'aparencia', { dono: 'u_DONO', cartoes: false }]];
 }
 const iniciar = ({ codigo, docs }) => {
   const criar = (0, eval)('(' + codigo.replace(/^function criarServidorFalso/m, 'function') + ')');

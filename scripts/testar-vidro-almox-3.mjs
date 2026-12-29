@@ -26,7 +26,7 @@ const servidorFalso = readFileSync(join(RAIZ, 'scripts/lib/servidor-falso.mjs'),
 const docsBase = (vidro) => [
   ['funcionarios', 'f1', { id: 'f1', nome: 'Funcionário Exemplo Um', situacao: 'Ativo', departamento: 'Produção', setor: 'Produção', cargo: 'Operador Exemplo' }],
   ['acesso', 'u_DONO', { id: 'u_DONO', nome: 'Dono', papel: 'admin', ativo: true }],
-  ['config', 'aparencia', { dono: 'u_DONO' }],
+  /* V368: este teste guarda o desenho de antes, que volta quando o dono desliga a chave “Lançamentos em cartões” */ ['config', 'aparencia', { dono: 'u_DONO', cartoes: false }],
   ['data/users/u_DONO', 'prefs', { lidas: {}, vidroClaro: vidro }],
 ];
 const http = createServer((req, res) => {

@@ -96,11 +96,13 @@ try {
     ok(bl.some((x) => /^Por tipo/.test(x) && x.includes(rs(870 + (DEZ ? 140 : 0))) && (!DEZ || /140,00 da bomba/.test(x))), `por tipo mostra quanto é da bomba: ${bl[0]}`);
     ok(bl.some((x) => /^Por motorista/.test(x) && x.includes('Motorista Alfa') && x.includes('Posto Teste')), 'o combustível do Financeiro entra no motorista certo; sem motorista, em quem recebeu');
 
+    /* V368: tocar no cartão abre a ficha; quem abre o lançamento é o “Ver” dela */
+    const cartao = async (id) => { await page.locator(`.dc-dia .xl-l[data-id="${id}"] .jlp-c`).click(); await esp(200); await page.evaluate((i) => document.querySelector(`.dc-dia .xl-l[data-id="${i}"] [data-jlp-a=ver]`).click(), id); };
     /* 2. abrir a linha do Financeiro e a da bomba a partir da entrega; fechar volta para a entrega */
-    await page.locator('.dc-dia .xl-l[data-id="a2"]').click(); await esp(1300);
+    await cartao('a2'); await esp(1300);
     ok(/^#\/fTitulos\/a2/.test(await hash()) && await page.evaluate(() => SV === 'combustivel' && /Despesas de entrega/.test((document.querySelector('#conteudo h1') || {}).textContent || '')), 'a despesa do Financeiro abre com a tela da entrega atrás'); await foto('do-financeiro');
     await page.keyboard.press('Escape'); await esp(1300); ok((await hash()) === '#/despEnt', `fechar volta para a entrega (${await hash()})`);
-    if (DEZ) { await page.locator('.dc-dia .xl-l[data-id="b1"]').click(); await esp(1300); ok(/^#\/consumos\/b1/.test(await hash()), 'a linha da bomba abre o abastecimento'); await page.keyboard.press('Escape'); await esp(1300); ok((await hash()) === '#/despEnt', 'e fechar volta para a entrega'); }
+    if (DEZ) { await cartao('b1'); await esp(1300); ok(/^#\/consumos\/b1/.test(await hash()), 'a linha da bomba abre o abastecimento'); await page.keyboard.press('Escape'); await esp(1300); ok((await hash()) === '#/despEnt', 'e fechar volta para a entrega'); }
 
     /* 3. lançar pela Despesa com combustível: janela curta, já paga, aparece nas duas, uma vez no Financeiro */
     await ir('combEntrega'); await page.locator('.sec-cab .jb-ent-novo').click(); await esp(1000);
@@ -117,7 +119,7 @@ try {
     e = await listaE(); c = await listaC(); ok(e.filter((x) => x === D.id).length === 1 && c.filter((x) => x === F[0].id).length === 1 && !c.includes(D.id), 'aparece uma vez em cada tela');
 
     /* 4. corrigir pela Despesa com combustível muda nas duas e no pagamento */
-    await page.locator(`.dc-tab tr[data-id="${F[0].id}"]`).click(); await esp(1200); ok((await hash()) === '#/deLanc/' + D.id && /Despesa com combustível/.test(await page.locator('#svCorpo a.btn.min').first().innerText()), 'tocar abre a própria despesa, com a volta para o Combustível'); await foto('ficha', true);
+    await page.locator(`.dc-tab tr[data-id="${F[0].id}"]`).click(); await esp(300); await page.evaluate(() => { const b = document.querySelector('.dc-tab tr.jlp-on [data-vcr=ed]'); if (b) b.click(); }); await esp(1200); ok((await hash()) === '#/deLanc/' + D.id && /Despesa com combustível/.test(await page.locator('#svCorpo a.btn.min').first().innerText()), 'tocar abre a própria despesa, com a volta para o Combustível'); await foto('ficha', true);
     await page.locator('.de-cr').click(); await esp(500); await page.locator('#crV').fill('230,00'); await page.locator('#crM').fill('Valor do cupom'); await esp(300); await page.locator('.modal [data-ok]').click(); await esp(1800);
     D = (await desps()).find((x) => x.id === D.id); F = (await tits()).filter((x) => x.despEntId === D.id);
     ok(D.valor === 230 && !D.motoristaId && F.length === 1 && F[0].valor === 230 && F[0].pagamentos.length === 1 && F[0].pagamentos[0].valor === 230, 'corrigir acerta a despesa, o compromisso e o pagamento');

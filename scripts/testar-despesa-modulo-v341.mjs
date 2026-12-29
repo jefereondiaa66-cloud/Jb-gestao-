@@ -149,10 +149,10 @@ try {
 
     /* 3. lançamentos do setor como extrato, por dia, com os mesmos botões */
     const x = await p.evaluate(() => ({ n: document.querySelectorAll('.vc-lanc .xl-l').length, d: [...document.querySelectorAll('.vc-lanc .xl-d')].map((e) => e.textContent), b: document.querySelectorAll('.vc-lanc .xl-l:first-of-type [data-vca]').length, tab: document.querySelectorAll('.vc-lanc table').length }));
-    ok(x.n === 8 && x.tab === 0, `8 lançamentos no quadro: ${x.n}`); ok(/^Hoje, /.test(x.d[0] || ''), `separados por dia: ${x.d.join(' | ')}`); ok(x.b >= 3, `comprovante, imprimir e compartilhar na linha: ${x.b}`);
+    ok(x.n === 8 && x.tab === 0, `8 lançamentos no quadro: ${x.n}`); ok(/^Hoje/.test(x.d[0] || ''), `separados por dia: ${x.d.join(' | ')}`); ok(x.b >= 3, `comprovante, imprimir e compartilhar na linha: ${x.b}`);
     await cabe('início');
-    await p.evaluate(() => document.querySelector('.vc-lanc .xl-l').click()); await p.waitForTimeout(1200);
-    ok(await p.evaluate(() => /COMPROVANTE/i.test(document.body.innerText)), 'tocar na linha abre o comprovante'); await p.keyboard.press('Escape'); await p.waitForTimeout(700);
+    await p.evaluate(() => { const e = document.querySelector('.vc-lanc .xl-l'); e.querySelector('.jlp-c').click(); e.querySelector('[data-vca=ver]').click(); }); await p.waitForTimeout(1200);
+    ok(await p.evaluate(() => /COMPROVANTE/i.test(document.body.innerText)), '“Ver” na ficha do cartão abre o comprovante (V368)'); await p.keyboard.press('Escape'); await p.waitForTimeout(700);
     if (!/^#\/setor-combustivel/.test((await onde()).h)) await ir('setor-combustivel');
 
     /* 4. abrir, cancelar e salvar a despesa sem sair do Combustível */
@@ -171,7 +171,7 @@ try {
     await cabe('Despesa com combustível');
     await p.evaluate(() => { const i = document.querySelector('.dc-dia-i'); i.value = '2020-01-01'; i.dispatchEvent(new Event('change')); }); await p.waitForTimeout(300); d = await dia(); ok(d.n === 0 && /Nenhuma despesa/.test(d.t), 'dia sem lançamento avisa');
     await p.evaluate(() => document.querySelectorAll('[data-dcdia]')[0].click()); await p.waitForTimeout(300);
-    await p.evaluate(() => [...document.querySelectorAll('.dc-dia .xl-l')].find((e) => /Motorista Novo/.test(e.textContent)).click()); await p.waitForTimeout(1400);
+    await p.evaluate(() => [...document.querySelectorAll('.dc-dia .xl-l')].find((e) => /Motorista Novo/.test(e.textContent)).querySelector('[data-jlp-a=ver]').click()); await p.waitForTimeout(1400);
     o = await onde(); ok(/^#\/deLanc\//.test(o.h) && /Combustível/.test(o.s), `abrir o lançamento continua no Combustível: ${o.h.slice(0, 12)} · ${o.s}`);
     await p.locator('#svCorpo a.btn.min', { hasText: 'Despesa com combustível' }).click(); await p.waitForTimeout(1300); o = await onde(); ok(o.h === '#/combEntrega', `fechar volta para a Despesa: ${o.h}`);
 

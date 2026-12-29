@@ -219,7 +219,7 @@ try {
     const lbm = E.len((x) => x.combLenha.fornecedorNome === 'Lenheiro B' && noMes(x));
     ok(tl.includes(rs(lbm.v)) && tl.includes(lbm.n + ' abastecimento'), `pesquisa e período juntos: ${tl}`);
     /* abrir e voltar */
-    await page.locator('.cbl-tab tbody tr[data-id]').first().click(); await page.waitForTimeout(900); const abriu = await hash();
+    await page.locator('.cbl-tab tbody tr[data-id]').first().click(); await page.waitForTimeout(300); /* V368: no celular o toque abre a ficha do cartão, e o “Ver” abre o abastecimento */ await page.evaluate(() => { const b = document.querySelector('.cbl-tab tr.jlp-on [data-vcr=ver]'); if (b) b.click(); }); await page.waitForTimeout(900); const abriu = await hash();
     await page.evaluate(() => JBNAV.voltar()); await page.waitForTimeout(1100);
     ok(/^#\/consumos\//.test(abriu) && (await hash()) === '#/combLenha' && (await page.evaluate(() => document.querySelector('#cblQ').value)) === 'lenheiro b' && (await txt('.cbl-res')).includes(rs(lbm.v)), 'abrir um abastecimento e voltar mantém a pesquisa, o período e o total');
     /* relatório */

@@ -4177,6 +4177,18 @@ teste('janela-hoje-v367', 'V367: a janela do dia no visual novo, com as mesmas p
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-janela-hoje-v367.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-janela-hoje-v367.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('cartoes-v368', 'V368: o lançamento padrão em cartões, em todos os setores menos o Pessoal: só aparência, com a chave do dono, sem tirar nenhuma célula da linha', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const i = app.indexOf('<script id="v368-cartoes-js">'), b = app.slice(i, app.indexOf('</script>', i)); assert.ok(i > 0 && b.includes('window.JB_LP=(()=>{'), 'componente único');
+  const sem = b.replace(/async function definir[\s\S]*?\n(?=const testadores0)/, ''); assert.ok(sem.length < b.length && !/\b(gravar|apagar|gravarLote|salvarCfg|contarEscrita)\(|\.set\(clone|DATA\.\w+\s*=[^=]|location\.hash\s*=[^=]/.test(sem), 'fora da chave, nada é gravado');
+  assert.ok(b.includes('async function definir(on){if(!vidroSouDono())return;') && b.includes("doc('config/aparencia')") && b.includes("RAIZ.classList.toggle('sem-jlp',!on)"), 'a chave é só do dono');
+  assert.ok(!/\.cells\[[^\]]*\]\.remove|td\.remove\(|deleteCell|tr\.innerHTML\s*=/.test(b), 'nenhuma célula sai da linha');
+  for (const x of ["{set:'producao',podeIr}", '{set:k,podeIr}', "{set:'vendas',podeIr:()=>true}", "{set:'barro',podeIr}"]) assert.ok(app.includes('JB_LP.quadro(vis,V,' + x), 'quadro do setor sem o cartão: ' + x);
+  assert.ok(app.includes("const cart=k!=='painel'&&window.JB_LP&&JB_LP.ligada()"), 'o Setor Pessoal fica fora');
+  const telas = b.slice(b.indexOf('const MOVS='), b.indexOf('const tela=m=>')); for (const x of ['funcionarios', 'jornada', 'folha', 'vales', 'clientes', 'produtos', 'almItens', 'faud']) assert.ok(!new RegExp('\\b' + x + ':').test(telas), 'cadastro, relatório e Pessoal não entram: ' + x);
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-lancamento-cartoes-v368.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-lancamento-cartoes-v368.mjs') && ler('docs/lancamento-cartoes-v368.md').includes('Onde vale'), 'teste na conferência automática e documento');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

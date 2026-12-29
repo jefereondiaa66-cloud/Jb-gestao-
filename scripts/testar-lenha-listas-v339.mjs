@@ -23,7 +23,7 @@ const compra = (id, numero, forn, d, m3, preco, extra) => { const total = Math.r
 const pg = (id, d, valor, forma) => ({ id, data: dia(d), valor, forma, contaId: 'cx', por: 'u_DONO' });
 const queima = (id, d, q, forno) => ['consumos', id, { id, setor: 'lenha', data: dia(d), hora: '07:00', produtoId: 'p_lenha', quantidade: q, unidade: 'm³', localId: forno, finalidade: 'Queima', operador: 'Queimador Exemplo', criadoEm: dia(d) + 'T10:00:00.000Z', criadoPor: 'u_DONO' }];
 const docs = [
-  ['config', 'aparencia', { id: 'aparencia', dono: 'u_DONO', vidroTodos: true, tema: JSON.stringify({ m: 'claro', p: 'azulclaro', v: 'cc' }), versao: { menu: 'simples', modelo: 'm3', visual3: 'cc', compacto: false } }],
+  /* V368: este teste guarda o desenho de antes, que volta quando o dono desliga a chave “Lançamentos em cartões” */ ['config', 'aparencia', { id: 'aparencia', cartoes: false, dono: 'u_DONO', vidroTodos: true, tema: JSON.stringify({ m: 'claro', p: 'azulclaro', v: 'cc' }), versao: { menu: 'simples', modelo: 'm3', visual3: 'cc', compacto: false } }],
   ['acesso', 'u_DONO', { id: 'u_DONO', nome: 'Dono', papel: 'admin', ativo: true }],
   ['produtos', 'p_lenha', { id: 'p_lenha', setor: 'lenha', nome: 'Lenha misturada', unidade: 'm³', controlaEstoque: 'Sim', situacao: 'Ativo' }],
   ['produtos', 'p_s500', { id: 'p_s500', setor: 'combustivel', nome: 'Diesel S500', unidade: 'L', controlaEstoque: 'Sim', situacao: 'Ativo', tipoItem: 'Combustível', tipoComb: 'Diesel' }],

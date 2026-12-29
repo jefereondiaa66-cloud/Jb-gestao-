@@ -22,7 +22,7 @@ const maq = (mid, loc, op, hi, hf, h, lt, prop, m, d, a) => ({ mid, localId: loc
 const baseD = { combustivel: 'Diesel S10', criadoEm: '2026-01-02T12:00:00.000Z', criadoPor: 'u_DONO' };
 const docs = [
   ['acesso', 'u_DONO', { id: 'u_DONO', nome: 'Dono', papel: 'admin', ativo: true }],
-  ['config', 'aparencia', { id: 'aparencia', dono: 'u_DONO', vidroTodos: true, tema: JSON.stringify({ m: 'claro', p: 'azulclaro', v: 'cc' }), versao: { menu: 'simples', modelo: 'm3', visual3: 'cc', compacto: false } }],
+  /* V368: este teste guarda o desenho de antes, que volta quando o dono desliga a chave “Lançamentos em cartões” */ ['config', 'aparencia', { id: 'aparencia', cartoes: false, dono: 'u_DONO', vidroTodos: true, tema: JSON.stringify({ m: 'claro', p: 'azulclaro', v: 'cc' }), versao: { menu: 'simples', modelo: 'm3', visual3: 'cc', compacto: false } }],
   ['config', 'empresa', { id: 'empresa', abasTopo: false }],
   ['barro', '2026-01-s0', { chave: '2026-01-s0', items: {
     cfg: { id: 'cfg', jbt: 'config', data: '2026-01-01', mostrarExtracao: true, tonCarrada: 12, valorCarrada: 150, moModo: 'hora', moHora: 0, moDiaria: 0,
