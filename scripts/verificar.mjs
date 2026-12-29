@@ -4179,6 +4179,13 @@ teste('controller-ia', 'V347: Controller Virtual (chat da Controladoria) — blo
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : ''; if (ci) assert.ok(ci.includes('node scripts/testar-controller-ia-v347.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('lenha', 'V363: extrato Resumido do fornecedor é uma opção a mais: o Completo continua sendo o relatório de sempre, e o bloco só lê', () => {
+  const app = ler('app/jb-gestao.html'); const i = app.indexOf('<script id="v363-lenha-resumido">'); assert.ok(i > 0, 'bloco v363-lenha-resumido'); const b = app.slice(i, app.indexOf('</script>', i));
+  assert.ok(b.includes('R.b=U=>ligado(U)?rel(U):b0(U);') && b.includes("U.resumo==='1'"), 'sem escolher Resumido, vale o relatório de antes');
+  assert.ok(!/\b(gravar|apagar|gravarLote|salvarCfg)\(|DATA\.\w+\s*=[^=]|\.push\(\{[^}]*criadoEm|location\.hash\s*=/.test(b), 'só leitura');
+  assert.ok(b.includes('relSaldosLenhaV(') && b.includes('movsSaldoL('), 'usa a mesma conta do Completo');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

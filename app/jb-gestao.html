@@ -15884,6 +15884,7 @@ function telaRelVendasV(el){
   abertasCb346(UIRV,s);
   telaRelatorios(c,{rels:RELS_V,ui:UIRV,...(s==='vendas'?{saldoForn:['Setor de Vendas']}:{}),...(s==='lenha'?{grupo:r=>REL_GRUPO_LENHA[r.id],grupos:REL_GRUPOS_LENHA}:{}),resp:()=>respDoSetorRel(s),h1:'Relatórios do '+nomeSetorV(s),p:'Só os dados deste setor. Escolha o relatório, o período e os filtros; exporte em PDF, Excel ou CSV, ou visualize para imprimir.'});
   if(s==='lenha'&&window.LENHA_SIMPLES_V287)try{LENHA_SIMPLES_V287.arrumarRel(c)}catch(e){console.warn('V287 relatórios',e)}
+  if(s==='lenha'&&window.LENHA_RESUMO_V363)try{LENHA_RESUMO_V363.arrumar(c,UIRV)}catch(e){console.warn('V363 resumido',e)}
  });
 }
 
@@ -80096,7 +80097,7 @@ function tela(c){if(semVer()){c.innerHTML='<div class="vazio">Seu perfil não v�
  c.querySelector('[data-pf-pdf]').onclick=()=>sair('pdf');const m=c.querySelector('[data-pf-env]');
  m.onclick=()=>abrirMenuMais(m,[{l:'Visualizar o relatório',fn:()=>sair('ver')},{l:'Compartilhar o PDF',fn:()=>sair('compartilhar')},{l:'Enviar resumo pelo WhatsApp',fn:()=>{try{window.open('https://wa.me/?text='+encodeURIComponent(texto()),'_blank','noopener')}catch(e){toast('Não foi possível abrir o WhatsApp.','erro')}}},{l:'Imprimir',fn:()=>sair('imprimir')},{l:'Excel',fn:()=>sair('xlsx')}])}
 TELAS_V[RT]=el=>{if(typeof marcarSetor==='function')marcarSetor(LS);SV=LS;shellV(el,RT,c=>{if(!APP.carregado){carregandoV(c);return}tela(c)},{setor:LS})};
-window.LENHA_PAG_V334=Object.freeze({dados,texto,folha,UI});
+window.LENHA_PAG_V334=Object.freeze({dados,texto,folha,nomeF,UI});
 })();
 </script>
 <style id="v334-lenha-pagamentos-estilos">
@@ -80111,6 +80112,100 @@ window.LENHA_PAG_V334=Object.freeze({dados,texto,folha,UI});
 .pf-l>div{display:flex;gap:var(--jbg12,12px);padding:var(--jbg9,9px) 0;border-top:1px solid var(--linha);font-size:14.5px}.pf-l time{flex:none;min-width:44px;color:var(--suave);font-variant-numeric:tabular-nums}.pf-l span{flex:1;min-width:0}.pf-l small{display:block;font-size:12.5px;color:var(--suave)}.pf-l b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .pf-c footer{padding-top:var(--jbg10,10px);border-top:1px solid var(--linha);font-size:13.5px;color:var(--suave)}.pf-c footer b{color:var(--tinta)}
 @media(max-width:760px){.pf-g{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script id="v363-lenha-resumido">
+"use strict";
+/* ================= V363 (29/12/2026) · Lenha: extrato do fornecedor, modelo Resumido =================
+   Pedido do Jefferson: a Viviane quer mandar a conta do fornecedor resumida, como na planilha dela (data, m³, entrega, descrição, pagamento e saldo,
+   só os últimos lançamentos). O relatório de sempre fica igual e continua abrindo primeiro (Completo); Resumido é uma opção a mais, na mesma tela.
+   Começa da última vez em que a conta zerou, como ela recorta; se passar de 10 linhas, saem as 10 últimas (o dia inteiro) com o saldo anterior em
+   cima. O mesmo cheque, Pix ou dinheiro que pagou várias entregas no dia aparece uma vez, somado (como na V334). "Imagem" copia (computador) ou
+   compartilha (celular) a tabela como foto, para o WhatsApp. Só leitura: a conta é a do relatório completo (relSaldosLenhaV e movsSaldoL). */
+(()=>{
+const LS='lenha',ID='rc_lenha_saldo',MAX=10;
+const R=RELS_V.find(r=>r.id===ID);if(!R)return;const b0=R.b;
+const r2=v=>Math.round((+v||0)*100+(v<0?-1e-7:1e-7))/100,zero=v=>Math.abs(+v||0)<0.005;
+if(!IC.copiar)IC.copiar='<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>';
+const semVer=()=>{try{return !pode('clComb','v')&&!pode('clComb','e')}catch(e){return false}};
+const ligado=U=>!!U&&U.setor===LS&&U.resumo==='1'&&!semVer();
+const nomeT=n=>window.JB_NOMES_DOC?JB_NOMES_DOC.valor(n,'Fornecedor'):n;
+const JUNTA=['pix','din','cf','out'];
+/* todos os lançamentos da conta, na ordem do extrato completo, com o saldo depois de cada um */
+function movimentos(x){
+ const ev=(x.extrato||[]).map((l,i)=>({l,i})).sort((a,b)=>String(a.l.d).localeCompare(String(b.l.d))||((a.l.deb!=null?0:1)-(b.l.deb!=null?0:1))||a.i-b.i);const out=[],idx={};
+ ev.forEach(({l})=>{const m3=l.k==='ent'&&/^m(³|3)$/i.test(String(l.un||'').trim())?+l.qtd||'':'';
+  movsSaldoL({...x,extrato:[l]}).forEach(m=>{const d=String(l.d||'').slice(0,10);
+   const desc=m.deb?(m.ant?'Saldo anterior':l.k==='ent'?'Lenha':String(l.rot||l.txt||'').split(' · ')[0]):LENHA_PAG_V334.nomeF(m),k=!m.deb&&JUNTA.includes(m.mod)?d+'|'+desc:'';
+   if(k&&idx[k]){idx[k].pago=r2(idx[k].pago+m.cred);return}
+   const o={d,data:fData(d),m3,ent:m.deb||'',desc,pago:m.deb?'':m.cred,saldo:0};if(k)idx[k]=o;out.push(o)})});
+ let s=0;out.forEach(o=>{s=r2(s+(+o.ent||0)-(+o.pago||0));o.saldo=s});return out}
+function recorte(M){
+ let ini=0;for(let i=M.length-2;i>=0;i--)if(zero(M[i].saldo)){ini=i;break}
+ if(M.length-ini<=MAX)return M.slice(ini);
+ let a=M.length-MAX;while(a>ini&&M[a-1].d===M[a].d)a--;
+ return a>ini?[{d:'',data:'',m3:'',ent:'',desc:'Saldo anterior',pago:'',saldo:M[a-1].saldo},...M.slice(a)]:M.slice(ini)}
+function lista(U){const C=window.CPL_LENHA;if(!C||typeof C.contas!=='function')return [];const cs=C.contas().filter(x=>!U.fornecedor||x.fid===U.fornecedor),P=new Map(cs.map(x=>[x.fid,x]));
+ return relSaldosLenhaV({...U,resumo:''},cs).rows.map(r=>({fid:r._fid,nome:r.forn,saldo:r2(r.saldo-r.cred),rows:recorte(movimentos(P.get(r._fid)))}))}
+const rot=x=>x.saldo>0.004?'Falta pagar':x.saldo<-0.004?'Deve à cerâmica':'Nada a pagar',val=x=>fMoeda(Math.abs(x.saldo));
+const COLS=[{k:'data',l:'Data'},{k:'m3',l:'M³',t:'num',casas:3,semTotal:1},{k:'ent',l:'Entrega',t:'moeda',semTotal:1},{k:'desc',l:'Descrição'},{k:'pago',l:'Pagamento',t:'moeda',pag:1,semTotal:1},{k:'saldo',l:'Saldo',t:'moeda',semTotal:1}];
+const totRot=x=>x.saldo<-0.004?'Total (deve à cerâmica)':'Total a pagar';
+function rel(U){const L=lista(U),pos='posição de '+fData(hoje());
+ if(U.fornecedor&&L.length===1){const x=L[0];return{cols:COLS,rows:x.rows,total:{data:totRot(x),saldo:x.saldo},doc:{arq:'Resumo_'+x.nome,titulo:'Extrato resumido · '+x.nome+' · '+pos,filtros:'Fornecedor: '+x.nome+' · últimos lançamentos'}}}
+ const deve=L.some(x=>x.saldo<-0.004),A=L.filter(x=>!zero(x.saldo));
+ return{cols:[{k:'forn',l:'Fornecedor'},{k:'falta',l:'Falta pagar',t:'moeda'},...(deve?[{k:'deve',l:'Deve à cerâmica',t:'moeda'}]:[])],rows:(A.length?A:L).map(x=>({forn:x.nome,falta:Math.max(0,x.saldo),deve:Math.max(0,-x.saldo)})),total:true,
+  extras:A.map(x=>({titulo:x.nome,cls:'fvd-ctl',cols:COLS,rows:x.rows,total:true,totalRot:totRot(x),pe:{saldo:x.saldo}})),
+  doc:{arq:'Resumo_fornecedores_de_lenha',titulo:'Extrato resumido dos fornecedores de lenha · '+pos,filtros:'Todos os fornecedores · últimos lançamentos de quem tem saldo'}}}
+R.b=U=>ligado(U)?rel(U):b0(U);
+/* ---------- imagem para o WhatsApp ---------- */
+const cel=(c,r)=>{const v=r[c.k];return v===''||v==null?'':c.t?fNum(+v,c.casas||2):String(v)};
+function desenhar(x){
+ const F=(p,t)=>`${p} ${t}px Manrope, "Segoe UI", Roboto, Arial, sans-serif`,W=880,M=32,LN=40,topo=112,cab=40,H=topo+cab+x.rows.length*LN+56,cv=document.createElement('canvas');cv.width=W*2;cv.height=H*2;
+ const g=cv.getContext('2d');g.scale(2,2);g.fillStyle='#fff';g.fillRect(0,0,W,H);g.textBaseline='middle';
+ const T=(t,px,y,al,f,cor,max)=>{g.font=f;g.fillStyle=cor;g.textAlign=al;g.fillText(t,px,y,max)};
+ T(nomeT(x.nome),M,44,'left',F(700,28),'#15151a',W/2-M);T('Lenha · posição de '+fData(hoje()),M,80,'left',F(500,16),'#5c5c66');
+ T(rot(x),W-M,44,'right',F(500,16),'#5c5c66');T(val(x),W-M,76,'right',F(700,28),x.saldo>0.004?'#c8141f':'#15151a');
+ /* margem de cada coluna: os números pela direita, o texto pela esquerda */
+ const px=[M+8,280,424,456,712,W-M-8],num=c=>!!c.t;
+ g.fillStyle='#f1f1f4';g.fillRect(M,topo,W-2*M,cab);COLS.forEach((c,i)=>T(c.l,px[i],topo+cab/2,num(c)?'right':'left',F(600,16),'#44444d'));
+ x.rows.forEach((r,j)=>{const y=topo+cab+j*LN;g.fillStyle='#dcdce2';g.fillRect(M,y+LN-1,W-2*M,1);
+  COLS.forEach((c,i)=>T(cel(c,r),px[i],y+LN/2,num(c)?'right':'left',F(c.k==='saldo'?600:500,17),c.pag?'#c8141f':'#15151a',i===3?144:undefined))});
+ T(typeof razaoMostra==='function'?razaoMostra():'',M,H-28,'left',F(500,14),'#77777f');T('Valores em R$',W-M,H-28,'right',F(500,14),'#77777f');return cv}
+const toque=()=>{try{return matchMedia('(pointer:coarse)').matches&&!!navigator.canShare}catch(e){return false}};
+async function imagem(fid){
+ const x=lista({setor:LS,fornecedor:fid})[0];if(!x)return;const cv=desenhar(x),nome='Resumo_'+nomeArq(x.nome)+'_'+hoje()+'.png';
+ /* na hora: o toBlob espera o navegador ficar livre e demorava até 2 s */
+ const bin=atob(cv.toDataURL('image/png').split(',')[1]),png=new Blob([Uint8Array.from(bin,c=>c.charCodeAt(0))],{type:'image/png'});
+ if(toque())try{const f=new File([png],nome,{type:'image/png'});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],text:nomeT(x.nome)+': '+rot(x).toLowerCase()+(zero(x.saldo)?'':' '+val(x))});return}}catch(e){if(e&&e.name==='AbortError')return}
+ else try{await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);toast('Imagem copiada. Abra a conversa no WhatsApp e cole (Ctrl + V).','ok');return}catch(e){}
+ if(await salvarArquivo(nome,png)!==false)toast('Imagem baixada. Agora é só anexar na conversa do WhatsApp.','ok')}
+function pdf(fid){const r=rel({setor:LS,fornecedor:fid});REL_RESP=respDoSetorRel(LS);try{return exportar('pdf',r.doc.arq+'_'+hoje(),r.cols,[...r.rows,{...Object.fromEntries(r.cols.map(c=>[c.k,''])),...r.total}],r.doc.titulo,{filtros:r.doc.filtros})}finally{REL_RESP=null}}
+/* ---------- tela ---------- */
+const cartao=x=>`<section class="painel lr3-c"><header><h3>${esc(nomeT(x.nome))}</h3><div><small>${rot(x)}</small><b>${esc(val(x))}</b></div></header>
+ <div class="lr3-t"><table><thead><tr>${COLS.map(c=>`<th${c.t?' class="num"':''}>${c.l}</th>`).join('')}</tr></thead><tbody>${x.rows.map(r=>`<tr>${COLS.map(c=>`<td class="${c.t?'num':''}${c.pag?' vm-pg':''}">${c.k==='data'?esc(r.data).replace(/(\/\d{4})$/,'<i>$1</i>'):esc(cel(c,r))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+ <footer><button type="button" class="btn" data-lr-img="${esc(x.fid)}">${ic(toque()?'enviar':'copiar')}<span>${toque()?'Enviar imagem':'Copiar imagem'}</span></button><button type="button" class="btn" data-lr-pdf="${esc(x.fid)}">${ic('baixar')}<span>PDF</span></button></footer></section>`;
+function arrumar(c,U){
+ const f=c.querySelector('.relgrid>.painel:not(.rel-lista)>.filtros');if(!f||U.id!==ID||semVer())return;const on=ligado(U);
+ const bt=(v,l)=>`<button type="button" class="btn min${on===!!v?' pri':''}" data-lr="${v}" aria-pressed="${on===!!v}">${l}</button>`;
+ const m=document.createElement('div');m.className='lr3-m';m.setAttribute('role','group');m.setAttribute('aria-label','Modelo do relatório');m.innerHTML=bt('','Completo')+bt('1','Resumido');f.after(m);
+ m.onclick=e=>{const b=e.target.closest('[data-lr]');if(!b||(U.resumo||'')===b.dataset.lr)return;U.resumo=b.dataset.lr;U._q='';renderTela()};
+ if(!on)return;
+ f.classList.add('lr3-f');f.parentElement.classList.add('lc-painel');while(m.nextSibling)m.nextSibling.remove();
+ const L=lista(U),ab=U.fornecedor?L:L.filter(x=>!zero(x.saldo)),q=U.fornecedor?[]:L.filter(x=>zero(x.saldo));const d=document.createElement('div');d.className='lr3';
+ d.innerHTML=(ab.length?ab.map(cartao).join(''):'<div class="painel"><div class="vazio">Nenhum lançamento para mostrar.</div></div>')+
+  `<p class="ajuda">${q.length?'Nada a pagar hoje: '+esc(q.map(x=>nomeT(x.nome)).join(', '))+'. Para ver um deles, escolha o nome no filtro. ':''}Cada conta começa da última vez em que zerou; se for comprida, mostra os últimos lançamentos com o saldo anterior em cima. Tudo, um a um, está em Completo.</p>`;
+ m.after(d);d.onclick=e=>{const i=e.target.closest('[data-lr-img]'),p=e.target.closest('[data-lr-pdf]');if(i)imagem(i.dataset.lrImg);else if(p)pdf(p.dataset.lrPdf)}}
+window.LENHA_RESUMO_V363=Object.freeze({arrumar,lista,rel,desenhar,imagem,MAX});
+})();
+</script>
+<style id="v363-lenha-resumido-estilos">
+.lr3-m{display:flex;gap:8px;margin:16px 0}.lr3-m .btn{min-height:40px;min-width:128px;justify-content:center}
+.lr3-f [data-rbusca]{display:none!important}
+.lr3{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.painel.lr3-c{margin:0!important;padding:16px!important}
+.lr3-c header{display:flex;justify-content:space-between;align-items:center;gap:16px}.lr3-c h3{margin:0;font-size:20px;overflow-wrap:anywhere}.lr3-c header div{flex:none;text-align:right}.lr3-c header small{display:block;font-size:13px;color:var(--suave)}.lr3-c header b{font-size:20px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lr3-t{overflow-x:auto;margin:16px 0}.lr3-c i{font-style:normal}.lr3-c table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}.lr3-c th,.lr3-c td{padding:8px;border:1px solid var(--linha);text-align:left}.lr3-c th{font-size:13px;font-weight:600;color:var(--suave)}.lr3-c .num{text-align:right;white-space:nowrap}.lr3-c td:last-child{font-weight:600}
+.lr3-c footer{display:flex;gap:8px}
+@media(max-width:700px){.lr3-m .btn{flex:1;min-height:48px}.painel.lr3-c{padding:16px 8px!important}.lr3-c header{padding:0 8px}.lr3-c table{font-size:11.5px}.lr3-c th{font-size:10.5px}.lr3-c th,.lr3-c td{padding:8px 1px}.lr3-c td i{display:none}.lr3-c footer .btn{flex:1;min-height:48px;justify-content:center}}
+@media(max-width:380px){.painel.lr3-c{padding:16px 4px!important}.lr3-c table{font-size:11px}.lr3-c th{font-size:10px}}
 </style>
 <style id="v297-ficha-padrao">
 /* V297 (22/12/2026): o desenho da ficha da entrada (V291) vira o padrão das páginas de lançamento parecidas.
