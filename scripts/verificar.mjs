@@ -4186,6 +4186,14 @@ teste('lenha', 'V363: extrato Resumido do fornecedor é uma opção a mais: o Co
   assert.ok(b.includes('relSaldosLenhaV(') && b.includes('movsSaldoL('), 'usa a mesma conta do Completo');
 });
 
+teste('combustivel', 'V365: Abastecimentos por dia usa a conta do Relatório diário, só lê, respeita o acesso e abre pelo início do setor', () => {
+  const app = ler('app/jb-gestao.html'); const i = app.indexOf('<script id="abast-dia-v365">'); assert.ok(i > 0, 'bloco abast-dia-v365'); const b = app.slice(i, app.indexOf('</script>', i));
+  assert.ok(app.includes('window.COMB_DIARIO_V323=Object.freeze({dados,dias,texto,partes,folha});') && b.includes('CD().dados(d)') && b.includes('CD().dias('), 'mesma conta do Relatório diário');
+  assert.ok(!/\b(gravar|apagar|gravarLote|salvarCfg)\(|DATA\.\w+\s*=[^=]|location\.hash\s*=[^=]/.test(b), 'só leitura');
+  assert.ok(b.includes("if(!pode('consumos')||!CD())return null") && b.includes("if(s!==CB||!c||!pode('consumos')||!CD())return"), 'só para quem vê os abastecimentos');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-abastecimentos-dia-v365.mjs')), 'teste no navegador');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
