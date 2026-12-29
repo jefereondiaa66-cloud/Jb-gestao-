@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Teste da hierarquia visual (V366), no programa REAL, num Chromium. Nada sai para a internet; dados FICTÍCIOS.
+// Teste da hierarquia visual (V366 e V372), no programa REAL, num Chromium. Nada sai para a internet; dados FICTÍCIOS.
 // Pedido do dono: "todos os painéis como antigamente, só com essa mudança". Compara tela por tela, com a hierarquia desligada e ligada:
 //   1. peça por peça, só o botão principal e o número principal mudam: cartões, ícones, cores, letras, larguras, listas e filtros são os mesmos
 //   2. os mesmos botões, links e campos, os mesmos textos e os mesmos números, na mesma ordem dentro da página
@@ -42,12 +42,12 @@ const browser = await chromium.launch(existsSync('/usr/bin/google-chrome') ? { e
 let falhas = 0;
 const ok = (c, m) => { console.log(`  ${c ? '✔' : '✘'} ${m}`); if (!c) falhas++; };
 
-async function abrir({ w = 1360, h = 860, uid = 'u_DONO', dono = true, modo = 'claro', rota = 'setores', hier, lembra } = {}) {
+async function abrir({ w = 1360, h = 860, uid = 'u_DONO', dono = true, modo = 'claro', rota = 'setores', hier, lembra, dia = '2026-11-20T10:00:00-03:00' } = {}) {
   const cel = w < 600;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: cel, hasTouch: cel, locale: 'pt-BR', timezoneId: 'America/Fortaleza' });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
   const page = await ctx.newPage(); page.erros = []; page.on('pageerror', (e) => page.erros.push(String(e && e.message)));
-  await page.clock.install({ time: new Date('2026-11-20T10:00:00-03:00') });
+  await page.clock.install({ time: new Date(dia) });
   if (lembra) await page.addInitScript(() => { try { localStorage.setItem('jb_hierarquia', '0'); } catch (e) {} });
   await page.addInitScript(iniciar, { codigo: servidorFalso, docs: DOCS, uid, dono, modo, hier });
   await page.goto(base + '/saida/claude.html#/' + rota);
@@ -91,7 +91,9 @@ const pecas = () => {
   const P = ['display', 'visibility', 'opacity', 'position', 'fontSize', 'fontWeight', 'fontFamily', 'color', 'backgroundColor', 'backgroundImage', 'borderTopWidth', 'borderTopColor', 'borderLeftWidth', 'borderLeftColor', 'borderRadius', 'boxShadow', 'paddingTop', 'paddingLeft', 'textAlign', 'textTransform', 'letterSpacing', 'order', 'gridColumnStart', 'gridColumnEnd', 'gridTemplateColumns', 'flexWrap', 'alignItems', 'stroke', 'filter', 'transform'];
   const ler = () => els.map((e) => { const c = getComputedStyle(e), b = getComputedStyle(e, '::before'), a = getComputedStyle(e, '::after'), o = {}; for (const k of P) o[k] = c[k]; o.antes = b.content + b.display; o.depois = a.content + a.display; o.larg = Math.round(e.getBoundingClientRect().width); return o; });
   H.classList.add('sem-hier'); const x = ler(); H.classList.remove('sem-hier'); const y = ler(), R = [];
-  els.forEach((e, i) => { const fila = e.matches('.hv-ac,.hv-ac>.acoes'), noTopo = !!e.closest('.hv-ac') || !!e.closest('.hv-ult'); for (const k in x[i]) { if (x[i][k] === y[i][k]) continue;
+  els.forEach((e, i) => { const fila = e.matches('.hv-ac,.hv-ac>.acoes'), noTopo = !!e.closest('.hv-ac') || !!e.closest('.hv-ult'), emb = !!(e.parentElement && e.closest('.hv-emb') && !e.matches('.hv-emb')); for (const k in x[i]) { if (x[i][k] === y[i][k]) continue;
+    if (emb && /^(larg|gridColumn)/.test(k)) continue;   /* cartão principal estreito: o número e o texto dele vão para a linha de baixo do ícone */
+   
     if (k === 'larg' && (noTopo || Math.abs(x[i][k] - y[i][k]) <= 1 || e.contains(document.querySelector('#conteudo .hv-ac')) || (e.parentElement && e.parentElement.querySelector(':scope>.hv-ac')) || e.closest('.sec-id,.c2-ola') || e.tagName === 'svg')) continue; if (fila && /^(alignItems|flexWrap|display|gridTemplateColumns)$/.test(k)) continue; if (e.matches('.hv-ult') && /^gridColumn/.test(k)) continue; if (k === 'gridTemplateColumns' && e.matches('.sec-cab,.c2-ola,.c2-acoes-dest')) continue;
     R.push((e.className && e.className.baseVal === undefined ? e.tagName + '.' + String(e.className).slice(0, 30) : e.tagName) + ' "' + e.textContent.trim().slice(0, 18) + '" ' + k + ': ' + String(x[i][k]).slice(0, 24) + ' → ' + String(y[i][k]).slice(0, 24)); } });
   return R;
@@ -179,5 +181,21 @@ try {
   ok(!ru.length, 'modo escuro continua legível ' + ru.join('\n        ')); await esc.context().close();
   await ir(pc, 'setor-combustivel'); await pc.emulateMedia({ media: 'print' }); ok(await pc.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.hv-p')).minHeight || 0) !== 50), 'na impressão nada disso vale');
 } catch (e) { if (e) falhas++; if (e) console.log('  ✘ o teste parou: ' + (e && e.stack || e)); }
+/* V372: o dono viu a hierarquia sumir. Em dia com movimento o valor não cabia ao lado do ícone e ficava MENOR que os vizinhos; e o botão perdia o destaque depois de girar o celular */
+if (!process.env.SO && !process.env.TELAS) {
+  console.log('\n5. dia com movimento, telas de notebook e celular girado');
+  const S = ['setor-vendas', 'setor-lenha', 'setor-almox', 'setor-financeiro', 'setor-barro', 'setor-paletes', 'setor-fiscal', 'setor-control', 'painel', 'setor-combustivel', 'setor-producao'];
+  const num = () => { const v = (e) => e && e.getClientRects().length > 0, q = ':scope>.v,:scope>.vdp-fkv,:scope>.vdp-iv,:scope>b,:scope>strong,:scope>div>b', c = document.querySelector('#conteudo .hv-1'), n = c && c.querySelector(q); if (!v(n)) return null; const f = (e) => parseFloat(getComputedStyle(e).fontSize), o = [...c.parentElement.children].filter((x) => x !== c && v(x)).map((x) => x.querySelector(q)).filter(v).map(f), g = document.createRange(); g.selectNodeContents(n); return { t: n.textContent.trim().slice(0, 18), f: f(n), viz: Math.max(0, ...o), cabe: n.children.length > 0 || (g.getBoundingClientRect().width <= n.getBoundingClientRect().width + (getComputedStyle(n).textOverflow === 'ellipsis' ? 0.15 : 1) && n.scrollWidth <= n.clientWidth + 1), lc: c.clientWidth }; };
+  for (const [w, h] of [[1280, 800], [1366, 768], [1920, 1000], [390, 844]]) {
+    const p = await abrir({ w, h, dia: '2026-11-18T16:00:00-03:00' }), mal = [], corta = [], bot = [];
+    for (const r of S) { await ir(p, r); await p.waitForTimeout(1500); const x = await p.evaluate(num); if (x) { if (!x.cabe) corta.push(`${r}: ${x.t}`); if (x.viz && x.f < x.viz * (r === 'setor-control' ? 0.9 : 1.25)) mal.push(`${r}: ${x.t} com ${x.f} contra ${x.viz}`); }
+      const b = await p.evaluate(() => { const a = [...document.querySelectorAll('#conteudo .hv-ac .hv-p')].find((e) => e.offsetParent), o = [...document.querySelectorAll('#conteudo .hv-ac .btn:not(.hv-p)')].filter((e) => e.offsetParent).map((e) => e.offsetHeight); return a && o.length ? [a.offsetHeight, Math.max(...o)] : null; }); if (b && b[0] < b[1] + 8) bot.push(`${r}: ${b[0]} contra ${b[1]}`); }
+    ok(!mal.length, `${w}: o número principal é bem maior que os vizinhos ${mal.join(' | ')}`); ok(!corta.length, `${w}: e aparece inteiro ${corta.join(' | ')}`); ok(!bot.length, `${w}: o botão principal é bem maior que os outros ${bot.join(' | ')}`);
+    if (w === 390) { const mede = () => p.evaluate(() => { const b = [...document.querySelectorAll('#conteudo .hv-p')].find((e) => e.offsetParent), n = document.querySelector('#conteudo .hv-num'); return [b && b.offsetWidth, b && b.offsetHeight, n && getComputedStyle(n).fontSize].join(' '); }), virou = [];
+      for (const r of ['setor-combustivel', 'setor-almox', 'setor-financeiro', 'setor-producao', 'setor-vendas', 'setor-lenha']) { await ir(p, r); await p.waitForTimeout(1300); const a = await mede(); await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(700); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(900); const d = await mede(); if (a !== d) virou.push(`${r}: ${a} → ${d}`); }
+      ok(!virou.length, `celular girado e desvirado: tudo volta igual ${virou.join(' | ')}`); }
+    ok(!p.erros.length, `${w}: sem erro de página ${p.erros.slice(0, 2).join(' | ')}`); await p.context().close();
+  }
+}
 await browser.close(); http.close();
 console.log(falhas ? `\nHierarquia visual: ${falhas} falha(s).` : '\nHierarquia visual: tudo certo.'); process.exit(falhas ? 1 : 0);

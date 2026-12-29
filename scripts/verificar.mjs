@@ -1788,7 +1788,7 @@ teste('vidro', 'Vidro em camadas (V358): vale no programa inteiro junto com o Vi
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-vidro-camadas.mjs') && existsSync(join(RAIZ, 'scripts/testar-vidro-camadas.mjs')) && existsSync(join(RAIZ, 'docs/vidro-camadas-v358.md')), 'teste de tela e documento');
 });
 
-teste('vidro', 'Hierarquia visual (V366): só o botão e o número principais ficam maiores; o resto da tela não muda (pedido do dono); só na tela, sai com a chave dele e não mexe no lançamento de venda', () => {
+teste('vidro', 'Hierarquia visual (V366 e V372): só o botão e o número principais ficam maiores; o resto da tela não muda (pedido do dono); só na tela, sai com a chave dele e não mexe no lançamento de venda', () => {
   const app = ler('app/jb-gestao.html');
   const m = /<style id="v360-hierarquia">([\s\S]*?)<\/style>\n<script id="v360-hierarquia-js">([\s\S]*?)<\/script>\n<style id="v358-camadas">/.exec(app); assert.ok(m, 'bloco da hierarquia, logo antes das camadas');
   const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim(); assert.ok(css.startsWith('@media screen{') && css.endsWith('}'), 'só na tela: impressão, cupom e documento ficam como são');
@@ -1796,12 +1796,13 @@ teste('vidro', 'Hierarquia visual (V366): só o botão e o número principais fi
   const regras = [...dentro.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length >= 10, 'regras lidas (' + regras.length + ')');
   /* "todos os painéis como antigamente, só com essa mudança": cada regra só alcança o botão principal, o número principal ou o arranjo da fila do botão principal */
   const PRE = 'html.vis-vc:not(#_):not(#_):not(.sem-hier) body #conteudo ';
-  const ALVO = /(^:is\(\.hv-p,\.hv-num\)|\.hv-p(\.hv-pri)?( b| svg)?|\.hv-num|^\.hv-ac(\.hv-l)?(>\.acoes)?|\.hv-ult)$/;
+  const ALVO = /(^:is\(\.hv-p,\.hv-num\)|\.hv-p(\.hv-pri)?( b| svg)?|\.hv-num|^\.hv-ac(\.hv-l)?(>\.acoes)?|\.hv-ult|^\.hv-1\.hv-emb>(\.ic|\.l|:is\(\.hv-num,\.hv-num~\*\)))$/;   /* hv-emb: só o arranjo de dentro do cartão principal estreito */
   for (const r of regras) for (const sel of r[1].split(/,(?![^(]*\))/).map((x) => x.trim()).filter(Boolean)) { assert.ok(sel.startsWith(PRE), 'regra que não sai com a chave: ' + sel); assert.ok(ALVO.test(sel.slice(PRE.length)), 'regra que mexe em outra coisa da tela além do principal: ' + sel); }
   assert.ok(!/display\s*:\s*none|visibility\s*:|pointer-events|opacity|url\(|@import|font-family|(^|[;{])(color|background[\w-]*|border[\w-]*|box-shadow|text-transform)\s*:/.test(css), 'nada some, nada trava e nenhuma cor, borda, sombra ou letra muda');
   const js = m[2]; assert.ok(js.includes('async function definir(on){if(!vidroSouDono())return;') && js.includes('const novo={...(APARENCIA||{}),hierarquia:!!on};') && (js.match(/\.set\(/g) || []).length === 1, 'só o dono grava, e só o campo hierarquia');
   assert.ok(js.includes('if(!vidroSouDono())return base;') && !/salvarPrefs|gravarRegistro|location\.|\.remove\(\)|removeChild|replaceChildren|insertBefore|appendChild|createElement|innerHTML/.test(js), 'só o dono vê a chave; não tira, não cria e não troca nada de lugar, e não navega');
   assert.ok(js.includes("if(lerRota().mod==='venda')return"), 'o lançamento de venda fica de fora (pedido dele em 09/12/2026)');
+  assert.ok(app.includes("!(e.classList.contains('hv-num')&&!document.documentElement.classList.contains('sem-hier'))&&NUM.test") && app.includes("if(!el.isConnected||(el.classList.contains('hv-num')&&"), 'V372: os ajustes antigos de tamanho (V178 e V298) não encolhem o número principal');
   for (const f of ['nuvem/motorista.html', 'nuvem/funcionario.html', 'nuvem/admin.html']) assert.ok(/V360\/V366 \(29\/12\/2026\)[\s\S]*?fim V360/.test(ler(f)), f + ' com o principal maior');
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-hierarquia.mjs') && existsSync(join(RAIZ, 'scripts/testar-hierarquia.mjs')) && existsSync(join(RAIZ, 'docs/hierarquia-v360.md')), 'teste de tela e documento');
 });
