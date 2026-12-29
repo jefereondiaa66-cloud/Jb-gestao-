@@ -24,6 +24,10 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
   `font-family:var(--jb-fonte)` (ou `inherit`), `JB_FONTE` em gráfico e canvas, pesos só 400, 500, 600 e 700; nunca escrever nome de letra
   no módulo. No PDF, `setFont('helvetica')` já entrega a Manrope. Texto não pode sair cortado no celular nem no computador.
   Exceções e detalhes: `docs/tipografia-v322.md`. O `verificar.mjs` (grupo `tipografia`) barra o que fugir disso.
+- **Visual padrão (pedido do dono, 29/12/2026): vidro em camadas no programa inteiro.** Tela nova usa as classes que já existem
+  (`.painel`/`.bloco` = placa, `.kpi` = cartão, `.filtros` = faixa, `.veu>.modal` e `.veu.jan>.gaveta` = janela) e já entra no visual.
+  Classe própria com fundo branco: acrescente nas listas do bloco `v358-camadas`, que fica sempre por último no arquivo.
+  Mexeu em aparência: `node scripts/testar-vidro-camadas.mjs`. Detalhes: `docs/vidro-camadas-v358.md`.
 - Repositório PÚBLICO: nunca colocar dados de pessoas, cópias do banco ou chaves secretas.
 - Textos para o usuário em português do Brasil, linguagem simples.
 

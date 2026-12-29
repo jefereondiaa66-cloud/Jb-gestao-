@@ -1764,6 +1764,27 @@ teste('vidro', 'Produção no visual "Vidro claro", parte 3 (V206): janela de la
   assert.ok(!/\.remove\(\)|removeChild|innerHTML\s*=\s*''/.test(b), 'não tira nada da tela');
 });
 
+teste('vidro', 'Vidro em camadas (V358): vale no programa inteiro junto com o Vidro claro, só aparência e só na tela; as cores seguem o tema; a chave é só do dono e grava só vidroCamadas', () => {
+  const app = ler('app/jb-gestao.html');
+  const m = /<style id="v358-camadas">([\s\S]*?)<\/style>\n<script id="v358-camadas-js">([\s\S]*?)<\/script>/.exec(app); assert.ok(m, 'bloco das camadas');
+  assert.ok(app.indexOf('<style id="v358-camadas">') > app.lastIndexOf('<style id="', app.indexOf('<style id="v358-camadas">') - 1), 'é o último bloco de aparência');
+  assert.ok(!/<style id="/.test(app.slice(app.indexOf('</style>', app.indexOf('<style id="v358-camadas">')))), 'nenhum bloco de aparência depois dele (bloco novo entra antes, para as camadas valerem também nele)');
+  const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
+  assert.ok(css.startsWith('@media screen{') && css.endsWith('}'), 'só na tela: impressão, cupom e documento ficam como são');
+  const dentro = css.slice('@media screen{'.length, -1).replace(/@media \(max-width:700px\)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1'); assert.ok(!dentro.includes('@'), 'só regras comuns e a do celular');
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const regras = [...dentro.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length >= 40, 'regras lidas (' + regras.length + ')');
+  for (const r of regras) for (const sel of partes(r[1])) assert.ok(/^html\.vis-vc(\[data-jbtema-modo=escuro\])?(:not\(\.sem-camadas\))+/.test(sel), 'regra que não sai com a chave: ' + sel);
+  assert.ok(!/display\s*:\s*none|visibility\s*:|[^-]opacity\s*:|url\(|@import|font-family/.test(css), 'nada some da tela, nada vem de fora e a letra continua a do programa');
+  /* desempenho: o fundo é liso, então placa e cartão não desfocam; só barra, faixa do mês da Controladoria e menus */
+  for (const r of regras) if (/backdrop-filter:blur/.test(r[2])) assert.ok(/header#top|\.ctl-top|\.c2-pop/.test(r[1]), 'desfoque fora das barras e menus: ' + r[1].slice(0, 120));
+  const js = m[2];
+  assert.ok(js.includes('async function definir(on){if(!vidroSouDono())return;') && js.includes('const novo={...(APARENCIA||{}),vidroCamadas:!!on};') && (js.match(/\.set\(/g) || []).length === 1, 'só o dono grava, e só o campo vidroCamadas');
+  assert.ok(js.includes("if(!vidroSouDono())return base;") && !/salvarPrefs|gravarRegistro|location\./.test(js), 'só o dono vê a chave; nada de dado nem de navegação');
+  for (const f of ['nuvem/motorista.html', 'nuvem/funcionario.html', 'nuvem/ponto.html', 'nuvem/admin.html', 'nuvem/jb-nuvem.js']) assert.ok(/V358 \(29\/12\/2026\)[\s\S]*?fim V358/.test(ler(f)), f + ' com o mesmo visual');
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-vidro-camadas.mjs') && existsSync(join(RAIZ, 'scripts/testar-vidro-camadas.mjs')) && existsSync(join(RAIZ, 'docs/vidro-camadas-v358.md')), 'teste de tela e documento');
+});
+
 teste('vidro', 'Almoxarifado no visual "Vidro claro" (V303, parte 1): só com a chave, só nas telas do setor, só aparência e leitura; nada some da página, nada é gravado e a navegação é só pelo JBNAV', () => {
   const app = ler('app/jb-gestao.html');
   const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };

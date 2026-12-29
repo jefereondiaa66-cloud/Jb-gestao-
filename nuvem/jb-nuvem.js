@@ -503,6 +503,13 @@
       '#jbl .vu{display:block;position:absolute;top:0;left:0;right:0;bottom:0;background:linear-gradient(90deg,#FBF5EC 0,#FBF5EC 130px,rgba(251,245,236,0) 340px)}' +
       '#jbl .sb{display:none}' +
       '#jbl .cr{position:fixed;left:80px;right:auto;bottom:12px;color:#5B606B}}' +
+    /* V358 (29/12/2026) · vidro em camadas na entrada: o formulário vira uma placa de vidro na frente da foto */
+    '#jbl{background:radial-gradient(80vw 40vh at 100% 0%,rgba(255,118,104,.20),transparent 70%),radial-gradient(80vw 46vh at 0% 40%,rgba(255,176,112,.26),transparent 70%),#fbf5f1}' +
+    '#jbl .f{position:relative;z-index:1;padding:calc(18px + env(safe-area-inset-top,0px)) 14px 14px}' +
+    '#jbl .c{box-sizing:border-box;padding:22px 20px 18px;border:1px solid #fff;border-radius:26px;background:linear-gradient(165deg,rgba(255,255,255,.94),rgba(255,255,255,.80));box-shadow:inset 0 1px 0 #fff,0 11px 0 -5px rgba(255,255,255,.62),0 12px 0 -5px rgba(150,110,95,.16),0 22px 0 -11px rgba(255,255,255,.42),0 40px 60px -34px rgba(105,55,40,.6)}' +
+    '#jbl .m{margin-bottom:26px}' +
+    '@media ' + JBL_LARGA + '{#jbl{background:#FBF5EC}#jbl .f{padding:36px 56px;flex:0 0 580px}#jbl .c{max-width:468px;padding:34px 34px 26px}#jbl h1{font-size:44px}#jbl .cr{left:56px}}' +
+    /* fim V358 */
     '@media (prefers-reduced-motion:no-preference){#jbl .c{animation:jblEntra .25s ease-out}@keyframes jblEntra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}' +
     '#jbsair{position:fixed;left:12px;bottom:12px;z-index:2147483000;border:1px solid #E8E1DA;background:#fff;color:#5C534C;border-radius:999px;padding:6px 12px;font:12.5px var(--jb-fonte);cursor:pointer;box-shadow:0 1px 3px rgba(38,28,20,.08)}' +
     '#jbsair:hover{color:#A3461F;border-color:#A3461F}@media(max-width:960px){#jbsair{bottom:auto;top:calc(8px + env(safe-area-inset-top,0px));left:auto;right:64px}}' +
