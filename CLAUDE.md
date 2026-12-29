@@ -43,8 +43,8 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
   `JB_HOJE.tile` (cartão) ou `JB_HOJE.marca` (quadro) e as peças `linha`, `total` e `selo`; nunca desenhar outra. Mexeu nela:
   `node scripts/testar-janela-hoje-v367.mjs`. Detalhes: `docs/janela-hoje-padrao-v238.md`.
 - **Lançamento padrão (pedido do dono, 29/12/2026): cartões empilhados no programa inteiro, menos no Setor Pessoal.** Lista nova de lançamentos: acrescente a tela
-  em `FIXO` no bloco `v368-cartoes-js`; quadro novo: `JB_LP.quadro(...)`. Cadastro, saldo e relatório não usam. As cores ficam na primeira linha do estilo
-  `v368-cartoes`. Mexeu em lista: `node scripts/testar-lancamento-cartoes-v368.mjs`. Detalhes: `docs/lancamento-cartoes-v368.md`.
+  em `FIXO` no bloco `v368-cartoes-js`; quadro novo: `JB_LP.quadro(...)`. Cadastro, saldo e relatório não usam. Cores sempre claras (pedido dele, V371):
+  use `--k` do grupo e `--kf`, `--kq`, `--kl`, `--kt`, nunca cor cheia no fundo. Mexeu em lista: `node scripts/testar-lancamento-cartoes-v368.mjs`. Detalhes: `docs/lancamento-cartoes-v368.md`.
 - Repositório PÚBLICO: nunca colocar dados de pessoas, cópias do banco ou chaves secretas.
 - Textos para o usuário em português do Brasil, linguagem simples.
 

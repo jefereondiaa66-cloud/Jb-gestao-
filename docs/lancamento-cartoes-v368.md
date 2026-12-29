@@ -14,14 +14,17 @@ depois se muda.
 |---|---|---|
 | `jlp-entr` | verde | entrou: compra, entrada, venda, desenforna |
 | `jlp-fabr` | azul | uso e saída: abastecimento, requisição, maromba |
-| `jlp-lenh` | marrom | lenha, forno, extração de barro |
-| `jlp-comb` | vinho | combustível de fora, saída do caixa |
-| `jlp-viag` | petróleo | viagem, secador, pessoal no Financeiro |
-| `jlp-ofic` | grafite | oficina, manutenção, acerto, orçamento |
-| `jlp-perd` | laranja | perda, quebra, parada, nota cancelada |
-| `jlp-outr` | ameixa | pagamento e o que não tem grupo |
+| `jlp-lenh` | laranja | lenha, forno, extração de barro |
+| `jlp-comb` | vermelho | combustível de fora, saída do caixa |
+| `jlp-perd` | vermelho, com o sinal de aviso | perda, quebra, parada, nota cancelada |
+| `jlp-viag` | verde-água | viagem, secador, pessoal no Financeiro |
+| `jlp-ofic` | cinza | oficina, manutenção, acerto, orçamento |
+| `jlp-outr` | roxo | pagamento e o que não tem grupo |
 
-As cores ficam todas na primeira linha do estilo `v368-cartoes` (`--k`).
+**V371 · cores claras.** A primeira versão no ar tinha o cartão em cor cheia, com texto branco. O dono viu no programa e pediu as claras ("tipo um
+branco, um verdezinho, igual às cores de antigamente"). Hoje o fundo é quase branco com um toque da cor do grupo, o texto é escuro e a cor aparece no
+ícone e no tipo: são as mesmas cores das linhas da V341. Tudo sai de `--k` (a cor do grupo, na primeira linha do estilo `v368-cartoes`): `--kf` é o
+fundo, `--kq` o quadro do ícone e o cartão aberto, `--kl` o contorno e `--kt` o texto colorido. No escuro, `--k` tem um tom próprio.
 
 ## Onde vale
 - Quadro "Lançamentos do setor": Produção, Vendas, Lenha, Almoxarifado, Combustível e Barro.
@@ -36,6 +39,7 @@ do dia (V367, com desenho próprio aprovado pelo dono).
 Acrescente a tela em `FIXO` (`tela:['grupo','ícone','Nome do lançamento']`). Quadro novo: `JB_LP.quadro(linhas, todas, {set, podeIr})`.
 
 ## Garantias
+- A tela se redesenha sozinha quando chega lançamento de outra pessoa: a ficha que estava aberta continua aberta (V371).
 - Só aparência: nada é gravado, somado, escondido ou apagado. As células continuam na linha; no celular o cartão é escrito a partir delas.
 - As linhas da Lenha (V339) e do Almoxarifado (alm11, V306/V307) continuam no código e voltam quando a chave é desligada.
 - **Chave do dono:** Configurações › Aparência › "Lançamentos em cartões" (`config/aparencia` → `cartoes: false`; classe `sem-jlp`). Desligada, volta
