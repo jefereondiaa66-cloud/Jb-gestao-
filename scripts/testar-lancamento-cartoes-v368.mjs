@@ -42,13 +42,14 @@ const limpa = (p) => p.evaluate(() => document.querySelectorAll('.veu,.cpv-veu')
 const ir = async (p, r) => { await limpa(p); await p.evaluate((x) => JBNAV.ir('#/' + x), r); await p.waitForTimeout(900); };
 const banco = (p) => p.evaluate(() => { const o = []; window.__srv.estado.docs.forEach((d, k) => { if (!/^(diagnostico|log|data|uso)\//.test(k)) o.push(k + '=' + JSON.stringify(d.dados)); }); return o.sort().join('\n'); });
 const QUADROS = ['setor-producao', 'setor-vendas', 'setor-lenha', 'setor-almox', 'setor-combustivel', 'setor-barro'];
-const LISTAS = ['vendas', 'compras', 'consumos', 'movLenha', 'movProducao', 'movCombustivel', 'almMov', 'almEntradas', 'almSaidas', 'fpagar', 'fcaixa', 'fcentral', 'fGerais', 'fdia', 'pmaromba', 'pfornadas', 'pdesenf', 'psecmov', 'barroMov', 'barroDiesel'];
+const LISTAS = ['vendas', 'compras', 'consumos', 'movLenha', 'movProducao', 'movCombustivel', 'almMov', 'almEntradas', 'almSaidas', 'fpagar', 'fcaixa', 'fcentral', 'fGerais', 'fdia', 'pmaromba', 'pfornadas', 'pdesenf', 'psecmov', 'barroMov', 'barroDiesel', 'dieselCentral'];
 const FORA = ['clientes', 'produtos', 'almItens', 'funcionarios', 'jornada', 'relatorios', 'faud', 'fcad'];
 /* o que a lista tem, sem olhar o desenho: a chave da linha e o valor */
 const linhas = (p) => p.evaluate(() => [...document.querySelectorAll('#conteudo table.lc tbody tr[data-lc]')].map((r) => (r.dataset.id || r.dataset.mv || r.dataset.oref || r.dataset.mk || r.dataset.go || '') + '|' + ((r.querySelector('.lc-v') || {}).textContent || '').trim()));
 const mede = (p) => p.evaluate(() => { const W = document.documentElement.clientWidth, vis = (e) => e.checkVisibility(), L = [...document.querySelectorAll('#conteudo tr.jlp-r,#conteudo .jlps>.jlp')].filter(vis), sai = [], sobre = [];
   L.slice(0, 30).forEach((r) => { const a = r.getBoundingClientRect(); if (a.right > W + 1 || a.left < -1) sai.push(r.textContent.trim().slice(0, 20));
     const T = [...r.querySelectorAll('.lc-t,.lc-v,.jlp-rv,.jlp-rn,.jlp-rq,.jlp-rx,.jlp-rd,.jlp-re,.xl-t,.xl-v')].filter((e) => vis(e) && e.textContent.trim()).map((e) => { const g = document.createRange(); g.selectNodeContents(e); return [e.className, g.getBoundingClientRect()]; }).filter(([, b]) => b.width > 1);
+    if (innerWidth <= 900 && [...r.querySelectorAll('td.lc-d,td.lc-m')].some(vis)) sobre.push('coluna antiga à vista: ' + r.textContent.trim().slice(0, 20));
     T.forEach(([c, b]) => { if (b.right > a.right + 1) sai.push(c + ' passa: ' + r.textContent.trim().slice(0, 20)); });
     for (let i = 0; i < T.length; i++) for (let k = i + 1; k < T.length; k++) { const p = T[i][1], q = T[k][1]; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 3 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 4) sobre.push(T[i][0] + ' × ' + T[k][0] + ': ' + r.textContent.trim().slice(0, 20)); } });
   return { n: L.length, larg: document.documentElement.scrollWidth - W, sai: sai.slice(0, 3), sobre: sobre.slice(0, 3), semCor: L.filter((r) => !/jlp-(fabr|comb|viag|ofic|entr|lenh|perd|outr)\b/.test(r.className)).length, semIc: L.filter((r) => !r.querySelector('.jlp-ri svg,.jlp-i svg')).length }; });

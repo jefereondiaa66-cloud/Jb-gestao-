@@ -42,5 +42,5 @@ Acrescente a tela em `FIXO` (`tela:['grupo','ícone','Nome do lançamento']`). Q
   tudo como era, para todos. É essa a reversão.
 
 ## Teste
-`node scripts/construir.mjs && node scripts/testar-lancamento-cartoes-v368.mjs`. Compara as listas com e sem os cartões, mede 26 telas em cinco
+`node scripts/construir.mjs && node scripts/testar-lancamento-cartoes-v368.mjs`. Compara as listas com e sem os cartões, mede 27 telas em cinco
 larguras, abre fichas, menus e comprovantes, e confere que nada é gravado.
