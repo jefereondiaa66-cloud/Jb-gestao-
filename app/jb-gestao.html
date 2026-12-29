@@ -22014,6 +22014,12 @@ function dcLigarDia(c,T){const b=c.querySelector('.dc-dia');if(!b)return;const t
  b.querySelectorAll('[data-dcdia]').forEach(x=>x.onclick=()=>troca(x.dataset.dcdia));b.querySelector('.dc-dia-i').onchange=e=>{if(e.target.value)troca(e.target.value)};
  if(DC_NOVO)b.querySelectorAll('.jlp').forEach(x=>{if(x.dataset.id===DC_NOVO)x.classList.add('recente')});if(window.JB_LP)JB_LP.ligar(b,()=>{DC_DIA=b.querySelector('.dc-dia-i').value});
  b.querySelectorAll('.xl-l:not(.jlp)').forEach(tr=>{const abre=()=>{DC_DIA=b.querySelector('.dc-dia-i').value;JBNAV.ir(tr.dataset.href)};tr.onclick=abre;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abre()}};if(DC_NOVO&&tr.dataset.id===DC_NOVO)tr.classList.add('recente')})}
+/* V374 (29/12/2026): o cartão "Hoje" abre a janela do dia, a mesma de todos os setores; "Todos os lançamentos de hoje" leva à consulta de hoje, como o cartão levava */
+const dcJanHoje=(L,LI,podeL)=>{const g=t=>t.abLenha?'lenha':t.bomba?'comb':/^Entrega/.test(tipoDespComb(t))?'estr':'fin',P={};
+ L.forEach(t=>{const k=tipoDespComb(t).replace(/ \(.*\)$/,''),o=P[k]||(P[k]={rot:k,g:g(t),q:0});o.q=round2(o.q+(+t.valor||0))});
+ return{ico:'bomba',titulo:'Despesa com combustível de hoje',sub:fData(hoje()),tot:{v:fMoeda(soma(L,t=>t.valor)),t:L.length?dcNLanc(L.length):'nenhum lançamento',partes:Object.values(P).sort((a,b)=>b.q-a.q).map(o=>({...o,v:fMoeda(o.q)}))},
+  itens:L.slice().sort((a,b)=>String(b.hora||'').localeCompare(String(a.hora||''))||(+b.numero||0)-(+a.numero||0)).map(t=>{const st=t.bomba?'':String(dcSitTxt(t)||'');return{href:hrefDC(t),g:g(t),ic:t.abLenha?'cacamba':'bomba',t:dcQuem(t),s:[t.hora,t.descricao||tipoDespComb(t)].filter(Boolean).join(' · '),v:fMoeda(+t.valor||0),sit:st,cls:/^pag/i.test(st)?'a-ok':/venc/i.test(st)?'a-pe':'a-at'}}),
+  vazio:'Nenhuma despesa com combustível lançada hoje.',ver:{href:LI,attr:dcIr({per:'hoje'}),rot:'Todos os lançamentos de hoje',ico:'olho'},acao:podeL?{rot:'Lançar despesa',ico:'mais',fn:()=>novoCombEntrega()}:null}};
 function telaDespComb(c){if(!APP.carregado){carregandoV(c);return}
  if(dcNaLista()){telaDespCombLista(c);return}
  /* V254 (14/12/2026): últimos lançamentos, relatório e os abastecimentos da bomba (entrega e administrativo) junto com as despesas do
@@ -22029,7 +22035,7 @@ function telaDespComb(c){if(!APP.carregado){carregandoV(c);return}
  c.innerHTML=`<div class="sec-cab"><div class="sec-id"><span class="sec-ic">${ic('bomba')}</span><div><h1>Despesa com combustível</h1><p>Tudo que é despesa com combustível e não é da fábrica. O da entrega é o mesmo lançamento de Despesas de entrega: lançou em uma, aparece na outra. O de terceiros e o administrativo ficam só aqui.</p></div></div>
   <div class="acoes">${pode('abLenha')?`<a class="btn" href="#/abLenha">${ic('bomba')}Abastecimento de lenha</a>`:''}<a class="btn dc-rel" href="javascript:void 0">${ic('livro')}Relatório</a>${podeL?`<a class="btn pri jb-ent-novo" href="javascript:void 0">${ic('mais')}Lançar despesa com combustível</a>`:''}</div></div>
   <div class="hero">
-   ${dcCartao(kpiV('c1','bomba','Hoje',fMoeda(soma(dia,t=>t.valor)),ver(dia.length),LI),{per:'hoje'})}
+   ${JB_HOJE.marca('dchoje',dcCartao(kpiV('c1','bomba','Hoje',fMoeda(soma(dia,t=>t.valor)),ver(dia.length),LI),{per:'hoje'}),()=>dcJanHoje(dia,LI,podeL))}
    ${dcCartao(kpiV('c4','moeda','Em '+fMes(m),fMoeda(soma(mes,t=>t.valor)),ver(mes.length),LI),{per:'mes'})}
    ${dcCartao(kpiV('c2','calendario','Em '+a,fMoeda(soma(ano,t=>t.valor)),ver(ano.length),LI),{per:'ano'})}
   </div>
@@ -30412,7 +30418,9 @@ function shellC(el,ativa,corpo){
 let OBS_C=null;
 /* número grande numa linha só: a fonte diminui até caber no cartão (antes quebrava "R$ 156.249,1" numa linha e "7" na outra) */
 function caberNum(els){els.forEach(el=>{if(!el.isConnected||(el.classList.contains('hv-num')&&!document.documentElement.classList.contains('sem-hier')))return;el.style.removeProperty('font-size');const w=el.clientWidth;if(!w)return;
- let f=parseFloat(getComputedStyle(el).fontSize)||20,n=0;while(el.scrollWidth>w+1&&f>12&&n++<40){f-=1;el.style.setProperty('font-size',f+'px','important')}})}
+ /* V374: mede o texto com a fração do ponto; sobrar menos de 1 ponto já punha "…" no lugar dos centavos */
+ const g=document.createRange();g.selectNodeContents(el);const passa=()=>el.scrollWidth>w+1||(getComputedStyle(el).textOverflow==='ellipsis'&&g.getBoundingClientRect().width>el.getBoundingClientRect().width+.1);
+ let f=parseFloat(getComputedStyle(el).fontSize)||20,n=0;while(passa()&&f>12&&n++<40){f-=1;el.style.setProperty('font-size',f+'px','important')}})}
 /* tabela mais larga que a tela: sombra na 1ª coluna (fixa) quando rolou e na borda direita quando ainda há colunas para ver */
 function rolagemTab(w){const o=w.parentNode;if(!o)return;const fim=w.scrollWidth-w.clientWidth;o.classList.toggle('ctl-rol-e',w.scrollLeft>2);o.classList.toggle('ctl-rol-d',fim>2&&w.scrollLeft<fim-2)}
 /* espaço no fim da tela: nada fica escondido atrás do selo do Netlify (versão da nuvem) nem da barra de baixo do celular.
@@ -51874,8 +51882,8 @@ html.vis-vc .alh-v236 .acoes .btn.pri svg{color:#fff}
 html.vis-vc .alh-v236 .alh-rc{display:none}
 @media (max-width:560px){
  html.vis-vc .alh-v236 .acoes{flex-wrap:wrap}
- html.vis-vc .alh-v236 .acoes .btn{flex:0 0 auto;width:auto}
- html.vis-vc .alh-v236 .acoes .btn.pri{flex:1 1 auto}
+ html.vis-vc .alh-v236 .acoes .btn{flex:1 0 auto;width:auto}
+ html.vis-vc .alh-v236 .acoes .btn.pri{flex:9 1 auto}
  html.vis-vc .alh-v236 .alh-rl{display:none}html.vis-vc .alh-v236 .alh-rc{display:inline}
  html.vis-vc .alh-v236 .alh-ul a{gap:8px}html.vis-vc .alh-v236 .alh-ul .tx{padding-left:4px}
 }
@@ -68497,7 +68505,8 @@ html #conteudo #ctlLay .ctl-kpi .ctl-sem.ctl-st{position:static!important;margin
 /* cartões de indicador */
 html #conteudo #ctlLay .ctl-dash{display:block!important;margin:0 0 var(--jbg18,18px)!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
 html #conteudo #ctlLay .ctl-dk{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:var(--jbg12,12px)!important;margin:0 0 var(--jbg14,14px)!important}
-html #conteudo #ctlLay .ctl-dk.ctl-dk6{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+html #conteudo #ctlLay .ctl-dk.ctl-dk6{grid-template-columns:minmax(0,1.6fr) repeat(5,minmax(0,1fr))!important}/* V374: o primeiro mais largo, para o número principal aparecer maior, como em Vendas */
+html #conteudo #ctlLay .ctl-dk6 .kpi .ctl-dvar{white-space:normal!important;flex-wrap:wrap!important;max-width:100%!important}
 html #conteudo #ctlLay .hero .kpi,html #conteudo #ctlLay .kpi.ctl-kpi{background:var(--branco)!important;border:1px solid var(--linha)!important;border-radius:6px!important;box-shadow:var(--s1)!important;padding:var(--jbg14,14px) var(--jbg14,14px) var(--jbg12,12px)!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:0!important;min-width:0!important;color:var(--tinta)!important;transform:none!important}
 html #conteudo #ctlLay .hero .kpi:hover{box-shadow:var(--s1)!important;border-color:var(--suave)!important;transform:none!important}
 html #conteudo #ctlLay .kpi .ic{display:none!important}
@@ -68569,6 +68578,8 @@ html #conteudo #ctlLay .c2-nivel h2 svg{color:var(--brasa)!important}
 @media (max-width:1280px){html #conteudo #ctlLay .ctl-dk.ctl-dk6{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media (max-width:900px){
  html #conteudo #ctlLay .ctl-dk,html #conteudo #ctlLay .ctl-dk.ctl-dk6{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ /* V374: o cartão principal na linha toda, como no início dos outros setores; o último fecha a linha */
+ html #conteudo #ctlLay .ctl-dk6>.kpi:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1!important}
  html #conteudo #ctlLay .sv-corpo{padding:16px var(--jbg12,12px) 40px!important}
  html #conteudo #ctlLay .ctl-cab h1{font-size:19px!important}
  html #conteudo #ctlLay .ctl-mtit{display:none!important}
@@ -83937,7 +83948,7 @@ window.JB_BARRA=Object.freeze({ligada,aplicar,definir,opcoes,abrir,fechar,rolou,
    A tela inteira fica no desenho de sempre (cartões, ícones, cores, ordem, listas, mês e janelas). Muda só o que é mais importante:
    o botão principal (hv-p) e o número principal (hv-num) ficam maiores; no celular, o botão principal vem primeiro e ocupa a largura.
    As classes são postas pelo bloco v360-hierarquia-js. Regra nova aqui só pode mirar hv-p, hv-num e o arranjo do botão principal (o teste confere).
-   Liga junto com o "Vidro claro" (html.vis-vc) e sai com a chave do dono (classe sem-hier). Documento, cupom e impressão ficam de fora. */
+   Liga junto com o "Vidro claro" (html.vis-vc) e é fixa desde a V374: nenhuma chave desliga (a classe sem-hier só existe para o teste comparar). Documento, cupom e impressão ficam de fora. */
 @media screen{
 /* a marca entra depois do primeiro desenho: sem isto o tamanho mudaria aos poucos na abertura da tela */
 html.vis-vc:not(#_):not(#_):not(.sem-hier) body #conteudo :is(.hv-p,.hv-num){transition:none!important}
@@ -83976,15 +83987,12 @@ html.vis-vc:not(#_):not(#_):not(.sem-hier) body #conteudo .hv-at>.hv-ult{grid-co
 <script id="v360-hierarquia-js">
 /* ===== V366 e V372 (29/12/2026, pedido do Jefferson): hierarquia visual com todos os painéis como eram =====
    Depois de cada desenho, marca o botão principal (hv-p) e o número principal (hv-num) da tela, que ficam maiores. Só põe classes hv-*:
-   não tira, não troca de lugar e não recolore nada, não refaz conta e não grava (a única gravação é a chave do dono,
-   config/aparencia → hierarquia). O lançamento de venda (#/venda) fica como está. */
+   não tira, não troca de lugar e não recolore nada, não refaz conta e não grava nada. O lançamento de venda (#/venda) fica como está. */
 (function(){
 'use strict';
-const D=document,RAIZ=D.documentElement,LEMBRA='jb_hierarquia';
-const ligada=()=>{try{return !(APARENCIA&&APARENCIA.hierarquia===false)}catch(e){return true}};
-function aplicar(){const on=ligada();RAIZ.classList.toggle('sem-hier',!on);try{if(on)localStorage.removeItem(LEMBRA);else localStorage.setItem(LEMBRA,'0')}catch(e){}return on}
-/* enquanto a aparência não chega do banco, vale o que este aparelho lembra (para não piscar) */
-try{if(localStorage.getItem(LEMBRA)==='0')RAIZ.classList.add('sem-hier')}catch(e){}
+const D=document,RAIZ=D.documentElement;
+/* V374 (29/12/2026, pedido do dono: "ela tem que ser fixa, toda atualização"): não há mais chave para desligar. O que a chave antiga guardou no aparelho é apagado */
+try{localStorage.removeItem('jb_hierarquia')}catch(e){}
 const vale=()=>RAIZ.matches('.vis-vc')&&!RAIZ.classList.contains('sem-hier');
 const cel=()=>innerWidth<=700,vis=e=>e.offsetParent!==null,PRI='.btn.pri,.btn-pri';
 const txt=e=>String(e.textContent||'').replace(/\s+/g,' ').trim();
@@ -84038,7 +84046,7 @@ function caber(n,cx){
 function numeros(c){
  let g=[...c.querySelectorAll(PAINEIS)].find(x=>vis(x)&&!x.closest('table,.gaveta,.modal')),n=null,um=null;const dentro=g&&g.querySelector(':scope>.ctl-dk6');if(dentro&&vis(dentro))g=dentro;   /* na Controladoria os cartões ficam um nível abaixo */
  if(g){const fs=[...g.children].filter(e=>vis(e)&&!e.matches('h2,h3,p,.pv-grupo'));um=[g.querySelector(':scope>.c2-kdest'),g.querySelector(':scope>.pri'),fs[0]].find(e=>e&&vis(e));n=um&&um.querySelector(NUM);
-  if(n&&(!vis(n)||[...n.children].filter(e=>getComputedStyle(e).display==='block').length>1))n=null}   /* estoque com vários produtos já é o maior da tela: fica como está */
+  if(n&&!vis(n))n=null}   /* V374: o estoque com vários produtos também aumenta, uma linha por produto */
  c.querySelectorAll('.hv-num').forEach(e=>{if(e!==n){pon(e,'hv-num',false);e._hvk=''}});c.querySelectorAll('.hv-1').forEach(e=>{if(e!==um){pon(e,'hv-1',false);pon(e,'hv-emb',false)}});
  if(um)pon(um,'hv-1',true);if(n)caber(n,um)}
 
@@ -84054,19 +84062,10 @@ function ligar(){const c=D.getElementById('conteudo');if(!c)return setTimeout(li
  let larg=innerWidth,t=null;addEventListener('resize',()=>{if(innerWidth===larg)return;larg=innerWidth;clearTimeout(t);t=setTimeout(marcar,160)});if(D.fonts&&D.fonts.ready)D.fonts.ready.then(()=>{D.querySelectorAll('.hv-num').forEach(e=>{e._hvk=''});agendar()});agendar()}
 if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',ligar);else ligar();
 
-/* ---------- a chave do dono (Configurações › Aparência) ---------- */
+/* o tema e o visual chegam do banco depois do primeiro desenho: marca de novo */
 const receber0=receberAparencia;
-receberAparencia=function(){const r=receber0.apply(this,arguments);try{aplicar();agendar()}catch(e){console.warn('V372 aparência',e)}return r};
-async function definir(on){if(!vidroSouDono())return;const ant=(APARENCIA||{}).hierarquia!==false;const novo={...(APARENCIA||{}),hierarquia:!!on};
- try{await contarEscrita(()=>tentar(()=>APP.db.doc('config/aparencia').set(clone(novo))));APARENCIA=novo;aplicar();agendar();toast(on?'Hierarquia visual ligada para todos.':'Hierarquia visual desligada para todos. As telas voltam ao desenho de antes.','ok')}
- catch(e){APARENCIA={...(APARENCIA||{}),hierarquia:ant};aplicar();toast('Não foi possível guardar. Nada mudou. Tente de novo.','erro')}}
-const testadores0=testadoresHtml;
-testadoresHtml=function(){const base=testadores0.apply(this,arguments);if(!vidroSouDono())return base;const on=ligada();
- return `<div class="vis-escolha" style="margin-bottom:var(--jbg14,14px)"><b class="vis-tit">Hierarquia visual</b><label class="vis-op${on?' on':''}" style="grid-column:1/-1"><input type="checkbox" id="hierarquiaChk" ${on?'checked':''}><span><b>Ligada para todos</b><small>O botão e o número mais importantes de cada tela aparecem maiores. O resto da tela não muda. Desmarque para tirar, para todo mundo. Só você vê esta chave.</small></span></label></div>`+base};
-const ligar0=ligarAparencia;
-ligarAparencia=function(el){ligar0.apply(this,arguments);const x=el&&el.querySelector('#hierarquiaChk');
- if(x)x.onchange=async e=>{e.stopPropagation();const l=x.closest('.vis-op');await definir(x.checked);x.checked=ligada();if(l)l.classList.toggle('on',x.checked)}};
-window.JB_HIERARQUIA=Object.freeze({ligada,aplicar,definir,marcar});
+receberAparencia=function(){const r=receber0.apply(this,arguments);try{agendar()}catch(e){console.warn('V366 aparência',e)}return r};
+window.JB_HIERARQUIA=Object.freeze({fixa:true,marcar});
 })();
 </script>
 <style id="v358-camadas">

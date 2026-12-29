@@ -30,7 +30,8 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
   Mexeu em aparência: `node scripts/testar-vidro-camadas.mjs`. Detalhes: `docs/vidro-camadas-v358.md`.
 - **Hierarquia visual (pedido do dono, 29/12/2026): só o botão e o número principais ficam maiores; o resto da tela não muda.** Um botão
   principal (`.btn.pri` no `.acoes` do cabeçalho) e um número principal (`.c2-kdest`, `.pri` ou o primeiro do painel) por tela; o bloco
-  `v360-hierarquia` marca sozinho. Nunca simplificar cartão, ícone, lista ou filtro em nome da hierarquia. Não vale no lançamento de venda.
+  `v360-hierarquia` marca sozinho. **É fixa (V374): toda atualização leva a hierarquia junto, não há chave para desligar, e o
+  `verificar.mjs` barra a publicação que tirar.** Tela nova: use `.sec-cab>.acoes` e um painel de números que já existe, para ela marcar. Nunca simplificar cartão, ícone, lista ou filtro em nome da hierarquia. Não vale no lançamento de venda.
   Mexeu em tela: `node scripts/testar-hierarquia.mjs`. Detalhes: `docs/hierarquia-v360.md`.
 - **Barra de baixo do celular (pedido do dono, 29/12/2026): o + mostra todos os lançamentos do setor.** Criou lançamento novo num setor:
   acrescente a linha dele em `LANCA`, no bloco `v370-barra-js`, com a mesma permissão do botão. Mexeu na barra, no cabeçalho do celular ou

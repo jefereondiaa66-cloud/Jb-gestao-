@@ -54,7 +54,7 @@ todo o sistema, menos no Setor Pessoal".
   S500/S10 com cor e o veículo sem repetir quem abasteceu. No Almoxarifado, a situação da conta escrita.
 - **Total:** aceita segundo número (`v2`, `t2`) e divisão (`partes`): por combustível no Combustível, por grupo nas Compras do Almoxarifado.
 - **Números que ainda não abriam a janela e agora abrem:** Enfornado, Desenfornado e Embarcado hoje, Entrou e Saiu do secador hoje, Consumido
-  hoje (lista do Consumo) e Vendas do dia do painel de Vendas. "Despesa com combustível › Hoje" segue abrindo a consulta filtrada (V328).
+  hoje (lista do Consumo) e Vendas do dia do painel de Vendas. "Despesa com combustível › Hoje" entrou na V374: abre a janela, e "Ver lançamentos" leva à consulta de hoje (V328).
 - **Abastecimentos por dia (V365)** usa as mesmas peças (`JB_HOJE.linha`, `JB_HOJE.total`, `JB_HOJE.selo`).
 - **Corrigido:** no celular, a tabela da janela da Produção mostrava os números sem o nome de cada campo.
 - Só leitura: nenhum dado, cálculo ou permissão mudou. As cores saem das variáveis do tema (claro, escuro e paletas).

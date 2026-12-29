@@ -1788,7 +1788,7 @@ teste('vidro', 'Vidro em camadas (V358): vale no programa inteiro junto com o Vi
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-vidro-camadas.mjs') && existsSync(join(RAIZ, 'scripts/testar-vidro-camadas.mjs')) && existsSync(join(RAIZ, 'docs/vidro-camadas-v358.md')), 'teste de tela e documento');
 });
 
-teste('vidro', 'Hierarquia visual (V366 e V372): só o botão e o número principais ficam maiores; o resto da tela não muda (pedido do dono); só na tela, sai com a chave dele e não mexe no lançamento de venda', () => {
+teste('vidro', 'Hierarquia visual (V366 e V372): só o botão e o número principais ficam maiores; o resto da tela não muda (pedido do dono); só na tela, é fixa (V374) e não mexe no lançamento de venda', () => {
   const app = ler('app/jb-gestao.html');
   const m = /<style id="v360-hierarquia">([\s\S]*?)<\/style>\n<script id="v360-hierarquia-js">([\s\S]*?)<\/script>\n<style id="v358-camadas">/.exec(app); assert.ok(m, 'bloco da hierarquia, logo antes das camadas');
   const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim(); assert.ok(css.startsWith('@media screen{') && css.endsWith('}'), 'só na tela: impressão, cupom e documento ficam como são');
@@ -1799,8 +1799,11 @@ teste('vidro', 'Hierarquia visual (V366 e V372): só o botão e o número princi
   const ALVO = /(^:is\(\.hv-p,\.hv-num\)|\.hv-p(\.hv-pri)?( b| svg)?|\.hv-num|^\.hv-ac(\.hv-l)?(>\.acoes)?|\.hv-ult|^\.hv-1\.hv-emb>(\.ic|\.l|:is\(\.hv-num,\.hv-num~\*\)))$/;   /* hv-emb: só o arranjo de dentro do cartão principal estreito */
   for (const r of regras) for (const sel of r[1].split(/,(?![^(]*\))/).map((x) => x.trim()).filter(Boolean)) { assert.ok(sel.startsWith(PRE), 'regra que não sai com a chave: ' + sel); assert.ok(ALVO.test(sel.slice(PRE.length)), 'regra que mexe em outra coisa da tela além do principal: ' + sel); }
   assert.ok(!/display\s*:\s*none|visibility\s*:|pointer-events|opacity|url\(|@import|font-family|(^|[;{])(color|background[\w-]*|border[\w-]*|box-shadow|text-transform)\s*:/.test(css), 'nada some, nada trava e nenhuma cor, borda, sombra ou letra muda');
-  const js = m[2]; assert.ok(js.includes('async function definir(on){if(!vidroSouDono())return;') && js.includes('const novo={...(APARENCIA||{}),hierarquia:!!on};') && (js.match(/\.set\(/g) || []).length === 1, 'só o dono grava, e só o campo hierarquia');
-  assert.ok(js.includes('if(!vidroSouDono())return base;') && !/salvarPrefs|gravarRegistro|location\.|\.remove\(\)|removeChild|replaceChildren|insertBefore|appendChild|createElement|innerHTML/.test(js), 'só o dono vê a chave; não tira, não cria e não troca nada de lugar, e não navega');
+  /* V374, pedido dele: "ela tem que ser fixa, toda atualização ela tem que se atualizar". Nada no programa pode desligar nem apagar as marcas */
+  const js = m[2]; assert.ok(!/hierarquiaChk|APARENCIA\.hierarquia|hierarquia:!|setItem\('jb_hierarquia'/.test(app) && !/classList\.(add|toggle)\('sem-hier'/.test(app) && !/\.set\(/.test(js), 'a hierarquia é fixa: nenhuma chave, tela ou aparelho desliga');
+  assert.ok(js.includes('new MutationObserver(agendar).observe(c,{childList:true,subtree:true});') && js.includes("const vale=()=>RAIZ.matches('.vis-vc')") && (app.match(/id="v360-hierarquia"/g) || []).length === 1, 'marca toda tela depois de cada desenho, tela nova também');
+  assert.ok(!/<html[^>]*sem-hier/.test(app) && (() => { const fora = app.replace(m[0], ''); return !/\.hv-(num|1|larg)\b/.test(fora) && [...fora.matchAll(/\.hv-p\{([^}]*)\}/g)].every((x) => /^padding[\w-]*:[^;]*$/.test(x[1])); })(), 'nenhum outro bloco mexe no tamanho do que a hierarquia marca');
+  assert.ok(!/salvarPrefs|gravarRegistro|location\.|\.remove\(\)|removeChild|replaceChildren|insertBefore|appendChild|createElement|innerHTML/.test(js), 'não tira, não cria e não troca nada de lugar, e não navega');
   assert.ok(js.includes("if(lerRota().mod==='venda')return"), 'o lançamento de venda fica de fora (pedido dele em 09/12/2026)');
   assert.ok(app.includes("!(e.classList.contains('hv-num')&&!document.documentElement.classList.contains('sem-hier'))&&NUM.test") && app.includes("if(!el.isConnected||(el.classList.contains('hv-num')&&"), 'V372: os ajustes antigos de tamanho (V178 e V298) não encolhem o número principal');
   for (const f of ['nuvem/motorista.html', 'nuvem/funcionario.html', 'nuvem/admin.html']) assert.ok(/V360\/V366 \(29\/12\/2026\)[\s\S]*?fim V360/.test(ler(f)), f + ' com o principal maior');
@@ -3732,7 +3735,7 @@ teste('consulta-combustivel-v328', 'V328: na Despesa com combustível cada núme
   assert.deepEqual(per('2026-12-24')('mes'), ['2026-12-01', '2026-12-31']); assert.deepEqual(per('2026-12-24')('ano'), ['2026-01-01', '2026-12-31']);
   assert.deepEqual(per('2027-01-05')('mesAnt'), ['2026-12-01', '2026-12-31']); assert.deepEqual(per('2028-02-10')('mes'), ['2028-02-01', '2028-02-29']);
   assert.deepEqual(per('2027-01-03')('7d'), ['2026-12-28', '2027-01-03']); assert.deepEqual(per('2027-01-03')('tudo'), ['', '']);
-  for (const x of ["{per:'hoje'}", "{per:'mes'}", "{per:'ano'}"]) assert.ok(app.includes(`'#/combEntrega/lista`) && app.includes(x + ')}'), 'cartão ' + x);
+  for (const x of ["{per:'hoje'}", "{per:'mes'}", "{per:'ano'}"]) assert.ok(app.includes(`'#/combEntrega/lista`) && (app.includes(x + ')}') || app.includes(x + '),()=>dcJanHoje(')), 'cartão ' + x);
   const tela = app.slice(app.indexOf('function telaDespCombLista(c){'), app.indexOf('TELAS_V.combEntrega=el=>'));
   assert.ok(!/gravar\w*\(|aplicar\(|DATA\.\w+\s*=[^=]/.test(tela), 'a consulta não grava nada');
   if (ci) assert.ok(ci.includes('node scripts/testar-consulta-combustivel-v328.mjs'), 'teste no navegador roda na conferência automática');
@@ -4193,7 +4196,7 @@ teste('janela-hoje-v367', 'V367: a janela do dia no visual novo, com as mesmas p
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const i = app.indexOf('window.JB_HOJE=(()=>{'), b = app.slice(i, app.indexOf('\n})();', i)); assert.ok(i > 0 && b.includes('return{abrir,tile,marca,vc,ICO,linha,total,selo,semOper};'), 'componente único');
   assert.ok(!/\b(gravar|apagar|gravarLote|salvarCfg)\(|DATA\.\w+\s*=[^=]|location\.hash\s*=[^=]/.test(b), 'só leitura');
-  for (const x of ["marca('penf'", "marca('pdes'", "marca('pemb'", "marca(ent?'psece':'psecs'", "marca('lst-'+st", "tile('pvdia'", 'JB_HOJE.total({v:L(D.t.q)']) assert.ok(app.includes(x), 'número de hoje sem a janela: ' + x);
+  for (const x of ["marca('penf'", "marca('pdes'", "marca('pemb'", "marca(ent?'psece':'psecs'", "marca('lst-'+st", "tile('pvdia'", "marca('dchoje'", 'JB_HOJE.total({v:L(D.t.q)']) assert.ok(app.includes(x), 'número de hoje sem a janela: ' + x);
   const c = app.slice(app.indexOf('<style id="alm-hoje-v236-css">'), app.indexOf('</style>', app.indexOf('<style id="alm-hoje-v236-css">'))); assert.ok(c.includes('var(--brasa') && c.includes('data-jbtema-modo=escuro') && !c.includes('#0e2745'), 'cores pelo tema, no claro e no escuro');
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-janela-hoje-v367.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-janela-hoje-v367.mjs'), 'teste no navegador roda na conferência automática');
 });

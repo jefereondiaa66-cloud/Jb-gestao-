@@ -5,7 +5,8 @@
 //   2. os mesmos botões, links e campos, os mesmos textos e os mesmos números, na mesma ordem dentro da página
 //   3. todo botão continua tocável, nada passa da largura da tela e o número principal cabe inteiro; há no máximo um principal por tela
 //   4. o lançamento de venda e as janelas ficam como estão
-//   5. a chave é só do dono, grava só config/aparencia → hierarquia e vale na hora; o aparelho lembra
+//   5. é fixa (V374): não há chave, e nem o que a chave antiga guardou no banco ou no aparelho desliga
+//   6. nas telas mais usadas o número principal aparece mesmo maior que os outros, no celular e no computador
 // TODAS=1 confere todas as telas que o programa tem (demora uns minutos); SO=pc, SO=390 ou SO=340 confere só uma largura; TELAS=a,b confere só essas.
 // Uso: node scripts/construir.mjs && node scripts/testar-hierarquia.mjs
 import { readFileSync, existsSync, statSync } from 'node:fs';
@@ -26,12 +27,14 @@ await new Promise((r) => http.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${http.address().port}`;
 const DOCS = gerarDadosSinteticos(1, 7);
 
-const iniciar = ({ codigo, docs, uid, dono, modo, hier }) => {
+const iniciar = ({ codigo, docs, uid, dono, modo, hier, antiga }) => {
+  /* desligada só aqui no teste, para comparar com o desenho de antes */
+  if (hier === false) { const t = () => { if (document.documentElement) document.documentElement.classList.add('sem-hier'); else requestAnimationFrame(t); }; t(); document.addEventListener('DOMContentLoaded', t); }
   const criar = (0, eval)('(' + codigo.replace(/^function criarServidorFalso/m, 'function') + ')');
   const srv = criar({ admins: ['u_DONO', 'u_OUTRA'] });
   docs.forEach(([c, i, d]) => srv.estado.gravarDireto(c, i, d));
   srv.estado.gravarDireto('acesso', uid, { id: uid, nome: 'Pessoa Teste', papel: 'admin', ativo: true });
-  srv.estado.gravarDireto('config', 'aparencia', { dono: 'u_DONO', vidroTodos: true, ...(hier === false ? { hierarquia: false } : {}), tema: { m: modo, p: 'azulclaro', v: 'cc', em: '2026-11-09T12:00:00.000Z', por: 'u_DONO' }, versao: { menu: 'simples', modelo: 'm3', visual3: 'cc', compacto: false } });
+  srv.estado.gravarDireto('config', 'aparencia', { dono: 'u_DONO', vidroTodos: true, ...(antiga ? { hierarquia: false } : {}), tema: { m: modo, p: 'azulclaro', v: 'cc', em: '2026-11-09T12:00:00.000Z', por: 'u_DONO' }, versao: { menu: 'simples', modelo: 'm3', visual3: 'cc', compacto: false } });
   window.__srv = srv;
   const vazio = { doc: () => ({ get: async () => ({ exists: false, data: () => undefined }), set: async () => {}, onSnapshot: () => () => {} }), collection: () => { const q = { where: () => q, get: async () => ({ docs: [] }), onSnapshot: () => () => {} }; return q; } };
   const user = { me: async () => ({ id: uid, name: 'Pessoa Teste', avatarUrl: '', isOwner: dono, canEdit: true }), id: async () => uid, isOwner: () => dono, canEdit: () => true, profiles: async (ids) => Object.fromEntries(ids.map((i) => [i, { name: '' }])) };
@@ -42,14 +45,14 @@ const browser = await chromium.launch(existsSync('/usr/bin/google-chrome') ? { e
 let falhas = 0;
 const ok = (c, m) => { console.log(`  ${c ? '✔' : '✘'} ${m}`); if (!c) falhas++; };
 
-async function abrir({ w = 1360, h = 860, uid = 'u_DONO', dono = true, modo = 'claro', rota = 'setores', hier, lembra, dia = '2026-11-20T10:00:00-03:00' } = {}) {
+async function abrir({ w = 1360, h = 860, uid = 'u_DONO', dono = true, modo = 'claro', rota = 'setores', hier, antiga, dia = '2026-11-20T10:00:00-03:00' } = {}) {
   const cel = w < 600;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: cel, hasTouch: cel, locale: 'pt-BR', timezoneId: 'America/Fortaleza' });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
   const page = await ctx.newPage(); page.erros = []; page.on('pageerror', (e) => page.erros.push(String(e && e.message)));
   await page.clock.install({ time: new Date(dia) });
-  if (lembra) await page.addInitScript(() => { try { localStorage.setItem('jb_hierarquia', '0'); } catch (e) {} });
-  await page.addInitScript(iniciar, { codigo: servidorFalso, docs: DOCS, uid, dono, modo, hier });
+  if (antiga) await page.addInitScript(() => { try { localStorage.setItem('jb_hierarquia', '0'); } catch (e) {} });
+  await page.addInitScript(iniciar, { codigo: servidorFalso, docs: DOCS, uid, dono, modo, hier, antiga });
   await page.goto(base + '/saida/claude.html#/' + rota);
   await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true, null, { timeout: 60000 });
   await page.waitForTimeout(1200);
@@ -166,14 +169,19 @@ try {
   await ir(cel, 'setor-producao'); await cel.waitForTimeout(400); ok(await cel.evaluate(() => { const b = document.querySelector('.hv-p'); return /Lançar/.test(b.textContent) && b.offsetHeight >= 56 && b.offsetWidth > 300; }), 'Produção: "Lançar" na largura toda');
   await ir(pc, 'venda/nova'); ok(await pc.evaluate(() => !document.querySelector('#conteudo [class*="hv-"]')), 'lançamento de venda: sem nenhuma mudança');
 
-  console.log('\n3. a chave do dono');
-  await ir(pc, 'config'); const chave = pc.locator('#hierarquiaChk'); ok(await chave.count() === 1 && await chave.isChecked(), 'o dono vê a chave, já marcada');
-  const antes = await pc.evaluate(() => JSON.stringify(APARENCIA)); await chave.uncheck(); await pc.waitForTimeout(500);
-  const dep = await pc.evaluate(() => ({ c: document.documentElement.classList.contains('sem-hier'), ap: JSON.stringify(APARENCIA), l: localStorage.getItem('jb_hierarquia') })); const A = JSON.parse(antes), Dp = JSON.parse(dep.ap); delete A.hierarquia; delete Dp.hierarquia;
-  ok(dep.c && dep.l === '0' && JSON.stringify(A) === JSON.stringify(Dp) && JSON.parse(dep.ap).hierarquia === false, 'desmarcar volta ao desenho de antes e grava só o campo hierarquia');
-  await ir(pc, 'setor-combustivel'); ok(await pc.evaluate(() => !document.querySelector('#conteudo [class*="hv-"]')), 'desligada: a tela é a de antes');
-  await ir(pc, 'config'); await pc.locator('#hierarquiaChk').check(); await pc.waitForTimeout(500); ok(await pc.evaluate(() => !document.documentElement.classList.contains('sem-hier') && localStorage.getItem('jb_hierarquia') === null), 'marcar liga de novo');
-  const outra = await abrir({ uid: 'u_OUTRA', dono: false, rota: 'config' }); ok(await outra.locator('#hierarquiaChk').count() === 0 && await outra.evaluate(async () => { await JB_HIERARQUIA.definir(false); return !document.documentElement.classList.contains('sem-hier'); }), 'outra pessoa não vê a chave nem consegue desligar'); await outra.context().close();
+  /* onde ele mais trabalha: o número principal tem de ser visivelmente maior que os outros da tela */
+  for (const [pg, onde] of [[cel, 'celular'], [pc, 'computador']]) for (const r of ['setor-combustivel', 'setor-vendas', 'setor-producao', 'setor-lenha', 'setor-financeiro', 'setor-almox', 'setor-paletes', 'setor-fiscal', 'setor-control']) {
+    await ir(pg, r); await pg.waitForTimeout(500);
+    const z = await pg.evaluate(() => { const f = (x) => parseFloat(getComputedStyle(x).fontSize), v = (x) => x && x.offsetParent !== null, C = document.querySelector('#conteudo'), n = [...C.querySelectorAll('.hv-num,.hv-1>.v,.pp-hero .pp-kv')].find(v); if (!n) return { t: 0, o: 0 };
+      const outros = [...C.querySelectorAll('.kpi>.v,.pp-k b')].filter((x) => v(x) && x !== n && !x.contains(n)).map(f), k = n && n.closest('.hv-1,.kpi') || n; const a = document.createRange(); a.selectNodeContents(n); return { n: n && n.innerText.replace(/\s+/g, ' ').slice(0, 24), t: f(n), o: outros.length ? Math.max(...outros) : 0, cabe: a.getBoundingClientRect().right <= k.getBoundingClientRect().right + 1 }; });
+    ok(z.n && z.t >= z.o * 1.12 && z.cabe, `${onde}, ${r}: "${z.n}" aparece maior (${Math.round(z.t)} contra ${Math.round(z.o)}) e inteiro`);
+  }
+
+  console.log('\n3. é fixa');
+  await ir(pc, 'config'); ok(await pc.locator('#hierarquiaChk').count() === 0, 'não há chave para desligar');
+  const antiga = await abrir({ antiga: true, rota: 'setor-combustivel' }); await antiga.waitForTimeout(500);
+  ok(await antiga.evaluate(() => APARENCIA.hierarquia === false && !document.documentElement.classList.contains('sem-hier') && !!document.querySelector('#conteudo .hv-p') && !!document.querySelector('#conteudo .hv-num') && localStorage.getItem('jb_hierarquia') === null), 'desligada pela chave antiga, no banco e no aparelho: aparece do mesmo jeito'); await antiga.context().close();
+  const outra = await abrir({ uid: 'u_OUTRA', dono: false, rota: 'setor-combustivel' }); await outra.waitForTimeout(400); ok(await outra.evaluate(() => !!document.querySelector('#conteudo .hv-p') && !!document.querySelector('#conteudo .hv-num')), 'vale para as outras pessoas também'); await outra.context().close();
 
   console.log('\n4. modo escuro e impressão');
   const esc = await abrir({ modo: 'escuro', rota: 'setor-combustivel' }); await esc.evaluate(medidor); const ru = [];
@@ -188,7 +196,7 @@ if (!process.env.SO && !process.env.TELAS) {
   const num = () => { const v = (e) => e && e.getClientRects().length > 0, q = ':scope>.v,:scope>.vdp-fkv,:scope>.vdp-iv,:scope>b,:scope>strong,:scope>div>b', c = document.querySelector('#conteudo .hv-1'), n = c && c.querySelector(q); if (!v(n)) return null; const f = (e) => parseFloat(getComputedStyle(e).fontSize), o = [...c.parentElement.children].filter((x) => x !== c && v(x)).map((x) => x.querySelector(q)).filter(v).map(f), g = document.createRange(); g.selectNodeContents(n); return { t: n.textContent.trim().slice(0, 18), f: f(n), viz: Math.max(0, ...o), cabe: n.children.length > 0 || (g.getBoundingClientRect().width <= n.getBoundingClientRect().width + (getComputedStyle(n).textOverflow === 'ellipsis' ? 0.15 : 1) && n.scrollWidth <= n.clientWidth + 1), lc: c.clientWidth }; };
   for (const [w, h] of [[1280, 800], [1366, 768], [1920, 1000], [390, 844]]) {
     const p = await abrir({ w, h, dia: '2026-11-18T16:00:00-03:00' }), mal = [], corta = [], bot = [];
-    for (const r of S) { await ir(p, r); await p.waitForTimeout(1500); const x = await p.evaluate(num); if (x) { if (!x.cabe) corta.push(`${r}: ${x.t}`); if (x.viz && x.f < x.viz * (r === 'setor-control' ? 0.9 : 1.25)) mal.push(`${r}: ${x.t} com ${x.f} contra ${x.viz}`); }
+    for (const r of S) { await ir(p, r); await p.waitForTimeout(1500); const x = await p.evaluate(num); if (x) { if (!x.cabe) corta.push(`${r}: ${x.t}`); if (x.viz && x.f < x.viz * 1.25) mal.push(`${r}: ${x.t} com ${x.f} contra ${x.viz}`); }
       const b = await p.evaluate(() => { const a = [...document.querySelectorAll('#conteudo .hv-ac .hv-p')].find((e) => e.offsetParent), o = [...document.querySelectorAll('#conteudo .hv-ac .btn:not(.hv-p)')].filter((e) => e.offsetParent).map((e) => e.offsetHeight); return a && o.length ? [a.offsetHeight, Math.max(...o)] : null; }); if (b && b[0] < b[1] + 8) bot.push(`${r}: ${b[0]} contra ${b[1]}`); }
     ok(!mal.length, `${w}: o número principal é bem maior que os vizinhos ${mal.join(' | ')}`); ok(!corta.length, `${w}: e aparece inteiro ${corta.join(' | ')}`); ok(!bot.length, `${w}: o botão principal é bem maior que os outros ${bot.join(' | ')}`);
     if (w === 390) { const mede = () => p.evaluate(() => { const b = [...document.querySelectorAll('#conteudo .hv-p')].find((e) => e.offsetParent), n = document.querySelector('#conteudo .hv-num'); return [b && b.offsetWidth, b && b.offsetHeight, n && getComputedStyle(n).fontSize].join(' '); }), virou = [];
