@@ -63507,7 +63507,7 @@ window.PNEUS_V=Object.freeze({modalNota,modalCfg,est,resumo,custo,vida,alertas,p
      trava aquele mês aqui; o banco central confere a mesma regra (gatilho seg.almoco_proteger).
    · Cadastro rápido: nome, CPF, função e admissão vão para o cadastro do Setor Pessoal (funcionarios + parte
      protegida). Na nuvem, pela função jb_almoco_cadastrar: o CPF não volta para a tela de quem cadastrou.
-   · V356 (29/12/2026): o lápis ao lado do nome corrige o nome da pessoa no mesmo cadastro (quem edita o Setor Pessoal).
+   · V356 (29/12/2026): o lápis ao lado do nome corrige o nome da pessoa no mesmo cadastro (quem edita a Cozinha ou o Setor Pessoal).
    · Perfis: "Cozinha" só lança as refeições e faz o cadastro rápido. Pessoal/Admin (administrador, RH e DP) também
      altera os valores, vê a folha e fecha o mês (as telas da folha são as de sempre). */
 (()=>{
@@ -63559,9 +63559,9 @@ const podeLancar=()=>pode('almoco','e');
 const criaNoSrv=()=>{try{return typeof window.JB_MODULO_SRV==='function'&&(!!window.JB_MODULO_SRV('cozinha','criar')||!!window.JB_MODULO_SRV('dp','criar'))}catch(e){return false}};
 const podeCadastrar=()=>podeLancar()&&(CADASTRA.includes(APP.papel)||criaNoSrv());
 /* V356 (29/12/2026, pedido do Jefferson): editar o nome da pessoa na própria lista. Quem pode: no Claude, os mesmos do cadastro rápido; na nuvem,
-   quem tem no servidor a permissão de editar no Setor Pessoal (o banco confere a mesma regra, porque o nome é do cadastro). */
+   quem tem no servidor a permissão de editar na Cozinha (V357) ou no Setor Pessoal, a mesma regra do jb_almoco_renomear. */
 const podeNome=()=>{if(!podeLancar())return false;
- if(typeof window.JB_MODULO_SRV==='function')try{return !!window.JB_MODULO_SRV('dp','editar')}catch(e){return false}
+ if(typeof window.JB_MODULO_SRV==='function')try{return !!window.JB_MODULO_SRV('cozinha','editar')||!!window.JB_MODULO_SRV('dp','editar')}catch(e){return false}
  return CADASTRA.includes(APP.papel)};
 const podeValor=()=>pode('almocoValor','e');
 /* nuvem (25/11/2026): quem tem no servidor só a Cozinha, sem o Almoxarifado, usa só as telas das refeições, seja qual
@@ -64046,10 +64046,13 @@ function modalNovo(nomeIni){
 /* ---------- 11b. V356: editar o nome da pessoa (o mesmo cadastro do Setor Pessoal; só o nome muda) ---------- */
 async function salvarNome(f,nome){const de=f.nome,em=agora();
  /* só o nome vai para o banco (não o cadastro inteiro): o que outra pessoa mudou no cadastro ao mesmo tempo continua */
- await contarEscrita(()=>tentar(()=>APP.db.doc('funcionarios/'+f.id).update({nome,alteradoEm:em,alteradoPor:eu()})));
+ /* V357: na nuvem, por uma função que troca só o nome (quem tem só a Cozinha não grava no cadastro) */
+ if(window.JB_NUVEM_API&&typeof JB_NUVEM_API.rpc==='function')await JB_NUVEM_API.rpc('jb_almoco_renomear',{p:{id:f.id,nome}});
+ else await contarEscrita(()=>tentar(()=>APP.db.doc('funcionarios/'+f.id).update({nome,alteradoEm:em,alteradoPor:eu()})));
  /* a tela troca na hora; o banco confirma em seguida, pelo caminho de sempre */
  DATA.funcionarios=(DATA.funcionarios||[]).map(x=>x&&x.id===f.id?{...x,nome}:x);
- await logV('funcionarios',f.id,'corrigiu o nome (Cozinha)',[{c:'Nome completo',de,para:nome}])}
+ await logV('funcionarios',f.id,'corrigiu o nome (Cozinha)',[{c:'Nome completo',de,para:nome}]);
+ try{if(window.JB_NUVEM_API&&typeof JB_NUVEM_API.atualizarCompartilhados==='function')await JB_NUVEM_API.atualizarCompartilhados()}catch(e){}}
 function modalNome(fid){const f=F(fid);
  if(!podeNome()){toast('Seu perfil não edita o nome de funcionário.','erro');return}
  if(!f){toast('Funcionário não encontrado no Setor Pessoal.','erro');return}

@@ -3420,11 +3420,18 @@ teste('cozinha-cadastro', 'Cozinha: o cadastro rápido de funcionário vale para
   if (existsSync(join(RAIZ, 'nuvem/jb-nuvem.js'))) assert.ok(ler('nuvem/jb-nuvem.js').includes("return !!(p && p[op || 'ler']);"), 'a nuvem responde pela permissão pedida (ler, criar…)');
 });
 
-teste('cozinha-nome', 'V356: o lápis ao lado do nome, nas Refeições do dia, edita o nome no cadastro do Setor Pessoal: só o nome vai para o banco, e só para quem edita o Setor Pessoal', () => {
+teste('cozinha-nome', 'V356: o lápis ao lado do nome, nas Refeições do dia, edita o nome no cadastro do Setor Pessoal: só o nome vai para o banco, e só para quem edita a Cozinha ou o Setor Pessoal', () => {
   const app = ler('app/jb-gestao.html');
   const b = /<script id="almoco-v160">([\s\S]*?)<\/script>/.exec(app)[1];
   assert.ok(b.includes('data-alm-nome="${esc(f.id)}"') && b.includes('if(ds.almNome){modalNome(ds.almNome);return}') && b.includes("${ctx.nome&&!f._sem?"), 'lápis na linha, só para quem pode');
-  assert.ok(b.includes("return !!window.JB_MODULO_SRV('dp','editar')"), 'na nuvem, a mesma permissão que o banco confere no cadastro');
+  assert.ok(b.includes("return !!window.JB_MODULO_SRV('cozinha','editar')||!!window.JB_MODULO_SRV('dp','editar')"), 'na nuvem, a mesma permissão que o banco confere');
+  assert.ok(b.includes("JB_NUVEM_API.rpc('jb_almoco_renomear',{p:{id:f.id,nome}})"), 'V357: na nuvem, pela função que só troca o nome');
+  if (existsSync(join(RAIZ, 'supabase'))) {
+    const sql = ler('supabase/migrations/20261229130000_almoco_renomear.sql');
+    assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261229130000_almoco_renomear.down.sql')) && existsSync(join(RAIZ, 'scripts/testar-almoco-renomear-banco.sql')), 'reversão e teste do banco');
+    assert.ok(sql.includes("seg.pode('cozinha', 'editar') or seg.pode('dp', 'editar')") && sql.includes('if not seg.liberado() then') && /revoke all on function public\.jb_almoco_renomear\(jsonb\) from public, anon;/.test(sql), 'só quem entrou e pode editar');
+    assert.ok(!/\b(drop|delete from|truncate|insert into)\b/i.test(sql.replace(/^\s*--.*$/gm, '')) && sql.includes("where colecao = 'funcionarios' and id = v_id"), 'só acrescenta a função; troca o nome de uma pessoa por vez');
+  }
   assert.ok(b.includes("APP.db.doc('funcionarios/'+f.id).update({nome,alteradoEm:em,alteradoPor:eu()})"), 'grava só o nome (e quem alterou), nunca o cadastro inteiro');
   assert.ok(b.includes("P.map(f=>f.id+'~'+f.nome).join(',')"), 'a lista se refaz quando um nome muda em outro aparelho');
   if (existsSync(join(RAIZ, 'scripts/testar-almoco.mjs'))) assert.ok(ler('scripts/testar-almoco.mjs').includes('Editar o nome na lista (V356'), 'teste no navegador');

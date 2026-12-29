@@ -666,14 +666,26 @@ try {
     const m = () => document.querySelector('.veu:not(.saindo) .alm-modal'); const perm = {};
     window.JB_MODULO_SRV = (mod, op) => !!perm[mod + ':' + (op || 'ler')];
     const ver = () => { document.querySelector('.alm-tela').dataset.chave = ''; TELAS_V.almoco(document.querySelector('#conteudo')); return document.querySelectorAll('[data-alm-nome]').length; };
-    const so = { ler: (perm['cozinha:ler'] = perm['cozinha:editar'] = perm['dp:ler'] = true, ver()), editarDp: (perm['dp:editar'] = true, ver()) };
+    const so = { ler: (perm['cozinha:ler'] = perm['cozinha:criar'] = perm['dp:ler'] = true, ver()), editarCoz: (perm['cozinha:editar'] = true, ver()), editarDp: (delete perm['cozinha:editar'], perm['dp:editar'] = true, ver()) }; perm['cozinha:editar'] = true;
     const nome0 = DATA.funcionarios.find((f) => f.id === 'f_bru').nome; window.__recusaNome = true;
     document.querySelector('.alm-lin[data-fid="f_bru"] [data-alm-nome]').click(); await T.dorme(250); m().querySelector('#almEN').value = 'Bruna Nome Recusado';
     await T.dorme(750); m().querySelector('#almEOk').click(); await T.esperar(() => m() && m().querySelector('#almEE').textContent, 12000);
     const r = { so, erro: m().querySelector('#almEE').textContent, botao: m().querySelector('#almEOk').disabled, igual: DATA.funcionarios.find((f) => f.id === 'f_bru').nome === nome0, srv: window.__srv.estado.docs.get('funcionarios/f_bru').dados.nome === nome0 };
-    window.__recusaNome = false; m().querySelector('[data-x]').click(); await T.dorme(250); delete window.JB_MODULO_SRV; ver(); return r;
+    window.__recusaNome = false; m().querySelector('[data-x]').click(); await T.dorme(250);
+    /* V357: com a nuvem, grava pela função do banco, que só recebe a pessoa e o nome (quem só tem a Cozinha não grava no cadastro) */
+    const ap0 = window.JB_NUVEM_API, chamadas = []; window.JB_NUVEM_API = { rpc: async (f, a) => { chamadas.push([f, a]); if (chamadas.length === 1) throw new Error('42501: Seu perfil não edita o nome de funcionário.'); return { id: a.p.id, nome: a.p.nome }; }, atualizarCompartilhados: async () => { chamadas.push(['compartilhados']); } };
+    delete perm['dp:editar']; delete perm['dp:ler']; ver();
+    document.querySelector('.alm-lin[data-fid="f_bru"] [data-alm-nome]').click(); await T.dorme(250); m().querySelector('#almEN').value = 'Bruna Nome da Nuvem';
+    await T.dorme(750); m().querySelector('#almEOk').click(); await T.dorme(350); r.erroRpc = m() ? m().querySelector('#almEE').textContent : '';
+    r.igualRpc = DATA.funcionarios.find((f) => f.id === 'f_bru').nome === nome0;
+    await T.dorme(750); m().querySelector('#almEOk').click(); await T.dorme(400);
+    r.rpc = { fechou: !m(), chamadas, tela: document.querySelector('.alm-lin[data-fid="f_bru"] .alm-nm b').textContent, direto: window.__srv.estado.docs.get('funcionarios/f_bru').dados.nome !== nome0 };
+    if (ap0) window.JB_NUVEM_API = ap0; else delete window.JB_NUVEM_API; DATA.funcionarios = DATA.funcionarios.map((f) => f.id === 'f_bru' ? { ...f, nome: nome0 } : f);
+    delete window.JB_MODULO_SRV; ver(); return r;
   });
-  ok(nvn.so.ler === 0 && nvn.so.editarDp > 0, 'nuvem: o lápis só aparece para quem pode editar o Setor Pessoal', nvn.so);
+  ok(nvn.so.ler === 0 && nvn.so.editarCoz > 0 && nvn.so.editarDp > 0, 'nuvem: o lápis só aparece para quem pode editar na Cozinha ou no Setor Pessoal', nvn.so);
+  ok(/não edita o nome/.test(nvn.erroRpc) && nvn.igualRpc && nvn.rpc.fechou && nvn.rpc.chamadas[1][0] === 'jb_almoco_renomear' && Object.keys(nvn.rpc.chamadas[1][1].p).sort().join() === 'id,nome' && nvn.rpc.chamadas.some((c) => c[0] === 'compartilhados') && nvn.rpc.tela === 'Bruna Nome da Nuvem' && !nvn.rpc.direto,
+    'V357 · nuvem: quem só tem a Cozinha grava pela função do banco, que recebe só a pessoa e o nome; recusa aparece na janela', nvn);
   ok(nvn.erro.length > 10 && !nvn.botao && nvn.igual && nvn.srv, 'recusa do banco: a janela explica, o nome fica como estava e dá para tentar de novo: ' + nvn.erro, nvn);
   ok(erros.length === 0, 'computador: nenhum erro de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));
 
