@@ -105,7 +105,7 @@ try {
     /* 3. lançar pela Despesa com combustível: janela curta, já paga, aparece nas duas, uma vez no Financeiro */
     await ir('combEntrega'); await page.locator('.sec-cab .jb-ent-novo').click(); await esp(1000);
     ok((await hash()) === '#/deDesp/novo' && await page.evaluate(() => /Despesa com combustível/.test((document.querySelector('#conteudo h1') || {}).textContent || '')), 'abre a janela da despesa de entrega com a tela do Combustível atrás');
-    let v = await visiveis(); ok(v.join() === 'paraQuem,motoristaNome,veiculoId,litros,precoLitro,valor,_conta,local,pago,anexo,data', `janela curta, 10 campos e a conta (V354: com o preço por litro): ${v.join(', ')}`); await foto('janela-curta');
+    let v = await visiveis(); ok(v.join() === 'data,paraQuem,motoristaNome,veiculoId,litros,precoLitro,valor,_conta,local,pago,anexo', `janela curta, 10 campos e a conta (V354: com o preço por litro; V359: a data primeiro): ${v.join(', ')}`); await foto('janela-curta');
     await page.locator('.de-mais').click(); await esp(250); v = await visiveis(); ok(['tipoDesp', 'km', 'origem', 'forma', 'contaId', 'obs'].every((k) => v.includes(k)) && await page.locator('.de-mais').isHidden(), '"Mais detalhes" abre o resto'); await foto('janela-completa');
     await K('valor').fill('210,00'); await salvar(); ok(/Diga pelo menos o motorista, o caminhão ou o posto/.test(await page.locator('#camada [data-campo="motoristaNome"]').innerText()), 'sem motorista, caminhão nem posto, avisa');
     await K('veiculoId').selectOption('v2'); await salvar();

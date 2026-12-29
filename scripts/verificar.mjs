@@ -2553,6 +2553,13 @@ teste('sem-aprovacao-v354', 'V354: Despesas de entrega sem aprovação: lançou,
   if (ci) assert.ok(ci.includes('node scripts/testar-sem-aprovacao-v354.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('despesa-data-no-comeco-v359', 'V359: na janela da despesa de entrega a Data vem no começo, logo depois de "O que foi?"', () => {
+  const app = ler('app/jb-gestao.html'), i = app.indexOf("MODS.deDesp={titulo:'Despesas de entrega'"), b = app.slice(i, app.indexOf(' cols:[', i));
+  const ks = [...b.matchAll(/\n  \{k:'([A-Za-z_]+)'/g)].map((x) => x[1]);
+  assert.equal(ks.slice(0, 2).join(' '), 'tipoDesp data', 'ordem dos campos: ' + ks.slice(0, 4).join(' '));
+  assert.equal(ks.filter((k) => k === 'data').length, 1, 'um campo Data só');
+});
+
 teste('combustivel-total-v355', 'V355: acesso total no Combustível só para quem está com "Tudo": o resto do Financeiro, os logins e a lista de quem corrige seguem fechados', () => {
   const app = ler('app/jb-gestao.html');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
