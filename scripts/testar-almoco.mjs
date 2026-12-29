@@ -11,6 +11,7 @@
 //    "Marcar todos como SIM" (todos que estão NÃO) e "Desfazer", rodapé com a refeição, o valor dela e o total do dia
 //  - valor do almoço: só daqui pra frente (os dias já lançados guardam o valor antigo), agendar e cancelar
 //  - cadastro rápido: vai para o cadastro do Setor Pessoal (sem lista separada) e aparece na lista do dia
+//  - V356: o lápis ao lado do nome corrige o nome no cadastro do Setor Pessoal (na nuvem, pela função jb_almoco_renomear)
 //  - folha: evento "Desconto refeição" no extrato, na folha, no recibo e no holerite; folha fechada trava o mês
 //    (na tela e no banco); folha antiga sem almoço continua igual
 //  - relatórios por funcionário e por dia, histórico, PDF e Excel; perfil Cozinha só vê o almoço
@@ -614,6 +615,69 @@ try {
   ok(/somente os funcionários que estão marcados/.test(lm.msgPad) && lm.marc, 'antes de ler: a mensagem já vem escrita (lançar só os marcados) e "Lançar só os nomes marcados" vem ligado', lm);
   ok(lm.minha, 'a mensagem que a pessoa escreveu vai para a IA', lm);
   ok(lm.nomes.length === 1 && /Bruna/.test(lm.nomes[0]) && /2 nomes sem marca ficaram de fora/.test(lm.aviso), 'só o nome marcado vai para a conferência; os sem marca ficam de fora e não descontam: ' + lm.aviso, lm);
+  console.log('Editar o nome na lista (V356, 29/12/2026)');
+  const en = await avaliar(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await T.dorme(300); /* a janela da foto, do teste anterior */
+    JBNAV.ir('#/almoco'); await T.esperar(() => document.querySelector('.alm-tela .alm-lin'));
+    { const h = document.querySelector('[data-alm-hoje]'); if (h) { h.click(); await T.dorme(250); } }
+    const srvF = () => window.__srv.estado.docs.get('funcionarios/f_car').dados;
+    const m = () => document.querySelector('.veu:not(.saindo) .alm-modal');
+    const busca = async (x) => { const q = document.querySelector('#almBusca'); q.value = x; q.dispatchEvent(new Event('input', { bubbles: true })); await T.dorme(80); };
+    const digitar = (x) => { const e = m().querySelector('#almEN'); e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); };
+    /* o programa ignora um segundo clique no mesmo botão de salvar em menos de 0,7 s */
+    const salvar = async () => { await T.dorme(750); m().querySelector('#almEOk').click(); await T.dorme(350); return m() ? m().querySelector('#almEE').textContent : ''; };
+    const antes = { ...srvF() }, sens0 = JSON.stringify(window.__srv.estado.docs.get('sensivel/f_car').dados), alm0 = JSON.stringify([...window.__srv.estado.docs.values()].filter((d) => d.colecao === 'almoco').map((d) => d.dados));
+    const todas = [...document.querySelectorAll('.alm-lin')].every((l) => l.querySelector('[data-alm-nome]'));
+    await busca('carla');
+    T.linha('f_car').querySelector('[data-alm-nome]').click(); await T.dorme(250);
+    const abriu = { titulo: m().querySelector('h3').textContent, valor: m().querySelector('#almEN').value, campos: m().querySelectorAll('input').length, foco: document.activeElement === m().querySelector('#almEN') };
+    digitar('Carla'); const e1 = await salvar();
+    digitar('  Cárla   de Souza Teste '); const e2 = await salvar(); await T.sincronizado();
+    const r = { todas, abriu, e1, e2, fechou: !m(), depois: { ...srvF() }, sensIgual: JSON.stringify(window.__srv.estado.docs.get('sensivel/f_car').dados) === sens0, almIgual: JSON.stringify([...window.__srv.estado.docs.values()].filter((d) => d.colecao === 'almoco').map((d) => d.dados)) === alm0,
+      naTela: T.linha('f_car').querySelector('.alm-nm b').textContent, visivel: !T.linha('f_car').hidden, buscaAinda: document.querySelector('#almBusca').value, novo: T.linha('f_car').classList.contains('novo'),
+      log: DATA.log.filter((l) => l.recId === 'f_car' && l.acao === 'corrigiu o nome (Cozinha)').map((l) => l.campos), antes };
+    /* nome que já não combina com a busca: a busca sai para a pessoa não sumir da tela */
+    T.linha('f_car').querySelector('[data-alm-nome]').click(); await T.dorme(250); digitar('Zilda de Souza Teste');
+    await T.dorme(750); m().querySelector('#almEN').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await T.dorme(350); await T.sincronizado();
+    r.enter = { fechou: !m(), nome: srvF().nome, visivel: !!T.linha('f_car') && !T.linha('f_car').hidden, busca: document.querySelector('#almBusca').value, ultimo: T.nomes().slice(-1)[0] };
+    /* nome igual ao de outra pessoa ativa: pergunta antes */
+    T.linha('f_car').querySelector('[data-alm-nome]').click(); await T.dorme(250); digitar('ana teste ativa');
+    await T.dorme(750); m().querySelector('#almEOk').click(); await T.dorme(300);
+    r.igual = { pergunta: [...document.querySelectorAll('.veu:not(.saindo) .modal')].some((x) => /Já existe Ana Teste Ativa/.test(x.textContent)), nome: srvF().nome };
+    { const nao = document.querySelector('.veu:not(.saindo) .modal [data-r="0"]'); if (nao) nao.click(); } await T.dorme(250);
+    if (m()) m().querySelector('[data-x]').click(); await T.dorme(250);
+    /* mudou em outro aparelho: a lista troca o nome sozinha */
+    window.__srv.estado.gravarDireto('funcionarios', 'f_car', { ...srvF(), nome: 'Carla Teste Ativa' });
+    DATA.funcionarios = DATA.funcionarios.map((f) => f.id === 'f_car' ? { ...f, nome: 'Carla Teste Ativa' } : f); TELAS_V.almoco(document.querySelector('#conteudo'));
+    r.remoto = T.linha('f_car').querySelector('.alm-nm b').textContent;
+    return r;
+  });
+  ok(en.todas && en.abriu.titulo === 'Editar nome' && en.abriu.valor === 'Carla Teste Ativa' && en.abriu.campos === 1 && en.abriu.foco, 'cada pessoa tem o lápis ao lado do nome; ele abre uma janela só com o nome, já escrito e pronto para digitar', en.abriu);
+  ok(/nome completo/.test(en.e1) && en.e2 === '' && en.fechou && en.depois.nome === 'Cárla de Souza Teste', 'confere o nome completo e grava no cadastro do Setor Pessoal, sem espaço sobrando', [en.e1, en.e2, en.depois.nome]);
+  ok(Object.keys({ ...en.antes, ...en.depois }).filter((k) => JSON.stringify(en.antes[k]) !== JSON.stringify(en.depois[k])).sort().join() === 'alteradoEm,alteradoPor,nome' && en.sensIgual && en.almIgual, 'só o nome muda: o resto do cadastro, o CPF e as refeições marcadas ficam iguais', [en.antes, en.depois]);
+  ok(en.naTela === 'Cárla de Souza Teste' && en.visivel && en.buscaAinda === 'carla' && en.novo, 'a lista mostra o nome novo na hora, com a pessoa destacada e a busca no lugar', en);
+  ok(en.log.length === 1 && en.log[0][0].de === 'Carla Teste Ativa' && en.log[0][0].para === 'Cárla de Souza Teste', 'fica no histórico do Pessoal: o nome antigo, o novo e quem mudou', en.log);
+  ok(en.enter.fechou && en.enter.nome === 'Zilda de Souza Teste' && en.enter.visivel && en.enter.busca === '' && en.enter.ultimo === 'Zilda de Souza Teste', 'Enter salva; se o nome novo não combina com a busca, a busca sai e a pessoa continua à vista, na ordem alfabética', en.enter);
+  ok(en.igual.pergunta && en.igual.nome === 'Zilda de Souza Teste', 'nome igual ao de outra pessoa ativa: pergunta antes de gravar', en.igual);
+  ok(en.remoto === 'Carla Teste Ativa', 'nome mudado em outro aparelho aparece na lista sem recarregar', en.remoto);
+  const nvn = await avaliar(async () => {
+    /* na nuvem: grava pela função do banco (quem só tem a Cozinha não grava no cadastro) e o lápis segue a permissão de editar do servidor */
+    const m = () => document.querySelector('.veu:not(.saindo) .alm-modal'); const perm = {}; const chamadas = []; const ap0 = window.JB_NUVEM_API;
+    window.JB_MODULO_SRV = (mod, op) => !!perm[mod + ':' + (op || 'ler')];
+    window.JB_NUVEM_API = { rpc: async (f, a) => { chamadas.push([f, a]); if (chamadas.length === 1) throw new Error('42501: Seu perfil não edita o nome de funcionário.'); return { id: a.p.id, nome: a.p.nome }; }, atualizarCompartilhados: async () => { chamadas.push(['compartilhados']); } };
+    const ver = () => { document.querySelector('.alm-tela').dataset.chave = ''; TELAS_V.almoco(document.querySelector('#conteudo')); return document.querySelectorAll('[data-alm-nome]').length; };
+    const so = { ler: (perm['cozinha:ler'] = true, ver()), editarCoz: (perm['cozinha:editar'] = true, ver()), editarDp: (delete perm['cozinha:editar'], perm['dp:editar'] = true, ver()) };
+    document.querySelector('.alm-lin[data-fid="f_bru"] [data-alm-nome]').click(); await T.dorme(250); m().querySelector('#almEN').value = 'Bruna Nome da Nuvem';
+    await T.dorme(750); m().querySelector('#almEOk').click(); await T.dorme(350); const erro = m() ? m().querySelector('#almEE').textContent : '';
+    const nomeErro = DATA.funcionarios.find((f) => f.id === 'f_bru').nome;
+    await T.dorme(750); m().querySelector('#almEOk').click(); await T.dorme(400);
+    const r = { so, erro, nomeErro, fechou: !m(), chamadas, tela: document.querySelector('.alm-lin[data-fid="f_bru"] .alm-nm b').textContent, srv: window.__srv.estado.docs.get('funcionarios/f_bru').dados.nome };
+    delete window.JB_MODULO_SRV; if (ap0) window.JB_NUVEM_API = ap0; else delete window.JB_NUVEM_API;
+    DATA.funcionarios = DATA.funcionarios.map((f) => f.id === 'f_bru' ? { ...f, nome: nomeErro } : f); TELAS_V.almoco(document.querySelector('#conteudo')); return r;
+  });
+  ok(nvn.so.ler === 0 && nvn.so.editarCoz > 0 && nvn.so.editarDp > 0, 'nuvem: o lápis só aparece para quem pode editar na Cozinha ou no Setor Pessoal', nvn.so);
+  ok(/não edita o nome/.test(nvn.erro) && nvn.nomeErro !== 'Bruna Nome da Nuvem', 'nuvem: recusa do banco aparece na janela e o nome fica como estava', nvn);
+  ok(nvn.fechou && nvn.chamadas[1][0] === 'jb_almoco_renomear' && Object.keys(nvn.chamadas[1][1].p).sort().join() === 'id,nome' && nvn.chamadas.some((c) => c[0] === 'compartilhados') && nvn.tela === 'Bruna Nome da Nuvem' && nvn.srv !== 'Bruna Nome da Nuvem', 'nuvem: grava pela função do banco, que só recebe a pessoa e o nome', nvn.chamadas);
   ok(erros.length === 0, 'computador: nenhum erro de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));
 
   console.log('Celular');
@@ -636,6 +700,11 @@ try {
   ok(ce.alt >= 48 && ce.larg >= 60, `botões SIM e NÃO grandes para o dedo (${Math.round(ce.larg)} × ${Math.round(ce.alt)} px)`);
   ok(ce.refAlt >= 48 && ce.refLarg >= 100, `botões Café, Almoço e Janta grandes, lado a lado (${Math.round(ce.refLarg)} × ${Math.round(ce.refAlt)} px)`);
   ok(ce.rodVisivel && ce.primeira && ce.lado, 'o rodapé com a refeição, o valor e o total do dia fica à vista (acima da barra de baixo), a primeira pessoa aparece sem rolar e nada rola para o lado', ce.med);
+  const lp = await m.page.evaluate(async () => { const L = [...document.querySelectorAll('.alm-lin')].map((l) => { const b = l.querySelector('[data-alm-nome]').getBoundingClientRect(), s = l.querySelector('.bs').getBoundingClientRect(), n = l.querySelector('.alm-nm').getBoundingClientRect(); return { w: b.width, h: b.height, livre: b.right <= s.left + 1 && n.right <= b.left + 1, nome: n.width }; });
+    document.querySelector('[data-alm-nome]').click(); await T.dorme(300); const j = document.querySelector('.veu:not(.saindo) .alm-modal').getBoundingClientRect(); const r = { L, cabe: j.left >= 0 && j.right <= innerWidth && j.top >= 0 && j.bottom <= innerHeight, lado: T.semRolagemLateral() }; return r; });
+  if (FOTOS) await m.page.screenshot({ path: join(FOTOS, '06-celular-editar-nome.png') });
+  await m.page.evaluate(async () => { document.querySelector('.veu:not(.saindo) .alm-modal [data-x]').click(); await T.dorme(250); });
+  ok(lp.L.every((x) => x.w >= 36 && x.h >= 44 && x.livre && x.nome >= 100) && lp.cabe && lp.lado, 'celular: o lápis é fácil de tocar, não encosta no SIM e a janela do nome cabe na tela', lp);
   ok(ce.car === 'sim' && ce.volta === 5, 'no celular, os dados voltam iguais do banco central e o SIM funciona');
   for (const r of ['#/almocoRel', '#/almocoHist', '#/almocoValor']) {
     await m.page.evaluate((x) => JBNAV.ir(x), r); await m.page.waitForTimeout(600);
