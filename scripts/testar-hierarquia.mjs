@@ -95,7 +95,8 @@ const exame = () => {
   for (let i = 0; i < caixas.length; i++) for (let k = i + 1; k < caixas.length; k++) { const [a, p] = caixas[i], [b, q] = caixas[k]; if (a.contains(b) || b.contains(a)) continue; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 3 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 3) sobre.push(a.textContent.trim().slice(0, 20) + ' × ' + b.textContent.trim().slice(0, 20)); }
   const fora = (e) => { const g = document.createRange(); g.selectNodeContents(e); const a = g.getBoundingClientRect(), b = e.getBoundingClientRect(); return a.left < b.left - 2 || a.right > b.right + 2; };
   const corta = [...C.querySelectorAll('.hv-num,.hv-1 .hv-lista b,.hv-ac .btn,.hv-3 .l,.hv-3 .v')].filter((e) => vis(e) && fora(e)).map((e) => e.textContent.trim().slice(0, 24));
-  return { cobertos, sobre, corta, p: [...C.querySelectorAll('.hv-p')].filter(vis).length, n1: [...C.querySelectorAll('.hv-1')].filter(vis).length, tem: [...C.querySelectorAll('.hero:not(.pm-lanc),.resumo,.kpis,.vdp-fks3,.vdp-fks4,.vdp-fks5,.v265-kpis')].filter(vis).length };
+  const pr = [...C.querySelectorAll('.hv-p')].find(vis), lin = pr && (pr.closest('.vc-rapido') || pr.closest('.hv-ac')); const peq = innerWidth <= 700 && pr && !lin.classList.contains('hv-dupla') && pr.getBoundingClientRect().width < lin.getBoundingClientRect().width * 0.8 ? Math.round(pr.getBoundingClientRect().width) + ' de ' + Math.round(lin.getBoundingClientRect().width) : '';
+  return { cobertos, sobre, corta, peq, p: [...C.querySelectorAll('.hv-p')].filter(vis).length, n1: [...C.querySelectorAll('.hv-1')].filter(vis).length, tem: [...C.querySelectorAll('.hero:not(.pm-lanc),.resumo,.kpis,.vdp-fks3,.vdp-fks4,.vdp-fks5,.v265-kpis')].filter(vis).length };
 };
 const falta = (a, b) => { const m = new Map(); b.forEach((x) => m.set(x, (m.get(x) || 0) + 1)); return a.filter((x) => { const n = m.get(x) || 0; if (n) { m.set(x, n - 1); return false; } return true; }); };
 const ROTAS = ['setores', 'setor-producao', 'pmaromba', 'pmarpainel', 'pfornadas', 'setor-vendas', 'vendas', 'painelvendas', 'setor-financeiro', 'fpagar', 'fcentral', 'fBoletos', 'fResumo', 'fLenha', 'setor-lenha', 'compras', 'pagar', 'lenhaDiario', 'setor-combustivel', 'combEntrega', 'despEnt', 'frota', 'pneus', 'setor-almox', 'almProdutos', 'almEntradas', 'almEstoque', 'setor-barro', 'barroCons', 'setor-paletes', 'setor-fiscal', 'setor-control', 'ctlCustos', 'ctlPE', 'jbc', 'setor-fichas', 'painel', 'funcionarios', 'folha', 'jornada', 'pontoGestao', 'extrato', 'config'];
@@ -105,7 +106,7 @@ async function todas(page) { const s = readFileSync(join(RAIZ, 'app/jb-gestao.ht
 async function varrer(tam, nome) {
   const off = await abrir({ ...tam, hier: false }), on = await abrir(tam);
   const css = { content: '*,*::before,*::after{transition:none!important;animation:none!important}' }; await off.addStyleTag(css); await on.addStyleTag(css); await on.evaluate(medidor);
-  const rotas = process.env.TODAS ? await todas(on) : ROTAS, p = { inter: [], num: [], larg: [], cob: [], sobre: [], corta: [], um: [], marca: [], ruim: [] };
+  const rotas = process.env.TODAS ? await todas(on) : ROTAS, p = { inter: [], num: [], larg: [], cob: [], sobre: [], corta: [], um: [], marca: [], ruim: [], peq: [] };
   for (const r of rotas) {
     await Promise.all([ir(off, r), ir(on, r)]); let a = await off.evaluate(retrato), d = await on.evaluate(retrato);
     for (let k = 0; k < 5 && (falta(a.inter, d.inter).length || falta(a.numeros, d.numeros).length || a.texto !== d.texto); k++) { await on.waitForTimeout(500); await off.waitForTimeout(500); a = await off.evaluate(retrato); d = await on.evaluate(retrato); }
@@ -113,7 +114,7 @@ async function varrer(tam, nome) {
     if (e.tem && !e.n1) { await on.waitForTimeout(900); e = await on.evaluate(exame); }
     if (fi.length) p.inter.push(r + ': ' + fi.slice(0, 3).join(' ; ')); if (fn.length || a.texto !== d.texto) p.num.push(r + ': ' + fn.slice(0, 4).join(' ') + (a.texto !== d.texto ? ' texto ' + a.texto + '→' + d.texto : ''));
     if (d.larg > 1) p.larg.push(r + ' ' + d.larg); if (e.cobertos.length) p.cob.push(r + ': ' + e.cobertos.slice(0, 2).join(' ; ')); if (e.sobre.length) p.sobre.push(r + ': ' + e.sobre.slice(0, 2).join(' ; ')); if (e.corta.length) p.corta.push(r + ': ' + e.corta.slice(0, 2).join(' ; '));
-    if (e.p > 1) p.um.push(r + ' ' + e.p); if (e.tem && !e.n1) p.marca.push(r);
+    if (e.p > 1 || e.n1 > 1) p.um.push(r + ' ' + e.p + '/' + e.n1); if (e.peq) p.peq.push(r + ' ' + e.peq); if (e.tem && !e.n1) p.marca.push(r);
     const z = await on.evaluate(() => { const H = document.documentElement; H.classList.add('sem-hier'); const x = window.__ler(); H.classList.remove('sem-hier'); const y = window.__ler(), R = []; for (const i in y) if (y[i][0] < 3.5 && x[i] && y[i][0] < x[i][0] * 0.88) R.push(y[i][0].toFixed(2) + ' "' + y[i][1] + '"'); return R; });
     if (z.length) p.ruim.push(r + ': ' + z.slice(0, 2).join(' | '));
   }
@@ -124,7 +125,8 @@ async function varrer(tam, nome) {
   ok(!p.cob.length, `${nome}: todo botão continua tocável ${m(p.cob)}`);
   ok(!p.sobre.length, `${nome}: nada em cima de nada no alto da tela ${m(p.sobre)}`);
   ok(!p.corta.length, `${nome}: número e botão aparecem inteiros ${m(p.corta)}`);
-  ok(!p.um.length, `${nome}: no máximo um botão principal por tela ${m(p.um)}`);
+  ok(!p.um.length, `${nome}: no máximo um botão e um número principais por tela ${m(p.um)}`);
+  ok(!p.peq.length, `${nome}: o botão principal ocupa a largura no celular, também depois de a tela se arrumar ${m(p.peq)}`);
   ok(!p.marca.length, `${nome}: toda tela com painel de números tem o principal ${m(p.marca)}`);
   ok(!p.ruim.length, `${nome}: nenhum texto fica ilegível ${m(p.ruim)}`);
   ok(!on.erros.length, `${nome}: sem erro de página ${on.erros.slice(0, 2).join(' | ')}`);

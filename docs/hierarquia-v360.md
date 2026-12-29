@@ -34,6 +34,10 @@ computador) e mandou lançar em todas as telas.
 - "Lançamentos do setor": o acerto de maiúsculas dos nomes (V343) parava na segunda coluna, porque recebia o número da coluna no lugar
   da função.
 
+## V361 (29/12/2026, no mesmo dia)
+- Produção no celular: "Lançar" ficava pequeno, porque o grupo de dentro guardava a marca de antes de os botões se juntarem.
+- A cor antiga do botão sumia aos poucos na abertura da tela; agora a tela já abre na cor certa.
+
 ## Ligar e desligar
 Configurações › Aparência › **Hierarquia visual** (só o dono vê). Grava `config/aparencia` → `hierarquia:false` e vale para todos na hora.
 
