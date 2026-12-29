@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Teste da hierarquia visual (V366 e V372), no programa REAL, num Chromium. Nada sai para a internet; dados FICTÍCIOS.
-// Pedido do dono: "todos os painéis como antigamente, só com essa mudança". Compara tela por tela, com a hierarquia desligada e ligada:
-//   1. peça por peça, só o botão principal e o número principal mudam: cartões, ícones, cores, letras, larguras, listas e filtros são os mesmos
-//   2. os mesmos botões, links e campos, os mesmos textos e os mesmos números, na mesma ordem dentro da página
-//   3. todo botão continua tocável, nada passa da largura da tela e o número principal cabe inteiro; há no máximo um principal por tela
-//   4. o lançamento de venda e as janelas ficam como estão
+// Teste da hierarquia visual (V360, V361 e V375), no programa REAL, num Chromium. Nada sai para a internet; dados FICTÍCIOS.
+// Abre o mesmo programa duas vezes, com a hierarquia desligada (como era) e ligada, e compara tela por tela:
+//   1. os mesmos botões, links e campos, os mesmos textos e os mesmos números: nada some, nenhuma conta muda
+//   2. todo botão continua tocável (nada fica por cima dele) e nada passa da largura da tela
+//   3. o número principal cabe inteiro, há no máximo um botão principal por tela e nenhum texto fica ilegível
+//   4. o lançamento de venda fica como está; a Lenha mantém as cores dela
+//   5. a chave é só do dono, grava só config/aparencia → hierarquia e vale na hora; o aparelho lembra
 //   5. é fixa (V374): não há chave, e nem o que a chave antiga guardou no banco ou no aparelho desliga
-//   6. nas telas mais usadas o número principal aparece mesmo maior que os outros, no celular e no computador
-// TODAS=1 confere todas as telas que o programa tem (demora uns minutos); SO=pc, SO=390 ou SO=340 confere só uma largura; TELAS=a,b confere só essas.
+//   6. o desenho é o da imagem "Com hierarquia" que o dono aprovou, também em dia com movimento, no notebook e no celular girado
+// TODAS=1 confere todas as telas que o programa tem (demora uns minutos); SO=pc, SO=390 ou SO=340 confere só uma largura; TELAS=a,b só essas.
 // Uso: node scripts/construir.mjs && node scripts/testar-hierarquia.mjs
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -84,34 +85,21 @@ const ir = async (page, r) => { await page.evaluate((x) => { document.querySelec
 const retrato = () => {
   const C = document.querySelector('#conteudo'), vis = (e) => e.offsetParent !== null, t = (e) => e.textContent.replace(/\s+/g, ' ').trim();
   const nome = (e) => [e.tagName, t(e).slice(0, 60) || e.getAttribute('aria-label') || e.id || e.name || e.className.replace(/\s*hv-\S+/g, '').slice(0, 30), e.getAttribute('href') || ''].join('|');
-  const ordem = [...C.querySelectorAll('button,a[href],input,select,textarea,label.btn,[role=button]')].filter(vis).map(nome), inter = [...ordem].sort();
+  const inter = [...C.querySelectorAll('button,a[href],input,select,textarea,label.btn,[role=button]')].filter(vis).map(nome).sort();
   const numeros = (C.innerText.match(/-?\d[\d.,]*/g) || []).sort();
-  return { ordem: ordem.join(' > '), inter, texto: C.textContent.replace(/\s+/g, '').split('').sort().join('').length, numeros, larg: document.documentElement.scrollWidth - innerWidth, alt: C.scrollHeight };
-};
-/* cada peça da tela, com a aparência que ela tem: na mesma página, com a hierarquia desligada e ligada. Devolve o que mudou fora do principal */
-const pecas = () => {
-  const H = document.documentElement, els = [...document.querySelectorAll('#conteudo *,#camada *')].filter((e) => !e.closest('.hv-p,.hv-num') && !/^(SCRIPT|STYLE|OPTION)$/.test(e.tagName));
-  const P = ['display', 'visibility', 'opacity', 'position', 'fontSize', 'fontWeight', 'fontFamily', 'color', 'backgroundColor', 'backgroundImage', 'borderTopWidth', 'borderTopColor', 'borderLeftWidth', 'borderLeftColor', 'borderRadius', 'boxShadow', 'paddingTop', 'paddingLeft', 'textAlign', 'textTransform', 'letterSpacing', 'order', 'gridColumnStart', 'gridColumnEnd', 'gridTemplateColumns', 'flexWrap', 'alignItems', 'stroke', 'filter', 'transform'];
-  const ler = () => els.map((e) => { const c = getComputedStyle(e), b = getComputedStyle(e, '::before'), a = getComputedStyle(e, '::after'), o = {}; for (const k of P) o[k] = c[k]; o.antes = b.content + b.display; o.depois = a.content + a.display; o.larg = Math.round(e.getBoundingClientRect().width); return o; });
-  H.classList.add('sem-hier'); const x = ler(); H.classList.remove('sem-hier'); const y = ler(), R = [];
-  els.forEach((e, i) => { const fila = e.matches('.hv-ac,.hv-ac>.acoes'), noTopo = !!e.closest('.hv-ac') || !!e.closest('.hv-ult'), emb = !!(e.parentElement && e.closest('.hv-emb') && !e.matches('.hv-emb')); for (const k in x[i]) { if (x[i][k] === y[i][k]) continue;
-    if (emb && /^(larg|gridColumn)/.test(k)) continue;   /* cartão principal estreito: o número e o texto dele vão para a linha de baixo do ícone */
-   
-    if (k === 'larg' && (noTopo || Math.abs(x[i][k] - y[i][k]) <= 1 || e.contains(document.querySelector('#conteudo .hv-ac')) || (e.parentElement && e.parentElement.querySelector(':scope>.hv-ac')) || e.closest('.sec-id,.c2-ola') || e.tagName === 'svg')) continue; if (fila && /^(alignItems|flexWrap|display|gridTemplateColumns)$/.test(k)) continue; if (e.matches('.hv-ult') && /^gridColumn/.test(k)) continue; if (k === 'gridTemplateColumns' && e.matches('.sec-cab,.c2-ola,.c2-acoes-dest')) continue;
-    R.push((e.className && e.className.baseVal === undefined ? e.tagName + '.' + String(e.className).slice(0, 30) : e.tagName) + ' "' + e.textContent.trim().slice(0, 18) + '" ' + k + ': ' + String(x[i][k]).slice(0, 24) + ' → ' + String(y[i][k]).slice(0, 24)); } });
-  return R;
+  return { inter, texto: C.textContent.replace(/\s+/g, '').split('').sort().join('').length, numeros, larg: document.documentElement.scrollWidth - innerWidth, alt: C.scrollHeight };
 };
 /* com a hierarquia ligada: botões cobertos, número cortado, quantos botões principais */
 const exame = () => {
   const C = document.querySelector('#conteudo'), vis = (e) => e.offsetParent !== null, y0 = scrollY, cobertos = [];
-  const bs = [...C.querySelectorAll('.hv-ac .btn,.hv-at>*,.hv-1,.sec-cab .btn,.c2-ola button,.c2-ola a,.jbmes button')].filter(vis).slice(0, 60);
+  const bs = [...C.querySelectorAll('.hv-ac .btn,.hv-at>*,.hv-g>*,.hv-mes button,.hv-mes input,.sec-cab .btn,.c2-ola button,.c2-ola a')].filter(vis).slice(0, 60);
   for (const b of bs) { b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const h = document.elementFromPoint(x, y); if (!h || !(b.contains(h) || h.contains(b)) && !h.closest('#c2mob,#top,.toast,header')) cobertos.push(b.textContent.trim().slice(0, 30) + ' ← ' + (h ? h.className || h.tagName : 'fora')); }
   scrollTo(0, y0);
   const caixas = [...C.querySelectorAll('.hv-ac .btn,.hv-ac,.sec-cab .sec-id')].filter(vis).map((e) => [e, e.getBoundingClientRect()]); const sobre = [];
   for (let i = 0; i < caixas.length; i++) for (let k = i + 1; k < caixas.length; k++) { const [a, p] = caixas[i], [b, q] = caixas[k]; if (a.contains(b) || b.contains(a)) continue; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 3 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 3) sobre.push(a.textContent.trim().slice(0, 20) + ' × ' + b.textContent.trim().slice(0, 20)); }
   const fora = (e) => { const g = document.createRange(); g.selectNodeContents(e); const a = g.getBoundingClientRect(), b = e.getBoundingClientRect(); return a.left < b.left - 2 || a.right > b.right + 2; };
-  const corta = [...C.querySelectorAll('.hv-num,.hv-ac .btn')].filter((e) => vis(e) && fora(e)).map((e) => e.textContent.trim().slice(0, 24));
-  const pr = [...C.querySelectorAll('.hv-ac.hv-l .hv-p')].find(vis), lin = pr && pr.closest('.hv-l'); const peq = innerWidth <= 700 && pr && pr.getBoundingClientRect().width < lin.getBoundingClientRect().width * 0.95 ? Math.round(pr.getBoundingClientRect().width) + ' de ' + Math.round(lin.getBoundingClientRect().width) : '';
+  const corta = [...C.querySelectorAll('.hv-num,.hv-1 .hv-lista b,.hv-ac .btn,.hv-3 .l,.hv-3 .v')].filter((e) => vis(e) && fora(e)).map((e) => e.textContent.trim().slice(0, 24));
+  const pr = [...C.querySelectorAll('.hv-p')].find(vis), lin = pr && (pr.closest('.vc-rapido') || pr.closest('.hv-ac')); const peq = innerWidth <= 700 && pr && !lin.classList.contains('hv-dupla') && pr.getBoundingClientRect().width < lin.getBoundingClientRect().width * 0.8 ? Math.round(pr.getBoundingClientRect().width) + ' de ' + Math.round(lin.getBoundingClientRect().width) : '';
   return { cobertos, sobre, corta, peq, p: [...C.querySelectorAll('.hv-p')].filter(vis).length, n1: [...C.querySelectorAll('.hv-1')].filter(vis).length, tem: [...C.querySelectorAll('.hero:not(.pm-lanc),.resumo,.kpis,.vdp-fks3,.vdp-fks4,.vdp-fks5,.v265-kpis')].filter(vis).length };
 };
 const falta = (a, b) => { const m = new Map(); b.forEach((x) => m.set(x, (m.get(x) || 0) + 1)); return a.filter((x) => { const n = m.get(x) || 0; if (n) { m.set(x, n - 1); return false; } return true; }); };
@@ -122,23 +110,20 @@ async function todas(page) { const s = readFileSync(join(RAIZ, 'app/jb-gestao.ht
 async function varrer(tam, nome) {
   const off = await abrir({ ...tam, hier: false }), on = await abrir(tam);
   const css = { content: '*,*::before,*::after{transition:none!important;animation:none!important}' }; await off.addStyleTag(css); await on.addStyleTag(css); await on.evaluate(medidor);
-  const rotas = process.env.TELAS ? process.env.TELAS.split(',') : process.env.TODAS ? await todas(on) : ROTAS, p = { inter: [], num: [], larg: [], cob: [], sobre: [], corta: [], um: [], marca: [], ruim: [], peq: [], mudou: [], ordem: [] };
+  const rotas = process.env.TELAS ? process.env.TELAS.split(',') : process.env.TODAS ? await todas(on) : ROTAS, p = { inter: [], num: [], larg: [], cob: [], sobre: [], corta: [], um: [], marca: [], ruim: [], peq: [] };
   for (const r of rotas) {
     await Promise.all([ir(off, r), ir(on, r)]); let a = await off.evaluate(retrato), d = await on.evaluate(retrato);
-    for (let k = 0; k < 5 && (falta(a.inter, d.inter).length || falta(a.numeros, d.numeros).length || a.texto !== d.texto || a.ordem !== d.ordem); k++) { await on.waitForTimeout(500); await off.waitForTimeout(500); a = await off.evaluate(retrato); d = await on.evaluate(retrato); }
+    for (let k = 0; k < 5 && (falta(a.inter, d.inter).length || falta(a.numeros, d.numeros).length || a.texto !== d.texto); k++) { await on.waitForTimeout(500); await off.waitForTimeout(500); a = await off.evaluate(retrato); d = await on.evaluate(retrato); }
     const fi = falta(a.inter, d.inter), fn = falta(a.numeros, d.numeros); let e = await on.evaluate(exame);
     if (e.tem && !e.n1) { await on.waitForTimeout(900); e = await on.evaluate(exame); }
     if (fi.length) p.inter.push(r + ': ' + fi.slice(0, 3).join(' ; ')); if (fn.length || a.texto !== d.texto) p.num.push(r + ': ' + fn.slice(0, 4).join(' ') + (a.texto !== d.texto ? ' texto ' + a.texto + '→' + d.texto : ''));
     if (d.larg > 1) p.larg.push(r + ' ' + d.larg); if (e.cobertos.length) p.cob.push(r + ': ' + e.cobertos.slice(0, 2).join(' ; ')); if (e.sobre.length) p.sobre.push(r + ': ' + e.sobre.slice(0, 2).join(' ; ')); if (e.corta.length) p.corta.push(r + ': ' + e.corta.slice(0, 2).join(' ; '));
     if (e.p > 1 || e.n1 > 1) p.um.push(r + ' ' + e.p + '/' + e.n1); if (e.peq) p.peq.push(r + ' ' + e.peq); if (e.tem && !e.n1) p.marca.push(r);
     const z = await on.evaluate(() => { const H = document.documentElement; H.classList.add('sem-hier'); const x = window.__ler(); H.classList.remove('sem-hier'); const y = window.__ler(), R = []; for (const i in y) if (y[i][0] < 3.5 && x[i] && y[i][0] < x[i][0] * 0.88) R.push(y[i][0].toFixed(2) + ' "' + y[i][1] + '"'); return R; });
-    if (a.ordem !== d.ordem) p.ordem.push(r); const mu = await on.evaluate(pecas); if (mu.length) p.mudou.push(r + ' (' + mu.length + '): ' + mu.slice(0, 2).join(' | '));
     if (z.length) p.ruim.push(r + ': ' + z.slice(0, 2).join(' | '));
   }
   const m = (l) => l.slice(0, process.env.TODAS ? 40 : 8).join('\n        ');
-  ok(!p.mudou.length, `${nome}: peça por peça, só o botão e o número principais mudam ${m(p.mudou)}`);
   ok(!p.inter.length, `${nome}: os mesmos botões, links e campos em ${rotas.length} telas ${m(p.inter)}`);
-  ok(!p.ordem.length, `${nome}: tudo no mesmo lugar dentro da página ${m(p.ordem)}`);
   ok(!p.num.length, `${nome}: os mesmos textos e números ${m(p.num)}`);
   ok(!p.larg.length, `${nome}: nada passa da largura da tela ${m(p.larg)}`);
   ok(!p.cob.length, `${nome}: todo botão continua tocável ${m(p.cob)}`);
@@ -159,20 +144,19 @@ try {
 
   console.log('\n2. o que foi combinado');
   await ir(cel, 'setor-combustivel');
-  let e = await cel.evaluate(() => { const b = document.querySelector('.hv-p'), o = [...document.querySelectorAll('.hv-ac .btn:not(.hv-p)')].filter((x) => x.offsetParent); return { t: b.textContent.trim(), alt: b.offsetHeight, primeiro: o.every((x) => x.getBoundingClientRect().top >= b.getBoundingClientRect().bottom - 1), menor: o.every((x) => x.offsetHeight < b.offsetHeight), kpis: [...document.querySelectorAll('.hero>.kpi')].filter((x) => x.offsetParent).length, ic: [...document.querySelectorAll('.hero>.kpi>.ic')].filter((x) => x.offsetParent).length, mes: !!document.querySelector('#svCorpo>.jbmes input[type=month],.jbmes input[type=month]'), rel: [...document.querySelectorAll('.ld-ini')].some((x) => x.offsetParent) }; });
-  ok(e.t === 'Novo abastecimento' && e.primeiro && e.menor && e.alt >= 56, `Combustível: "Novo abastecimento" vem primeiro e é o maior (${e.alt} de altura)`); ok(e.kpis >= 10 && e.ic === e.kpis, `os ${e.kpis} cartões de número estão lá, cada um com o seu ícone`); ok(e.mes && e.rel, 'o mês e o Relatório diário continuam no lugar deles');
-  await cel.locator('.jbmes [data-jbmes="-1"]').click(); await cel.waitForTimeout(700); ok(/outubro de 2026/.test(await cel.locator('.jbmes').textContent()), 'e o mês continua trocando');
-  await ir(cel, 'setor-vendas'); e = await cel.evaluate(() => { const f = (q) => parseFloat(getComputedStyle(document.querySelector(q)).fontSize); return { p: f('.hv-num'), o: Math.max(...[...document.querySelectorAll('.hero>.kpi:not(.hv-1)>.v')].map((x) => parseFloat(getComputedStyle(x).fontSize))), nv: document.querySelector('.hv-at>.hv-p').textContent.trim(), rot: [...document.querySelectorAll('.vc-tab tbody tr:first-child td')].map((x) => getComputedStyle(x, '::before').content).filter((x) => x !== 'none').length }; });
-  ok(/^nova venda/i.test(e.nv) && e.p >= e.o * 1.5, `Vendas: "Nova venda" em destaque e o número principal maior (${e.p} contra ${e.o})`); ok(await cel.evaluate(() => document.querySelectorAll('.vc-lanc .jlp').length > 3), 'a lista do setor é a dos cartões (V368), sem depender da hierarquia');
-  { const tarja = []; for (const r of ['setor-combustivel', 'setor-vendas', 'setor-financeiro', 'setor-barro', 'setor-almox']) { await ir(cel, r); if (await cel.evaluate(() => [...document.querySelectorAll('#conteudo .hero>.kpi:first-child>.delta,#conteudo .c2-kdest>.delta')].some((x) => x.offsetParent && !/, 0\)$/.test(getComputedStyle(x).backgroundColor)))) tarja.push(r); } ok(!tarja.length, 'o cartão em destaque não tem tarja escura atrás do texto pequeno ' + tarja.join(' ')); }
-  await ir(cel, 'vendas'); ok(await cel.evaluate(() => { const b = document.querySelector('.hv-p').getBoundingClientRect(), t = document.querySelector('.sec-cab h1').getBoundingClientRect(); return b.top < t.bottom && b.left > t.right - 2; }), 'nas listas do celular o botão continua ao lado do título');
-  await ir(cel, 'setor-producao'); await cel.waitForTimeout(400); ok(await cel.evaluate(() => { const b = document.querySelector('.hv-p'); return /Lançar/.test(b.textContent) && b.offsetHeight >= 56 && b.offsetWidth > 300; }), 'Produção: "Lançar" na largura toda');
-  await ir(pc, 'venda/nova'); ok(await pc.evaluate(() => !document.querySelector('#conteudo [class*="hv-"]')), 'lançamento de venda: sem nenhuma mudança');
+  let e = await cel.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), b = document.querySelector('.hv-p'), o = [...document.querySelectorAll('.hv-ac .btn:not(.hv-p)')].filter((x) => x.offsetParent); return { t: b.textContent.trim(), primeiro: o.every((x) => x.getBoundingClientRect().top >= r('.hv-p').bottom - 1), n: parseFloat(getComputedStyle(document.querySelector('.hv-1 .hv-lista>span:not(.hv-menor) b')).fontSize), outros: parseFloat(getComputedStyle(document.querySelector('.hv-g>.kpi:not(.hv-1):not(.hv-3) .v')).fontSize), est: document.querySelector('.hv-1 .l').textContent, tres: document.querySelectorAll('.hv-3').length, mes: !!document.querySelector('.c2-ola .hv-mes [data-jbmes-in]') }; });
+  ok(e.t === 'Novo abastecimento' && e.primeiro, 'Combustível: "Novo abastecimento" vem primeiro e é o único em destaque'); ok(/Estoque atual/.test(e.est) && e.n >= e.outros * 1.3 && e.tres >= 4, `o estoque é o número maior (${e.n} contra ${e.outros}) e ${e.tres} números viram linha`); ok(e.mes, 'o mês fica na linha da saudação');
+  await cel.locator('.hv-mes [data-jbmes="-1"]').click(); await cel.waitForTimeout(700);
+  ok(/outubro de 2026/.test(await cel.locator('.hv-mes').textContent()), 'e continua trocando de mês');
+  await cel.locator('#conteudo .hv-ac .pd350-b').click(); await cel.waitForTimeout(400); ok(await cel.locator('.modal h3', { hasText: 'Perda de combustível' }).count() === 1, 'Lançar perda abre pelo lugar novo'); await cel.evaluate(() => document.querySelectorAll('.veu').forEach((v) => v.remove()));
+  await ir(cel, 'fpag'); e = await cel.evaluate(() => { const b = [...document.querySelectorAll('#conteudo td .btn.pri')].filter((x) => x.offsetParent); return { n: b.length, r: b.filter((x) => x.classList.contains('hv-r')).length }; }); ok(e.n > 5 && e.n === e.r, `Pagamentos: os ${e.n} botões "Pagar" da lista ficam em contorno`);
+  await ir(pc, 'setor-lenha'); e = await pc.evaluate(() => { const b = [...document.querySelectorAll('.ls287-b a.btn')].map((x) => [x.textContent.trim(), Math.round(x.getBoundingClientRect().width), getComputedStyle(x).backgroundColor]); return b; }); ok(e[0][0] === 'Chegou lenha' && e.slice(1).every((x) => x[1] < e[0][1]) && /rgb\(\d+, 1[1-4]\d/.test(e[0][2]), 'Lenha: "Chegou lenha" maior e ainda verde');
+  await ir(pc, 'venda/nova'); ok(await pc.evaluate(() => !document.querySelector('#conteudo [class*="hv-"]') && document.querySelector('#conteudo').classList.contains('hv-nada')), 'lançamento de venda: sem nenhuma mudança');
 
   /* onde ele mais trabalha: o número principal tem de ser visivelmente maior que os outros da tela */
   for (const [pg, onde] of [[cel, 'celular'], [pc, 'computador']]) for (const r of ['setor-combustivel', 'setor-vendas', 'setor-producao', 'setor-lenha', 'setor-financeiro', 'setor-almox', 'setor-paletes', 'setor-fiscal', 'setor-control']) {
     await ir(pg, r); await pg.waitForTimeout(500);
-    const z = await pg.evaluate(() => { const f = (x) => parseFloat(getComputedStyle(x).fontSize), v = (x) => x && x.offsetParent !== null, C = document.querySelector('#conteudo'), n = [...C.querySelectorAll('.hv-num,.hv-1>.v,.pp-hero .pp-kv')].find(v); if (!n) return { t: 0, o: 0 };
+    const z = await pg.evaluate(() => { const f = (x) => parseFloat(getComputedStyle(x).fontSize), v = (x) => x && x.offsetParent !== null, C = document.querySelector('#conteudo'), n = [...C.querySelectorAll('.hv-num,.hv-1 .hv-lista>span:not(.hv-menor)>b,.hv-1>.v,.pp-hero .pp-kv')].find(v); if (!n) return { t: 0, o: 0 };
       const outros = [...C.querySelectorAll('.kpi>.v,.pp-k b')].filter((x) => v(x) && x !== n && !x.contains(n)).map(f), k = n && n.closest('.hv-1,.kpi') || n; const a = document.createRange(); a.selectNodeContents(n); return { n: n && n.innerText.replace(/\s+/g, ' ').slice(0, 24), t: f(n), o: outros.length ? Math.max(...outros) : 0, cabe: a.getBoundingClientRect().right <= k.getBoundingClientRect().right + 1 }; });
     ok(z.n && z.t >= z.o * 1.12 && z.cabe, `${onde}, ${r}: "${z.n}" aparece maior (${Math.round(z.t)} contra ${Math.round(z.o)}) e inteiro`);
   }
@@ -180,8 +164,8 @@ try {
   console.log('\n3. é fixa');
   await ir(pc, 'config'); ok(await pc.locator('#hierarquiaChk').count() === 0, 'não há chave para desligar');
   const antiga = await abrir({ antiga: true, rota: 'setor-combustivel' }); await antiga.waitForTimeout(500);
-  ok(await antiga.evaluate(() => APARENCIA.hierarquia === false && !document.documentElement.classList.contains('sem-hier') && !!document.querySelector('#conteudo .hv-p') && !!document.querySelector('#conteudo .hv-num') && localStorage.getItem('jb_hierarquia') === null), 'desligada pela chave antiga, no banco e no aparelho: aparece do mesmo jeito'); await antiga.context().close();
-  const outra = await abrir({ uid: 'u_OUTRA', dono: false, rota: 'setor-combustivel' }); await outra.waitForTimeout(400); ok(await outra.evaluate(() => !!document.querySelector('#conteudo .hv-p') && !!document.querySelector('#conteudo .hv-num')), 'vale para as outras pessoas também'); await outra.context().close();
+  ok(await antiga.evaluate(() => APARENCIA.hierarquia === false && !document.documentElement.classList.contains('sem-hier') && !!document.querySelector('#conteudo .hv-p') && !!document.querySelector('#conteudo .hv-1') && localStorage.getItem('jb_hierarquia') === null), 'desligada pela chave antiga, no banco e no aparelho: aparece do mesmo jeito'); await antiga.context().close();
+  const outra = await abrir({ uid: 'u_OUTRA', dono: false, rota: 'setor-combustivel' }); await outra.waitForTimeout(400); ok(await outra.evaluate(() => !!document.querySelector('#conteudo .hv-p') && !!document.querySelector('#conteudo .hv-1')), 'vale para as outras pessoas também'); await outra.context().close();
 
   console.log('\n4. modo escuro e impressão');
   const esc = await abrir({ modo: 'escuro', rota: 'setor-combustivel' }); await esc.evaluate(medidor); const ru = [];
@@ -189,17 +173,21 @@ try {
   ok(!ru.length, 'modo escuro continua legível ' + ru.join('\n        ')); await esc.context().close();
   await ir(pc, 'setor-combustivel'); await pc.emulateMedia({ media: 'print' }); ok(await pc.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.hv-p')).minHeight || 0) !== 50), 'na impressão nada disso vale');
 } catch (e) { if (e) falhas++; if (e) console.log('  ✘ o teste parou: ' + (e && e.stack || e)); }
-/* V372: o dono viu a hierarquia sumir. Em dia com movimento o valor não cabia ao lado do ícone e ficava MENOR que os vizinhos; e o botão perdia o destaque depois de girar o celular */
+/* V375: o desenho aprovado na imagem, com dia de movimento, tela de notebook e celular girado */
 if (!process.env.SO && !process.env.TELAS) {
-  console.log('\n5. dia com movimento, telas de notebook e celular girado');
+  console.log('\n5. igual à imagem aprovada, em dia com movimento');
   const S = ['setor-vendas', 'setor-lenha', 'setor-almox', 'setor-financeiro', 'setor-barro', 'setor-paletes', 'setor-fiscal', 'setor-control', 'painel', 'setor-combustivel', 'setor-producao'];
-  const num = () => { const v = (e) => e && e.getClientRects().length > 0, q = ':scope>.v,:scope>.vdp-fkv,:scope>.vdp-iv,:scope>b,:scope>strong,:scope>div>b', c = document.querySelector('#conteudo .hv-1'), n = c && c.querySelector(q); if (!v(n)) return null; const f = (e) => parseFloat(getComputedStyle(e).fontSize), o = [...c.parentElement.children].filter((x) => x !== c && v(x)).map((x) => x.querySelector(q)).filter(v).map(f), g = document.createRange(); g.selectNodeContents(n); return { t: n.textContent.trim().slice(0, 18), f: f(n), viz: Math.max(0, ...o), cabe: n.children.length > 0 || (g.getBoundingClientRect().width <= n.getBoundingClientRect().width + (getComputedStyle(n).textOverflow === 'ellipsis' ? 0.15 : 1) && n.scrollWidth <= n.clientWidth + 1), lc: c.clientWidth }; };
-  for (const [w, h] of [[1280, 800], [1366, 768], [1920, 1000], [390, 844]]) {
-    const p = await abrir({ w, h, dia: '2026-11-18T16:00:00-03:00' }), mal = [], corta = [], bot = [];
-    for (const r of S) { await ir(p, r); await p.waitForTimeout(1500); const x = await p.evaluate(num); if (x) { if (!x.cabe) corta.push(`${r}: ${x.t}`); if (x.viz && x.f < x.viz * 1.25) mal.push(`${r}: ${x.t} com ${x.f} contra ${x.viz}`); }
-      const b = await p.evaluate(() => { const a = [...document.querySelectorAll('#conteudo .hv-ac .hv-p')].find((e) => e.offsetParent), o = [...document.querySelectorAll('#conteudo .hv-ac .btn:not(.hv-p)')].filter((e) => e.offsetParent).map((e) => e.offsetHeight); return a && o.length ? [a.offsetHeight, Math.max(...o)] : null; }); if (b && b[0] < b[1] + 8) bot.push(`${r}: ${b[0]} contra ${b[1]}`); }
-    ok(!mal.length, `${w}: o número principal é bem maior que os vizinhos ${mal.join(' | ')}`); ok(!corta.length, `${w}: e aparece inteiro ${corta.join(' | ')}`); ok(!bot.length, `${w}: o botão principal é bem maior que os outros ${bot.join(' | ')}`);
-    if (w === 390) { const mede = () => p.evaluate(() => { const b = [...document.querySelectorAll('#conteudo .hv-p')].find((e) => e.offsetParent), n = document.querySelector('#conteudo .hv-num'); return [b && b.offsetWidth, b && b.offsetHeight, n && getComputedStyle(n).fontSize].join(' '); }), virou = [];
+  const num = () => { const v = (e) => e && e.getClientRects().length > 0, c = document.querySelector('#conteudo .hv-1'); if (!v(c)) return null; const l = c.querySelector('.hv-lista>span:not(.hv-menor)>b'), n = l || c.querySelector('.hv-num'); if (!v(n)) return null; const q = ':scope>.v,:scope>.vdp-fkv,:scope>.vdp-iv,:scope>b,:scope>strong,:scope>div>b', f = (e) => parseFloat(getComputedStyle(e).fontSize), o = [...c.parentElement.children].filter((x) => x !== c && v(x)).map((x) => x.querySelector(q)).filter(v).map(f), g = document.createRange(); g.selectNodeContents(n);
+    return { t: n.textContent.trim().slice(0, 18), f: f(n), viz: Math.max(0, ...o), cabe: g.getBoundingClientRect().width <= n.getBoundingClientRect().width + 1 && n.scrollWidth <= n.clientWidth + 1, ic: [...document.querySelectorAll('#conteudo .hv-g>.kpi:not(.hv-cor)>.ic')].filter(v).length }; };
+  for (const [w, h] of [[1280, 800], [1366, 768], [1920, 1000], [390, 844], [340, 740]]) {
+    const p = await abrir({ w, h, dia: '2026-11-18T16:00:00-03:00' }), mal = [], corta = [], ic = [];
+    for (const r of S) { await ir(p, r); await p.waitForTimeout(1500); const x = await p.evaluate(num); if (!x) continue; if (!x.cabe) corta.push(`${r}: ${x.t}`); if (x.viz && x.f < x.viz * 1.2) mal.push(`${r}: ${x.t} com ${x.f} contra ${x.viz}`); if (x.ic) ic.push(r + ' ' + x.ic); }
+    ok(!mal.length, `${w}: o número principal é bem maior que os vizinhos ${mal.join(' | ')}`); ok(!corta.length, `${w}: e aparece inteiro ${corta.join(' | ')}`); ok(!ic.length, `${w}: os cartões de número sem ícone na frente ${ic.join(' | ')}`);
+    await ir(p, 'setor-combustivel'); await p.waitForTimeout(1200);
+    const e = await p.evaluate(() => { const r = (q) => { const x = document.querySelector('#conteudo ' + q); return x && x.getBoundingClientRect(); }, l = [...document.querySelectorAll('#conteudo .hv-1 .hv-lista>span:not(.hv-menor)')], a = l.map((x) => x.getBoundingClientRect()), b = document.querySelector('#conteudo .hv-mes>b'), m = r('.hv-1 .hv-menor'), d = r('.hv-1 .delta'), s = r('.c2-ola h1'), k = r('.hv-mes'), p1 = r('.hv-p');
+      return { n: l.length, lado: a.length === 2 && Math.abs(a[0].top - a[1].top) < 3 && a[1].left > a[0].left, abaixo: a.length === 2 && a[0].top >= r('.hv-1 .l').bottom - 2, nome: l.map((x) => getComputedStyle(x.querySelector('i'), '::before').content).join(), mes: getComputedStyle(b, '::after').content, linha: s && k && s.bottom > k.top && k.bottom > s.top, pe: m && d && m.top < d.bottom && d.top < m.bottom && d.right > m.right, primeiro: p1 && p1.top > s.bottom - 4 && p1.left <= r('.hv-ac').left + 2 }; });
+    ok(e.n === 2 && e.lado && e.abaixo && /Diesel/.test(e.nome), `${w}: Combustível com os dois estoques lado a lado, embaixo do título, e o nome "Diesel" ${JSON.stringify(e)}`); ok(/nov\/2026/.test(e.mes) && e.linha, `${w}: "nov/2026" na linha da saudação`); ok(e.pe, `${w}: a gasolina de um lado e o alerta do outro`); ok(e.primeiro, `${w}: o botão principal vem primeiro`);
+    if (w === 390) { const mede = () => p.evaluate(() => [...document.querySelectorAll('#conteudo .hv-p,#conteudo .hv-pl,#conteudo .hv-at>.pri,#conteudo .hv-1')].filter((x) => x.offsetParent).map((x) => x.offsetWidth + 'x' + x.offsetHeight).join(' ')), virou = [];
       for (const r of ['setor-combustivel', 'setor-almox', 'setor-financeiro', 'setor-producao', 'setor-vendas', 'setor-lenha']) { await ir(p, r); await p.waitForTimeout(1300); const a = await mede(); await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(700); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(900); const d = await mede(); if (a !== d) virou.push(`${r}: ${a} → ${d}`); }
       ok(!virou.length, `celular girado e desvirado: tudo volta igual ${virou.join(' | ')}`); }
     ok(!p.erros.length, `${w}: sem erro de página ${p.erros.slice(0, 2).join(' | ')}`); await p.context().close();

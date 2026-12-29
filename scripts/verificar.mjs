@@ -1788,25 +1788,27 @@ teste('vidro', 'Vidro em camadas (V358): vale no programa inteiro junto com o Vi
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-vidro-camadas.mjs') && existsSync(join(RAIZ, 'scripts/testar-vidro-camadas.mjs')) && existsSync(join(RAIZ, 'docs/vidro-camadas-v358.md')), 'teste de tela e documento');
 });
 
-teste('vidro', 'Hierarquia visual (V366 e V372): só o botão e o número principais ficam maiores; o resto da tela não muda (pedido do dono); só na tela, é fixa (V374) e não mexe no lançamento de venda', () => {
+teste('vidro', 'Hierarquia visual (V360, V361 e V375): três níveis no programa inteiro, só aparência e só na tela; é fixa (V374); não tira nada da tela e não mexe no lançamento de venda', () => {
   const app = ler('app/jb-gestao.html');
   const m = /<style id="v360-hierarquia">([\s\S]*?)<\/style>\n<script id="v360-hierarquia-js">([\s\S]*?)<\/script>\n<style id="v358-camadas">/.exec(app); assert.ok(m, 'bloco da hierarquia, logo antes das camadas');
   const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim(); assert.ok(css.startsWith('@media screen{') && css.endsWith('}'), 'só na tela: impressão, cupom e documento ficam como são');
   const dentro = css.slice('@media screen{'.length, -1).replace(/@media \([^{]*\)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1'); assert.ok(!dentro.includes('@'), 'só regras comuns e as de largura');
-  const regras = [...dentro.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length >= 10, 'regras lidas (' + regras.length + ')');
-  /* "todos os painéis como antigamente, só com essa mudança": cada regra só alcança o botão principal, o número principal ou o arranjo da fila do botão principal */
-  const PRE = 'html.vis-vc:not(#_):not(#_):not(.sem-hier) body #conteudo ';
-  const ALVO = /(^:is\(\.hv-p,\.hv-num\)|\.hv-p(\.hv-pri)?( b| svg)?|\.hv-num|^\.hv-ac(\.hv-l)?(>\.acoes)?|\.hv-ult|^\.hv-1\.hv-emb>(\.ic|\.l|:is\(\.hv-num,\.hv-num~\*\)))$/;   /* hv-emb: só o arranjo de dentro do cartão principal estreito */
-  for (const r of regras) for (const sel of r[1].split(/,(?![^(]*\))/).map((x) => x.trim()).filter(Boolean)) { assert.ok(sel.startsWith(PRE), 'regra que não sai com a chave: ' + sel); assert.ok(ALVO.test(sel.slice(PRE.length)), 'regra que mexe em outra coisa da tela além do principal: ' + sel); }
-  assert.ok(!/display\s*:\s*none|visibility\s*:|pointer-events|opacity|url\(|@import|font-family|(^|[;{])(color|background[\w-]*|border[\w-]*|box-shadow|text-transform)\s*:/.test(css), 'nada some, nada trava e nenhuma cor, borda, sombra ou letra muda');
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const regras = [...dentro.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length >= 100, 'regras lidas (' + regras.length + ')');
+  for (const r of regras) for (const sel of partes(r[1])) { assert.ok(sel.startsWith('html.vis-vc:not(#_):not(#_):not(.sem-hier)'), 'regra que não sai com a chave: ' + sel); assert.ok(!sel.includes('#conteudo') || sel.includes('#conteudo:not(.hv-nada)'), 'regra que alcança o lançamento de venda: ' + sel); }
+  /* só some da vista o desenho do indicador que virou linha (o nome, o valor e o detalhe ficam) */
+  const somem = regras.filter((r) => /display\s*:\s*none/.test(r[2])).map((r) => r[1].trim().replace(/^.*#conteudo:not\(\.hv-nada\) /, ''));
+  assert.deepEqual(somem, ['.hv-g>.kpi.hv-3>.ic', '.c2-nivel h2 svg'], 'nada além do desenho (ícone) some'); assert.ok(css.includes('.hv-g>.kpi:not(.hv-3):not(.hv-cor)>.ic,'), 'cartão de número sem ícone, como na imagem aprovada (a Lenha mantém)');
+  assert.deepEqual(regras.filter((r) => /[^-]opacity\s*:\s*0[!;}]/.test(r[2] + '}')).map((r) => /input\[type=month\]$/.test(r[1].trim())), [true, true], 'transparente só o campo do mês, que fica por cima do nome do mês e abre ao tocar');
+  assert.ok(!/visibility\s*:|pointer-events|url\(|@import|font-family/.test(css), 'nada travado, nada de fora e a letra continua a do programa');
   /* V374, pedido dele: "ela tem que ser fixa, toda atualização ela tem que se atualizar". Nada no programa pode desligar nem apagar as marcas */
   const js = m[2]; assert.ok(!/hierarquiaChk|APARENCIA\.hierarquia|hierarquia:!|setItem\('jb_hierarquia'/.test(app) && !/classList\.(add|toggle)\('sem-hier'/.test(app) && !/\.set\(/.test(js), 'a hierarquia é fixa: nenhuma chave, tela ou aparelho desliga');
   assert.ok(js.includes('new MutationObserver(agendar).observe(c,{childList:true,subtree:true});') && js.includes("const vale=()=>RAIZ.matches('.vis-vc')") && (app.match(/id="v360-hierarquia"/g) || []).length === 1, 'marca toda tela depois de cada desenho, tela nova também');
   assert.ok(!/<html[^>]*sem-hier/.test(app) && (() => { const fora = app.replace(m[0], ''); return !/\.hv-(num|1|larg)\b/.test(fora) && [...fora.matchAll(/\.hv-p\{([^}]*)\}/g)].every((x) => /^padding[\w-]*:[^;]*$/.test(x[1])); })(), 'nenhum outro bloco mexe no tamanho do que a hierarquia marca');
-  assert.ok(!/salvarPrefs|gravarRegistro|location\.|\.remove\(\)|removeChild|replaceChildren|insertBefore|appendChild|createElement|innerHTML/.test(js), 'não tira, não cria e não troca nada de lugar, e não navega');
-  assert.ok(js.includes("if(lerRota().mod==='venda')return"), 'o lançamento de venda fica de fora (pedido dele em 09/12/2026)');
+  assert.ok(!/salvarPrefs|gravarRegistro|location\.|\.remove\(\)|removeChild|innerHTML/.test(js), 'não tira nada da tela, não refaz tela e não navega');
+  assert.ok(js.includes("const venda=lerRota().mod==='venda'"), 'o lançamento de venda fica de fora (pedido dele em 09/12/2026)');
   assert.ok(app.includes("!(e.classList.contains('hv-num')&&!document.documentElement.classList.contains('sem-hier'))&&NUM.test") && app.includes("if(!el.isConnected||(el.classList.contains('hv-num')&&"), 'V372: os ajustes antigos de tamanho (V178 e V298) não encolhem o número principal');
-  for (const f of ['nuvem/motorista.html', 'nuvem/funcionario.html', 'nuvem/admin.html']) assert.ok(/V360\/V366 \(29\/12\/2026\)[\s\S]*?fim V360/.test(ler(f)), f + ' com o principal maior');
+  for (const f of ['nuvem/motorista.html', 'nuvem/funcionario.html', 'nuvem/ponto.html', 'nuvem/admin.html']) assert.ok(/V360 \(29\/12\/2026\)[\s\S]*?fim V360/.test(ler(f)), f + ' com os níveis');
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-hierarquia.mjs') && existsSync(join(RAIZ, 'scripts/testar-hierarquia.mjs')) && existsSync(join(RAIZ, 'docs/hierarquia-v360.md')), 'teste de tela e documento');
 });
 
