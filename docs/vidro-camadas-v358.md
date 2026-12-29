@@ -27,6 +27,12 @@ colorido, e sobrava cartão branco em cima de cinza claro.
 - Textos de apoio (`--suave`, `--fraco`) um pouco mais escuros no claro, para compensar o fundo com cor.
 - Fora do visual, de propósito: impressão, PDF, cupom, a folha do documento e a câmera do ponto facial.
 
+## V364 · Topo cheio no celular (29/12/2026)
+No celular o topo não desfoca, então tem de ser cheio. A regra que trocava `--vc-barra` por `--vc-cheia` perdia para a do modo claro
+(seletor mais forte) e o topo ficava com 66% a 82% de branco: o texto que rolava aparecia atrás do nome do setor. Agora o fundo do
+`header#top` no celular é `--vc-cheia` por cima de `--vc-base`, sem transparência no claro nem no escuro, e a faixa Módulos/Novo do
+Setor Pessoal também. No computador nada mudou. O teste confere os dois modos.
+
 ## Páginas de fora do programa
 Entrada com login (`nuvem/jb-nuvem.js`), motorista, funcionário, JB Ponto e administração levam o mesmo desenho, cada uma num trecho
 marcado `V358 … fim V358`.

@@ -110,6 +110,13 @@ try {
   console.log('\n2. telas de todos os setores');
   await varrer(page, rotas, 'computador');
   const cel = await abrir({ w: 390, h: 844 }); await varrer(cel, rotas, 'celular'); await cel.context().close();
+  /* V364: no celular o topo é cheio; o que rola por trás não aparece atrás do nome do setor (nem na faixa Módulos/Novo do Pessoal) */
+  for (const modo of ['claro', 'escuro']) { const c = await abrir({ w: 390, h: 844, modo }), vaza = [];
+    for (const r of ['setor-combustivel', 'setor-vendas', 'setor-producao', 'setor-control', 'painel', 'funcionarios']) { await ir(c, r);
+      const t = await c.evaluate(() => { const cor = (x) => { const m = /rgba?\(([^)]+)\)|color\(srgb([^)]+)\)/.exec(x); if (!m) return 0; const v = (m[1] || m[2]).split(/[ ,/]+/).filter(Boolean); return v.length > 3 ? +v[3] : 1; };
+        const h = document.querySelector('header#top'), g = getComputedStyle(h), f = getComputedStyle(h, '::after'); return { topo: cor(g.backgroundColor), faixa: document.body.classList.contains('dp-cel') ? cor(f.backgroundImage) : 1 }; });
+      if (t.topo < 1 || t.faixa < 1) vaza.push(`${r} topo ${t.topo} faixa ${t.faixa}`); }
+    ok(!vaza.length, `celular, modo ${modo}: o cabeçalho não deixa aparecer o texto de trás ${vaza.join(' | ')}`); await c.context().close(); }
 
   console.log('\n3. janelas');
   await ir(page, 'setor-combustivel'); await page.locator('#svCorpo .c2-ola').getByText('Novo abastecimento').first().click(); await page.waitForTimeout(700);
