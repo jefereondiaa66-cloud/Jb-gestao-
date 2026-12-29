@@ -31,6 +31,10 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
 - **Hierarquia visual (pedido do dono, 29/12/2026): três níveis em toda tela.** Um botão principal (`.btn.pri` no `.acoes` do cabeçalho; só
   um por tela), um número principal (o primeiro do `.hero`/`.resumo`, ou `.c2-kdest`) e o resto atrás. O bloco `v360-hierarquia` marca sozinho.
   Não vale no lançamento de venda. Mexeu em tela: `node scripts/testar-hierarquia.mjs`. Detalhes: `docs/hierarquia-v360.md`.
+- **Espaços padrão (pedido do dono, 29/12/2026): grade de 8 pontos no programa inteiro.** Espaço (`padding`, `margin`, `gap`) só em
+  8, 16, 24, 32, 40, 48 (4 no detalhe miúdo); botão do alto com 40 ou 48 no computador e 48 ou 56 no celular. Escreveu medida fora disso:
+  `node scripts/grade-8.mjs --aplicar` acerta sozinho; o `verificar.mjs` (grupo `espacos`) barra o que ficar de fora. Impressão, PDF,
+  cupom e Word guardam a medida antiga. Teste: `node scripts/testar-grade-8.mjs`. Detalhes: `docs/grade-8-v362.md`.
 - Repositório PÚBLICO: nunca colocar dados de pessoas, cópias do banco ou chaves secretas.
 - Textos para o usuário em português do Brasil, linguagem simples.
 

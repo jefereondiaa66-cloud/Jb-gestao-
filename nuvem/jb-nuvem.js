@@ -470,26 +470,26 @@
   var JBL_LARGA = '(min-width:1040px),(min-width:900px) and (orientation:landscape)';
   var CSS = '#jbl{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#fff;' +
       'font:15px var(--jb-fonte);color:#121318}' +
-    '#jbl .f{flex:0 0 auto;display:flex;justify-content:center;align-items:center;box-sizing:border-box;padding:calc(28px + env(safe-area-inset-top,0px)) 28px 8px}' +
+    '#jbl .f{flex:0 0 auto;display:flex;justify-content:center;align-items:center;box-sizing:border-box;padding:calc(var(--jbg28,28px) + env(safe-area-inset-top,0px)) var(--jbg28,28px) 8px}' +
     '#jbl .c{width:100%;max-width:400px}' +
-    '#jbl .m{display:flex;align-items:center;gap:12px;margin-bottom:36px}' +
+    '#jbl .m{display:flex;align-items:center;gap:var(--jbg12,12px);margin-bottom:var(--jbg36,36px)}' +
     '#jbl .lg{width:48px;height:48px;display:block;flex:none}' +
-    '#jbl .mt b{display:block;font-family:var(--jb-fonte);font-size:26px;font-weight:700;line-height:1}#jbl .mt span{display:block;font-size:13px;line-height:1.3;color:#5B606B;margin-top:2px}' +
+    '#jbl .mt b{display:block;font-family:var(--jb-fonte);font-size:26px;font-weight:700;line-height:1}#jbl .mt span{display:block;font-size:13px;line-height:1.3;color:#5B606B;margin-top:var(--jbg2,2px)}' +
     '#jbl h1{font-size:36px;line-height:1.08;font-weight:600;letter-spacing:-.005em;margin:0}#jbl h1 span{color:#D3121C}' +
-    '#jbl small{display:block;color:#4E5260;font-size:16px;line-height:1.35;margin:8px 0 10px}' +
-    '#jbl label{display:block;font-size:13px;font-weight:600;color:#3A3E48;margin:14px 0 6px}' +
-    '#jbl input{width:100%;box-sizing:border-box;height:54px;padding:0 14px;border:1px solid #CFD3DA;border-radius:10px;font:inherit;font-size:16px;color:#121318;background:#fff}' +
-    '#jbl input[type=password],#jbl .cs input{padding-right:54px}' +
+    '#jbl small{display:block;color:#4E5260;font-size:16px;line-height:1.35;margin:8px 0 var(--jbg10,10px)}' +
+    '#jbl label{display:block;font-size:13px;font-weight:600;color:#3A3E48;margin:var(--jbg14,14px) 0 var(--jbg6,6px)}' +
+    '#jbl input{width:100%;box-sizing:border-box;height:54px;padding:0 var(--jbg14,14px);border:1px solid #CFD3DA;border-radius:10px;font:inherit;font-size:16px;color:#121318;background:#fff}' +
+    '#jbl input[type=password],#jbl .cs input{padding-right:var(--jbg54,54px)}' +
     '#jbl input:focus{outline:none;border-color:#D3121C;box-shadow:0 0 0 3px rgba(211,18,28,.16)}' +
     '#jbl .cs{position:relative}' +
     '#jbl .olho{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:#4E5260;display:grid;place-items:center;cursor:pointer;padding:0;margin:0}' +
     '#jbl .olho:hover,#jbl .olho[aria-pressed=true]{color:#D3121C}#jbl .olho:focus-visible{outline:3px solid #D3121C;outline-offset:1px}' +
-    '#jbl button[type=submit]{width:100%;height:54px;margin-top:20px;border:0;border-radius:10px;background:#D3121C;color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer}' +
+    '#jbl button[type=submit]{width:100%;height:54px;margin-top:var(--jbg20,20px);border:0;border-radius:10px;background:#D3121C;color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer}' +
     '#jbl button[type=submit]:hover{background:#B90F18}#jbl button[type=submit]:focus-visible{outline:3px solid #121318;outline-offset:2px}' +
     '#jbl button[type=submit]:disabled{opacity:.75;cursor:wait}' +
-    '#jbl .msg{font-size:14px;line-height:1.35;color:#8E1016}#jbl .msg:not(:empty){margin-top:12px;background:#FDECEE;border:1px solid #F6C7CB;border-radius:10px;padding:10px 12px}' +
+    '#jbl .msg{font-size:14px;line-height:1.35;color:#8E1016}#jbl .msg:not(:empty){margin-top:var(--jbg12,12px);background:#FDECEE;border:1px solid #F6C7CB;border-radius:10px;padding:var(--jbg10,10px) var(--jbg12,12px)}' +
     '#jbl .ok{color:#16784A}#jbl .msg.ok:not(:empty){background:#E6F4EC;border-color:#BFE3CD}' +
-    '#jbl .rod{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:12px;font-size:13px;color:#5B606B;text-align:center}' +
+    '#jbl .rod{display:flex;align-items:center;justify-content:center;gap:var(--jbg6,6px);margin-top:var(--jbg12,12px);font-size:13px;color:#5B606B;text-align:center}' +
     '#jbl .ft{position:relative;flex:1 0 292px;min-height:292px;overflow:hidden}' +
     '#jbl .ft img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:60% 100%;-webkit-mask-image:linear-gradient(to bottom,rgba(0,0,0,0) 0%,#000 30%);mask-image:linear-gradient(to bottom,rgba(0,0,0,0) 0%,#000 30%)}' +
     '#jbl .vu{display:none}' +
@@ -505,24 +505,24 @@
       '#jbl .cr{position:fixed;left:80px;right:auto;bottom:12px;color:#5B606B}}' +
     /* V358 (29/12/2026) · vidro em camadas na entrada: o formulário vira uma placa de vidro na frente da foto */
     '#jbl{background:radial-gradient(80vw 40vh at 100% 0%,rgba(255,118,104,.20),transparent 70%),radial-gradient(80vw 46vh at 0% 40%,rgba(255,176,112,.26),transparent 70%),#fbf5f1}' +
-    '#jbl .f{position:relative;z-index:1;padding:calc(18px + env(safe-area-inset-top,0px)) 14px 14px}' +
-    '#jbl .c{box-sizing:border-box;padding:22px 20px 18px;border:1px solid #fff;border-radius:26px;background:linear-gradient(165deg,rgba(255,255,255,.94),rgba(255,255,255,.80));box-shadow:inset 0 1px 0 #fff,0 11px 0 -5px rgba(255,255,255,.62),0 12px 0 -5px rgba(150,110,95,.16),0 22px 0 -11px rgba(255,255,255,.42),0 40px 60px -34px rgba(105,55,40,.6)}' +
-    '#jbl .m{margin-bottom:26px}' +
-    '@media ' + JBL_LARGA + '{#jbl{background:#FBF5EC}#jbl .f{padding:36px 56px;flex:0 0 580px}#jbl .c{max-width:468px;padding:34px 34px 26px}#jbl h1{font-size:44px}#jbl .cr{left:56px}}' +
+    '#jbl .f{position:relative;z-index:1;padding:calc(var(--jbg18,18px) + env(safe-area-inset-top,0px)) var(--jbg14,14px) var(--jbg14,14px)}' +
+    '#jbl .c{box-sizing:border-box;padding:var(--jbg22,22px) var(--jbg20,20px) var(--jbg18,18px);border:1px solid #fff;border-radius:26px;background:linear-gradient(165deg,rgba(255,255,255,.94),rgba(255,255,255,.80));box-shadow:inset 0 1px 0 #fff,0 11px 0 -5px rgba(255,255,255,.62),0 12px 0 -5px rgba(150,110,95,.16),0 22px 0 -11px rgba(255,255,255,.42),0 40px 60px -34px rgba(105,55,40,.6)}' +
+    '#jbl .m{margin-bottom:var(--jbg26,26px)}' +
+    '@media ' + JBL_LARGA + '{#jbl{background:#FBF5EC}#jbl .f{padding:var(--jbg36,36px) 56px;flex:0 0 580px}#jbl .c{max-width:468px;padding:var(--jbg34,34px) var(--jbg34,34px) var(--jbg26,26px)}#jbl h1{font-size:44px}#jbl .cr{left:56px}}' +
     /* fim V358 */
     '@media (prefers-reduced-motion:no-preference){#jbl .c{animation:jblEntra .25s ease-out}@keyframes jblEntra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}' +
-    '#jbsair{position:fixed;left:12px;bottom:12px;z-index:2147483000;border:1px solid #E8E1DA;background:#fff;color:#5C534C;border-radius:999px;padding:6px 12px;font:12.5px var(--jb-fonte);cursor:pointer;box-shadow:0 1px 3px rgba(38,28,20,.08)}' +
+    '#jbsair{position:fixed;left:12px;bottom:12px;z-index:2147483000;border:1px solid #E8E1DA;background:#fff;color:#5C534C;border-radius:999px;padding:var(--jbg6,6px) var(--jbg12,12px);font:12.5px var(--jb-fonte);cursor:pointer;box-shadow:0 1px 3px rgba(38,28,20,.08)}' +
     '#jbsair:hover{color:#A3461F;border-color:#A3461F}@media(max-width:960px){#jbsair{bottom:auto;top:calc(8px + env(safe-area-inset-top,0px));left:auto;right:64px}}' +
-    '#jbadm{position:fixed;left:130px;bottom:12px;z-index:2147483000;border:1px solid #E8E1DA;background:#fff;color:#5C534C;border-radius:999px;padding:6px 12px;font:12.5px var(--jb-fonte);text-decoration:none;box-shadow:0 1px 3px rgba(38,28,20,.08)}' +
+    '#jbadm{position:fixed;left:130px;bottom:12px;z-index:2147483000;border:1px solid #E8E1DA;background:#fff;color:#5C534C;border-radius:999px;padding:var(--jbg6,6px) var(--jbg12,12px);font:12.5px var(--jb-fonte);text-decoration:none;box-shadow:0 1px 3px rgba(38,28,20,.08)}' +
     '#jbadm:hover{color:#A3461F;border-color:#A3461F}@media(max-width:960px){#jbadm{display:none}}' +
     /* aviso de versão nova: logo abaixo da barra do topo (z 20), acima da barra de baixo do celular (45) e
        abaixo das gavetas (50), das mensagens de salvo/erro (80), do "Sair" e da tela de entrada */
-    '#jbversao{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:49;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;width:max-content;max-width:min(780px,calc(100% - 24px));box-sizing:border-box;background:#A3461F;color:#fff;border-radius:12px;padding:8px 10px 8px 16px;font:13.5px var(--jb-fonte);box-shadow:0 10px 30px -8px rgba(38,28,20,.45)}' +
+    '#jbversao{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:49;display:flex;align-items:center;gap:var(--jbg10,10px);flex-wrap:nowrap;width:max-content;max-width:min(780px,calc(100% - 24px));box-sizing:border-box;background:#A3461F;color:#fff;border-radius:12px;padding:8px var(--jbg10,10px) 8px 16px;font:13.5px var(--jb-fonte);box-shadow:0 10px 30px -8px rgba(38,28,20,.45)}' +
     '#jbversao>span{flex:1 1 auto;min-width:0}#jbversao b{font-weight:600}#jbversao small{display:block;opacity:.85;font-size:12px;margin-top:1px}' +
-    '#jbversao button{flex:none;white-space:nowrap;border:0;border-radius:8px;padding:7px 12px;font:inherit;font-weight:600;cursor:pointer}' +
+    '#jbversao button{flex:none;white-space:nowrap;border:0;border-radius:8px;padding:var(--jbg7,7px) var(--jbg12,12px);font:inherit;font-weight:600;cursor:pointer}' +
     '#jbversao .sim{background:#fff;color:#A3461F}#jbversao .nao{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6)}' +
-    '@media(max-width:960px){#jbversao{left:10px;right:10px;transform:none;width:auto;max-width:none;top:calc(62px + env(safe-area-inset-top,0px));padding:6px 6px 6px 12px;gap:6px;font-size:13px}#jbversao small{display:none}#jbversao button{padding:6px 10px;font-size:12.5px}}' +
-    '@media(max-width:380px){#jbversao b{font-size:12px}#jbversao button{padding:6px 8px}}' +
+    '@media(max-width:960px){#jbversao{left:10px;right:10px;transform:none;width:auto;max-width:none;top:calc(62px + env(safe-area-inset-top,0px));padding:var(--jbg6,6px) var(--jbg6,6px) var(--jbg6,6px) var(--jbg12,12px);gap:var(--jbg6,6px);font-size:13px}#jbversao small{display:none}#jbversao button{padding:var(--jbg6,6px) var(--jbg10,10px);font-size:12.5px}}' +
+    '@media(max-width:380px){#jbversao b{font-size:12px}#jbversao button{padding:var(--jbg6,6px) 8px}}' +
     '@media print{#jbversao{display:none}}' +
     /* selo "Powered by Netlify": o Netlify o põe no canto de baixo à direita, em cima do botão Salvar das
        gavetas. No plano gratuito ele não pode ser escondido; aqui ele só muda de canto e continua visível:

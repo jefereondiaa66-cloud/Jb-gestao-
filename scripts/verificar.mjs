@@ -11,12 +11,15 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { RAIZ, construir, montarNuvem, montarClaude, extrairDoClaude, metaSite, ENVELOPE_CLAUDE, FIM_CLAUDE, juntarScripts, sha256, montarPonto, comTipografia } from './construir.mjs';
+import { ARQUIVOS as ARQUIVOS_GRADE, semGrade, rodar as rodarGrade, espaco, tamanho, RE_BLOCO as RE_GRADE, FORA_DA_GRADE } from './grade-8.mjs';
 import { criarServidorFalso } from './lib/servidor-falso.mjs';
 
 const filtro = process.argv[2] || '';
 const testes = [];
 const teste = (grupo, nome, fn) => testes.push({ grupo, nome, fn });
-const ler = (p) => readFileSync(join(RAIZ, p), 'utf8');
+const lerCru = (p) => readFileSync(join(RAIZ, p), 'utf8');
+/* V362: as conferências de cada módulo leem o programa com as medidas como foram escritas (sem as peças da grade de 8 pontos) */
+const ler = (p) => (ARQUIVOS_GRADE.includes(p) ? semGrade(lerCru(p)) : lerCru(p));
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 async function ate(cond, ms = 3000, passo = 10) {
   const fim = Date.now() + ms;
@@ -105,7 +108,7 @@ teste('construcao', 'nuvem e Claude levam exatamente o mesmo programa', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'jb-'));
   try {
     const v = construir(tmp);
-    const app = ler('app/jb-gestao.html'), cab = ler('nuvem/cabecalho.html');
+    const app = lerCru('app/jb-gestao.html'), cab = ler('nuvem/cabecalho.html');
     /* 20/11/2026: os blocos <script> grandes vão para dist/js/ (desempenho). Juntando de volta, a página
        precisa ser exatamente o programa + cabeçalho, como sempre foi. */
     const pagina = readFileSync(join(tmp, 'dist/index.html'), 'utf8');
@@ -126,11 +129,11 @@ teste('construcao', 'nuvem e Claude levam exatamente o mesmo programa', () => {
     assert.equal(nuvem.replace(metaSite(v.site) + cab, ''), app, 'a nuvem deve ser o programa + cabeçalho (com a versão do site), sem nenhuma outra diferença');
     assert.ok(nuvem.indexOf('name="jb-site"') < nuvem.indexOf('jb-nuvem.js'), 'a versão do site precisa vir antes do adaptador da nuvem');
     const adm = readFileSync(join(tmp, 'dist/admin.html'), 'utf8');
-    assert.equal(adm.replace(metaSite(v.site), ''), comTipografia(app, ler('nuvem/admin.html'), 'admin.html'), 'o admin.html só ganha a versão do site e a letra do programa');
+    assert.equal(adm.replace(metaSite(v.site), ''), comTipografia(app, lerCru('nuvem/admin.html'), 'admin.html'), 'o admin.html só ganha a versão do site, a letra e a régua do programa');
     const mot = readFileSync(join(tmp, 'dist/motorista.html'), 'utf8');
-    assert.equal(mot.replace(metaSite(v.site), ''), comTipografia(app, ler('nuvem/motorista.html'), 'motorista.html'), 'a página do motorista (V177) só ganha a versão do site');
+    assert.equal(mot.replace(metaSite(v.site), ''), comTipografia(app, lerCru('nuvem/motorista.html'), 'motorista.html'), 'a página do motorista (V177) só ganha a versão do site');
     const fun = readFileSync(join(tmp, 'dist/funcionario.html'), 'utf8');
-    assert.equal(fun.replace(metaSite(v.site), ''), comTipografia(app, ler('nuvem/funcionario.html'), 'funcionario.html'), 'a página do funcionário (V263) só ganha a versão do site');
+    assert.equal(fun.replace(metaSite(v.site), ''), comTipografia(app, lerCru('nuvem/funcionario.html'), 'funcionario.html'), 'a página do funcionário (V263) só ganha a versão do site');
     assert.ok(claude.startsWith(ENVELOPE_CLAUDE) && claude.endsWith(FIM_CLAUDE));
     assert.equal(extrairDoClaude(claude), app, 'ida e volta Claude ⇄ repositório perde algo');
     assert.equal(montarClaude(extrairDoClaude(claude)), claude);
@@ -1803,6 +1806,30 @@ teste('vidro', 'Hierarquia visual (V360): no programa inteiro, só aparência e 
   assert.ok(js.includes("const venda=lerRota().mod==='venda'"), 'o lançamento de venda fica de fora (pedido dele em 09/12/2026)');
   for (const f of ['nuvem/motorista.html', 'nuvem/funcionario.html', 'nuvem/ponto.html', 'nuvem/admin.html']) assert.ok(/V360 \(29\/12\/2026\)[\s\S]*?fim V360/.test(ler(f)), f + ' com os níveis');
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-hierarquia.mjs') && existsSync(join(RAIZ, 'scripts/testar-hierarquia.mjs')) && existsSync(join(RAIZ, 'docs/hierarquia-v360.md')), 'teste de tela e documento');
+});
+
+teste('espacos', 'V362: grade de 8 pontos no programa inteiro (8, 16, 24, 32...; 4 só no detalhe miúdo): nada fora da régua, medida antiga guardada para impressão, documento e cupom, e chave só do dono', () => {
+  const app = lerCru('app/jb-gestao.html');
+  /* espaço novo escrito fora da régua: node scripts/grade-8.mjs --aplicar acerta sozinho */
+  const r = rodarGrade(); assert.ok(!r.fora.length, 'espaço fora da grade de 8 pontos: rode "node scripts/grade-8.mjs --aplicar" (' + r.fora.slice(0, 5).join(' ') + ')');
+  for (let n = 2; n <= 300; n++) { assert.equal(espaco(n) % 4, 0, 'espaço ' + n); if (n > 5) assert.equal(espaco(n) % 8, 0, 'espaço ' + n); if (n >= 28 && n <= 76) assert.equal(tamanho(n) % 8, 0, 'tamanho ' + n); }
+  const bloco = app.match(new RegExp(RE_GRADE.source, 'g')) || []; assert.equal(bloco.length, 1, 'o bloco jb-grade existe uma vez');
+  assert.ok(bloco[0].includes('@media screen{html:not(.sem-grade){--jbg') && bloco[0].includes(':is(' + FORA_DA_GRADE + '){--jbg'), 'vale só na tela, sai com a chave e fica fora do documento e do cupom');
+  /* nome próprio: a peça nunca pode usar o nome de uma cor ou tempo que o programa já tem (ex.: --g1 e --t1) */
+  const sem = semGrade(app.replace(RE_GRADE, '')); for (const m of bloco[0].matchAll(/--jb[gltbc][\d-]+(?=:)/g)) assert.ok(!sem.includes(m[0]), 'nome repetido no programa: ' + m[0]);
+  /* tirar as peças devolve o programa com as medidas escritas em cada módulo */
+  const limpo = semGrade(app.replace(RE_GRADE, '')); assert.ok(!/var\(--jb[gltbc]\d/.test(limpo), 'sobrou peça sem a medida antiga');
+  assert.ok(app.indexOf('<style id="v362-grade-ajustes">') > 0 && app.indexOf('<style id="v362-grade-ajustes">') < app.indexOf('<style id="v358-camadas">'), 'o vidro em camadas continua por último');
+  const aj = /<style id="v362-grade-ajustes">([\s\S]*?)<\/style>/.exec(app)[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
+  assert.ok(aj.startsWith('@media screen{') && !/display\s*:|visibility|opacity|url\(|font|(?<![-\w])color\s*:/.test(aj.replace(/box-sizing/g, '')), 'só espaço e tamanho');
+  const js = /<script id="v362-grade-js">([\s\S]*?)<\/script>/.exec(app)[1];
+  assert.ok(js.includes('async function definir(on){if(!vidroSouDono())return;') && js.includes('const novo={...(APARENCIA||{}),grade8:!!on};') && (js.match(/\.set\(/g) || []).length === 1, 'só o dono grava, e só o campo grade8');
+  assert.ok(js.includes('if(!vidroSouDono())return base;') && !/salvarPrefs|gravarRegistro|location\./.test(js), 'só o dono vê a chave; nada de dado nem de navegação');
+  /* JB_GRADE é do Controle por grade da Produção: a chave dos espaços se chama JB_ESPACOS */
+  assert.ok(js.includes('window.JB_ESPACOS=') && !js.includes('JB_GRADE') && (app.match(/window\.JB_GRADE\s*=/g) || []).length <= 1, 'não pisa no Controle por grade');
+  const w = app.slice(app.indexOf('function wordDoc(D){')); assert.ok(!/var\(--jb[gltbc]\d/.test(w.slice(0, w.indexOf('\n}'))), 'o Word sai com a medida escrita (ele não conhece a régua)');
+  for (const f of ['motorista.html', 'funcionario.html', 'admin.html', 'ponto.html']) assert.ok(comTipografia(app, lerCru('nuvem/' + f), f).includes('<style id="jb-grade">'), f + ' com a mesma régua');
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-grade-8.mjs') && existsSync(join(RAIZ, 'scripts/testar-grade-8.mjs')) && existsSync(join(RAIZ, 'docs/grade-8-v362.md')), 'teste de tela e documento');
 });
 
 teste('vidro', 'Almoxarifado no visual "Vidro claro" (V303, parte 1): só com a chave, só nas telas do setor, só aparência e leitura; nada some da página, nada é gravado e a navegação é só pelo JBNAV', () => {

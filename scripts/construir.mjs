@@ -73,7 +73,10 @@ export function comTipografia(app, pagina, nome) {
   const m = app.match(/<style id="jb-tipografia">[\s\S]*?<\/style>/);
   if (!m) throw new Error('não achei o bloco jb-tipografia em app/jb-gestao.html');
   if (pagina.split('<!--JB-TIPOGRAFIA-->').length !== 2) throw new Error('nuvem/' + nome + ': marca <!--JB-TIPOGRAFIA--> ausente ou repetida');
-  return pagina.replace('<!--JB-TIPOGRAFIA-->', () => m[0]);
+  /* V362 · grade de 8 pontos: a régua dos espaços também é uma só, para o programa e para as páginas próprias da nuvem */
+  const g = app.match(/<style id="jb-grade">[\s\S]*?<\/style>/);
+  if (!g) throw new Error('não achei o bloco jb-grade em app/jb-gestao.html');
+  return pagina.replace('<!--JB-TIPOGRAFIA-->', () => m[0] + '\n' + g[0]);
 }
 export function montarClaude(app) { return ENVELOPE_CLAUDE + '\n' + app + FIM_CLAUDE; }
 // caminho inverso: tira o envelope de uma página baixada do artifact
