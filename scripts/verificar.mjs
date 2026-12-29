@@ -1785,6 +1785,26 @@ teste('vidro', 'Vidro em camadas (V358): vale no programa inteiro junto com o Vi
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-vidro-camadas.mjs') && existsSync(join(RAIZ, 'scripts/testar-vidro-camadas.mjs')) && existsSync(join(RAIZ, 'docs/vidro-camadas-v358.md')), 'teste de tela e documento');
 });
 
+teste('vidro', 'Hierarquia visual (V360): no programa inteiro, só aparência e só na tela; sai com a chave do dono, que grava só hierarquia; não tira nada da tela e não mexe no lançamento de venda', () => {
+  const app = ler('app/jb-gestao.html');
+  const m = /<style id="v360-hierarquia">([\s\S]*?)<\/style>\n<script id="v360-hierarquia-js">([\s\S]*?)<\/script>\n<style id="v358-camadas">/.exec(app); assert.ok(m, 'bloco da hierarquia, logo antes das camadas');
+  const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim(); assert.ok(css.startsWith('@media screen{') && css.endsWith('}'), 'só na tela: impressão, cupom e documento ficam como são');
+  const dentro = css.slice('@media screen{'.length, -1).replace(/@media \([^{]*\)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1'); assert.ok(!dentro.includes('@'), 'só regras comuns e as de largura');
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const regras = [...dentro.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length >= 100, 'regras lidas (' + regras.length + ')');
+  for (const r of regras) for (const sel of partes(r[1])) { assert.ok(sel.startsWith('html.vis-vc:not(#_):not(#_):not(.sem-hier)'), 'regra que não sai com a chave: ' + sel); assert.ok(!sel.includes('#conteudo') || sel.includes('#conteudo:not(.hv-nada)'), 'regra que alcança o lançamento de venda: ' + sel); }
+  /* só some da vista o desenho do indicador que virou linha (o nome, o valor e o detalhe ficam) */
+  const somem = regras.filter((r) => /display\s*:\s*none/.test(r[2])).map((r) => r[1].trim().replace(/^.*#conteudo:not\(\.hv-nada\) /, ''));
+  assert.deepEqual(somem, ['.hv-g>.kpi.hv-3>.ic'], 'nada além disso some');
+  assert.deepEqual(regras.filter((r) => /[^-]opacity\s*:\s*0[!;}]/.test(r[2] + '}')).map((r) => /input\[type=month\]$/.test(r[1].trim())), [true], 'transparente só o campo do mês, que fica por cima do nome do mês e abre ao tocar');
+  assert.ok(!/visibility\s*:|pointer-events|url\(|@import|font-family/.test(css), 'nada travado, nada de fora e a letra continua a do programa');
+  const js = m[2]; assert.ok(js.includes('async function definir(on){if(!vidroSouDono())return;') && js.includes('const novo={...(APARENCIA||{}),hierarquia:!!on};') && (js.match(/\.set\(/g) || []).length === 2 && js.includes("qt.set(t,(qt.get(t)||0)+1)"), 'só o dono grava, e só o campo hierarquia');
+  assert.ok(js.includes('if(!vidroSouDono())return base;') && !/salvarPrefs|gravarRegistro|location\.|\.remove\(\)|removeChild|innerHTML/.test(js), 'só o dono vê a chave; não tira nada da tela, não refaz tela e não navega');
+  assert.ok(js.includes("const venda=lerRota().mod==='venda'"), 'o lançamento de venda fica de fora (pedido dele em 09/12/2026)');
+  for (const f of ['nuvem/motorista.html', 'nuvem/funcionario.html', 'nuvem/ponto.html', 'nuvem/admin.html']) assert.ok(/V360 \(29\/12\/2026\)[\s\S]*?fim V360/.test(ler(f)), f + ' com os níveis');
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-hierarquia.mjs') && existsSync(join(RAIZ, 'scripts/testar-hierarquia.mjs')) && existsSync(join(RAIZ, 'docs/hierarquia-v360.md')), 'teste de tela e documento');
+});
+
 teste('vidro', 'Almoxarifado no visual "Vidro claro" (V303, parte 1): só com a chave, só nas telas do setor, só aparência e leitura; nada some da página, nada é gravado e a navegação é só pelo JBNAV', () => {
   const app = ler('app/jb-gestao.html');
   const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };

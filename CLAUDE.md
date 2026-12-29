@@ -28,6 +28,9 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
   (`.painel`/`.bloco` = placa, `.kpi` = cartão, `.filtros` = faixa, `.veu>.modal` e `.veu.jan>.gaveta` = janela) e já entra no visual.
   Classe própria com fundo branco: acrescente nas listas do bloco `v358-camadas`, que fica sempre por último no arquivo.
   Mexeu em aparência: `node scripts/testar-vidro-camadas.mjs`. Detalhes: `docs/vidro-camadas-v358.md`.
+- **Hierarquia visual (pedido do dono, 29/12/2026): três níveis em toda tela.** Um botão principal (`.btn.pri` no `.acoes` do cabeçalho; só
+  um por tela), um número principal (o primeiro do `.hero`/`.resumo`, ou `.c2-kdest`) e o resto atrás. O bloco `v360-hierarquia` marca sozinho.
+  Não vale no lançamento de venda. Mexeu em tela: `node scripts/testar-hierarquia.mjs`. Detalhes: `docs/hierarquia-v360.md`.
 - Repositório PÚBLICO: nunca colocar dados de pessoas, cópias do banco ou chaves secretas.
 - Textos para o usuário em português do Brasil, linguagem simples.
 
