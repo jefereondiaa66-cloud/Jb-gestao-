@@ -2487,6 +2487,27 @@ teste('combustivel-entrega-v349', 'V349: o combustível da entrega é um lançam
   if (ci) assert.ok(ci.includes('node scripts/testar-combustivel-entrega-v349.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('entrega-sem-paletes-v353', 'V353: os paletes saem de Despesas de entrega (ficam só no Setor de Paletes) e, no celular, os filtros ficam recolhidos num botão', () => {
+  const app = ler('app/jb-gestao.html'), mot = ler('nuvem/motorista.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const semNota = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '');
+  const b = semNota(/<script id="despesas-entrega-v177">([\s\S]*?)<\/script>/.exec(app)[1]);
+  assert.ok(!/palete/i.test(b), 'nenhum campo, aviso, indicador ou relatório da entrega fala de paletes');
+  assert.ok(!/palete/i.test(semNota(mot)), 'o aplicativo do motorista não pergunta de paletes');
+  assert.ok(b.includes('carga={semCarga:false,tijolos:tij}') && mot.includes('p.carga = { semCarga: false, tijolos: tij };'), 'os tijolos continuam');
+  assert.ok(/<script id="[^"]*">[\s\S]*Só com atraso/.test(app) && app.includes('Paletes com clientes'), 'o Setor de Paletes continua igual');
+  /* banco: aceita o aplicativo antigo (ignora os paletes), só acrescenta e tem volta */
+  const up = ler('supabase/migrations/20261228190000_desp_entrega_sem_paletes.sql'), corpo = up.replace(/^\s*--.*$/gm, '').replace(/ -- .*$/gm, '');
+  assert.ok(!/palete/i.test(corpo) && !/\b(drop|delete|truncate)\b/i.test(corpo) && /create or replace function seg\.desp_carga/.test(corpo) && /create or replace function public\.jb_mot_viagem/.test(corpo), 'a regra do banco não pede paletes e não apaga nada');
+  assert.ok(/paletesVolta/.test(ler('supabase/migrations/20261228190000_desp_entrega_sem_paletes.down.sql')), 'a reversão devolve a regra anterior');
+  /* filtros recolhidos: só no celular, com contador, o que está ligado à vista e um toque para tirar */
+  assert.ok(b.includes("ligarFiltros(c,re);ligarFab(c,re);") && (b.match(/class="de-q"/g) || []).length === 2 && b.includes('aria-expanded="${!!FAB[k]}"'), 'pesquisa e botão Filtros em Lançamentos, Relatórios e Viagens');
+  const css = app.slice(app.indexOf('/* V353: filtros recolhidos no celular */'), app.indexOf('.de-tela .de-tot span,.de-tela .de-dados span,'));
+  assert.ok(css.includes('.de-fbt{display:none}.de-ativos{display:none}\n@media screen and (max-width:900px){'), 'no computador a barra continua a mesma');
+  if (ci) assert.ok(existsSync(join(RAIZ, 'docs/entrega-sem-paletes-v353.md')), 'nota da versão');
+  if (ci) assert.ok(ci.includes('node scripts/testar-entrega-filtros-v353.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 teste('almoco', 'Controle de refeições da Cozinha (V160 almoço; V162 café, almoço e janta): telas só da Cozinha, desconto na folha do Pessoal, mês fechado travado, nada apagado', () => {
   const app = ler('app/jb-gestao.html'), nv = ler('nuvem/jb-nuvem.js'), adm = ler('nuvem/admin.html');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
@@ -3662,7 +3683,7 @@ teste('combustivel-modulo-v331', 'V331: todo o Setor de Combustível consulta do
     ['data-cbk="mes"', 'compras do barro no mês'], ['data-abmes="1"', 'consumo do barro no mês'], ["c.querySelectorAll('[data-dep]')", 'despesas de entrega do mês e por tipo'], ["fxComb?{filtros:JB_IR.filtrosTxt(mod)}", 'relatório com período e filtros']]) assert.ok(app.includes(x), m);
   /* segunda leva: as listas que só tinham botões ganharam pesquisa, período e total; Compra do barro, Viagens e Entradas ganharam relatório */
   for (const [x, m] of [["JB_IR.barra('rbh',RBH", 'Chegada de diesel do barro'], ["JB_IR.barra('cph',CPH", 'Compra do barro'], ["JB_IR.barra('abh',ABH", 'Consumo do barro'], ["JB_IR.barra('dsl',DCH", 'Estoque central'], ['id="cpExp"', 'relatório da Compra do barro'],
-    ['id="meExpE"', 'relatório das Entradas de produtos'], ["BTN('de-vexp'", 'relatório das Viagens'], ['<div class="de-filtros fi-filtros" data-def>', 'Despesas de entrega no padrão de filtros'], ["JB_IR.reg('pneus'", 'cartões de Pneus'], ["k:'_grupo',l:'Grupo de custo'", 'serviços de pneu por grupo'], ['id="cbBus"', 'pesquisa nas bombas']]) assert.ok(app.includes(x), m);
+    ['id="meExpE"', 'relatório das Entradas de produtos'], ["BTN('de-vexp'", 'relatório das Viagens'], ['<div class="de-filtros fi-filtros${FAB.l?\' de-ab\':\'\'}" data-def>', 'Despesas de entrega no padrão de filtros'], ["JB_IR.reg('pneus'", 'cartões de Pneus'], ["k:'_grupo',l:'Grupo de custo'", 'serviços de pneu por grupo'], ['id="cbBus"', 'pesquisa nas bombas']]) assert.ok(app.includes(x), m);
   /* defeitos corrigidos: o relatório do Estoque respeita a pesquisa; saldo não se soma; a lista das Despesas de entrega é cartão no celular, sem tocar na Controladoria */
   assert.ok(app.includes('const rows=mvF().map(x=>{'), 'o Exportar das movimentações usa a lista filtrada, com a pesquisa');
   const ns = new RegExp(/const NAO_SOMA=\/(.+)\/i;/.exec(app)[1], 'i'); for (const c of ['Fim', 'Saldo central após', 'Saldo após', 'Início']) assert.ok(ns.test(c), c + ' não soma'); for (const c of ['Litros', 'Entradas', 'Barro', 'Fábrica', 'Total', 'Valor', 'Custo']) assert.ok(!ns.test(c), c + ' continua somando');

@@ -307,7 +307,7 @@ try {
   ok(p17.limpo, 'voltar a "Só acompanha" tira a pessoa da lista de quem confere');
   ok(p17.sug, 'sugestão (Arthur e Gustavo): sem eles na lista de usuários, avisa em vez de inventar');
 
-  /* 18. carga pelo escritório: tijolos e paletes na saída, paletes que voltaram ao concluir, conta automática dos que ficaram com o cliente */
+  /* 18. carga pelo escritório: só os tijolos. V353: os paletes saíram da entrega (ficam no Setor de Paletes) */
   const p18 = await page.evaluate(async () => {
     const r = {}; const modal = () => document.querySelector('.veu .modal');
     const TL = [], t0 = window.toast; window.toast = function (m) { TL.push(String(m)); return t0.apply(this, arguments); };
@@ -317,38 +317,33 @@ try {
     const VG = (dest) => T.banco('despEnt').find((x) => x.tipo === 'viagem' && x.destino === dest);
     try {
       DESP_ENTREGA_V177.editarViagem(null); await T.janela();
-      T.campo('vgM', 'mt_testeB'); T.campo('vgDe', 'Cliente Paletes'); T.campo('vgQ', '8,5'); T.campo('vgUn', 'mil'); T.campo('vgPa', '2,5');
-      r.recusaPal = /Confira os paletes levados/.test(await tentar() || '');
-      T.campo('vgPa', '20'); await confirmar();
-      const v = VG('Cliente Paletes'); r.criou = !!v && v.st === 'planejada' && !!v.carga && v.carga.tijolos === 8500 && v.carga.paletes === 20 && v.carga.semCarga === false && v.carga.paletesVolta == null;
-      DESP_ENTREGA_V177.mudarViagem(v.id, 'concluir'); await T.janela(); r.pede = !!modal().querySelector('#cvP') && /Levou 20 paletes/.test(modal().innerText);
-      r.exige = /quantos paletes voltaram/.test(await tentar() || '');
-      T.campo('cvP', '12'); await confirmar();
-      const v2 = VG('Cliente Paletes'); r.concluiu = v2.st === 'concluida' && v2.carga.paletesVolta === 12 && v2.carga.tijolos === 8500 && !!v2.carga.voltaEm;
+      r.semCampo = !modal().querySelector('#vgPa,#vgPv') && !/palete/i.test(modal().innerText);
+      T.campo('vgM', 'mt_testeB'); T.campo('vgDe', 'Cliente Tijolos'); T.campo('vgUn', 'mil'); T.campo('vgQ', '0');
+      r.recusaTij = /Confira a quantidade de tijolos/.test(await tentar() || '');
+      T.campo('vgQ', '8,5'); await confirmar();
+      const v = VG('Cliente Tijolos'); r.criou = !!v && v.st === 'planejada' && JSON.stringify(v.carga) === JSON.stringify({ semCarga: false, tijolos: 8500 });
+      DESP_ENTREGA_V177.editarViagem(v.id); await T.janela(); r.volta = modal().querySelector('#vgQ').value === '8,5' && !/palete/i.test(modal().innerText); await confirmar();
+      DESP_ENTREGA_V177.mudarViagem(v.id, 'concluir'); await T.janela(); r.pede = !!modal().querySelector('#cvK') && !/palete/i.test(modal().innerText); await confirmar();
+      const v2 = VG('Cliente Tijolos'); r.concluiu = v2.st === 'concluida' && v2.carga.tijolos === 8500;
       await T.ir('#/deViag/' + v.id, '.de-tot'); r.tela = document.querySelector('#svCorpo').innerText;
-      await T.ir('#/despEnt', '.de-hero'); r.kpi = [...document.querySelectorAll('.de-hero .kpi')].map((k) => k.innerText.replace(/\s+/g, ' ')).find((x) => /paletes com clientes/i.test(x)) || '';
-      /* concluída sem os paletes que voltaram: vira pendência no botão PENDÊNCIAS */
-      DESP_ENTREGA_V177.editarViagem(v.id); await T.janela(); T.campo('vgPv', ''); await confirmar();
-      r.semVolta = window.LEMBRETES_V61().filter((x) => x.mod === 'despEnt').map((x) => x.titulo).join(' | ');
-      DESP_ENTREGA_V177.editarViagem(v.id); await T.janela(); T.campo('vgPv', '12'); await confirmar();
-      r.semVolta2 = window.LEMBRETES_V61().filter((x) => x.mod === 'despEnt').map((x) => x.titulo).join(' | ');
-      /* viagem sem carga: não pede paletes ao concluir */
+      await T.ir('#/deViag', '.de-tot'); r.lista = document.querySelector('#svCorpo').innerText;
+      await T.ir('#/despEnt', '.de-hero'); r.kpis = document.querySelectorAll('.de-hero .kpi').length; r.painel = document.querySelector('#svCorpo').innerText;
+      r.pend = window.LEMBRETES_V61().filter((x) => x.mod === 'despEnt').map((x) => x.titulo).join(' | ');
+      /* viagem sem carga */
       DESP_ENTREGA_V177.editarViagem(null); await T.janela(); T.campo('vgM', 'mt_testeB'); T.campo('vgDe', 'Buscar peça');
       const ck = modal().querySelector('#vgSem'); ck.checked = true; ck.dispatchEvent(new Event('change', { bubbles: true })); await confirmar();
-      const s = VG('Buscar peça'); r.sem = !!s && !!s.carga && s.carga.semCarga === true && s.carga.tijolos === 0 && s.carga.paletes === 0;
-      DESP_ENTREGA_V177.mudarViagem(s.id, 'concluir'); await T.janela(); r.semPede = !modal().querySelector('#cvP'); await confirmar();
+      const s = VG('Buscar peça'); r.sem = !!s && !!s.carga && s.carga.semCarga === true && s.carga.tijolos === 0 && !('paletes' in s.carga);
+      DESP_ENTREGA_V177.mudarViagem(s.id, 'concluir'); await T.janela(); await confirmar();
       r.semFim = VG('Buscar peça').st === 'concluida';
     } finally { window.toast = t0; }
     return r;
   });
-  ok(p18.recusaPal, 'escritório: paletes com vírgula ("2,5") são recusados com mensagem clara');
-  ok(p18.criou, 'viagem nova pelo escritório: 8,5 milheiros viram 8.500 tijolos, com 20 paletes, ainda sem volta');
-  ok(p18.pede && p18.exige, 'concluir a viagem pede os paletes que voltaram (mostra quantos levou) e não aceita em branco');
-  ok(p18.concluiu, 'concluída com 12 paletes de volta: a carga de saída continua guardada e a hora da volta fica registrada');
-  ok(/8\.500 tijolos/.test(p18.tela) && /Paletes que voltaram\s*12/i.test(p18.tela) && /Ficaram com o cliente\s*8/i.test(p18.tela) && /ficaram 8 com o cliente/.test(p18.tela), 'tela da viagem: tijolos levados, 20 paletes, 12 voltaram e a conta dos 8 que ficaram com o cliente');
-  ok(/\b8\b/.test(p18.kpi), `painel: "Paletes com clientes" soma os que não voltaram (${p18.kpi})`);
-  ok(/sem os paletes que voltaram/.test(p18.semVolta) && !/sem os paletes que voltaram/.test(p18.semVolta2), 'apagar os paletes que voltaram funciona, e a viagem encerrada sem eles vira pendência; some quando informa');
-  ok(p18.sem && p18.semPede && p18.semFim, 'viagem sem carga: guarda zero tijolos e zero paletes e não pede paletes ao concluir');
+  ok(p18.semCampo && p18.recusaTij, 'viagem pelo escritório: não tem campo de paletes, e tijolos zerados são recusados');
+  ok(p18.criou && p18.volta, 'viagem nova: 8,5 milheiros viram 8.500 tijolos, só com os tijolos guardados; ao editar, o número volta certo');
+  ok(p18.pede && p18.concluiu, 'concluir a viagem pede só o km e guarda a carga de saída');
+  ok(/8\.500 tijolos/.test(p18.tela) && /8\.500 tijolos/.test(p18.lista) && p18.kpis === 7, 'a viagem e a lista mostram os tijolos levados; painel com 7 indicadores');
+  ok(![p18.tela, p18.lista, p18.painel, p18.pend].some((x) => /palete/i.test(x)), 'nenhuma tela, indicador ou pendência da entrega fala de paletes');
+  ok(p18.sem && p18.semFim, 'viagem sem carga: guarda zero tijolos e conclui normalmente');
 
   /* 19. motorista novo numa tela só: nome, caminhão, usuário e senha, e pronto */
   const p19 = await page.evaluate(async () => {
@@ -402,7 +397,7 @@ try {
   const SB = 'https://kdsaslmlvjllgzbzsnxt.supabase.co';
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const jwt = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: '00000000-0000-4000-8000-00000000a001', role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, session_id: '00000000-0000-4000-8000-00000000b001' }) + '.assinatura';
-  const S = { pedir: [], redef: [], senha: 'SenhaTeste123', lancar: [], viagem: [], corrigir: [], uploads: [], quedaLancar: 1, desp: [], numero: 6, viagens: [{ id: 'vg_celViagem00000001', numero: 7, data: hoje, hora: '06:00', st: 'andamento', destino: 'Cidade Teste', veiculoId: 'l_cam1', kmIni: 1000, carga: { semCarga: false, tijolos: 8500, paletes: 20 } }] };
+  const S = { pedir: [], redef: [], senha: 'SenhaTeste123', lancar: [], viagem: [], corrigir: [], uploads: [], quedaLancar: 1, desp: [], numero: 6, viagens: [{ id: 'vg_celViagem00000001', numero: 7, data: hoje, hora: '06:00', st: 'andamento', destino: 'Cidade Teste', veiculoId: 'l_cam1', kmIni: 1000, carga: { semCarga: false, tijolos: 8500, paletes: 20 } }] };   // paletes: viagem aberta antes da V353, tem de encerrar sem pedir nada
   const eu = () => ({ motorista: { id: 'mt_testeA', nome: 'Motorista Teste A' }, veiculos: [{ id: 'l_cam1', nome: 'Caminhão Teste 01', placa: 'TST1A11', modelo: 'Modelo Teste', tipo: 'Caminhão' }], viagens: S.viagens.filter((v) => ['planejada', 'andamento'].includes(v.st)),
     tema: { p: 'azulclaro', m: 'claro' }, regras: { exigirViagem: false, avulsaJustificativa: true, motoristaAbreViagem: true, ajustarData: true, fotoObrigatoria: false, pedirKm: true, exigirCarga: true, diasAtras: 7 }, hoje, hora: '10:00' });
   const resumo = (d) => ({ ...d, viagemNumero: d.viagemId ? 7 : undefined, viagemDestino: d.viagemId ? 'Cidade Teste' : undefined, veiculoNome: 'Caminhão Teste 01', veiculoPlaca: 'TST1A11', destino: ['combustivel', 'arla'].includes(d.tipoDesp) ? 'entregas' : 'gerais', categoria: ['combustivel', 'arla'].includes(d.tipoDesp) ? 'Combustível para entrega' : 'Alimentação' });
@@ -440,7 +435,7 @@ try {
     }
     if (u.includes('/rest/v1/rpc/jb_mot_corrigir')) { const p = corpo.p; S.corrigir.push(p); const d = S.desp.find((x) => x.id === p.id); Object.assign(d, p.campos, { st: 'aguardando' }); return json(resumo(d)); }
     if (u.includes('/rest/v1/rpc/jb_mot_pedir_correcao')) { const d = S.desp.find((x) => x.id === corpo.p.id); d.pedidoCorrecao = { texto: corpo.p.texto, st: 'aberto' }; return json(resumo(d)); }
-    if (u.includes('/rest/v1/rpc/jb_mot_viagem')) { const p = corpo.p; S.viagem.push(p); const v = S.viagens.find((x) => x.id === p.id); if (p.acao === 'encerrar' && v) { v.st = 'concluida'; v.kmFim = p.km; if (v.carga && p.paletesVolta != null) v.carga = { ...v.carga, paletesVolta: p.paletesVolta }; } else if (p.acao === 'iniciar' && !v) S.viagens.push({ id: p.id, numero: 8, data: hoje, st: 'andamento', destino: p.destino, veiculoId: 'l_cam1', kmIni: p.km, carga: p.carga }); return json(v || S.viagens[S.viagens.length - 1]); }
+    if (u.includes('/rest/v1/rpc/jb_mot_viagem')) { const p = corpo.p; S.viagem.push(p); const v = S.viagens.find((x) => x.id === p.id); if (p.acao === 'encerrar' && v) { v.st = 'concluida'; v.kmFim = p.km; } else if (p.acao === 'iniciar' && !v) S.viagens.push({ id: p.id, numero: 8, data: hoje, st: 'andamento', destino: p.destino, veiculoId: 'l_cam1', kmIni: p.km, carga: p.carga }); return json(v || S.viagens[S.viagens.length - 1]); }
     if (/\/storage\/v1\/object\/anexos\//.test(u) && met === 'POST') { S.uploads.push(u.split('/').pop()); return json({ Key: 'anexos/' + u.split('/').pop(), Id: 'x' }); }
     if (/\/storage\/v1\/object\/sign\/anexos\//.test(u)) return json({ signedURL: '/object/sign/anexos/' + u.split('/').pop() + '?token=t' });
     if (/\/storage\/v1\/object\/sign\//.test(u) && met === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
@@ -547,14 +542,12 @@ try {
   await c.click('main [data-nav="inicio"]'); await c.waitForSelector('[data-acao="encerrar"]'); await c.click('[data-acao="encerrar"]');
   await c.waitForSelector('.janela #jKm'); await c.fill('.janela #jKm', '900'); await c.click('.janela [data-ok]'); await c.waitForSelector('.janela .msg-j:not([hidden])');
   ok(/menor que o da saída/.test(await c.textContent('.janela .msg-j')), 'km da chegada menor que o da saída: recusa com mensagem clara');
-  await c.fill('.janela #jKm', '1420'); await c.click('.janela [data-ok]'); await c.waitForSelector('.janela .msg-j:not([hidden])');
-  ok(/quantos paletes voltaram/.test(await c.textContent('.janela .msg-j')) && /levou 8\.500 tijolos|8\.500 tijolos \(8,5 milheiros\)/.test(await c.textContent('.janela')) && /20 paletes/.test(await c.textContent('.janela')), 'encerrar: mostra o que levou (tijolos e paletes) e exige os paletes que voltaram');
-  await c.fill('.janela #jVolta', '12'); await c.dispatchEvent('.janela #jVolta', 'input');
-  ok(/ficaram 8 com o cliente/.test(await c.textContent('#jVoltaAj')), 'a conferência aparece na hora: levou 20, voltaram 12, ficaram 8 com o cliente');
-  await fotoC('mot-08-encerrar-paletes.png');
+  ok(/8\.500 tijolos \(8,5 milheiros\)/.test(await c.textContent('.janela')) && !/palete/i.test(await c.textContent('.janela')), 'encerrar: mostra os tijolos que levou e não pergunta de paletes');
+  await fotoC('mot-08-encerrar.png');
+  await c.fill('.janela #jKm', '1420');
   await c.click('.janela [data-ok]'); await c.waitForFunction(() => !document.querySelector('.veu'));
-  ok(S.viagem.some((p) => p.acao === 'encerrar' && p.km === 1420 && p.paletesVolta === 12), 'viagem encerrada com o km do painel e os paletes que voltaram');
-  /* começar viagem nova: destino, tijolos e paletes são obrigatórios */
+  ok(S.viagem.some((p) => p.acao === 'encerrar' && p.km === 1420 && !('paletesVolta' in p)), 'viagem encerrada com o km do painel, sem paletes');
+  /* começar viagem nova: destino e tijolos são obrigatórios */
   await c.click('[data-acao="iniciar"]'); await c.waitForSelector('.janela #jDest');
   await c.fill('.janela #jDest', 'Cliente Teste'); await c.click('.janela [data-ok]'); await c.waitForSelector('.janela .msg-j:not([hidden])');
   ok(/quantos tijolos/.test(await c.textContent('.janela .msg-j')), 'sair sem dizer quantos tijolos leva: recusa com mensagem clara');
@@ -562,12 +555,11 @@ try {
   ok(/Confira/.test(await c.textContent('#jQtdAj')), 'poucos tijolos em "tijolos": avisa para conferir se eram milheiros');
   await c.selectOption('.janela #jUn', 'mil'); await c.fill('.janela #jQtd', '8,5'); await c.dispatchEvent('.janela #jQtd', 'input');
   ok(/8\.500 tijolos \(8,5 milheiros\)/.test(await c.textContent('#jQtdAj')), 'conta na hora: 8,5 milheiros = 8.500 tijolos');
-  await c.click('.janela [data-ok]'); await c.waitForSelector('.janela .msg-j:not([hidden])');
-  ok(/quantos paletes/.test(await c.textContent('.janela .msg-j')), 'sair sem dizer quantos paletes leva: recusa');
-  await c.fill('.janela #jPal', '20'); await fotoC('mot-09-comecar-viagem.png');
+  ok(!/palete/i.test(await c.textContent('.janela')), 'começar viagem: não pergunta de paletes');
+  await fotoC('mot-09-comecar-viagem.png');
   await c.click('.janela [data-ok]'); await c.waitForFunction(() => !document.querySelector('.veu'));
-  ok(S.viagem.some((p) => p.acao === 'iniciar' && p.destino === 'Cliente Teste' && p.carga && p.carga.tijolos === 8500 && p.carga.paletes === 20 && p.carga.semCarga === false), 'viagem começada com destino, 8.500 tijolos e 20 paletes');
-  ok(/Levando 8\.500 tijolos/.test(await c.textContent('main')), 'o início mostra o que está sendo levado');
+  ok(S.viagem.some((p) => p.acao === 'iniciar' && p.destino === 'Cliente Teste' && p.carga && p.carga.tijolos === 8500 && !('paletes' in p.carga) && p.carga.semCarga === false), 'viagem começada com destino e 8.500 tijolos');
+  ok(/Levando 8\.500 tijolos/.test(await c.textContent('main')) && !/palete/i.test(await c.textContent('main')), 'o início mostra o que está sendo levado');
   await c.click('[data-acao="encerrar"]'); await c.waitForSelector('.janela'); await c.fill('.janela #jKm', ''); await c.click('.janela [data-fechar]');
   /* sair: a sessão some da aba */
   await c.click('[data-acao="sair"]'); await c.waitForSelector('#eU');
