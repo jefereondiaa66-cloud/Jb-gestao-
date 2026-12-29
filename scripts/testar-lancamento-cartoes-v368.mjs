@@ -82,6 +82,9 @@ try {
       await ir(p, 'fBoletos'); ok(await p.evaluate(() => { const c = [...document.querySelectorAll('.bol-card')]; return c.length > 5 && c.every((e) => e.matches('.jlp-bol') && e.querySelector('[data-bolsel]')); }), 'Boletos e contas a pagar: o mesmo cartão, com a caixa de selecionar');
       await ir(p, 'almMov'); ok(await p.evaluate(() => { const r = [...document.querySelectorAll('tr.jlp-r')]; return r.length > 5 && /saldo .*→/.test(r[0].querySelector('.jlp-rx').textContent) && r.some((e) => e.classList.contains('alm11-d1')); }), 'Almoxarifado: continua com o saldo antes → depois e o dia escrito em cima');
       await ir(p, 'barroCentral'); ok(await p.evaluate(() => document.querySelectorAll('ul.jlp-ul>li[class*=jlp-]').length >= 2), '“Últimos lançamentos” dos painéis também');
+      { const Q = { 'setor-almox': ['Últimas entradas', 'Últimas requisições'], 'setor-lenha': ['Últimas compras', 'Últimos consumos'], 'setor-combustivel': ['Últimas compras', 'Últimos abastecimentos'], 'setor-vendas': ['Últimas vendas e pedidos'], painelvendas: ['Últimos pedidos'], 'setor-producao': ['Enforna e desenforna de hoje'] }, sem = [];
+        for (const [r, L] of Object.entries(Q)) { await ir(p, r); sem.push(...await p.evaluate(([r, L]) => L.filter((t) => { const h = [...document.querySelectorAll('#conteudo .bloco>h3')].find((x) => x.textContent.trim().startsWith(t)); const u = h && h.parentNode.querySelector(':scope>ul.lst'); return u && !(u.classList.contains('jlp-ul') && [...u.children].every((l) => /jlp-(entr|fabr|lenh|comb|viag|ofic|perd|outr)/.test(l.className))); }).map((t) => r + ': ' + t), [r, L])); }
+        ok(!sem.length, 'os quadrinhos de lançamentos de todos os painéis também (V373) ' + sem.join(', ')); }
     }
     if (p !== pc) await p.context().close(); }
 

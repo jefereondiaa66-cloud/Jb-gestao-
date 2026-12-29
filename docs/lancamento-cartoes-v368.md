@@ -31,6 +31,7 @@ fundo, `--kq` o quadro do ícone e o cartão aberto, `--kl` o contorno e `--kt` 
 - Lançamentos do dia: Despesa com combustível e Despesas de entrega.
 - Listas (tabelas `table.lc`): as telas de `MOVS`, `FIXO`, `CONTAS`, `CAIXA` e `VARIA` no bloco `v368-cartoes-js`.
 - Boletos e contas a pagar (`.bol-card`) e os quadros "Últimos lançamentos" dos painéis.
+- Os outros quadrinhos de lançamentos dos painéis (V373): Últimas compras, vendas, pedidos, entradas, requisições, movimentações, abastecimentos, consumos e notas, Pedidos em aberto, Enforna e desenforna de hoje, Produção e Paradas de hoje, Saídas de hoje, Despesa com combustível, Combustível do barro e Histórico de movimentações do tijolo pronto. A lista de títulos fica em `QUADRINHO` e a cor em `corQuadrinho`: a mesma que o lançamento tem na lista dele. Contas em aberto, saldos, "mais vendidos" e comparações não usam.
 
 Ficam como estavam, de propósito: Setor Pessoal, cadastros, saldos de estoque, relatórios, auditoria, contas por fornecedor (são resumo) e a janela
 do dia (V367, com desenho próprio aprovado pelo dono).
