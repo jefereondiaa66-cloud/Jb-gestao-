@@ -2497,9 +2497,11 @@ teste('entrega-sem-paletes-v353', 'V353: os paletes saem de Despesas de entrega 
   assert.ok(b.includes('carga={semCarga:false,tijolos:tij}') && mot.includes('p.carga = { semCarga: false, tijolos: tij };'), 'os tijolos continuam');
   assert.ok(/<script id="[^"]*">[\s\S]*Só com atraso/.test(app) && app.includes('Paletes com clientes'), 'o Setor de Paletes continua igual');
   /* banco: aceita o aplicativo antigo (ignora os paletes), só acrescenta e tem volta */
+  if (existsSync(join(RAIZ, 'supabase/migrations'))) {   // o pacote que vai para o Netlify não leva a pasta supabase/
   const up = ler('supabase/migrations/20261228190000_desp_entrega_sem_paletes.sql'), corpo = up.replace(/^\s*--.*$/gm, '').replace(/ -- .*$/gm, '');
   assert.ok(!/palete/i.test(corpo) && !/\b(drop|delete|truncate)\b/i.test(corpo) && /create or replace function seg\.desp_carga/.test(corpo) && /create or replace function public\.jb_mot_viagem/.test(corpo), 'a regra do banco não pede paletes e não apaga nada');
   assert.ok(/paletesVolta/.test(ler('supabase/migrations/20261228190000_desp_entrega_sem_paletes.down.sql')), 'a reversão devolve a regra anterior');
+  }
   /* filtros recolhidos: só no celular, com contador, o que está ligado à vista e um toque para tirar */
   assert.ok(b.includes("ligarFiltros(c,re);ligarFab(c,re);") && (b.match(/class="de-q"/g) || []).length === 2 && b.includes('aria-expanded="${!!FAB[k]}"'), 'pesquisa e botão Filtros em Lançamentos, Relatórios e Viagens');
   const css = app.slice(app.indexOf('/* V353: filtros recolhidos no celular */'), app.indexOf('.de-tela .de-tot span,.de-tela .de-dados span,'));
