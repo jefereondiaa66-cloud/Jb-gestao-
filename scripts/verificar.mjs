@@ -2532,6 +2532,24 @@ teste('sem-aprovacao-v354', 'V354: Despesas de entrega sem aprovação: lançou,
   if (ci) assert.ok(ci.includes('node scripts/testar-sem-aprovacao-v354.mjs'), 'teste no navegador roda na conferência automática');
 });
 
+teste('combustivel-total-v355', 'V355: acesso total no Combustível só para quem está com "Tudo": o resto do Financeiro, os logins e a lista de quem corrige seguem fechados', () => {
+  const app = ler('app/jb-gestao.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const b = /<script id="despesas-entrega-v177">([\s\S]*?)<\/script>/.exec(app)[1];
+  assert.ok(app.includes("const podeReg=(mod,r)=>pode(mod,'e')||(mod==='fTitulos'&&!!r&&!!window.combLibV355&&window.combLibV355(r));"), 'a permissão é por lançamento');
+  assert.ok(app.includes("const roBase=!(novo?pode(mod,'e'):podeReg(mod,ant))") && app.includes(' return podeReg(mod,r)&&!vinc&&!M.imutavel'), 'formulário e comprovante usam a mesma regra');
+  assert.ok(b.includes("const setorTotal=()=>!!APP.uid&&pode('deLanc','e')&&meuEsc()==='tudo';") && b.includes('window.combLibV355=t=>ehTitComb(t)&&!t.cancelado&&setorTotal();'), 'só quem está com Tudo');
+  assert.ok(b.includes("const CFG_SETOR=['mapa','catAdiant','regras'];") && b.includes("if(!ehAdmin()){toast('Só o administrador cria o login do motorista.','erro');return}"), 'quem corrige e os logins são do administrador');
+  assert.ok(b.includes("const semFin=()=>!!API()&&!pode('fTitulos','e');"), 'quem não tem o Financeiro continua gravando o compromisso pelo banco');
+  if (existsSync(join(RAIZ, 'supabase/migrations'))) {
+    const sql = ler('supabase/migrations/20261229120000_seg_combustivel_acesso_total.sql'), limpo = sql.replace(/--.*$/gm, '');
+    assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261229120000_seg_combustivel_acesso_total.down.sql')), 'migração com reversão');
+    assert.ok(!/\b(drop|truncate|alter)\b|\bdelete\s+from\b/i.test(limpo), 'a migração só acrescenta e substitui funções');
+    assert.ok(sql.includes('(not ea or seg.fin_comb(va)) and (not eb or seg.fin_comb(vb))') && sql.includes("seg.pode('compras', v_op) and seg.comb_total()"), 'antes e depois o lançamento é do Combustível');
+  }
+  if (ci) assert.ok(existsSync(join(RAIZ, 'docs/combustivel-acesso-total-v355.md')) && ci.includes('node scripts/testar-combustivel-total-v355.mjs'), 'nota da versão e teste na conferência automática');
+});
+
 teste('almoco', 'Controle de refeições da Cozinha (V160 almoço; V162 café, almoço e janta): telas só da Cozinha, desconto na folha do Pessoal, mês fechado travado, nada apagado', () => {
   const app = ler('app/jb-gestao.html'), nv = ler('nuvem/jb-nuvem.js'), adm = ler('nuvem/admin.html');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;

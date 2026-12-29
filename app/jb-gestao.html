@@ -3916,6 +3916,9 @@ const PERM={
  config:{v:['admin'],e:['admin']}
 };
 const pode=(mod,acao='v')=>(PERM[mod]||{v:[],e:[]})[acao].includes(APP.papel);
+/* V355 (29/12/2026, pedido do Jefferson: "tudo que eu faço ele faz"): alterar ESTE lançamento. O compromisso do Financeiro que é do Combustível também é
+   de quem cuida de tudo no setor (Despesas de entrega › Configurações › "Tudo"); o resto do Financeiro segue pelo perfil. O banco confere igual (seg.fin_comb) */
+const podeReg=(mod,r)=>pode(mod,'e')||(mod==='fTitulos'&&!!r&&!!window.combLibV355&&window.combLibV355(r));
 /* lançamentos marcados “travado”: só Jeferson e Bayron alteram (o banco central também confere) */
 const DESTRAVAM=['u_FZmOBZqQYLD0VE7xkGL8AA','u_IUQfnrH8QROQdTs42EhcUQ'];
 const podeDestravar=()=>APP.modo==='local'||DESTRAVAM.includes(APP.uid);
@@ -8861,7 +8864,7 @@ function abrirRegistro(mod,id){
  const rasc=typeof janRascunhoPedido==='function'?janRascunhoPedido(mod,id):null;
  if(rasc)Object.assign(st,clone(rasc.st));
  const vinculado=mod==='despesas'&&st.origem;
- const roBase=!pode(mod,'e')||vinculado||(!!M.imutavel&&!novo)||(!novo&&st.travado===true&&!podeDestravar());
+ const roBase=!(novo?pode(mod,'e'):podeReg(mod,ant))||vinculado||(!!M.imutavel&&!novo)||(!novo&&st.travado===true&&!podeDestravar());
  const soVer=!novo&&!!(window.JB_COMP1&&JB_COMP1.consumirVer(mod,id));   /* V214: aberto por "Ver lançamento" do comprovante */
  const ro=roBase||soVer;
  GAV={mod,id,jan:true,novo,rasc:rasc||null,volta342,comb:novo&&((mod==='fTitulos'&&!!st.rapidoComb)||(mod==='deDesp'&&!!st._comb))};   /* V341/V349: comb = despesa lançada pela Despesa com combustível */
@@ -66655,10 +66658,18 @@ const euSrv=()=>{try{const a=API();return a&&typeof a.eu==='function'?a.eu():nul
 const ehAdmin=()=>!!(APP.modo==='local'||APP.isOwner||(euSrv()?euSrv().admin:APP.papel==='admin'));
 /* quem confere o quê (espelha o banco: seg.desp_escopo e seg.desp_pode). 'comb' = combustível e Arla 32; 'geral' = as demais despesas
    e o adiantamento/acerto das viagens (o financeiro); 'tudo' = tudo. Quem está só na lista antiga "aprovadores" vale como 'tudo'. */
-const ESCOPOS=[['','Só o que ela mesma lançou'],['comb','Combustível e Arla 32'],['geral','Financeiro: o que não é combustível, adiantamento e acerto'],['tudo','Tudo']];
+const ESCOPOS=[['','Só o que ela mesma lançou'],['comb','Combustível e Arla 32'],['geral','Financeiro: o que não é combustível, adiantamento e acerto'],['tudo','Tudo, como o administrador no Combustível']];
 const escDe=uid=>{if(!uid)return null;const c=CFGD(),e=c.confere[uid];return ['comb','geral','tudo'].includes(e)?e:(c.aprovadores.includes(uid)?'tudo':null)};
 const escPode=(esc,tipo)=>esc==='tudo'?true:esc==='comb'?!!TIPO(tipo).comb:esc==='geral'?!TIPO(tipo).comb:false;
 const meuEsc=()=>ehAdmin()?'tudo':escDe(APP.uid);
+/* V355 (29/12/2026, pedido do Jefferson: "libera todo o acesso para o responsável do combustível no setor, tudo que eu faço ele faz"): quem está com
+   "Tudo" em Quem corrige e cancela faz no Setor de Combustível o que o administrador faz: corrige e cancela a despesa com combustível que mora no
+   Financeiro, lança o combustível de terceiros, paga e estorna o abastecimento de lenha e muda a classificação e as regras das Configurações.
+   Continua só com o administrador: login e senha dos motoristas e a lista de quem corrige. O resto do Financeiro não abre. O banco confere igual. */
+const setorTotal=()=>!!APP.uid&&pode('deLanc','e')&&meuEsc()==='tudo';
+const ehTitComb=t=>!!t&&(t.setorOrigem==='Setor de Combustível'||/combust/i.test(String(t.categoria||'')));   /* seg.fin_comb */
+window.combTotalV355=setorTotal;
+window.combLibV355=t=>ehTitComb(t)&&!t.cancelado&&setorTotal();
 /* V354: quem mexe num lançamento já feito: quem lançou no escritório, quem cuida daquele tipo (Configurações) ou o administrador. O banco confere igual */
 const ehDono=d=>!!(d&&APP.uid&&d.origemLanc!=='motorista'&&d.criadoPor===APP.uid);
 const podeMexer=d=>{if(ehAdmin()||ehDono(d))return true;const e=meuEsc();return d?escPode(e,d.tipoDesp):!!e};
@@ -67075,7 +67086,7 @@ Object.defineProperty(DATA,'deDesp',{enumerable:false,configurable:true,get(){re
 MODS.deDesp={titulo:'Despesas de entrega',sing:'despesa de entrega',ic:'frota',semExcluir:true,desc:'O que se gasta para entregar.',
  fields:[
   {k:'tipoDesp',l:'O que foi?',t:'sel',req:1,w2:1,sh:r=>!(r._comb&&curto(r)),op:r=>TIPOS.filter(t=>!(r&&r._comb)||t.comb).map(t=>[t.k,t.l]),chips:v=>CHIP_T[v]||{l:'',aj:''},s:'Despesa'},
-  {k:'paraQuem',l:'Para quem foi?',t:'sel',w2:1,op:()=>[['entrega','Entrega'],['terceiros','Terceiros']],chips:v=>CHIP_Q[v]||{l:'',aj:''},sh:r=>r.tipoDesp==='combustivel'&&pode('fTitulos','e'),s:'Despesa'},
+  {k:'paraQuem',l:'Para quem foi?',t:'sel',w2:1,op:()=>[['entrega','Entrega'],['terceiros','Terceiros']],chips:v=>CHIP_Q[v]||{l:'',aj:''},sh:r=>r.tipoDesp==='combustivel'&&(pode('fTitulos','e')||setorTotal()),s:'Despesa'},
   {k:'motoristaNome',l:r=>terc(r)?'Quem recebeu o combustível':'Motorista',t:'txt',req:r=>!eComb(r)||terc(r),aj:'Digite o nome. Quem já foi lançado aparece embaixo para tocar.',s:'Despesa'},
   {k:'veiculoId',l:'Caminhão ou veículo',t:'sel',op:optsVeicL,s:'Despesa'},
   {k:'qtdDiarias',l:'Quantas diárias',t:'num',req:eDia,sh:eDia,s:'Despesa'},
@@ -67157,12 +67168,35 @@ let OUTRA=false;
   if(st._comb)n={...n,_comb:1};
   return n}}
 /* V349: terceiros: um compromisso do Financeiro, já pago, na categoria de sempre */
-async function gravarTerc(st,grava){if(!pode('fTitulos','e'))throw Object.assign(new Error('sem permissão'),{clMsg:'seu perfil não lança no Financeiro'});
+async function gravarTerc(st,grava){if(!pode('fTitulos','e')&&!setorTotal())throw Object.assign(new Error('sem permissão'),{clMsg:'seu perfil não lança no Financeiro'});
  const nome=nomeProprio(lim(st.motoristaNome)),v=LOC(st.veiculoId);
  const t={id:novoId(),data:st.data,competencia:String(st.data).slice(0,7),descricao:['Combustível para '+nome,v?v.nome||placaDe(v.id):'',+st.litros>0?fQtd(+st.litros)+' L':'',lim(st.local)].filter(Boolean).join(' · '),categoria:CAT_TER,setorOrigem:'Setor de Combustível',beneficiarioTipo:'Outro',beneficiario:nome,
   valor:r2(st.valor),vencimento:st.data,formaPrevista:formaPrev({forma:st.forma}),condicaoT:'À vista (já pago)',contaId:st.contaId||CX,docOrigemTipo:st.anexo&&st.anexo.id?'Recibo':'Sem documento',docOrigemNum:'',...(st.anexo&&st.anexo.id?{anexo:st.anexo}:{}),...(v?{localId:v.id}:{}),
   pagamentos:[],obs:[lim(st.obs).slice(0,300),'Lançado na Despesa com combustível (não é despesa de entrega).'].filter(Boolean).join(' · ')};
  const n=await grava('fTitulos',t,null,true);return{...n,_terc:1,...(st._comb?{_comb:1}:{})}}
+/* V355: quem não tem o Financeiro só guarda ali o que continua sendo do Combustível (o banco recusa do mesmo jeito) */
+{const g0=gravarRegistro;gravarRegistro=async function(mod,st,ant,novo){
+  if(mod==='fTitulos'&&!novo&&ant&&!pode('fTitulos','e')&&!(ehTitComb(st)&&ehTitComb(ant)))throw Object.assign(new Error('fora do Combustível'),{clMsg:'este lançamento é do Combustível: escolha uma categoria de combustível'});
+  return g0.apply(this,arguments)}}
+/* V355: cancelar a despesa com combustível que mora no Financeiro (a que veio das Despesas de entrega se cancela no próprio lançamento). Nada é apagado:
+   fica cancelada, com o motivo; o que estava pago fica estornado junto */
+function cancelarTitComb(id){
+ const t=titDe(id);if(!t||t.cancelado||!ehTitComb(t)||!(pode('fTitulos','e')||setorTotal())){toast('Este lançamento não pode ser cancelado por aqui.','erro');return}
+ const o=obDe(id);if(o&&o.s&&o.s.Bt>0.004){toast('Este lançamento está ligado ao extrato do banco: desfaça a conciliação no Financeiro antes de cancelar.','erro');return}
+ const pg=(t.pagamentos||[]).filter(p=>!p.estornado),pago=r2(soma(pg,p=>p.valor));
+ modalX('Cancelar o lançamento nº '+(t.numero||'—')+'?',`<p class="ajuda" style="margin:0 0 10px">${esc(t.descricao||'Despesa com combustível')}, de ${esc(fMoeda(t.valor))}. O lançamento não é apagado: sai dos totais e fica guardado como cancelado, com o motivo e quem cancelou.${pago>0.004?' <b>O pagamento de '+esc(fMoeda(pago))+' fica estornado junto</b> e o valor volta para '+esc(nomeCx(pg[0].contaId))+'.':''}</p>${campoH('ctM','Motivo<i> *</i>','<input id="ctM" maxlength="300">')}`,'Cancelar lançamento',async mv=>{
+  const mot=valMx(mv,'ctM').trim();if(mot.length<4){toast('Escreva o motivo.','erro');return false}
+  const at=titDe(id);if(!at||at.cancelado){toast('Este lançamento já foi cancelado.','erro');return}
+  const k={em:agora(),por:eu(),motivo:mot};
+  await gravar('fTitulos',{...clone(at),cancelado:k,pagamentos:(at.pagamentos||[]).map(p=>p.estornado?p:{...p,estornado:k}),alteradoEm:k.em,alteradoPor:k.por},at);
+  try{await logV('fTitulos',id,'cancelou',[{c:'Situação',de:pago>0.004?'Pago':'A pagar',para:'Cancelado: '+mot}])}catch(e){}
+  toast('Lançamento cancelado. O histórico foi guardado.','ok');
+  try{if(window.JB_COMP1&&JB_COMP1.aberto())JB_COMP1.fechar(true);else renderTela()}catch(e){}},{perigo:true});
+ {const vs=[...document.querySelectorAll('#camada .veu,body>.veu')],v=vs[vs.length-1];if(v&&document.querySelector('.cpv-veu'))v.style.zIndex='2147483000'}   /* a pergunta fica por cima do comprovante */
+}
+window.combExtrasV355=(mod,id)=>{if(mod!=='fTitulos')return[];const t=titDe(id);
+ if(!t||t.cancelado||!ehTitComb(t)||(t.despEntId&&DESP(t.despEntId))||t.despEntAdiant||t.compraBarroId||t.consumoId||!(pode('fTitulos','e')||setorTotal()))return[];
+ return[{l:'Cancelar lançamento',ic:'aviso',fn:()=>cancelarTitComb(id)}]};
 /* V349: o Financeiro mudou o valor, a data ou a categoria de um compromisso que veio daqui: a despesa muda junto (é a mesma coisa). Quem não confere
    aquele tipo não muda por lá; o que não é da despesa (vencimento, conta, documento) segue livre */
 {const g0=gravarRegistro;gravarRegistro=async function(mod,st,ant,novo){
@@ -67606,7 +67640,8 @@ let LOGINS=null,USUS=null,STATUS_EMAIL=null;
 async function carregarLogins(){const a=API();if(!a||!ehAdmin())return;try{LOGINS=await a.rpc('jb_desp_logins')}catch(e){LOGINS=null}try{USUS=await a.rpc('jb_admin_usuarios')}catch(e){USUS=null}
  try{STATUS_EMAIL=typeof a.recuperar==='function'?await a.recuperar('email-status',{userIds:MOTS().map(m=>m.userId).filter(Boolean)}):null}catch(e){STATUS_EMAIL=null}}
 const loginDe=m=>m&&m.userId&&Array.isArray(LOGINS)?LOGINS.find(x=>x.userId===m.userId)||null:null;
-async function salvarCfg(mud,acao){if(!ehAdmin()){toast('Só o administrador muda as configurações.','erro');return false}
+const CFG_SETOR=['mapa','catAdiant','regras'];   /* V355: o que quem cuida de tudo no setor muda; quem corrige e os logins são do administrador */
+async function salvarCfg(mud,acao){if(!ehAdmin()&&!(setorTotal()&&Object.keys(mud).every(k=>CFG_SETOR.includes(k)))){toast('Só o administrador muda esta parte das configurações.','erro');return false}
  const at=maisNovo((DATA[COLC]||[]).find(x=>x&&x.id==='cfg')||null,COLC+'/cfg');const n={...(at?clone(at):{id:'cfg',tipo:'cfg',criadoEm:agora(),criadoPor:eu()}),...mud,alteradoEm:agora(),alteradoPor:eu()};
  await gravarCad(n,at);try{await registrarLog(COLC,'cfg',acao||'alterou',at||{},n,{regras:'Regras',mapa:'Classificação financeira',aprovadores:'Quem corrige (lista antiga)',confere:'Quem corrige e cancela',catAdiant:'Categoria do adiantamento'})}catch(e){}toast('Configuração salva.','ok');return true}
 /* motorista NOVO: uma tela só (nome, caminhão, usuário e senha) e pronto; o login nasce junto com o cadastro.
@@ -67713,15 +67748,15 @@ const emailTxt=m=>{const st=STATUS_EMAIL,mk=st&&st.mascaras?st.mascaras[m.userId
 const bannerEmail=()=>STATUS_EMAIL&&STATUS_EMAIL.configurado===false?`<div class="de-nota at"><b>O envio de e-mail ainda não está ligado no servidor</b>Os e-mails dos motoristas já ficam guardados, mas o motorista que esquecer a senha ainda não recebe o link. Enquanto isso, use "Nova senha" na lista abaixo.<small>Falta guardar a chave do serviço de e-mail no servidor (passo a passo em docs/despesas-entrega-v190.md).</small></div>`:'';
 function telaCfg(c){
  if(!APP.carregado){carregandoV(c);return}
- const adm=ehAdmin(),cfg=CFGD(),R=cfg.regras,cats=catsFin(),na=API();
+ const adm=ehAdmin(),muda=adm||setorTotal(),cfg=CFGD(),R=cfg.regras,cats=catsFin(),na=API();
  const M=MOTS().slice().sort((a,b)=>(a.situacao==='Inativo')-(b.situacao==='Inativo')||String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
  const veicMot=id=>MOTS().filter(m=>(m.veiculos||[]).includes(id)&&m.situacao!=='Inativo');
  const pc=pendCats();
  const users=Array.isArray(USUS)?USUS.filter(u=>u.ativo&&!MOTS().some(m=>m.userId===u.id)).map(u=>({uid:u.uid,nome:u.nome,sub:u.usuario+(u.admin?' · administrador':'')})):(typeof ACESSOS!=='undefined'?ACESSOS:[]).filter(a=>a.ativo!==false).map(a=>({uid:a.id,nome:a.nome||nomeUsuario(a.id),sub:PAPEIS&&PAPEIS[a.papel]?PAPEIS[a.papel]:''}));
  const pessoas=[...users,...[...new Set([...Object.keys(cfg.confere),...cfg.aprovadores])].filter(id=>!users.some(u=>u.uid===id)).map(id=>({uid:id,nome:nomeUsuario(id)||id,sub:'(fora da lista atual)'}))];
- c.innerHTML=cabecalho('Configurações da entrega','Motoristas, classificação financeira, regras e quem corrige.',adm?'':'<span class="tag at">Só o administrador muda</span>','engrenagem')+subAbas('deCfg')+
+ c.innerHTML=cabecalho('Configurações da entrega','Motoristas, classificação financeira, regras e quem corrige.',muda?'':'<span class="tag at">Só o administrador muda</span>','engrenagem')+subAbas('deCfg')+
  `<div class="de-cfg">
- ${adm&&pc.length?`<div class="de-nota at"><b>${pl(pc.length,'tipo')} sem categoria no Financeiro</b>${esc(pc.map(x=>x.t.l+' ('+x.motivo+')').join('; '))}.<small>Abra "Classificação financeira" aqui embaixo e escolha a categoria de cada um.</small></div>`:''}
+ ${muda&&pc.length?`<div class="de-nota at"><b>${pl(pc.length,'tipo')} sem categoria no Financeiro</b>${esc(pc.map(x=>x.t.l+' ('+x.motivo+')').join('; '))}.<small>Abra "Classificação financeira" aqui embaixo e escolha a categoria de cada um.</small></div>`:''}
  <div class="bloco"><h3>Motoristas<span class="n">${M.length}</span>${podeE()||adm?'<a href="javascript:void 0" class="de-nmot">Novo motorista</a>':''}</h3>
   <p class="ajuda">Cada motorista tem um login próprio (só abre a página do motorista, no celular), e os caminhões que pode usar. Se esquecer a senha, toque em "Nova senha". ${na?'':'O login é criado na nuvem, entrando como administrador.'}</p>
   ${M.length?`<ul class="de-lista-cfg">${M.map(m=>{const lg=loginDe(m);const v=(m.veiculos||[]).map(placaDe).filter(Boolean);
@@ -67737,18 +67772,18 @@ function telaCfg(c){
  ${rec('class','Classificação financeira'+(pc.length?' <span class="de-cont at">'+pc.length+' pendente'+(pc.length>1?'s':'')+'</span>':''),`<p class="ajuda">O tipo da despesa decide para onde ela vai; o motorista não escolhe. Mudar aqui vale para os lançamentos novos (cada lançamento guarda a categoria que recebeu). Categoria que não existe no Financeiro: crie lá primeiro (Financeiro › Configurações › Categorias)${cats.length?'':' — as categorias do Financeiro não estão disponíveis neste acesso'}.</p>
   ${pc.length?`<div class="de-nota at" style="margin:0 18px 12px"><b>${pl(pc.length,'tipo')} sem categoria válida</b>${esc(pc.map(x=>x.t.l+' ('+x.motivo+')').join('; '))}.<small>O que for lançado desses tipos fica esperando: só vai ao Financeiro depois de escolher a categoria aqui.</small></div>`:''}
   <div style="padding:0 18px 12px;overflow-x:auto"><table class="de-mapa"><thead><tr><th>Tipo</th><th>Destino</th><th>Categoria no Financeiro</th></tr></thead><tbody>${TIPOS.map(t=>{const m=mapaDe(t.k);const op=[...new Set([...cats,...(m.categoria?[m.categoria]:[])])];
-   return `<tr><td><span class="de-ic-t">${ic(t.i)}${esc(t.l)}</span>${pc.some(x=>x.t.k===t.k)?' '+tag('pendente','at'):''}</td><td><select data-md="${t.k}"${adm?'':' disabled'}>${optHx(Object.entries(DESTINOS),m.destino)}</select></td>
-    <td><select data-mc="${t.k}"${adm?'':' disabled'}><option value="">— sem categoria (pendência) —</option>${op.map(x=>`<option value="${esc(x)}"${x===m.categoria?' selected':''}>${esc(x)}${cats.includes(x)?'':' (não existe no Financeiro)'}</option>`).join('')}</select></td></tr>`}).join('')}
-   <tr><td><span class="de-ic-t">${ic('moeda')}Adiantamento de viagem</span></td><td>Outros pagamentos</td><td><select data-mca${adm?'':' disabled'}><option value="">— não configurada —</option>${[...new Set([...cats,...(cfg.catAdiant?[cfg.catAdiant]:[])])].map(x=>`<option value="${esc(x)}"${x===cfg.catAdiant?' selected':''}>${esc(x)}${cats.includes(x)?'':' (não existe no Financeiro)'}</option>`).join('')}</select></td></tr></tbody></table></div>
-  ${adm?`<div class="de-acoes">${BTN('de-smapa','check','Salvar classificação',1)}${BTN('de-pmapa','desfazer','Voltar ao padrão')}</div>`:''}`,pc.length>0)}
+   return `<tr><td><span class="de-ic-t">${ic(t.i)}${esc(t.l)}</span>${pc.some(x=>x.t.k===t.k)?' '+tag('pendente','at'):''}</td><td><select data-md="${t.k}"${muda?'':' disabled'}>${optHx(Object.entries(DESTINOS),m.destino)}</select></td>
+    <td><select data-mc="${t.k}"${muda?'':' disabled'}><option value="">— sem categoria (pendência) —</option>${op.map(x=>`<option value="${esc(x)}"${x===m.categoria?' selected':''}>${esc(x)}${cats.includes(x)?'':' (não existe no Financeiro)'}</option>`).join('')}</select></td></tr>`}).join('')}
+   <tr><td><span class="de-ic-t">${ic('moeda')}Adiantamento de viagem</span></td><td>Outros pagamentos</td><td><select data-mca${muda?'':' disabled'}><option value="">— não configurada —</option>${[...new Set([...cats,...(cfg.catAdiant?[cfg.catAdiant]:[])])].map(x=>`<option value="${esc(x)}"${x===cfg.catAdiant?' selected':''}>${esc(x)}${cats.includes(x)?'':' (não existe no Financeiro)'}</option>`).join('')}</select></td></tr></tbody></table></div>
+  ${muda?`<div class="de-acoes">${BTN('de-smapa','check','Salvar classificação',1)}${BTN('de-pmapa','desfazer','Voltar ao padrão')}</div>`:''}`,pc.length>0)}
  ${rec('regras','Regras do lançamento',`<div class="de-chk">
   ${[['exigirCarga','O motorista precisa informar quantos tijolos está levando ao sair','Desligado: a carga fica opcional. "Viagem sem carga" continua sendo uma escolha dele.'],['motoristaAbreViagem','O motorista pode começar a viagem pelo celular','Desligado: só o escritório abre a viagem (o motorista só começa a que foi planejada).'],['exigirViagem','Toda despesa precisa de uma viagem','Desligado: dá para lançar despesa avulsa.'],
     ['avulsaJustificativa','Despesa sem viagem precisa de motivo','O motorista escreve por que não tem viagem.'],['ajustarData','O motorista pode mudar a data e a hora','Desligado: vale a hora do envio.'],['fotoObrigatoria','A foto do comprovante é obrigatória','Desligado: dá para enviar sem foto (fica em Comprovantes ausentes).'],['pedirKm','Pedir o km do painel (abastecimento e viagem)','Sempre opcional para o motorista.']]
-   .map(([k,l,s])=>`<label><input type="checkbox" data-rg="${k}"${R[k]?' checked':''}${adm?'':' disabled'}><span>${esc(l)}<small>${esc(s)}</small></span></label>`).join('')}
-  <label style="align-items:center">Dias para trás que o motorista pode lançar <input type="number" min="0" max="60" data-rgd value="${esc(R.diasAtras)}" style="width:80px;padding:6px 8px;border:1px solid var(--linha);border-radius:8px"${adm?'':' disabled'}></label>
-  <label style="align-items:center">Valor da diária do motorista (já vem preenchido no lançamento; dá para mudar na hora) <input type="text" data-masc="moeda" inputmode="decimal" data-rgv value="${esc(+R.valorDiaria>0?fMoedaCampo(R.valorDiaria):'')}" placeholder="0,00" style="width:110px;padding:6px 8px;border:1px solid var(--linha);border-radius:8px"${adm?'':' disabled'}></label></div>
-  ${adm?`<div class="de-acoes">${BTN('de-sregras','check','Salvar regras',1)}</div>`:''}`)}
- <div class="bloco"><h3>Quem corrige e cancela</h3><p class="ajuda">Não há aprovação: o que é lançado já vale. Cada pessoa corrige e cancela o que ela mesma lançou. Aqui você escolhe quem também mexe no que os motoristas e as outras pessoas lançaram: <b>combustível e Arla 32</b> ou <b>as outras despesas</b>, com o <b>adiantamento e o acerto</b> das viagens. O administrador sempre pode tudo.</p>
+   .map(([k,l,s])=>`<label><input type="checkbox" data-rg="${k}"${R[k]?' checked':''}${muda?'':' disabled'}><span>${esc(l)}<small>${esc(s)}</small></span></label>`).join('')}
+  <label style="align-items:center">Dias para trás que o motorista pode lançar <input type="number" min="0" max="60" data-rgd value="${esc(R.diasAtras)}" style="width:80px;padding:6px 8px;border:1px solid var(--linha);border-radius:8px"${muda?'':' disabled'}></label>
+  <label style="align-items:center">Valor da diária do motorista (já vem preenchido no lançamento; dá para mudar na hora) <input type="text" data-masc="moeda" inputmode="decimal" data-rgv value="${esc(+R.valorDiaria>0?fMoedaCampo(R.valorDiaria):'')}" placeholder="0,00" style="width:110px;padding:6px 8px;border:1px solid var(--linha);border-radius:8px"${muda?'':' disabled'}></label></div>
+  ${muda?`<div class="de-acoes">${BTN('de-sregras','check','Salvar regras',1)}</div>`:''}`)}
+ <div class="bloco"><h3>Quem corrige e cancela</h3><p class="ajuda">Não há aprovação: o que é lançado já vale. Cada pessoa corrige e cancela o que ela mesma lançou. Aqui você escolhe quem também mexe no que os motoristas e as outras pessoas lançaram: <b>combustível e Arla 32</b> ou <b>as outras despesas</b>, com o <b>adiantamento e o acerto</b> das viagens. <b>Tudo</b> vale como o administrador dentro do Combustível: também a despesa com combustível que está no Financeiro, a classificação e as regras aqui de cima. O administrador sempre pode tudo.</p>
   ${pessoas.length?`<table class="de-quem"><tbody>${pessoas.map(u=>`<tr><td><b>${esc(u.nome)}</b><small style="display:block;color:var(--suave)">${esc(u.sub||'')}</small></td><td><select data-esc="${esc(u.uid)}"${adm?'':' disabled'}>${optHx(ESCOPOS,escDe(u.uid)||'')}</select></td></tr>`).join('')}</tbody></table>`:`<p class="ajuda">${na?'Carregando os usuários…':'A lista de usuários aparece para o administrador.'}</p>`}
   ${adm?`<div class="de-acoes">${BTN('de-ssug','mais','Preencher a sugestão')}${BTN('de-saprov','check','Salvar quem corrige',1)}</div>`:''}</div>
  </div>`;
@@ -69858,7 +69893,7 @@ function registro(mod,id){return seguro(()=>(DATA[mod]||[]).find(x=>x.id===id),n
 function editavel(mod,id){
  const M=MODS[mod],r=registro(mod,id);if(!M||!r)return false;
  const vinc=mod==='despesas'&&r.origem;
- return pode(mod,'e')&&!vinc&&!M.imutavel&&!(r.travado===true&&!seguro(()=>podeDestravar(),false));
+ return podeReg(mod,r)&&!vinc&&!M.imutavel&&!(r.travado===true&&!seguro(()=>podeDestravar(),false));
 }
 function podeExcluirReg(mod,id){const M=MODS[mod],r=registro(mod,id);return !!M&&!!r&&pode(mod,'e')&&!(mod==='despesas'&&r.origem)&&!(M.semExcluir&&!M.excluirLanc)&&mod!=='funcionarios'&&!M.rotaItem}
 /* abre o formulário de sempre. ver: só leitura. A rota é a do registro: se já estamos nela, não navega de novo */
@@ -69904,7 +69939,8 @@ function primeiro(mod,id){
 }
 /* V265: lançamentos da Produção ganham o histórico de alterações, a origem (secador) e os botões Cancelar com motivo e Ficha da fornada */
 function extraV265(mod,id,ext){const X=seguro(()=>typeof window.V265_EXTRAS_COMP==='function'?window.V265_EXTRAS_COMP(mod,id):null,null);const e=ext||{};
- return {extras:[...(e.extras||[]),...(X?X.extras:[])],blocosExtra:[...(e.blocosExtra||[]),...(X?X.blocos:[])]}}
+ const Y=seguro(()=>typeof window.combExtrasV355==='function'?window.combExtrasV355(mod,id):[],[])||[];   /* V355: cancelar a despesa com combustível */
+ return {extras:[...(e.extras||[]),...(X?X.extras:[]),...Y],blocosExtra:[...(e.blocosExtra||[]),...(X?X.blocos:[])]}}
 /* 3.2 página de uma venda ou compra */
 function primeiroOp(O,v){
  if(desligado()||!v||ULT_OP===location.hash)return false;
@@ -81127,7 +81163,7 @@ const pagoDe=r=>r2(soma(pagos(r),p=>p.valor));
 const sit=r=>r.fab?'Da bomba':r.cancelado?'Cancelado':pagoDe(r)>=r2(r.valor)-0.004?'Pago':pagoDe(r)>0.004?'Pago em parte':'A pagar';
 const COR={'Da bomba':'ok',Cancelado:'pe',Pago:'ok','Pago em parte':'br','A pagar':'at'};
 const chefe=()=>['admin','gerente','financeiro'].includes(APP.papel)||APP.isOwner===true;
-const podePagar=()=>pode('fpagar','e');
+const podePagar=()=>pode('fpagar','e')||!!(window.combTotalV355&&window.combTotalV355());   /* V355 */
 const podeEditar=r=>pode(RT,'e')&&vivo(r)&&(chefe()||(r.criadoPor===eu()&&String(r.criadoEm||'').slice(0,10)>=addDias(hoje(),-1)));
 const numAL=r=>r.fab?'Bomba':'AL-'+String(r.numero||0).padStart(4,'0');
 
