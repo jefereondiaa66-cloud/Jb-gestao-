@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Teste de ponta a ponta das Despesas de Entrega (V177, Setor de Combustível) no navegador, com o programa REAL
 // (saida/claude.html) e o banco central simulado (scripts/lib/servidor-falso.mjs). Dados FICTÍCIOS, só em memória.
-// Parte 1 (escritório): painel, conferência (aprovar, pedir correção, rejeitar), classificação financeira automática,
+// V354 (28/12/2026): sem aprovação. Os lançamentos "aguardando" daqui são os que uma versão antiga deixou: "Enviar ao Financeiro" libera.
+// Parte 1 (escritório): painel, envio ao Financeiro, correção e cancelamento, classificação financeira automática,
 // compromisso no Financeiro com código fixo (reenviar não duplica), categoria que falta vira pendência, correção com o
 // antes e o depois, cancelamento, viagem com custo total (exemplo do projeto: 850 + 90 + 45 + 80 = 1.065), adiantamento
 // e acerto, Controladoria sem contar duas vezes, relatórios, Configurações e nenhum erro de JavaScript.
@@ -111,46 +112,44 @@ try {
   const p1 = await page.evaluate(async () => {
     await T.ir('#/despEnt', '.de-hero');
     const t = document.querySelector('#svCorpo').innerText;
-    return { aguard: document.querySelectorAll('#svCorpo .de-conf .xl-l').length, aba: [...document.querySelectorAll('.sv-abas a')].some((a) => /Despesas de entrega/.test(a.textContent)),
+    return { aguard: document.querySelectorAll('#svCorpo .de-conf, #svCorpo [data-ap], #svCorpo .de-ap').length, sem: /5 despesas não foram ao Financeiro/.test(t), aba: [...document.querySelectorAll('.sv-abas a')].some((a) => /Despesas de entrega/.test(a.textContent)),
       pend: window.LEMBRETES_V61().filter((x) => x.mod === 'despEnt').map((x) => x.titulo + ' ' + x.det).join(' | '), kpi: [...document.querySelectorAll('.de-hero .kpi .v')].map((x) => x.textContent), menu: [...document.querySelectorAll('a[href="#/despEnt"]')].some((a) => /Despesas de entrega/.test(a.textContent)) };
   });
-  ok(p1.aguard === 5, `painel mostra os 5 lançamentos aguardando conferência (${p1.aguard})`);
+  ok(p1.aguard === 0 && p1.sem, 'painel sem conferência e sem botão Aprovar; o que ficou da versão antiga aparece como "não foram ao Financeiro"');
   ok(p1.aba && p1.menu, 'Despesas de entrega na barra do Setor de Combustível e no menu do setor');
-  ok(/2 tipos sem categoria no Financeiro/.test(p1.pend) && /Pedágio, Hospedagem/.test(p1.pend) && /5 despesas de entrega esperando conferência/.test(p1.pend), 'botão PENDÊNCIAS: 5 despesas a conferir e pedágio e hospedagem sem categoria (para o administrador)');
+  ok(/2 tipos sem categoria no Financeiro/.test(p1.pend) && /Pedágio, Hospedagem/.test(p1.pend) && /5 despesas de entrega não foram ao Financeiro/.test(p1.pend) && !/confer/i.test(p1.pend), 'botão PENDÊNCIAS: 5 fora do Financeiro e pedágio e hospedagem sem categoria (para o administrador)');
   ok(/^R\$\s1\.095,00$/.test(p1.kpi[0]) && /^R\$\s850,00$/.test(p1.kpi[2]), `indicadores do dia: despesas ${p1.kpi[0]}, combustível ${p1.kpi[2]}`);
   await foto('desp-01-painel.png');
 
-  /* 2. aprovar o diesel (dinheiro do motorista): vira UM compromisso no Financeiro, categoria Combustível para entrega */
+  /* 2. enviar o diesel (dinheiro do motorista): vira UM compromisso no Financeiro, categoria Combustível para entrega */
   const p2 = await page.evaluate(async () => {
-    DESP_ENTREGA_V177.aprovar('de_testeDiesel00001'); await T.janela();
-    const origemPadrao = document.querySelector('.veu .modal #apO').value; await T.ok(); await T.sincronizado();
+    await DESP_ENTREGA_V177.reenviar('de_testeDiesel00001'); await T.sincronizado();
     const d = T.D('de_testeDiesel00001'); const t = T.fin().find((x) => x.id === 'ft_de_testeDiesel00001');
-    return { origemPadrao, st: d.st, fin: d.fin && d.fin.id, t: t && { cat: t.categoria, mod: t.moduloFin, set: t.setorOrigem, v: t.valor, desp: t.despEntId, benef: t.beneficiarioNome || t.beneficiario, mot: t.motorista, anexo: !!(t.anexo && t.anexo.id) },
+    return { st: d.st, fin: d.fin && d.fin.id, t: t && { cat: t.categoria, mod: t.moduloFin, set: t.setorOrigem, v: t.valor, desp: t.despEntId, benef: t.beneficiarioNome || t.beneficiario, mot: t.motorista, anexo: !!(t.anexo && t.anexo.id) },
       n: T.fin().length, sit: DESP_ENTREGA_V177.situ(DESP_ENTREGA_V177 && DATA.deLanc.find((x) => x.id === 'de_testeDiesel00001')).t, hist: (d.hist || []).map((h) => h.acao).join(' > '),
       central: window.CPG_FIN ? CPG_FIN.moduloDe(FINANCEIRO_SETOR.obrigacoes().find((o) => o.ref === 't:ft_de_testeDiesel00001')) : '' };
   });
-  ok(p2.origemPadrao === 'motorista', 'a janela de aprovação já vem com o que o motorista informou (dinheiro dele)');
-  ok(p2.st === 'aprovado' && p2.fin === 'ft_de_testeDiesel00001', 'diesel aprovado e ligado ao compromisso de código fixo ft_<lançamento>');
+  ok(p2.st === 'aprovado' && p2.fin === 'ft_de_testeDiesel00001', 'diesel enviado e ligado ao compromisso de código fixo ft_<lançamento>');
   ok(p2.t && p2.t.cat === 'Combustível para entrega' && p2.t.mod === 'comb' && p2.t.set === 'Setor de Combustível' && p2.t.v === 850 && p2.t.desp === 'de_testeDiesel00001', `classificação automática: ${p2.t && p2.t.cat} · módulo ${p2.t && p2.t.mod} · ${p2.t && p2.t.v}`);
   ok(p2.t && p2.t.benef === 'Motorista Teste A' && p2.t.mot === 'Motorista Teste A' && p2.t.anexo, 'reembolso ao motorista, com o nome dele e a foto do comprovante no compromisso');
   ok(p2.central === 'comb', `na Central de Pagamentos o abastecimento cai em Combustível (${p2.central})`);
-  ok(/aprovou > enviou ao Financeiro/.test(p2.hist), 'histórico: registrou › aprovou › enviou ao Financeiro');
+  ok(/liberou o lançamento > enviou ao Financeiro/.test(p2.hist) && !/aprov/.test(p2.hist) && p2.sit === 'A pagar', `histórico sem aprovação e situação "${p2.sit}"`);
 
   /* 3. reenviar não duplica */
   const p3 = await page.evaluate(async () => { const n0 = T.fin().length; await DESP_ENTREGA_V177.reenviar('de_testeDiesel00001'); await DESP_ENTREGA_V177.enviarFin(DATA.deLanc.find((x) => x.id === 'de_testeDiesel00001')); await T.sincronizado(); return { n0, n1: T.fin().length }; });
   ok(p3.n1 === p3.n0, `reenviar ao Financeiro não duplica (${p3.n0} → ${p3.n1} compromisso)`);
 
-  /* 4. alimentação paga com o adiantamento: aprovada, sem conta a pagar nova */
+  /* 4. alimentação paga com o adiantamento: sem conta a pagar nova */
   const p4 = await page.evaluate(async () => {
-    const n0 = T.fin().length; DESP_ENTREGA_V177.aprovar('de_testeAlimento001'); await T.janela(); await T.ok(); await T.sincronizado();
+    const n0 = T.fin().length; await DESP_ENTREGA_V177.reenviar('de_testeAlimento001'); await T.sincronizado();
     const d = DATA.deLanc.find((x) => x.id === 'de_testeAlimento001'); return { st: d.st, sit: DESP_ENTREGA_V177.situ(d).t, n: T.fin().length - n0, cat: d.categoria };
   });
   ok(p4.st === 'aprovado' && p4.n === 0 && /adiantamento/.test(p4.sit), `alimentação paga com o adiantamento: "${p4.sit}", nenhum compromisso novo`);
 
-  /* 5. pedágio sem categoria: aprova, vira pendência; o administrador configura; enviar cria o compromisso */
+  /* 5. pedágio sem categoria: vira pendência; o administrador configura; enviar cria o compromisso */
   const p5 = await page.evaluate(async () => {
-    DESP_ENTREGA_V177.aprovar('de_testePedagio0001'); await T.janela();
-    const aviso = /não existe no Financeiro/.test(document.querySelector('.veu .modal').textContent); await T.ok(); await T.sincronizado();
+    await DESP_ENTREGA_V177.reenviar('de_testePedagio0001'); await T.sincronizado();
+    const aviso = /não foi ao Financeiro: a categoria/.test(document.body.innerText);
     const a = DESP_ENTREGA_V177.situ(DATA.deLanc.find((x) => x.id === 'de_testePedagio0001')).t; const n0 = T.fin().length;
     await T.ir('#/deCfg', '.de-mapa'); const pendCfg = /2 tipos sem categoria válida/i.test(document.querySelector('#svCorpo').innerText) && document.querySelectorAll('.de-mapa .tag.at').length === 2;
     const s = document.querySelector('[data-mc="pedagio"]'); s.value = 'Fretes'; document.querySelector('.de-smapa').click(); await T.sincronizado();
@@ -159,37 +158,28 @@ try {
     const t = T.fin().find((x) => x.id === 'ft_de_testePedagio0001');
     return { aviso, a, pendCfg, mapa: cfg.mapa && cfg.mapa.pedagio, t: t && { cat: t.categoria, mod: t.moduloFin, benef: t.beneficiarioNome || t.beneficiario }, n: T.fin().length - n0, itemCat: T.D('de_testePedagio0001').categoria };
   });
-  ok(p5.aviso && /falta categoria/.test(p5.a), `pedágio aprovado sem categoria fica como pendência ("${p5.a}") e nada é criado no Financeiro`);
+  ok(p5.aviso && /Falta a categoria/.test(p5.a), `pedágio sem categoria fica como pendência ("${p5.a}") e nada é criado no Financeiro`);
   ok(p5.pendCfg, 'Configurações mostra os 2 tipos pendentes (sempre à vista, com a marca "pendente")');
   ok(p5.mapa && p5.mapa.categoria === 'Fretes' && p5.mapa.destino === 'gerais', 'administrador configurou a categoria do pedágio (Configurações › Classificação financeira)');
   ok(p5.t && p5.t.cat === 'Fretes' && p5.t.mod === 'gerais' && p5.n === 1, `depois de configurar, "Enviar ao Financeiro" criou o compromisso em Despesas gerais (${p5.t && p5.t.cat})`);
   ok(p5.itemCat === '', 'o lançamento guarda a categoria que recebeu (vazia): o mapeamento novo não reescreve o histórico');
 
-  /* 6. borracharia: pedir correção, motorista corrige (o banco volta para aguardando), aprovar com conta da empresa */
+  /* 6. borracharia: não disseram como foi pago: "Enviar ao Financeiro" abre a correção; conta da empresa, a pagar depois */
   const p6 = await page.evaluate(async () => {
-    DESP_ENTREGA_V177.decidir('de_testeBorracha001', 'correcao'); await T.janela(); T.campo('dcM', 'A foto do cupom não chegou'); await T.ok(); await T.sincronizado();
-    const st1 = T.D('de_testeBorracha001').st;
-    /* o motorista corrige pelo celular (jb_mot_corrigir): o banco grava a foto e volta para "aguardando" */
-    const at = T.D('de_testeBorracha001');
-    const docId = [...window.__srv.estado.docs.values()].find((d) => d.colecao === 'despEnt' && d.dados.items && d.dados.items['de_testeBorracha001']).id;
-    const dd = JSON.parse(JSON.stringify(window.__srv.estado.docs.get('despEnt/' + docId).dados));
-    dd.items['de_testeBorracha001'] = { ...at, st: 'aguardando', foto: { id: 'fedcba9876543210fedcba9876543210', nome: 'comprovante.jpg', tipo: 'image/jpeg', tam: 900 }, origem: 'empresa', forma: 'Faturado', alteradoEm: new Date().toISOString(), hist: [...at.hist, { em: new Date().toISOString(), por: 'u_motA', acao: 'corrigiu pelo celular', antes: { foto: null } }] };
-    window.__srv.estado.gravarDireto('despEnt', docId, dd);
-    try { JB_CORE_PONTE.api.sincronizar(); } catch (e) {}
-    await T.esperar(() => (DATA.deLanc.find((x) => x.id === 'de_testeBorracha001') || {}).st === 'aguardando', 30000);
-    const viuNovo = DESP_ENTREGA_V177.situ(DATA.deLanc.find((x) => x.id === 'de_testeBorracha001')).k;
-    DESP_ENTREGA_V177.aprovar('de_testeBorracha001'); await T.janela(); T.campo('apV', '2099-12-31'); await T.ok(); await T.sincronizado();
+    DESP_ENTREGA_V177.reenviar('de_testeBorracha001'); await T.janela(); await T.dorme(750);
+    document.querySelector('.veu .modal [data-ok]').click(); await T.dorme(300); T.campo('crM', 'Dizer como foi pago');
+    document.querySelector('.veu .modal [data-ok]').click(); await T.dorme(300); const exige = !!document.querySelector('.veu .modal') && /de onde saiu o dinheiro/i.test(document.body.innerText); await T.dorme(700);
+    T.campo('crOr', 'empresa'); T.campo('crFo', 'Faturado'); T.campo('crPg', 'nao'); const vis = !document.querySelector('#crVn').closest('.cmp').hidden; T.campo('crVn', '2099-12-31'); await T.ok(); await T.sincronizado();
     const t = T.fin().find((x) => x.id === 'ft_de_testeBorracha001');
-    return { st1, viuNovo, st2: T.D('de_testeBorracha001').st, t: t && { cat: t.categoria, venc: t.vencimento, benef: t.beneficiarioNome || t.beneficiario, mod: t.moduloFin } };
+    return { exige, vis, st2: T.D('de_testeBorracha001').st, t: t && { cat: t.categoria, venc: t.vencimento, benef: t.beneficiarioNome || t.beneficiario, mod: t.moduloFin, pg: t.pagamentos.length } };
   });
-  ok(p6.st1 === 'correcao', 'pedido de correção: o lançamento fica "Correção pedida ao motorista"');
-  ok(p6.viuNovo === 'aguardando', 'a correção feita no celular chega à tela do escritório (volta para "Aguardando conferência")');
-  ok(p6.st2 === 'aprovado' && p6.t && p6.t.cat === 'Manutenção' && p6.t.venc === '2099-12-31' && p6.t.benef === 'Borracharia Teste' && p6.t.mod === 'gerais', `corrigido pelo motorista e aprovado: conta da empresa para "${p6.t && p6.t.benef}", vence ${p6.t && p6.t.venc}`);
+  ok(p6.exige && p6.vis, 'sem dizer de onde saiu o dinheiro não salva; "pagar depois" pede até quando');
+  ok(p6.st2 === 'aprovado' && p6.t && p6.t.cat === 'Manutenção' && p6.t.venc === '2099-12-31' && p6.t.benef === 'Borracharia Teste' && p6.t.mod === 'gerais' && p6.t.pg === 0, `corrigido e enviado: conta da empresa para "${p6.t && p6.t.benef}", vence ${p6.t && p6.t.venc}`);
 
-  /* 7. rejeitar o do outro motorista */
-  const p7 = await page.evaluate(async () => { DESP_ENTREGA_V177.decidir('de_testeOutroMot001', 'rejeitar'); await T.janela(); T.campo('dcM', 'Despesa não autorizada'); await T.ok(); await T.sincronizado();
-    const d = T.D('de_testeOutroMot001'); return { st: d.st, motivo: (d.hist.find((h) => h.acao === 'rejeitou') || {}).motivo, fin: T.fin().some((x) => x.despEntId === 'de_testeOutroMot001') }; });
-  ok(p7.st === 'rejeitado' && p7.motivo === 'Despesa não autorizada' && !p7.fin, 'rejeitar guarda o motivo e não vai ao Financeiro');
+  /* 7. cancelar o do outro motorista (no lugar de rejeitar) */
+  const p7 = await page.evaluate(async () => { DESP_ENTREGA_V177.cancelar('de_testeOutroMot001'); await T.janela(); await T.dorme(750); T.campo('ccM', 'Despesa não autorizada'); await T.ok(); await T.sincronizado();
+    const d = T.D('de_testeOutroMot001'); return { st: d.st, motivo: d.cancel && d.cancel.motivo, fin: T.fin().some((x) => x.despEntId === 'de_testeOutroMot001') }; });
+  ok(p7.st === 'cancelado' && p7.motivo === 'Despesa não autorizada' && !p7.fin, 'cancelar guarda o motivo e não vai ao Financeiro');
 
   /* 8. custo da viagem: exemplo do projeto 850 + 90 + 45 + 80 = 1.065, sem duplicar o que foi ao Financeiro */
   const p8 = await page.evaluate(async () => {
@@ -245,9 +235,9 @@ try {
   /* 13. lançamento pelo escritório, com número e situação */
   const p13 = await page.evaluate(async () => {
     await T.lancar({ tipoDesp: 'hospedagem', motoristaNome: 'motorista teste b', valor: '120,00', obs: 'Pernoite na estrada' });
-    const d = T.banco('despEnt').find((x) => x.tipo === 'desp' && x.origemLanc === 'escritorio'); return d && { st: d.st, n: d.numero, cat: d.categoria, dest: d.destino, v: d.valor };
+    const d = T.banco('despEnt').find((x) => x.tipo === 'desp' && x.origemLanc === 'escritorio'); return d && { st: d.st, pg: d.pagoNaHora, n: d.numero, cat: d.categoria, dest: d.destino, v: d.valor };
   });
-  ok(p13 && p13.st === 'aguardando' && p13.n === 6 && p13.dest === 'gerais' && p13.v === 120, `lançamento do escritório nº ${p13 && p13.n}: aguardando conferência`);
+  ok(p13 && p13.st === 'aprovado' && p13.pg === true && p13.n === 6 && p13.dest === 'gerais' && p13.v === 120, `lançamento do escritório nº ${p13 && p13.n}: já entra valendo e já pago`);
 
   /* 14. apagar é recusado no programa (o banco também recusa) */
   const p14 = await page.evaluate(async () => { try { await apagar('despEnt', DATA.deLanc[0]); return 'apagou'; } catch (e) { return e.clMsg || e.message; } });
@@ -266,45 +256,41 @@ try {
   const p16 = await page.evaluate(async () => {
     await T.ir('#/deLanc/de_testeDiesel00001', '.de-hist'); const det = document.querySelector('#svCorpo').innerText;
     await T.ir('#/deCfg', '.de-mapa'); const cfg = document.querySelector('#svCorpo').innerText;
-    return { det: /Despesa nº 1/.test(det) && /Corrigiu/.test(det) && /Antes: Valor R\$\s850,00/.test(det), cfg: /Motoristas/.test(cfg) && /Endereço do aplicativo do motorista/.test(cfg) && /motorista\.html/.test(document.querySelector('#svCorpo').textContent) && /Quem confere/.test(cfg) && /Regras do lançamento/.test(cfg) && /Classificação financeira/.test(cfg) };
+    return { det: /Despesa nº 1/.test(det) && /Corrigiu/.test(det) && /Antes: Valor R\$\s850,00/.test(det), cfg: /Motoristas/.test(cfg) && /Endereço do aplicativo do motorista/.test(cfg) && /motorista\.html/.test(document.querySelector('#svCorpo').textContent) && /Quem corrige e cancela/.test(cfg) && !/Quem confere/.test(cfg) && /Regras do lançamento/.test(cfg) && /Classificação financeira/.test(cfg) };
   });
   ok(p16.det, 'detalhe do lançamento com o histórico e o valor de antes');
-  ok(p16.cfg, 'Configurações: motoristas, acesso pelo celular, caminhões, classificação, regras e quem confere');
+  ok(p16.cfg, 'Configurações: motoristas, acesso pelo celular, caminhões, classificação, regras e quem corrige');
   await foto('desp-04-config.png');
 
-  /* 17. quem confere: cada pessoa só confere o que é dela (combustível x o resto); o administrador confere tudo; todos veem tudo */
+  /* 17. quem corrige e cancela: cada pessoa mexe no que ela lançou; o resto, só quem a configuração escolhe; todos veem tudo */
   const p17 = await page.evaluate(async () => {
     const r = {}; const eu0 = { i: APP.isOwner, u: APP.uid, p: APP.papel };
     const como = (uid) => { APP.isOwner = !uid; APP.uid = uid || eu0.u; APP.papel = uid ? 'gerente' : eu0.p; };
     const lancar = async (tipo, valor, extra) => { await T.lancar({ tipoDesp: tipo, motoristaNome: 'MOTORISTA TESTE B', ...(extra || {}), valor }); };
-    await lancar('combustivel', '33,00', { litros: '10', pago: 'nao', conferir: 'nao' });   /* V349: o combustível já vem pago e conferido; aqui fica para conferir depois */
-    await lancar('alimentacao', '22,00');
+    await lancar('combustivel', '33,00', { litros: '5' }); como('u_aprov'); await lancar('alimentacao', '22,00'); como(null);
     const id = (tipo, v) => (T.banco('despEnt').find((x) => x.tipo === 'desp' && x.tipoDesp === tipo && x.valor === v && x.origemLanc === 'escritorio') || {}).id;
     const IDC = id('combustivel', 33), IDA = id('alimentacao', 22), IDH = id('hospedagem', 120);
     r.ids = !!(IDC && IDA && IDH);
-    const botoes = async () => { await T.ir('#/despEnt', '.de-hero'); await T.ir('#/deLanc', '.de-tot'); return [...document.querySelectorAll('#svCorpo tr[data-de]')].filter((tr) => tr.querySelector('[data-ap]')).map((tr) => tr.dataset.de).sort(); };
+    const botoes = async () => { const out = []; for (const x of [IDC, IDA, IDH]) { await T.ir('#/deLanc/' + x, '.de-hist'); if (document.querySelector('.de-cr') && document.querySelector('.de-cc')) out.push(x); } return out; };
     const regra = async (valor) => { await T.ir('#/deCfg', '.de-mapa'); const s = document.querySelector('[data-esc="u_aprov"]'); r.opcoes = s ? [...s.options].map((o) => o.value).join('|') : ''; s.value = valor; document.querySelector('.de-saprov').click(); await T.sincronizado(); return (T.banco('despEntCad').find((x) => x.id === 'cfg').confere || {}).u_aprov || ''; };
-    r.admin = await botoes();
-    r.salvou = await regra('comb');
-    como('u_aprov'); r.comb = await botoes();
-    DESP_ENTREGA_V177.aprovar(IDH); await T.dorme(300); r.negaComb = /Você confere só combustível e Arla 32/.test(document.body.innerText) && T.D(IDH).st === 'aguardando';
-    como(null); r.salvou2 = await regra('geral');
-    como('u_aprov'); r.geral = await botoes();
-    DESP_ENTREGA_V177.aprovar(IDC); await T.dorme(300); r.negaGeral = /conferidos pelo responsável do combustível/.test(document.body.innerText) && T.D(IDC).st === 'aguardando';
-    const veTudo = await (async () => { await T.ir('#/deLanc', '.de-tot'); return document.querySelectorAll('#svCorpo tr[data-de]').length; })();
-    r.veTudo = veTudo;
+    r.admin = await botoes(); como('u_aprov'); r.nada = await botoes();
+    DESP_ENTREGA_V177.corrigir(IDH); await T.dorme(300); r.nega = /foi lançada por outra pessoa/.test(document.body.innerText) && !document.querySelector('.veu .modal');
+    como(null); r.salvou = await regra('comb'); como('u_aprov'); r.comb = await botoes();
+    como(null); r.salvou2 = await regra('geral'); como('u_aprov'); r.geral = await botoes();
+    r.veTudo = await (async () => { await T.ir('#/deLanc', '.de-tot'); return document.querySelectorAll('#svCorpo tr[data-de]').length; })();
     como(null); r.salvou3 = await regra('tudo'); como('u_aprov'); r.tudo = await botoes();
     como(null); await regra(''); r.limpo = !(T.banco('despEntCad').find((x) => x.id === 'cfg').confere || {}).u_aprov;
     await T.ir('#/deCfg', '.de-mapa'); document.querySelector('.de-ssug').click(); await T.dorme(300); r.sug = /Não achei o Arthur nem o Gustavo/.test(document.body.innerText);
     Object.assign(r, { IDC, IDA, IDH }); APP.isOwner = eu0.i; APP.uid = eu0.u; APP.papel = eu0.p; return r;
   });
-  ok(p17.ids && p17.admin.length === 3, `administrador confere tudo: botão Aprovar em ${p17.admin.length} despesas (combustível, alimentação e hospedagem)`);
-  ok(p17.opcoes === '|comb|geral|tudo' && p17.salvou === 'comb', `Configurações › Quem confere: opções (${p17.opcoes}) e a escolha fica guardada ("${p17.salvou}")`);
-  ok(p17.comb.length === 1 && p17.comb[0] === p17.IDC && p17.negaComb, 'responsável do combustível: só o combustível tem Aprovar; hospedagem é recusada com mensagem clara');
-  ok(p17.salvou2 === 'geral' && p17.geral.length === 2 && !p17.geral.includes(p17.IDC) && p17.negaGeral, 'financeiro: Aprovar em tudo o que não é combustível; combustível é recusado com mensagem clara');
-  ok(p17.veTudo >= 8, `quem só confere uma parte continua vendo todas as despesas (${p17.veTudo} linhas)`);
-  ok(p17.salvou3 === 'tudo' && p17.tudo.length === 3, 'quem confere "tudo" aprova combustível e o resto');
-  ok(p17.limpo, 'voltar a "Só acompanha" tira a pessoa da lista de quem confere');
+  ok(p17.ids && p17.admin.length === 3, 'administrador corrige e cancela tudo');
+  ok(p17.nada.join() === p17.IDA && p17.nega, 'quem não está na configuração mexe só no que lançou; o de outra pessoa é recusado com mensagem clara');
+  ok(p17.opcoes === '|comb|geral|tudo' && p17.salvou === 'comb', `Configurações › Quem corrige e cancela: opções (${p17.opcoes}) e a escolha fica guardada ("${p17.salvou}")`);
+  ok(p17.comb.length === 2 && p17.comb.includes(p17.IDC) && p17.comb.includes(p17.IDA), 'responsável do combustível: o combustível de todos e o que ele lançou');
+  ok(p17.salvou2 === 'geral' && p17.geral.length === 2 && !p17.geral.includes(p17.IDC), 'financeiro: tudo o que não é combustível');
+  ok(p17.veTudo >= 8, `quem só mexe em uma parte continua vendo todas as despesas (${p17.veTudo} linhas)`);
+  ok(p17.salvou3 === 'tudo' && p17.tudo.length === 3, 'quem está em "tudo" mexe no combustível e no resto');
+  ok(p17.limpo, 'voltar a "Só o que ela mesma lançou" tira a pessoa da lista');
   ok(p17.sug, 'sugestão (Arthur e Gustavo): sem eles na lista de usuários, avisa em vez de inventar');
 
   /* 18. carga pelo escritório: só os tijolos. V353: os paletes saíram da entrega (ficam no Setor de Paletes) */
@@ -431,9 +417,9 @@ try {
       if (S.quedaLancar > 0) { S.quedaLancar--; return r.abort('internetdisconnected'); }   /* a conexão cai no primeiro envio */
       const ja = S.desp.find((d) => d.id === p.id); if (ja) return json({ ...resumo(ja), repetida: true });
       if (!(p.valor > 0)) return json({ code: '22023', message: 'Informe o valor da despesa (maior que zero).' }, 400);
-      const d = { ...p, numero: ++S.numero, st: 'aguardando', criadoEm: new Date().toISOString() }; S.desp.push(d); return json({ ...resumo(d), repetida: false });
+      const d = { ...p, numero: ++S.numero, st: 'aprovado', pago: p.origem === 'adiantamento' ? 'adiantamento' : 'pago', podeCorrigir: true, criadoEm: new Date().toISOString() }; S.desp.push(d); return json({ ...resumo(d), repetida: false });
     }
-    if (u.includes('/rest/v1/rpc/jb_mot_corrigir')) { const p = corpo.p; S.corrigir.push(p); const d = S.desp.find((x) => x.id === p.id); Object.assign(d, p.campos, { st: 'aguardando' }); return json(resumo(d)); }
+    if (u.includes('/rest/v1/rpc/jb_mot_corrigir')) { const p = corpo.p; S.corrigir.push(p); const d = S.desp.find((x) => x.id === p.id); Object.assign(d, p.campos); return json(resumo(d)); }
     if (u.includes('/rest/v1/rpc/jb_mot_pedir_correcao')) { const d = S.desp.find((x) => x.id === corpo.p.id); d.pedidoCorrecao = { texto: corpo.p.texto, st: 'aberto' }; return json(resumo(d)); }
     if (u.includes('/rest/v1/rpc/jb_mot_viagem')) { const p = corpo.p; S.viagem.push(p); const v = S.viagens.find((x) => x.id === p.id); if (p.acao === 'encerrar' && v) { v.st = 'concluida'; v.kmFim = p.km; } else if (p.acao === 'iniciar' && !v) S.viagens.push({ id: p.id, numero: 8, data: hoje, st: 'andamento', destino: p.destino, veiculoId: 'l_cam1', kmIni: p.km, carga: p.carga }); return json(v || S.viagens[S.viagens.length - 1]); }
     if (/\/storage\/v1\/object\/anexos\//.test(u) && met === 'POST') { S.uploads.push(u.split('/').pop()); return json({ Key: 'anexos/' + u.split('/').pop(), Id: 'x' }); }
@@ -488,14 +474,21 @@ try {
   ok(/Informe o valor/.test(await c.textContent('.cmp.erro .msg')), 'valor em branco: aviso junto ao campo');
   await c.click('#fValor'); await c.keyboard.type('45678'); const vtxt = await c.inputValue('#fValor');
   ok(vtxt === '456,78', `valor digitado só com números vira ${vtxt}`);
+  await c.fill('#fValor', ''); await c.click('#fValor'); await c.keyboard.type('699'); await c.fill('#fLitros', '228,9'); await c.dispatchEvent('#fLitros', 'input'); await c.click('[data-acao="seguir"]'); await c.waitForSelector('.cmp.erro');
+  ok(/é o preço do litro/.test(await c.textContent('.cmp.erro .msg')), 'R$ 6,99 para 228,9 litros: avisa que é o preço do litro');
+  await c.fill('#fValor', ''); await c.click('#fValor'); await c.keyboard.type('45678');
   await c.fill('#fLitros', '76,5'); await c.fill('#fKm', '1250'); await c.dispatchEvent('#fLitros', 'input'); await c.dispatchEvent('#fKm', 'input');
   await fotoC('mot-03-valor.png');
   await c.click('[data-acao="seguir"]'); await c.waitForSelector('#fLocal');
   const viaSel = await c.getAttribute('[data-viagem-op="vg_celViagem00000001"]', 'aria-pressed');
   ok(viaSel === 'true', 'a viagem ativa já vem escolhida');
   await c.fill('#fLocal', 'Posto Teste'); await c.dispatchEvent('#fLocal', 'input');
-  await c.click('[data-acao="seguir"]'); await c.waitForSelector('[data-forma]');
-  await c.click('[data-forma="Dinheiro"]'); await c.click('[data-origem="adiantamento"]');
+  await c.click('[data-acao="seguir"]'); await c.waitForSelector('[data-origem]');
+  ok(!/Não sei/.test(await c.textContent('main')) && await c.locator('[data-forma]').count() === 0, 'como foi pago: quatro respostas, sem "Não sei"');
+  await c.click('[data-acao="seguir"]'); await c.waitForSelector('.cmp.erro'); ok(/Diga quem pagou/.test(await c.textContent('.cmp.erro .msg')), 'sem dizer quem pagou não segue');
+  await c.click('[data-origem="conta"]'); ok(await c.locator('[data-forma]').count() === 0, '"Ficou na conta" não pergunta com o que pagou');
+  await c.click('[data-origem="adiantamento"]'); await c.click('[data-acao="seguir"]'); await c.waitForSelector('.cmp.erro'); ok(/com o que foi pago/.test(await c.textContent('.cmp.erro .msg')), 'pago na hora: precisa dizer com o quê');
+  await c.click('[data-forma="Dinheiro"]');
   await fotoC('mot-04-pagamento.png');
   await c.click('[data-acao="seguir"]'); await c.waitForSelector('[data-arquivo]', { state: 'attached' });
   /* foto do cupom pela galeria (arquivo de imagem): diminui e envia na hora */
@@ -511,7 +504,7 @@ try {
   await c.click('[data-acao="enviar"]'); await c.waitForSelector('.conf');
   const conf = await c.evaluate(() => document.body.innerText);
   ok(S.lancar.length === 2 && S.lancar[0] === S.lancar[1] && S.desp.length === 1, `reenviado com o mesmo código (${S.lancar.length} envios, ${S.desp.length} lançamento)`);
-  ok(/Despesa registrada/.test(conf) && /nº 7/.test(conf) && /456,78/.test(conf) && /Combustível · Despesas com entregas/.test(conf) && /Aguardando conferência/.test(conf) && /Viagem/.test(conf), 'confirmação: número, valor, categoria, viagem e situação');
+  ok(/Despesa registrada/.test(conf) && /nº 7/.test(conf) && /456,78/.test(conf) && /Combustível · Despesas com entregas/.test(conf) && /No adiantamento/.test(conf) && !/confer/i.test(conf) && /Viagem/.test(conf), 'confirmação: número, valor, categoria, viagem e situação');
   ok(S.desp[0].litros === 76.5 && S.desp[0].km === 1250 && S.desp[0].foto && S.desp[0].origem === 'adiantamento' && S.desp[0].viagemId === 'vg_celViagem00000001', 'enviado com litros, km, foto, de onde saiu o dinheiro e a viagem');
   const rasc2 = await c.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('jb_mot_rascunho:')).length);
   ok(rasc2 === 0, 'depois de enviar, o rascunho some do celular');
@@ -537,7 +530,7 @@ try {
   for (let i = 0; i < 3; i++) { await c.click('[data-acao="seguir"]'); await c.waitForTimeout(150); }
   await c.waitForSelector('#fMotivo'); await c.fill('#fMotivo', 'Valor do cupom'); await c.dispatchEvent('#fMotivo', 'input');
   await c.click('[data-acao="enviar"]'); await c.waitForSelector('.conf');
-  ok(S.corrigir.length === 1 && S.corrigir[0].id === S.desp[0].id && S.corrigir[0].campos.valor === 440 && S.corrigir[0].motivo === 'Valor do cupom', 'corrigir antes da conferência: mesmo lançamento, valor novo e o motivo');
+  ok(S.corrigir.length === 1 && S.corrigir[0].id === S.desp[0].id && S.corrigir[0].campos.valor === 440 && S.corrigir[0].motivo === 'Valor do cupom', 'corrigir o próprio lançamento: valor novo e o motivo');
   /* viagem: encerrar com km */
   await c.click('main [data-nav="inicio"]'); await c.waitForSelector('[data-acao="encerrar"]'); await c.click('[data-acao="encerrar"]');
   await c.waitForSelector('.janela #jKm'); await c.fill('.janela #jKm', '900'); await c.click('.janela [data-ok]'); await c.waitForSelector('.janela .msg-j:not([hidden])');

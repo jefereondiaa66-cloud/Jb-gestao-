@@ -285,8 +285,11 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     { k: 'oleo', l: 'Troca de óleo' },
     { k: 'outros', l: 'Outros' }];
   function TIPO(k) { for (var i = 0; i < TIPOS.length; i++) if (TIPOS[i].k === k) return TIPOS[i]; return { k: k, l: k || 'Despesa' }; }
-  var FORMAS = [['Dinheiro', 'Dinheiro'], ['Cartão', 'Cartão'], ['PIX', 'PIX'], ['Faturado', 'Faturado / conta da empresa'], ['Outro', 'Outro']];
-  var ORIGENS = [['adiantamento', 'Dinheiro do adiantamento da viagem'], ['motorista', 'Meu dinheiro (pedir reembolso)'], ['empresa', 'Pago pela empresa (cartão, PIX ou conta)']];
+  var FORMAS = [['Dinheiro', 'Dinheiro'], ['PIX', 'PIX'], ['Cartão', 'Cartão'], ['Faturado', 'Ficou na conta da empresa'], ['Outro', 'Outro']];
+  var ORIGENS = [['empresa', 'Da empresa'], ['adiantamento', 'Do adiantamento da viagem'], ['motorista', 'Meu (a empresa me devolve)']];
+  /* V354: sem aprovação, é o motorista quem diz como foi pago. "Ficou na conta" = a empresa paga depois (faturado) */
+  var QUEM_PAGOU = [['empresa', 'A empresa pagou na hora'], ['motorista', 'Eu paguei (a empresa me devolve)'], ['adiantamento', 'Paguei com o adiantamento da viagem'], ['conta', 'Ficou na conta: a empresa paga depois']];
+  function quemPagou() { return F.forma === 'Faturado' ? 'conta' : F.origem || ''; }
   function rotOrigem(k) { for (var i = 0; i < ORIGENS.length; i++) if (ORIGENS[i][0] === k) return ORIGENS[i][1]; return 'Não informado'; }
   function rotForma(k) { for (var i = 0; i < FORMAS.length; i++) if (FORMAS[i][0] === k) return FORMAS[i][1]; return 'Não informado'; }
   var DESTINO = { entregas: 'Despesas com entregas', gerais: 'Despesas pagas gerais' };
@@ -295,16 +298,16 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   function situ(d) {
     var st = d.st;
     if (st === 'aprovado') {
-      if (d.pago === 'pago') return { t: 'Aprovado · pago', c: 'ok', i: 'check' };
-      if (d.pago === 'adiantamento') return { t: 'Aprovado · no adiantamento', c: 'ok', i: 'check' };
-      if (d.pago === 'parcial') return { t: 'Aprovado · pago em parte', c: 'in', i: 'check' };
-      if (d.pago === 'aberto') return { t: 'Aprovado · a pagar', c: 'in', i: 'check' };
-      return { t: 'Aprovado', c: 'ok', i: 'check' };
+      if (d.pago === 'pago' || (!d.pago && d.pagoNaHora)) return { t: 'Pago', c: 'ok', i: 'check' };
+      if (d.pago === 'adiantamento') return { t: 'No adiantamento', c: 'ok', i: 'check' };
+      if (d.pago === 'parcial') return { t: 'Pago em parte', c: 'in', i: 'check' };
+      if (d.pago === 'aberto') return { t: d.origem === 'motorista' ? 'A devolver para você' : 'A empresa vai pagar', c: 'in', i: 'relogio' };
+      return { t: 'Enviado', c: 'ok', i: 'check' };
     }
     if (st === 'rejeitado') return { t: 'Rejeitado', c: 'pe', i: 'x' };
     if (st === 'correcao') return { t: 'Corrigir', c: 'br', i: 'lapis' };
     if (st === 'cancelado') return { t: 'Cancelado', c: 'nt', i: 'x' };
-    return { t: 'Aguardando conferência', c: 'at', i: 'relogio' };
+    return { t: 'Enviado', c: 'ok', i: 'check' };
   }
   function tagSt(d) { var s = situ(d); return '<span class="st ' + s.c + '">' + ic(s.i) + esc(s.t) + '</span>'; }
 
@@ -522,11 +525,11 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   }
 
   function telaHistorico() {
-    var D = despesas(), F_ = { todos: function () { return true; }, aguardando: function (d) { return d.st === 'aguardando'; }, aprovado: function (d) { return d.st === 'aprovado'; }, correcao: function (d) { return d.st === 'correcao'; }, rejeitado: function (d) { return d.st === 'rejeitado'; } };
+    var D = despesas(), dv = function (d) { return d.st === 'aprovado' && (d.pago === 'aberto' || d.pago === 'parcial'); }, F_ = { todos: function () { return true; }, pagos: function (d) { return d.st !== 'cancelado' && d.st !== 'rejeitado' && !dv(d); }, apagar: dv, cancelado: function (d) { return d.st === 'cancelado' || d.st === 'rejeitado'; } };
     var cont = function (k) { return D.filter(F_[k]).length; };
     var L = D.filter(F_[FILTRO] || F_.todos);
     var h = topo('Meus lançamentos', 'Últimos ' + (LISTA && LISTA.desde ? 'desde ' + dataBR(LISTA.desde) : '120 dias'));
-    h += '<main><div class="filtros" role="group" aria-label="Filtrar">' + [['todos', 'Todos'], ['aguardando', 'Aguardando'], ['correcao', 'Para corrigir'], ['aprovado', 'Aprovados'], ['rejeitado', 'Rejeitados']].map(function (x) {
+    h += '<main><div class="filtros" role="group" aria-label="Filtrar">' + [['todos', 'Todos'], ['pagos', 'Pagos'], ['apagar', 'A pagar'], ['cancelado', 'Cancelados']].map(function (x) {
       return '<button type="button" class="ficha" data-filtro="' + x[0] + '" aria-pressed="' + (FILTRO === x[0]) + '">' + esc(x[1]) + ' (' + cont(x[0]) + ')</button>'; }).join('') + '</div>';
     h += L.length ? '<div class="lista">' + L.map(itemDesp).join('') + '</div>' : '<div class="vazio">Nenhum lançamento aqui.</div>';
     h += '<div class="btns"><button type="button" class="btn" data-acao="atualizar">' + ic('atualizar') + 'Atualizar</button></div></main>';
@@ -538,8 +541,8 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     var t = TIPO(d.tipoDesp), s = situ(d), v = d.viagemId ? VIAG(d.viagemId) : null;
     var h = topo(t.l + ' · nº ' + (d.numero || '—'), dataBR(d.data) + (d.hora ? ' às ' + d.hora : ''), true) + '<main>';
     if (d.st === 'correcao') h += '<div class="aviso at">' + ic('lapis') + '<div><b>O escritório pediu correção</b>' + (d.motivo ? '<br>' + esc(d.motivo) : '') + '</div></div>';
-    if (d.st === 'rejeitado') h += '<div class="aviso pe">' + ic('x') + '<div><b>Rejeitado</b>' + (d.motivo ? '<br>' + esc(d.motivo) : '') + '</div></div>';
-    if (d.pedidoCorrecao && d.pedidoCorrecao.st === 'aberto') h += '<div class="aviso in">' + ic('relogio') + '<div><b>Você pediu correção</b><br>' + esc(d.pedidoCorrecao.texto || '') + '<br><small>O escritório vai conferir.</small></div></div>';
+    if (d.st === 'rejeitado' || d.st === 'cancelado') h += '<div class="aviso pe">' + ic('x') + '<div><b>' + (d.st === 'cancelado' ? 'Cancelado pelo escritório' : 'Rejeitado') + '</b>' + (d.motivo ? '<br>' + esc(d.motivo) : '') + '</div></div>';
+    if (d.pedidoCorrecao && d.pedidoCorrecao.st === 'aberto') h += '<div class="aviso in">' + ic('relogio') + '<div><b>Você pediu correção</b><br>' + esc(d.pedidoCorrecao.texto || '') + '<br><small>O escritório vai responder.</small></div></div>';
     if (d.pedidoCorrecao && d.pedidoCorrecao.st && d.pedidoCorrecao.st !== 'aberto') h += '<div class="aviso ok">' + ic('check') + '<div><b>Seu pedido de correção foi ' + (d.pedidoCorrecao.st === 'atendido' ? 'atendido' : 'respondido') + '</b>' + (d.pedidoCorrecao.resposta ? '<br>' + esc(d.pedidoCorrecao.resposta) : '') + '</div></div>';
     h += '<div class="resumo"><div class="grande"><span>Valor</span><b>' + esc(moeda(d.valor)) + '</b></div><div><span>Situação</span><b>' + tagSt(d) + '</b></div>' +
       '<div><span>Categoria</span><b>' + esc(t.l) + (d.destino ? ' · ' + esc(DESTINO[d.destino] || '') : '') + '</b></div>' +
@@ -551,8 +554,8 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
       '<div><span>Como foi pago</span><b>' + esc(d.forma ? rotForma(d.forma) : 'Não informado') + '</b></div><div><span>De onde saiu o dinheiro</span><b>' + esc(d.origem ? rotOrigem(d.origem) : 'Não informado') + '</b></div></div>';
     h += '<h2 class="sec">Comprovante</h2>' + (d.foto && d.foto.id ? (/^image\//.test(d.foto.tipo || 'image/') ? '<img class="foto-doc" data-blob="' + esc(d.foto.id) + '" alt="Foto do comprovante">' : '<button type="button" class="btn" data-acao="ver-arq" data-id="' + esc(d.foto.id) + '">Abrir o arquivo</button>') : '<div class="vazio">Sem foto do comprovante.</div>');
     h += '<div class="btns">';
-    if (d.st === 'aguardando' || d.st === 'correcao') h += '<button type="button" class="btn pri" data-acao="corrigir" data-id="' + esc(d.id) + '">' + ic('lapis') + 'Corrigir este lançamento</button>';
-    else if ((d.st === 'aprovado' || d.st === 'rejeitado') && !(d.pedidoCorrecao && d.pedidoCorrecao.st === 'aberto')) h += '<button type="button" class="btn sec" data-acao="pedir" data-id="' + esc(d.id) + '">Pedir correção ao escritório</button>';
+    if (d.podeCorrigir) h += '<button type="button" class="btn pri" data-acao="corrigir" data-id="' + esc(d.id) + '">' + ic('lapis') + 'Corrigir este lançamento</button>';
+    else if (d.st === 'aprovado' && !(d.pedidoCorrecao && d.pedidoCorrecao.st === 'aberto')) h += '<button type="button" class="btn sec" data-acao="pedir" data-id="' + esc(d.id) + '">Pedir correção ao escritório</button>';
     h += '<button type="button" class="btn" data-acao="voltar">Voltar</button></div></main>';
     app.innerHTML = h;
     var img = $('img[data-blob]', app); if (img) verFoto(img, img.getAttribute('data-blob'));
@@ -654,9 +657,10 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     return h;
   }
   function etapaPagamento() {
-    var h = '<h1 class="tit">Como foi pago?</h1><p class="sub">Se não souber, deixe em "Não sei". O escritório confere.</p>';
-    h += '<div class="cmp"><span class="lb">Forma de pagamento</span><div class="fichas" role="group" aria-label="Forma de pagamento">' + FORMAS.concat([['', 'Não sei']]).map(function (x) { return '<button type="button" class="ficha" data-forma="' + esc(x[0]) + '" aria-pressed="' + (F.forma === x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div>';
-    h += '<div class="cmp"><span class="lb">De onde saiu o dinheiro?</span><div class="fichas" role="group" aria-label="De onde saiu o dinheiro">' + ORIGENS.concat([['', 'Não sei']]).map(function (x) { return '<button type="button" class="ficha lg" data-origem="' + esc(x[0]) + '" aria-pressed="' + (F.origem === x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div>';
+    var q = quemPagou();
+    var h = '<h1 class="tit">Como foi pago?</h1><p class="sub">O que você marcar aqui vai direto para o escritório.</p>';
+    h += '<div class="cmp' + clsErro('origem') + '"><span class="lb">Quem pagou?</span><div class="fichas" role="group" aria-label="Quem pagou">' + QUEM_PAGOU.map(function (x) { return '<button type="button" class="ficha lg" data-origem="' + esc(x[0]) + '" aria-pressed="' + (q === x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>' + campoErro('origem') + '</div>';
+    if (q && q !== 'conta') h += '<div class="cmp' + clsErro('forma') + '"><span class="lb">Pagou com o quê?</span><div class="fichas" role="group" aria-label="Pagou com o quê">' + FORMAS.filter(function (x) { return x[0] !== 'Faturado'; }).map(function (x) { return '<button type="button" class="ficha" data-forma="' + esc(x[0]) + '" aria-pressed="' + (F.forma === x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>' + campoErro('forma') + '</div>';
     h += '<div class="btns"><button type="button" class="btn pri" data-acao="seguir">Continuar</button></div>';
     return h;
   }
@@ -672,11 +676,11 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   }
   function etapaConferir() {
     var t = TIPO(F.tipoDesp), vg = !F.semViagem && F.viagemId ? VIAG(F.viagemId) : null, vc = VEIC(F.veiculoId) || (vg ? VEIC(vg.veiculoId) : null);
-    var h = '<h2 class="sec">Conferir</h2><div class="resumo"><div class="grande"><span>Valor</span><b>' + esc(moeda(F.valor)) + '</b></div><div><span>Tipo</span><b>' + esc(t.l) + '</b></div>' +
+    var h = '<h2 class="sec">Confira antes de enviar</h2><div class="resumo"><div class="grande"><span>Valor</span><b>' + esc(moeda(F.valor)) + '</b></div><div><span>Tipo</span><b>' + esc(t.l) + '</b></div>' +
       (F.litros ? '<div><span>Litros</span><b>' + esc(F.litros) + ' L</b></div>' : '') + (F.km ? '<div><span>Km do painel</span><b>' + esc(F.km) + '</b></div>' : '') +
       '<div><span>Data</span><b>' + esc(dataBR(F.data)) + (F.hora ? ' às ' + esc(F.hora) : '') + '</b></div><div><span>Viagem</span><b>' + esc(vg ? rotViagem(vg) : 'Sem viagem') + '</b></div>' +
       (vc ? '<div><span>Caminhão</span><b>' + esc(nomeVeic(vc)) + '</b></div>' : '') + (F.local ? '<div><span>Local</span><b>' + esc(F.local) + '</b></div>' : '') +
-      '<div><span>Pago com</span><b>' + esc(F.forma ? rotForma(F.forma) : 'Não informado') + '</b></div><div><span>Dinheiro de</span><b>' + esc(F.origem ? rotOrigem(F.origem) : 'Não informado') + '</b></div>' +
+      '<div><span>Quem pagou</span><b>' + esc((QUEM_PAGOU.filter(function (x) { return x[0] === quemPagou(); })[0] || ['', 'Não informado'])[1]) + '</b></div>' + (F.forma && F.forma !== 'Faturado' ? '<div><span>Pago com</span><b>' + esc(rotForma(F.forma)) + '</b></div>' : '') +
       '<div><span>Comprovante</span><b>' + (F.foto && F.foto.id ? 'Com foto' : 'Sem foto') + '</b></div></div>';
     if (F.modo === 'corrigir') h += '<div class="cmp" style="margin-top:16px"><label for="fMotivo">O que você corrigiu? <small>(opcional)</small></label><input id="fMotivo" data-campo="motivo" maxlength="300" value="' + esc(F.motivo || '') + '"></div>';
     if (F.erroEnvio) h += '<div class="aviso pe" style="margin-top:14px" role="alert">' + ic('alerta') + '<div>' + esc(F.erroEnvio) + '</div></div>';
@@ -704,7 +708,7 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     if (n === 1) {
       if (!(n0(F.valor) > 0)) e.valor = 'Informe o valor (maior que zero).';
       else if (n0(F.valor) > 50000) e.valor = 'Valor alto demais. Confira o número.';
-      if (t.comb && String(F.litros || '').trim()) { var l = lerNum(F.litros); if (!(l > 0 && l <= 3000)) e.litros = 'Confira os litros.'; }
+      if (t.comb && String(F.litros || '').trim()) { var l = lerNum(F.litros); if (!(l > 0 && l <= 3000)) e.litros = 'Confira os litros.'; else if (!e.valor && n0(F.valor) / l < 1) e.valor = 'R$ ' + centavosTxt(F.valor) + ' é o preço do litro? Digite o total que foi pago.'; }
       if (String(F.km || '').trim()) { var k = lerNum(F.km); if (!(k >= 0 && k <= 9999999)) e.km = 'Confira o km.'; }
     }
     if (n === 2) {
@@ -715,6 +719,7 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
       var vg = !F.semViagem && F.viagemId ? VIAG(F.viagemId) : null;
       if (veiculos().length > 1 && !(vg && vg.veiculoId) && !F.veiculoId) e.veiculo = 'Escolha o caminhão.';
     }
+    if (n === 3) { if (!quemPagou()) e.origem = 'Diga quem pagou.'; else if (!F.forma) e.forma = 'Diga com o que foi pago.'; }
     if (n === 4) { if (r.fotoObrigatoria && !(F.foto && F.foto.id)) e.foto = 'Tire a foto do comprovante.'; if (F.fotoEstado === 'enviando') e.foto = 'Espere a foto terminar de enviar.'; if (F.fotoEstado === 'falhou') e.foto = 'A foto não foi enviada: tente de novo ou remova.'; }
     return e;
   }
@@ -769,8 +774,8 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   }
   async function enviar() {
     if (ENVIANDO || !F) return;
-    var e = Object.assign({}, validarEtapa(1), validarEtapa(2), validarEtapa(4));
-    if (Object.keys(e).length) { F.erros = e; F.etapa = e.valor || e.litros || e.km ? 1 : e.data || e.viagem || e.justificativa || e.veiculo ? 2 : 4; desenhar(); var c = $('.cmp.erro', app); if (c) c.scrollIntoView({ block: 'center' }); return; }
+    var e = Object.assign({}, validarEtapa(1), validarEtapa(2), validarEtapa(3), validarEtapa(4));
+    if (Object.keys(e).length) { F.erros = e; F.etapa = e.valor || e.litros || e.km ? 1 : e.data || e.viagem || e.justificativa || e.veiculo ? 2 : e.origem || e.forma ? 3 : 4; desenhar(); var c = $('.cmp.erro', app); if (c) c.scrollIntoView({ block: 'center' }); return; }
     ENVIANDO = true; F.erroEnvio = ''; desenhar();
     try {
       var r;
@@ -790,7 +795,7 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   function telaConfirmacao() {
     var c = CONF; if (!c) { ir('inicio', null, true); return; }
     var d = c.r || {}, t = TIPO(d.tipoDesp);
-    var h = topo('Despesas de entrega', '', false) + '<main><div class="conf"><div class="ok">' + ic('check') + '</div><h1>' + (c.modo === 'corrigir' ? 'Correção salva' : 'Despesa registrada') + '</h1><p class="sub">' + (d.repetida ? 'Este lançamento já tinha chegado ao escritório: não foi lançado de novo.' : 'O escritório vai conferir.') + '</p></div>';
+    var h = topo('Despesas de entrega', '', false) + '<main><div class="conf"><div class="ok">' + ic('check') + '</div><h1>' + (c.modo === 'corrigir' ? 'Correção salva' : 'Despesa registrada') + '</h1><p class="sub">' + (d.repetida ? 'Este lançamento já tinha chegado ao escritório: não foi lançado de novo.' : 'Já está no sistema do escritório.' + (d.podeCorrigir ? ' Se errou alguma coisa, dá para corrigir até amanhã nesta mesma hora.' : '')) + '</p></div>';
     h += '<div class="resumo"><div class="grande"><span>Número</span><b>nº ' + esc(d.numero || '—') + '</b></div><div class="grande"><span>Valor</span><b>' + esc(moeda(d.valor)) + '</b></div>' +
       '<div><span>Categoria</span><b>' + esc(t.l) + (d.destino ? ' · ' + esc(DESTINO[d.destino] || '') : '') + '</b></div>' +
       '<div><span>Viagem</span><b>' + esc(d.viagemId ? 'nº ' + (d.viagemNumero || '—') + (d.viagemDestino ? ' · ' + d.viagemDestino : '') : 'Sem viagem') + '</b></div>' +
@@ -918,8 +923,8 @@ body.sem-nav #recado{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
     if (!F || TELA.nome !== 'despesa') return;
     var x;
     if ((x = ev.target.closest('[data-viagem-op]'))) { var vid = x.getAttribute('data-viagem-op'); F.semViagem = !vid; F.viagemId = vid; var vg = vid ? VIAG(vid) : null; if (vg && vg.veiculoId) F.veiculoId = vg.veiculoId; if (F.erros) { delete F.erros.viagem; delete F.erros.justificativa; } gravarRasc(); desenhar(); return; }
-    if ((x = ev.target.closest('[data-forma]'))) { F.forma = x.getAttribute('data-forma'); gravarRasc(); $$('[data-forma]', app).forEach(function (b) { b.setAttribute('aria-pressed', String(b === x)); }); return; }
-    if ((x = ev.target.closest('[data-origem]'))) { F.origem = x.getAttribute('data-origem'); gravarRasc(); $$('[data-origem]', app).forEach(function (b) { b.setAttribute('aria-pressed', String(b === x)); }); return; }
+    if ((x = ev.target.closest('[data-forma]'))) { F.forma = x.getAttribute('data-forma'); if (F.erros) delete F.erros.forma; gravarRasc(); var m1 = x.closest('.cmp'); if (m1) m1.classList.remove('erro'); $$('[data-forma]', app).forEach(function (b) { b.setAttribute('aria-pressed', String(b === x)); }); return; }
+    if ((x = ev.target.closest('[data-origem]'))) { var qp = x.getAttribute('data-origem'); if (qp === 'conta') { F.origem = 'empresa'; F.forma = 'Faturado'; } else { F.origem = qp; if (F.forma === 'Faturado') F.forma = ''; } F.erros = {}; gravarRasc(); desenhar(); return; }
   });
   document.addEventListener('click', function (ev) { var f = ev.target.closest('[data-filtro]'); if (!f) return; FILTRO = f.getAttribute('data-filtro'); telaHistorico(); });
   window.addEventListener('online', function () { $('#semrede').hidden = true; });

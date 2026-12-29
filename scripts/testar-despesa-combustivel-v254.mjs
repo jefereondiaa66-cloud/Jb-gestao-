@@ -128,7 +128,7 @@ try {
   await page.waitForTimeout(1200);
   const rot = await page.evaluate(() => [...document.querySelectorAll('.cmp label')].filter((l) => l.offsetParent !== null).map((l) => l.textContent.replace(/\s*\*\s*$/, '').trim()));
   console.log('    campos visíveis (lançamento novo, a partir daqui): ' + rot.join(' | '));
-  ok(rot.length > 0 && rot.length <= 9, `lançamento curto tem ${rot.length} campos`);
+  ok(rot.length > 0 && rot.length <= 11, `lançamento curto tem ${rot.length} campos (V354: com o preço por litro e a conta)`);
   ok(!rot.some((r) => /Vencimento|Competência|Centro de custo|Setor de origem|Conta|Multa|Juros|Linha digitável/i.test(r)), 'campos técnicos escondidos');
   await page.screenshot({ path: '/tmp/v254-lancar.png', fullPage: true });
 
