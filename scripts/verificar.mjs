@@ -4168,6 +4168,15 @@ teste('combustivel', 'V365: Abastecimentos por dia usa a conta do Relatório di�
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-abastecimentos-dia-v365.mjs')), 'teste no navegador');
 });
 
+teste('janela-hoje-v367', 'V367: a janela do dia no visual novo, com as mesmas partes, em todos os setores menos o Setor Pessoal, só leitura', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const i = app.indexOf('window.JB_HOJE=(()=>{'), b = app.slice(i, app.indexOf('\n})();', i)); assert.ok(i > 0 && b.includes('return{abrir,tile,marca,vc,ICO,linha,total,selo,semOper};'), 'componente único');
+  assert.ok(!/\b(gravar|apagar|gravarLote|salvarCfg)\(|DATA\.\w+\s*=[^=]|location\.hash\s*=[^=]/.test(b), 'só leitura');
+  for (const x of ["marca('penf'", "marca('pdes'", "marca('pemb'", "marca(ent?'psece':'psecs'", "marca('lst-'+st", "tile('pvdia'", 'JB_HOJE.total({v:L(D.t.q)']) assert.ok(app.includes(x), 'número de hoje sem a janela: ' + x);
+  const c = app.slice(app.indexOf('<style id="alm-hoje-v236-css">'), app.indexOf('</style>', app.indexOf('<style id="alm-hoje-v236-css">'))); assert.ok(c.includes('var(--brasa') && c.includes('data-jbtema-modo=escuro') && !c.includes('#0e2745'), 'cores pelo tema, no claro e no escuro');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-janela-hoje-v367.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-janela-hoje-v367.mjs'), 'teste no navegador roda na conferência automática');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

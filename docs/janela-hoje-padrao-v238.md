@@ -42,3 +42,22 @@ Nada muda: os números continuam levando às mesmas telas e a Produção abre a 
 Nenhum dado nem migração. Para voltar, basta reverter o commit; sem o Vidro claro nada muda.
 
 Testes: `node scripts/verificar.mjs`, `testar-vidro-claro`, `testar-vidro-producao`, `testar-producao-navegacao`, `testar-vendas`, `testar-inicio-lenha-contas`, `testar-barro-paineis`, `testar-almox-portas`, `testar-almox-compra-entrada`, `testar-lanc-filtros`, `testar-comprovante-primeiro`, `testar-combustivel-lenha`, `testar-extracao-barro`, `testar-central-pagamentos`, `testar-janelas`, `testar-navegacao`. Em `testar-despesas-entrega` só a parte do celular do motorista não roda neste ambiente (falta o módulo do Supabase), igual antes da mudança.
+
+## V367 (29/12/2026) · visual novo da janela, em todos os setores menos o Setor Pessoal
+
+Pedido do dono, a partir do "Abastecido hoje": "o modelo tá bom, quero mais moderno, com o visual de agora"; depois de ver a prévia: "publicar em
+todo o sistema, menos no Setor Pessoal".
+
+- **Mesmas partes, na mesma ordem.** Alto claro (vidro em camadas, cor do tema, data por extenso), total como única parte forte, um cartão por
+  lançamento e os dois botões numa linha só no celular ("Todos os…" vira "Ver todos"; o nome completo continua para leitor de tela).
+- **Linhas:** a data de hoje sai (já está no alto), a hora vem na frente, quantidade e valor ficam um embaixo do outro. No Combustível, selo
+  S500/S10 com cor e o veículo sem repetir quem abasteceu. No Almoxarifado, a situação da conta escrita.
+- **Total:** aceita segundo número (`v2`, `t2`) e divisão (`partes`): por combustível no Combustível, por grupo nas Compras do Almoxarifado.
+- **Números que ainda não abriam a janela e agora abrem:** Enfornado, Desenfornado e Embarcado hoje, Entrou e Saiu do secador hoje, Consumido
+  hoje (lista do Consumo) e Vendas do dia do painel de Vendas. "Despesa com combustível › Hoje" segue abrindo a consulta filtrada (V328).
+- **Abastecimentos por dia (V365)** usa as mesmas peças (`JB_HOJE.linha`, `JB_HOJE.total`, `JB_HOJE.selo`).
+- **Corrigido:** no celular, a tabela da janela da Produção mostrava os números sem o nome de cada campo.
+- Só leitura: nenhum dado, cálculo ou permissão mudou. As cores saem das variáveis do tema (claro, escuro e paletas).
+
+Código: `window.JB_HOJE`, `consumoHojeJan`, `janProd` e o CSS `alm-hoje-v236-css`. Teste: `scripts/testar-janela-hoje-v367.mjs`.
+Reverter: `git revert` do commit da V367 e publicar de novo; nenhum dado muda.

@@ -36,6 +36,9 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
   8, 16, 24, 32, 40, 48 (4 no detalhe miúdo); botão do alto com 40 ou 48 no computador e 48 ou 56 no celular. Escreveu medida fora disso:
   `node scripts/grade-8.mjs --aplicar` acerta sozinho; o `verificar.mjs` (grupo `espacos`) barra o que ficar de fora. Impressão, PDF,
   cupom e Word guardam a medida antiga. Teste: `node scripts/testar-grade-8.mjs`. Detalhes: `docs/grade-8-v362.md`.
+- **Janela do dia (pedido do dono, 29/12/2026): todo número "de hoje" abre a mesma janela, em todos os setores menos o Setor Pessoal.** Use
+  `JB_HOJE.tile` (cartão) ou `JB_HOJE.marca` (quadro) e as peças `linha`, `total` e `selo`; nunca desenhar outra. Mexeu nela:
+  `node scripts/testar-janela-hoje-v367.mjs`. Detalhes: `docs/janela-hoje-padrao-v238.md`.
 - Repositório PÚBLICO: nunca colocar dados de pessoas, cópias do banco ou chaves secretas.
 - Textos para o usuário em português do Brasil, linguagem simples.
 
