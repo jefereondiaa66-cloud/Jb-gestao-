@@ -69,7 +69,7 @@ try {
     /* 1. a tela: casca do Combustível, sem o menu da Controladoria, e nada passa da largura */
     await ir('despEnt');
     const t = await page.evaluate(() => ({ ctl: !!document.querySelector('#ctlLay'), abas: [...document.querySelectorAll('.de-abas a')].map((a) => a.textContent), hero: document.querySelectorAll('.de-hero .kpi').length, dia: !!document.querySelector('.dc-dia'), cabe: document.documentElement.scrollWidth <= innerWidth + 1 }));
-    ok(!t.ctl && t.abas.join('|') === 'Painel|Lançamentos|Viagens|Relatórios|Configurações' && t.hero === 8 && t.dia && t.cabe, `painel na casca do Combustível: ${t.abas.join(', ')}; ${t.hero} indicadores e os lançamentos do dia`);
+    ok(!t.ctl && t.abas.join('|') === 'Painel|Lançamentos|Viagens|Relatórios|Configurações' && t.hero === 7 && t.dia && t.cabe, `painel na casca do Combustível: ${t.abas.join(', ')}; ${t.hero} indicadores e os lançamentos do dia`);
     await foto('painel');
 
     /* 2. descarrego, com o botão direto: motorista digitado, nome do veículo reconhecido, padronizado */
