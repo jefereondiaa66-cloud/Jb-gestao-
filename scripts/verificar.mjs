@@ -2419,7 +2419,7 @@ teste('despesas-entrega', 'V177: Despesas de Entrega (Combustível): coleções 
   assert.ok(b.includes("const cat=catDe(d);if(!catExiste(cat))return{ok:false,motivo:'categoria',cat};") && !/categorias\.push|fCfg'/.test(b), 'categoria que não existe vira pendência: o módulo não cria categoria');
   /* um compromisso por lançamento, com código fixo */
   assert.ok(b.includes("const finIdDe=d=>(d.fin&&d.fin.id)||('ft_'+d.id);") && b.includes("const id=finIdDe(d),ja=titDe(id);") && b.includes('despEntId:d.id'), 'compromisso ft_<lançamento>: reenviar não duplica');
-  assert.ok(b.includes("const vaiProFin=d=>d.st==='aprovado'&&d.origem!=='adiantamento';") && b.includes("pagamentos:[],condicaoT:'A prazo'"), 'só o aprovado vai ao Financeiro, em aberto (aprovar não é pagar); pago com adiantamento não vira outra conta');
+  assert.ok(b.includes("const vaiProFin=d=>d.st==='aprovado'&&d.origem!=='adiantamento';") && b.includes("pagamentos:[],condicaoT:'A prazo'"), 'só o que está valendo vai ao Financeiro; pago com adiantamento não vira outra conta');
   assert.ok(app.includes("&&!t.despEntId&&!t.despEntAdiant;") && app.includes("DE.controladoria(m,CAT_FIN)"), 'Controladoria conta a despesa uma vez só e o adiantamento não é despesa');
   assert.ok(app.includes("['#/despEnt','frota','Despesas de entrega',['despEnt','deLanc','deViag','deRel','deCfg'],'despEnt'"), 'no menu do Setor de Combustível');
   /* motorista: página própria, sessão só na aba, tudo pelas funções do servidor */
@@ -2448,8 +2448,7 @@ teste('entrega-lancamento-v348', 'V348: Despesas de entrega com a cara do Combus
   const b = /<script id="despesas-entrega-v177">([\s\S]*?)<\/script>/.exec(app)[1];
   /* a janela padrão do sistema, com o mesmo registro de despEnt */
   assert.ok(b.includes("MODS.deDesp={titulo:'Despesas de entrega',sing:'despesa de entrega'") && b.includes("JBNAV.ir('#/deDesp/novo')") && !b.includes("modalX('Lançar despesa de entrega"), 'o lançamento abre na janela do Novo abastecimento');
-  assert.ok(b.includes("let n=await novoItem(rec,'lançou no escritório');") && b.includes("st:'aguardando',origemLanc:'escritorio'"), 'grava um registro só, aguardando conferência');
-  assert.ok(b.includes("if(aprovaJa(st)&&ehAprovador(n)&&n.origem)"), '"Já conferi" só aprova para quem confere aquele tipo');
+  assert.ok(b.includes("let n=await novoItem(rec,'lançou no escritório');") && b.includes("st:'aprovado',origemLanc:'escritorio'"), 'grava um registro só, que já entra valendo (V354)');
   /* motorista digitado, não lista; nome no padrão; nome novo entra no cadastro sem login */
   assert.ok(b.includes("{k:'motoristaNome',l:r=>terc(r)?'Quem recebeu o combustível':'Motorista',t:'txt',req:r=>!eComb(r)||terc(r)") && b.includes('async function garantirMot(nome,veiculoId)') && b.includes('const nomePadrao=n=>'), 'motorista digitado, com o nome no padrão');
   assert.ok(!/userId/.test(b.slice(b.indexOf('async function garantirMot('), b.indexOf('/* lista que aparece embaixo'))), 'motorista criado pelo lançamento não ganha acesso ao sistema');
@@ -2508,6 +2507,29 @@ teste('entrega-sem-paletes-v353', 'V353: os paletes saem de Despesas de entrega 
   assert.ok(css.includes('.de-fbt{display:none}.de-ativos{display:none}\n@media screen and (max-width:900px){'), 'no computador a barra continua a mesma');
   if (ci) assert.ok(existsSync(join(RAIZ, 'docs/entrega-sem-paletes-v353.md')), 'nota da versão');
   if (ci) assert.ok(ci.includes('node scripts/testar-entrega-filtros-v353.mjs'), 'teste no navegador roda na conferência automática');
+});
+
+teste('sem-aprovacao-v354', 'V354: Despesas de entrega sem aprovação: lançou, está lançado; o motorista diz como foi pago; quem não tem o Financeiro grava o compromisso pelo banco; preço do litro no lugar do total é recusado', () => {
+  const app = ler('app/jb-gestao.html'), mot = ler('nuvem/motorista.html');
+  const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const b = /<script id="despesas-entrega-v177">([\s\S]*?)<\/script>/.exec(app)[1];
+  /* nada de aprovar nem conferir, nas telas do escritório e no celular */
+  assert.ok(!/data-ap=|'de-ap'|'Aprovar'|Aguardando conferência|Quem confere|Para conferir|k:'conferir'/.test(b), 'sem Aprovar, sem conferência, sem "Quem confere"');
+  assert.ok(!/Aguardando conferência|O escritório vai conferir|Não sei|Aprovad/.test(mot), 'celular do motorista sem conferência e sem "Não sei"');
+  assert.ok(mot.includes("['conta', 'Ficou na conta: a empresa paga depois']") && mot.includes("if (!quemPagou()) e.origem = 'Diga quem pagou.'"), 'o motorista diz como foi pago');
+  /* escritório: já vem pago; cada um corrige e cancela o que lançou */
+  assert.ok(b.includes("origem:'empresa',forma:'Dinheiro',pago:'sim',contaId:CX") && b.includes("if(ehAdmin()||ehDono(d))return true;"), 'já vem pago; quem lançou corrige e cancela o próprio');
+  assert.ok(b.includes("rpc('jb_desp_ao_financeiro'") && b.includes(' if(semFin()){const r=await finBanco(d.id);'), 'sem o Financeiro, o compromisso é gravado pelo banco');
+  /* preço do litro digitado no lugar do total */
+  assert.ok((b.match(/msgLitro\(/g) || []).length >= 2 && mot.includes('é o preço do litro? Digite o total que foi pago.'), 'R$ 6,99 para 228,9 litros não passa');
+  if (existsSync(join(RAIZ, 'supabase/migrations'))) {
+    const sql = ler('supabase/migrations/20261229010000_desp_sem_aprovacao.sql'), limpo = sql.replace(/--.*$/gm, '');
+    assert.ok(existsSync(join(RAIZ, 'supabase/migrations/20261229010000_desp_sem_aprovacao.down.sql')), 'migração com reversão');
+    assert.ok(!/\b(drop|truncate|alter)\b|\bdelete\s+from\b/i.test(limpo), 'a migração só acrescenta e substitui funções');
+    assert.ok(sql.includes("'st', 'aprovado', 'origemLanc', 'motorista'") && sql.includes('revoke all on function public.jb_desp_ao_financeiro(jsonb) from public, anon;') && sql.includes("seg.pode('compras', 'criar')"), 'o celular já lança valendo; a função do escritório pede login e permissão');
+  }
+  if (ci) assert.ok(existsSync(join(RAIZ, 'docs/sem-aprovacao-v354.md')), 'nota da versão');
+  if (ci) assert.ok(ci.includes('node scripts/testar-sem-aprovacao-v354.mjs'), 'teste no navegador roda na conferência automática');
 });
 
 teste('almoco', 'Controle de refeições da Cozinha (V160 almoço; V162 café, almoço e janta): telas só da Cozinha, desconto na folha do Pessoal, mês fechado travado, nada apagado', () => {

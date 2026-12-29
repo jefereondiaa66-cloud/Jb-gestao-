@@ -85,7 +85,7 @@ try {
     /* 1. o que já existe aparece nas duas telas, sem copiar nada */
     const t0 = (await tits()).length, d0 = (await desps()).length;
     let e = await listaE(), c = await listaC();
-    ok(e.join() === ['a1', 'a2', ...(DEZ ? ['b1'] : []), 'd1', 'd2'].sort().join(), `Despesas de entrega: descarrego, combustível do Financeiro${DEZ ? ', bomba do caminhão' : ''} e o que aguarda conferência (${e.join(', ')})`);
+    ok(e.join() === ['a1', 'a2', ...(DEZ ? ['b1'] : []), 'd1', 'd2'].sort().join(), `Despesas de entrega: descarrego, combustível do Financeiro${DEZ ? ', bomba do caminhão' : ''} e o que ficou de uma versão antiga (${e.join(', ')})`);
     ok(!e.includes('a3') && !e.includes('a4') && !e.includes('b2') && !e.includes('b3') && !e.includes('b4'), 'terceiros, cancelado, escritório, dono e máquina da fábrica ficam de fora da entrega');
     ok(c.join() === ['a1', 'a2', 'a3', ...(DEZ ? ['b1', 'b2', 'b3'] : []), 'd2'].sort().join(), `Despesa com combustível: os mesmos da entrega, mais terceiros, escritório e dono (${c.join(', ')})`);
     ok((await tits()).length === t0 && (await desps()).length === d0, 'mostrar não grava nada');
@@ -105,8 +105,8 @@ try {
     /* 3. lançar pela Despesa com combustível: janela curta, já paga, aparece nas duas, uma vez no Financeiro */
     await ir('combEntrega'); await page.locator('.sec-cab .jb-ent-novo').click(); await esp(1000);
     ok((await hash()) === '#/deDesp/novo' && await page.evaluate(() => /Despesa com combustível/.test((document.querySelector('#conteudo h1') || {}).textContent || '')), 'abre a janela da despesa de entrega com a tela do Combustível atrás');
-    let v = await visiveis(); ok(v.join() === 'paraQuem,motoristaNome,veiculoId,litros,valor,local,pago,anexo,data', `janela curta, 9 campos: ${v.join(', ')}`); await foto('janela-curta');
-    await page.locator('.de-mais').click(); await esp(250); v = await visiveis(); ok(['tipoDesp', 'precoLitro', 'km', 'origem', 'forma', 'contaId', 'obs'].every((k) => v.includes(k)) && await page.locator('.de-mais').isHidden(), '"Mais detalhes" abre o resto'); await foto('janela-completa');
+    let v = await visiveis(); ok(v.join() === 'paraQuem,motoristaNome,veiculoId,litros,precoLitro,valor,_conta,local,pago,anexo,data', `janela curta, 10 campos e a conta (V354: com o preço por litro): ${v.join(', ')}`); await foto('janela-curta');
+    await page.locator('.de-mais').click(); await esp(250); v = await visiveis(); ok(['tipoDesp', 'km', 'origem', 'forma', 'contaId', 'obs'].every((k) => v.includes(k)) && await page.locator('.de-mais').isHidden(), '"Mais detalhes" abre o resto'); await foto('janela-completa');
     await K('valor').fill('210,00'); await salvar(); ok(/Diga pelo menos o motorista, o caminhão ou o posto/.test(await page.locator('#camada [data-campo="motoristaNome"]').innerText()), 'sem motorista, caminhão nem posto, avisa');
     await K('veiculoId').selectOption('v2'); await salvar();
     let D = (await desps()).find((x) => x.valor === 210), F = (await tits()).filter((x) => D && x.despEntId === D.id);
@@ -136,16 +136,16 @@ try {
     D = (await desps()).find((x) => x.id === D.id); F = (await tits()).filter((x) => x.despEntId === D.id); ok(D.st === 'cancelado' && F[0].cancelado && F[0].pagamentos[0].estornado, 'despesa cancelada, compromisso cancelado, pagamento estornado');
     c = await listaC(); ok(!c.includes(F[0].id) && !c.includes(D.id), 'saiu da Despesa com combustível'); const x = await page.evaluate((id) => { const T = DESP_ENTREGA_V177; return T.valeD(T.TUDO().find((d) => d.id === id)); }, D.id); ok(x === false, 'e dos totais da entrega');
 
-    /* 7. lançar pela entrega: aparece no Combustível na hora, mesmo aguardando conferência; depois de aprovado, uma vez só */
-    await ir('despEnt'); await page.locator('[data-dir="combustivel"]').click(); await esp(900); v = await visiveis(); ok(v.includes('tipoDesp') && v.includes('paraQuem') && v.length === 10, `na entrega é a mesma janela (com "O que foi?"): ${v.length} campos`);
+    /* 7. lançar pela entrega: aparece no Combustível na hora; o que ficou parado de uma versão antiga é enviado e aparece uma vez só */
+    await ir('despEnt'); await page.locator('[data-dir="combustivel"]').click(); await esp(900); v = await visiveis(); ok(v.includes('tipoDesp') && v.includes('paraQuem') && v.length === 12, `na entrega é a mesma janela (com "O que foi?"): ${v.length} campos`);
     await K('motoristaNome').fill('Motorista Alfa'); await K('motoristaNome').blur(); await K('valor').fill('90,00'); await chip('pago', 'nao'); await esp(200); ok((await visiveis()).includes('venc'), '"Pagar depois" pede até quando');
     await salvar(); ok((await hash()) === '#/despEnt', 'volta para a entrega, de onde saiu');
     D = (await desps()).find((y) => y.valor === 90); F = (await tits()).filter((y) => y.despEntId === D.id); ok(D.motoristaId === 'mt_a' && !D.pagoNaHora && F.length === 1 && F[0].pagamentos.length === 0, 'pagar depois vira conta a pagar');
-    c = await listaC(); ok(c.includes('d2') && c.includes(F[0].id), 'o que aguarda conferência e o novo aparecem na Despesa com combustível');
-    ok(/Aguardando conferência/.test(await page.locator('.dc-tab tr[data-id="d2"]').innerText()), 'com a situação "Aguardando conferência"');
-    await ir('deLanc/d2'); await page.locator('.de-ap').click(); await esp(400); await page.locator('#apO').selectOption('empresa'); ok(await page.locator('#apP').isVisible(), 'aprovar pergunta se já foi pago'); await page.locator('#apP').selectOption('sim'); await esp(150);
-    ok(await page.locator('#apC').isVisible() && !(await page.locator('#apV').isVisible()), 'já pago: pede a conta, não o vencimento'); await foto('aprovar'); await page.locator('.modal [data-ok]').click(); await esp(2000);
-    F = (await tits()).filter((y) => y.despEntId === 'd2'); ok(F.length === 1 && F[0].pagamentos.length === 1, 'aprovado e pago, um compromisso só'); c = await listaC(); ok(!c.includes('d2') && c.filter((y) => y === F[0].id).length === 1, 'na Despesa com combustível continua uma vez só');
+    c = await listaC(); ok(c.includes('d2') && c.includes(F[0].id), 'o que ficou parado e o novo aparecem na Despesa com combustível');
+    ok(/Falta enviar ao Financeiro/.test(await page.locator('.dc-tab tr[data-id="d2"]').innerText()), 'com a situação "Falta enviar ao Financeiro"');
+    await ir('deLanc/d2'); await page.locator('.de-fin').click(); await esp(700); ok(await page.locator('#crOr').isVisible(), 'sem dizer de onde saiu o dinheiro, "Enviar ao Financeiro" abre a correção');
+    await page.locator('#crOr').selectOption('empresa'); await page.locator('#crPg').selectOption('sim'); await page.locator('#crFo').selectOption('Dinheiro'); await esp(150); ok(!(await page.locator('#crVn').isVisible()), 'já pago: não pede o vencimento'); await page.locator('#crM').fill('Dizer como foi pago'); await foto('enviar'); await esp(400); await page.locator('.modal [data-ok]').click(); await esp(2000);
+    F = (await tits()).filter((y) => y.despEntId === 'd2'); ok(F.length === 1 && F[0].pagamentos.length === 1, 'enviado e pago, um compromisso só'); c = await listaC(); ok(!c.includes('d2') && c.filter((y) => y === F[0].id).length === 1, 'na Despesa com combustível continua uma vez só');
 
     /* 8. terceiros: na mesma janela, só no Combustível */
     const nd = (await desps()).length, nm = (await banco('despEntCad')).length; await ir('combEntrega'); await page.locator('.sec-cab .jb-ent-novo').click(); await esp(900); await chip('paraQuem', 'terceiros'); await esp(250);
@@ -164,14 +164,7 @@ try {
     await ir('deRel'); await cabe('relatórios'); await ir('setor-combustivel'); await cabe('início do Combustível'); ok((await page.locator('.jb-ent-novo').count()) >= 1, 'o início do setor continua com o botão de lançar');
     ok(await page.evaluate(() => { const m = DATA.despEnt.filter((d) => d.tipo === 'desp' && d.st === 'aprovado').length; return DESP_ENTREGA_V177.controladoria(hoje().slice(0, 7), {}).length === m; }), 'na Controladoria só entram as despesas daqui: as linhas do Financeiro e da bomba não contam de novo');
 
-    /* 10. quem não confere combustível: a mesma janela; fica aguardando, aparece nas duas telas e não vai sozinho ao Financeiro */
-    await page.evaluate(() => { APP.isOwner = false; APP.uid = 'u_lanca'; APP.papel = 'gerente'; }); await ir('combEntrega'); await page.evaluate(() => novoCombEntrega()); await esp(900);
-    await K('motoristaNome').fill('Motorista Alfa'); await K('motoristaNome').blur(); await K('valor').fill('66,00'); await salvar();
-    D = (await desps()).find((y) => y.valor === 66); F = (await tits()).filter((y) => D && y.despEntId === D.id); c = await listaC();
-    ok(D && D.st === 'aguardando' && D.pagoNaHora === true && D.contaId === '__caixa' && F.length === 0 && c.includes(D.id), 'quem não confere lança e fica aguardando, já dizendo que foi pago; aparece nas duas, sem ir ao Financeiro');
-    await page.evaluate(() => { APP.isOwner = true; APP.uid = 'u_DONO'; APP.papel = 'admin'; }); await ir('deLanc/' + D.id); await page.locator('.de-ap').click(); await esp(400);
-    ok((await page.locator('#apO').inputValue()) === 'empresa' && (await page.locator('#apP').inputValue()) === 'sim', 'quem aprova já encontra marcado que a empresa pagou na hora'); await page.locator('.modal [data-ok]').click(); await esp(1800);
-    F = (await tits()).filter((y) => y.despEntId === D.id); ok(F.length === 1 && F[0].pagamentos.length === 1 && F[0].valor === 66, 'aprovado, entra no Financeiro já pago, uma vez');
+    /* 10. quem não tem o Financeiro: testar-sem-aprovacao-v354.mjs */
     ok(page.erros.length === 0, 'sem erros de JavaScript' + (page.erros.length ? ': ' + page.erros.slice(0, 3).join(' | ') : ''));
     await page.context().close();
   }

@@ -87,20 +87,20 @@ try {
     let v = await visiveis(); ok(v.includes('descarregou') && !v.includes('litros') && !v.includes('qtdDiarias'), 'descarrego pede quem descarregou, sem litros e sem diárias');
     await K('valor').fill('150,00'); await K('descarregou').fill('EQUIPE TESTE'); await salvar();
     let d = (await desp('descarrego'))[0]; const cad = await banco('despEntCad');
-    ok(d && d.valor === 150 && d.st === 'aguardando' && d.categoria === 'Fretes' && d.descarregou === 'Equipe Teste' && d.veiculoId === 'v2' && d.origemLanc === 'escritorio', 'descarrego gravado: R$ 150, aguardando conferência, categoria Fretes');
+    ok(d && d.valor === 150 && d.st === 'aprovado' && d.pagoNaHora === true && d.categoria === 'Fretes' && d.descarregou === 'Equipe Teste' && d.veiculoId === 'v2' && d.origemLanc === 'escritorio', 'descarrego gravado: R$ 150, já valendo e pago (V354: sem aprovação), categoria Fretes');
     ok(cad.filter((x) => x.nome === 'Condutor Fulano' && !x.userId).length === 1, 'o motorista novo entrou no cadastro sozinho, sem acesso ao sistema');
     ok((await hash()) === '#/despEnt', `depois de salvar, volta para a tela de origem (${await hash()})`);
 
-    /* 3. diária pela viagem: já vem com motorista, caminhão e viagem; quantidade x valor; "Já conferi" vai ao Financeiro */
+    /* 3. diária pela viagem: já vem com motorista, caminhão e viagem; quantidade x valor; "Pagar depois" vai ao Financeiro como conta a pagar */
     await ir('deViag/' + VG.id); await page.locator('.de-nlanc').click(); await esp(900);
     ok((await val('motoristaNome')) === 'Motorista Alfa' && (await val('veiculoId')) === 'v1' && (await val('viagemId')) === VG.id, 'aberto pela viagem: motorista, caminhão e viagem já preenchidos');
     await chip('tipoDesp', 'diaria'); await K('qtdDiarias').fill('1.5'); await K('valorDiaria').fill('60,00'); await esp(200);
     v = await visiveis(); ok(!v.includes('valor') && /1,5 diárias de R\$\s60,00 = R\$\s90,00/.test(await page.locator('#camada [data-campo="_conta"]').innerText()), 'diária: 1,5 × R$ 60,00 = R$ 90,00, calculado sozinho');
     ok((await chips('origem')).join('|') === 'Empresa|Adiantamento', 'diária não é reembolso: só Empresa ou Adiantamento');
-    await chip('origem', 'empresa'); await chip('conferir', 'sim'); await esp(200); ok((await val('venc')) === H, '"Já conferi": pagar até vem com a data de hoje'); await foto('diaria');
+    await chip('origem', 'empresa'); await chip('pago', 'nao'); await esp(200); ok((await val('venc')) === H, '"Pagar depois": pagar até vem com a data de hoje'); await foto('diaria');
     await page.locator('.de-outra').click(); await esp(3200);
     d = (await desp('diaria'))[0]; let f = (await banco('fin')).filter((x) => x.despEntId === (d || {}).id);
-    ok(d && d.valor === 90 && d.qtdDiarias === 1.5 && d.valorDiaria === 60 && d.st === 'aprovado' && d.viagemId === VG.id, 'diária gravada e aprovada na hora');
+    ok(d && d.valor === 90 && d.qtdDiarias === 1.5 && d.valorDiaria === 60 && d.st === 'aprovado' && d.viagemId === VG.id, 'diária gravada, já valendo');
     ok(f.length === 1 && f[0].valor === 90 && f[0].categoria === 'Fretes' && /Motorista Alfa/.test(f[0].beneficiarioNome || f[0].beneficiario) && /1,5 diárias/.test(f[0].descricao), 'um compromisso no Financeiro, a pagar ao motorista');
 
     /* 4. "Salvar e lançar outra": abre de novo com o mesmo motorista; repetido avisa e não grava sem confirmar */
