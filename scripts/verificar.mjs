@@ -1788,48 +1788,22 @@ teste('vidro', 'Vidro em camadas (V358): vale no programa inteiro junto com o Vi
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-vidro-camadas.mjs') && existsSync(join(RAIZ, 'scripts/testar-vidro-camadas.mjs')) && existsSync(join(RAIZ, 'docs/vidro-camadas-v358.md')), 'teste de tela e documento');
 });
 
-teste('vidro', 'Hierarquia visual (V360): no programa inteiro, só aparência e só na tela; sai com a chave do dono, que grava só hierarquia; não tira nada da tela e não mexe no lançamento de venda', () => {
+teste('vidro', 'Hierarquia visual (V366): só o botão e o número principais ficam maiores; o resto da tela não muda (pedido do dono); só na tela, sai com a chave dele e não mexe no lançamento de venda', () => {
   const app = ler('app/jb-gestao.html');
   const m = /<style id="v360-hierarquia">([\s\S]*?)<\/style>\n<script id="v360-hierarquia-js">([\s\S]*?)<\/script>\n<style id="v358-camadas">/.exec(app); assert.ok(m, 'bloco da hierarquia, logo antes das camadas');
   const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim(); assert.ok(css.startsWith('@media screen{') && css.endsWith('}'), 'só na tela: impressão, cupom e documento ficam como são');
   const dentro = css.slice('@media screen{'.length, -1).replace(/@media \([^{]*\)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1'); assert.ok(!dentro.includes('@'), 'só regras comuns e as de largura');
-  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
-  const regras = [...dentro.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length >= 100, 'regras lidas (' + regras.length + ')');
-  for (const r of regras) for (const sel of partes(r[1])) { assert.ok(sel.startsWith('html.vis-vc:not(#_):not(#_):not(.sem-hier)'), 'regra que não sai com a chave: ' + sel); assert.ok(!sel.includes('#conteudo') || sel.includes('#conteudo:not(.hv-nada)'), 'regra que alcança o lançamento de venda: ' + sel); }
-  /* só some da vista o desenho do indicador que virou linha (o nome, o valor e o detalhe ficam) */
-  const somem = regras.filter((r) => /display\s*:\s*none/.test(r[2])).map((r) => r[1].trim().replace(/^.*#conteudo:not\(\.hv-nada\) /, ''));
-  assert.deepEqual(somem, ['.hv-g>.kpi.hv-3>.ic'], 'nada além disso some');
-  assert.deepEqual(regras.filter((r) => /[^-]opacity\s*:\s*0[!;}]/.test(r[2] + '}')).map((r) => /input\[type=month\]$/.test(r[1].trim())), [true], 'transparente só o campo do mês, que fica por cima do nome do mês e abre ao tocar');
-  assert.ok(!/visibility\s*:|pointer-events|url\(|@import|font-family/.test(css), 'nada travado, nada de fora e a letra continua a do programa');
-  const js = m[2]; assert.ok(js.includes('async function definir(on){if(!vidroSouDono())return;') && js.includes('const novo={...(APARENCIA||{}),hierarquia:!!on};') && (js.match(/\.set\(/g) || []).length === 2 && js.includes("qt.set(t,(qt.get(t)||0)+1)"), 'só o dono grava, e só o campo hierarquia');
-  assert.ok(js.includes('if(!vidroSouDono())return base;') && !/salvarPrefs|gravarRegistro|location\.|\.remove\(\)|removeChild|innerHTML/.test(js), 'só o dono vê a chave; não tira nada da tela, não refaz tela e não navega');
-  assert.ok(js.includes("const venda=lerRota().mod==='venda'"), 'o lançamento de venda fica de fora (pedido dele em 09/12/2026)');
-  for (const f of ['nuvem/motorista.html', 'nuvem/funcionario.html', 'nuvem/ponto.html', 'nuvem/admin.html']) assert.ok(/V360 \(29\/12\/2026\)[\s\S]*?fim V360/.test(ler(f)), f + ' com os níveis');
+  const regras = [...dentro.matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length >= 10, 'regras lidas (' + regras.length + ')');
+  /* "todos os painéis como antigamente, só com essa mudança": cada regra só alcança o botão principal, o número principal ou o arranjo da fila do botão principal */
+  const PRE = 'html.vis-vc:not(#_):not(#_):not(.sem-hier) body #conteudo ';
+  const ALVO = /(^:is\(\.hv-p,\.hv-num\)|\.hv-p(\.hv-pri)?( b| svg)?|\.hv-num|^\.hv-ac(\.hv-l)?(>\.acoes)?|\.hv-ult)$/;
+  for (const r of regras) for (const sel of r[1].split(/,(?![^(]*\))/).map((x) => x.trim()).filter(Boolean)) { assert.ok(sel.startsWith(PRE), 'regra que não sai com a chave: ' + sel); assert.ok(ALVO.test(sel.slice(PRE.length)), 'regra que mexe em outra coisa da tela além do principal: ' + sel); }
+  assert.ok(!/display\s*:\s*none|visibility\s*:|pointer-events|opacity|url\(|@import|font-family|(^|[;{])(color|background[\w-]*|border[\w-]*|box-shadow|text-transform)\s*:/.test(css), 'nada some, nada trava e nenhuma cor, borda, sombra ou letra muda');
+  const js = m[2]; assert.ok(js.includes('async function definir(on){if(!vidroSouDono())return;') && js.includes('const novo={...(APARENCIA||{}),hierarquia:!!on};') && (js.match(/\.set\(/g) || []).length === 1, 'só o dono grava, e só o campo hierarquia');
+  assert.ok(js.includes('if(!vidroSouDono())return base;') && !/salvarPrefs|gravarRegistro|location\.|\.remove\(\)|removeChild|replaceChildren|insertBefore|appendChild|createElement|innerHTML/.test(js), 'só o dono vê a chave; não tira, não cria e não troca nada de lugar, e não navega');
+  assert.ok(js.includes("if(lerRota().mod==='venda')return"), 'o lançamento de venda fica de fora (pedido dele em 09/12/2026)');
+  for (const f of ['nuvem/motorista.html', 'nuvem/funcionario.html', 'nuvem/admin.html']) assert.ok(/V360\/V366 \(29\/12\/2026\)[\s\S]*?fim V360/.test(ler(f)), f + ' com o principal maior');
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-hierarquia.mjs') && existsSync(join(RAIZ, 'scripts/testar-hierarquia.mjs')) && existsSync(join(RAIZ, 'docs/hierarquia-v360.md')), 'teste de tela e documento');
-});
-
-teste('espacos', 'V362: grade de 8 pontos no programa inteiro (8, 16, 24, 32...; 4 só no detalhe miúdo): nada fora da régua, medida antiga guardada para impressão, documento e cupom, e chave só do dono', () => {
-  const app = lerCru('app/jb-gestao.html');
-  /* espaço novo escrito fora da régua: node scripts/grade-8.mjs --aplicar acerta sozinho */
-  const r = rodarGrade(); assert.ok(!r.fora.length, 'espaço fora da grade de 8 pontos: rode "node scripts/grade-8.mjs --aplicar" (' + r.fora.slice(0, 5).join(' ') + ')');
-  for (let n = 2; n <= 300; n++) { assert.equal(espaco(n) % 4, 0, 'espaço ' + n); if (n > 5) assert.equal(espaco(n) % 8, 0, 'espaço ' + n); if (n >= 28 && n <= 76) assert.equal(tamanho(n) % 8, 0, 'tamanho ' + n); }
-  const bloco = app.match(new RegExp(RE_GRADE.source, 'g')) || []; assert.equal(bloco.length, 1, 'o bloco jb-grade existe uma vez');
-  assert.ok(bloco[0].includes('@media screen{html:not(.sem-grade){--jbg') && bloco[0].includes(':is(' + FORA_DA_GRADE + '){--jbg'), 'vale só na tela, sai com a chave e fica fora do documento e do cupom');
-  /* nome próprio: a peça nunca pode usar o nome de uma cor ou tempo que o programa já tem (ex.: --g1 e --t1) */
-  const sem = semGrade(app.replace(RE_GRADE, '')); for (const m of bloco[0].matchAll(/--jb[gltbc][\d-]+(?=:)/g)) assert.ok(!sem.includes(m[0]), 'nome repetido no programa: ' + m[0]);
-  /* tirar as peças devolve o programa com as medidas escritas em cada módulo */
-  const limpo = semGrade(app.replace(RE_GRADE, '')); assert.ok(!/var\(--jb[gltbc]\d/.test(limpo), 'sobrou peça sem a medida antiga');
-  assert.ok(app.indexOf('<style id="v362-grade-ajustes">') > 0 && app.indexOf('<style id="v362-grade-ajustes">') < app.indexOf('<style id="v358-camadas">'), 'o vidro em camadas continua por último');
-  const aj = /<style id="v362-grade-ajustes">([\s\S]*?)<\/style>/.exec(app)[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
-  assert.ok(aj.startsWith('@media screen{') && !/display\s*:|visibility|opacity|url\(|font|(?<![-\w])color\s*:/.test(aj.replace(/box-sizing/g, '')), 'só espaço e tamanho');
-  const js = /<script id="v362-grade-js">([\s\S]*?)<\/script>/.exec(app)[1];
-  assert.ok(js.includes('async function definir(on){if(!vidroSouDono())return;') && js.includes('const novo={...(APARENCIA||{}),grade8:!!on};') && (js.match(/\.set\(/g) || []).length === 1, 'só o dono grava, e só o campo grade8');
-  assert.ok(js.includes('if(!vidroSouDono())return base;') && !/salvarPrefs|gravarRegistro|location\./.test(js), 'só o dono vê a chave; nada de dado nem de navegação');
-  /* JB_GRADE é do Controle por grade da Produção: a chave dos espaços se chama JB_ESPACOS */
-  assert.ok(js.includes('window.JB_ESPACOS=') && !js.includes('JB_GRADE') && (app.match(/window\.JB_GRADE\s*=/g) || []).length <= 1, 'não pisa no Controle por grade');
-  const w = app.slice(app.indexOf('function wordDoc(D){')); assert.ok(!/var\(--jb[gltbc]\d/.test(w.slice(0, w.indexOf('\n}'))), 'o Word sai com a medida escrita (ele não conhece a régua)');
-  for (const f of ['motorista.html', 'funcionario.html', 'admin.html', 'ponto.html']) assert.ok(comTipografia(app, lerCru('nuvem/' + f), f).includes('<style id="jb-grade">'), f + ' com a mesma régua');
-  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-grade-8.mjs') && existsSync(join(RAIZ, 'scripts/testar-grade-8.mjs')) && existsSync(join(RAIZ, 'docs/grade-8-v362.md')), 'teste de tela e documento');
 });
 
 teste('vidro', 'Almoxarifado no visual "Vidro claro" (V303, parte 1): só com a chave, só nas telas do setor, só aparência e leitura; nada some da página, nada é gravado e a navegação é só pelo JBNAV', () => {

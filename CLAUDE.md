@@ -28,9 +28,10 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
   (`.painel`/`.bloco` = placa, `.kpi` = cartão, `.filtros` = faixa, `.veu>.modal` e `.veu.jan>.gaveta` = janela) e já entra no visual.
   Classe própria com fundo branco: acrescente nas listas do bloco `v358-camadas`, que fica sempre por último no arquivo.
   Mexeu em aparência: `node scripts/testar-vidro-camadas.mjs`. Detalhes: `docs/vidro-camadas-v358.md`.
-- **Hierarquia visual (pedido do dono, 29/12/2026): três níveis em toda tela.** Um botão principal (`.btn.pri` no `.acoes` do cabeçalho; só
-  um por tela), um número principal (o primeiro do `.hero`/`.resumo`, ou `.c2-kdest`) e o resto atrás. O bloco `v360-hierarquia` marca sozinho.
-  Não vale no lançamento de venda. Mexeu em tela: `node scripts/testar-hierarquia.mjs`. Detalhes: `docs/hierarquia-v360.md`.
+- **Hierarquia visual (pedido do dono, 29/12/2026): só o botão e o número principais ficam maiores; o resto da tela não muda.** Um botão
+  principal (`.btn.pri` no `.acoes` do cabeçalho) e um número principal (`.c2-kdest`, `.pri` ou o primeiro do painel) por tela; o bloco
+  `v360-hierarquia` marca sozinho. Nunca simplificar cartão, ícone, lista ou filtro em nome da hierarquia. Não vale no lançamento de venda.
+  Mexeu em tela: `node scripts/testar-hierarquia.mjs`. Detalhes: `docs/hierarquia-v360.md`.
 - **Espaços padrão (pedido do dono, 29/12/2026): grade de 8 pontos no programa inteiro.** Espaço (`padding`, `margin`, `gap`) só em
   8, 16, 24, 32, 40, 48 (4 no detalhe miúdo); botão do alto com 40 ou 48 no computador e 48 ou 56 no celular. Escreveu medida fora disso:
   `node scripts/grade-8.mjs --aplicar` acerta sozinho; o `verificar.mjs` (grupo `espacos`) barra o que ficar de fora. Impressão, PDF,

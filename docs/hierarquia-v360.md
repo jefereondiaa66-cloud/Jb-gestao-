@@ -1,49 +1,38 @@
-# V360 · Hierarquia visual no programa inteiro (29/12/2026)
+# Hierarquia visual (V360, refeita na V366 em 29/12/2026)
 
-Pedido do dono: ver primeiro o que é mais importante em cada tela. Ele viu a explicação e a prévia (Combustível, no celular e no
-computador) e mandou lançar em todas as telas.
+Pedido do dono depois de ver a V360 no ar: "queria todos os painéis que estavam como antigamente, mas só com essa mudança". A V360
+simplificava cartões, listas, filtros e cores, e isso fez coisas sumirem da vista (ícones, cartões que viraram linha, rótulos das listas).
+Na V366 a tela inteira volta ao desenho de sempre. Ele viu as imagens de antes e depois e mandou publicar.
 
-## Os três níveis
-1. **Mais importante:** um botão principal e um número principal, bem maiores.
-2. **Dia a dia:** os outros botões do alto e os números do mês, em tamanho médio, sem sombra forte.
-3. **Consulta:** o que é de hoje, média, o que repete outro número ou quase não muda vira linha simples (nome de um lado, valor do outro).
+## O que muda na tela
+- **Botão principal** (o último `.btn.pri` do alto da tela; exportar, imprimir e voltar nunca são): maior. No celular vem primeiro e ocupa
+  a largura; nas listas, onde ele fica ao lado do título, continua ao lado do título. No computador fica onde estava; se estava no meio da
+  fila, vem para o começo.
+- **Atalhos em cartão** (Vendas, Pessoal, Lenha): o principal com o nome maior; no celular ocupa a linha e, se sobrar um cartão sozinho no
+  fim, ele fecha a linha.
+- **Número principal** (`.c2-kdest`, `.pri` ou o primeiro do painel): cresce até onde couber no cartão que já existia. Estoque com vários
+  produtos já era o maior da tela e fica como era.
+
+## O que não muda
+Cartões, ícones, cores, ordem, listas e rótulos, mês, filtros, módulos, favoritos, janelas, modo escuro, impressão e o lançamento de venda
+(`#/venda`, pedido dele em 09/12/2026). Nada é tirado, criado ou trocado de lugar na página: o bloco só põe classes `hv-*`.
 
 ## Como funciona
-- Bloco `v360-hierarquia` (estilo) e `v360-hierarquia-js`, logo antes do `v358-camadas`, que continua sendo o último.
-- Depois de cada desenho, `JB_HIERARQUIA.marcar()` põe classes `hv-*`: `hv-p` botão principal, `hv-r` botão repetido em contorno,
-  `hv-1` cartão principal, `hv-3` linha de consulta, `hv-g` grade refeita. Vale sozinho para tela nova que use `.sec-cab > .acoes`,
-  `.btn.pri` e um dos painéis de números (`.hero`, `.resumo`, `.kpis`, `.v265-kpis`, `.vdp-fks*`…).
-- **Botão principal:** o último `.btn.pri` do alto da tela. Exportar, imprimir e voltar nunca são o principal.
-- **Número principal:** o que já era o destaque; em Vendas e Compras, o total em dinheiro; no Resumo financeiro do dia, o resultado.
-- **Botão vermelho repetido em lista** (Pagar, Enfornar, Entrar no setor) fica em contorno. Em Setores, só o do último acesso é cheio.
-- Início dos setores: o mês foi para a linha da saudação; Lançar perda e Relatório diário ficam junto dos outros botões do Combustível.
+Bloco `v360-hierarquia` (estilo) e `v360-hierarquia-js`, logo antes do `v358-camadas`, que continua sendo o último. Classes: `hv-ac` fila do
+botão principal, `hv-l` fila com linha própria no celular, `hv-p` botão principal, `hv-at` atalhos, `hv-ult` último atalho sozinho, `hv-1`
+cartão principal, `hv-num` número principal. Tela nova entra sozinha se usar `.sec-cab > .acoes`, `.btn.pri` e um painel de números.
+Páginas de fora (motorista, funcionário, administração): trecho `V360/V366 … fim V360`. O JB Ponto ficou como era.
 
-## Decisões
-- **Nada some e nenhuma conta muda.** O teste compara cada tela com a hierarquia desligada e ligada: mesmos botões, textos e números.
-- **Cor:** só o botão principal fica em vermelho cheio; o cartão principal passou a branco. A Lenha mantém as cores por função (V335):
-  "Chegou lenha" continua verde e só ficou maior.
-- **Lançamento de venda (`#/venda`) não muda** (pedido dele em 09/12/2026).
-- Diesel S10 (estoque central) continua visível, como linha, com o detalhe Barro/Fábrica, em vez de ficar escondido atrás de um toque.
-- Almoxarifado: o mês fica onde estava, porque a tela já tem ordem própria (V303).
-- Janelas de lançamento: título maior e campo obrigatório mais forte que o opcional.
-- Celular: o mês mostra o nome por extenso e abre tocando nele; antes, no Barro e em outras telas, ficava escondido atrás do botão de filtro.
-- Páginas de fora (motorista, funcionário, JB Ponto, administração): trecho `V360 … fim V360`.
-
-## Corrigido junto
-- Tarja escura atrás do texto pequeno nos cartões vermelhos.
-- "Lançamentos do setor": o acerto de maiúsculas dos nomes (V343) parava na segunda coluna, porque recebia o número da coluna no lugar
-  da função.
-
-## V361 (29/12/2026, no mesmo dia)
-- Produção no celular: "Lançar" ficava pequeno, porque o grupo de dentro guardava a marca de antes de os botões se juntarem.
-- A cor antiga do botão sumia aos poucos na abertura da tela; agora a tela já abre na cor certa.
+Ficaram da V360 dois consertos: em "Lançamentos do setor", o acerto de maiúsculas dos nomes (V343) parava na segunda coluna; e a tarja
+escura atrás do texto pequeno do cartão em destaque (agora corrigida na origem, no Vidro claro).
 
 ## Ligar e desligar
 Configurações › Aparência › **Hierarquia visual** (só o dono vê). Grava `config/aparencia` → `hierarquia:false` e vale para todos na hora.
 
 ## Conferência
-- `scripts/testar-hierarquia.mjs`: 43 telas no computador e no celular; `TODAS=1` confere todas (325).
-- `verificar.mjs`, grupo `vidro`.
+- `scripts/testar-hierarquia.mjs`: compara cada tela com a chave desligada e ligada, **peça por peça** (letra, cor, borda, sombra, largura,
+  ícone), e falha se algo além do principal mudar. `TODAS=1` confere todas as telas; `SO=` uma largura; `TELAS=` só algumas.
+- `verificar.mjs`, grupo `vidro`: cada regra só pode mirar o principal e não pode mexer em cor, borda, sombra nem esconder nada.
 
 ## Reverter
-Desmarcar a chave, ou voltar o commit da V360. Nenhum dado, cálculo, permissão ou navegação mudou.
+Desmarcar a chave, ou voltar o commit. Nenhum dado, cálculo, permissão ou navegação mudou.
