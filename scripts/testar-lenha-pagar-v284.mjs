@@ -93,7 +93,7 @@ try {
   await ir('#/setor-lenha'); await foto('01-inicio');
   ok(await page.evaluate(() => !pode('fLenha', 'e') && CPL_LENHA.podePagar()), 'gerente não registra no Financeiro, mas paga a lenha pelo setor');
   const bt = await page.evaluate(() => { const a = [...document.querySelectorAll('#svCorpo a[href="#/lenhaPagar"]')].filter((x) => x.offsetParent); const r = a[0] && a[0].getBoundingClientRect(); return { n: a.length, y: r && r.top + scrollY, h: r && r.height }; });
-  const fab = await page.evaluate(() => document.querySelector('#c2mob .c2-fab').getAttribute('href'));
+  const fab = await page.evaluate(async () => { document.querySelector('#c2mob [data-jbq]').click(); await T.dorme(300); const a = document.querySelector('#jbqLanc a[href="#/lenhaPagar"]'), h = a && a.offsetParent && a.getAttribute('href'); JB_BARRA.fechar(); return h; });   /* V370: Pagar fornecedor fica dentro do + */
   ok(bt.n >= 2 && fab === '#/lenhaPagar' && bt.h >= 43, `botão "Pagar fornecedor" no início, no alto e em Contas a pagar (${JSON.stringify(bt)})`);
   await page.evaluate(() => document.querySelector('#svCorpo a[href="#/lenhaPagar"]').click()); await page.waitForTimeout(1200); await foto('02-pagar-fornecedor');
   const t1 = await page.evaluate(() => ({ t: document.querySelector('#svCorpo').innerText.replace(/\s+/g, ' '), h: location.hash, larg: document.documentElement.scrollWidth <= innerWidth + 1, alt: Math.min(...[...document.querySelectorAll('[data-lpf]')].map((b) => b.getBoundingClientRect().height)) }));

@@ -1806,6 +1806,26 @@ teste('vidro', 'Hierarquia visual (V366): só o botão e o número principais fi
   if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-hierarquia.mjs') && existsSync(join(RAIZ, 'scripts/testar-hierarquia.mjs')) && existsSync(join(RAIZ, 'docs/hierarquia-v360.md')), 'teste de tela e documento');
 });
 
+teste('vidro', 'Barra de baixo do celular (V370): só no celular, sai com a chave do dono, que grava só barraNova; o + respeita as permissões e usa os caminhos de sempre; Voltar fecha a folha primeiro', () => {
+  const app = ler('app/jb-gestao.html');
+  const m = /<style id="v370-barra">([\s\S]*?)<\/style>\n<script id="v370-barra-js">([\s\S]*?)<\/script>\n<style id="v360-hierarquia">/.exec(app); assert.ok(m, 'bloco da barra, antes da hierarquia');
+  const css = semGrade(m[1]).replace(/\/\*[\s\S]*?\*\//g, '').trim(), js = m[2];
+  const a = css.indexOf('@media screen and (max-width:860px){'), f = css.indexOf('\n@media (prefers-reduced-motion:reduce)'); assert.ok(a > 0 && f > a, 'as regras ficam dentro do celular');
+  assert.equal(css.slice(0, a).trim(), '#jbqVeu{display:none}', 'fora do celular nada muda');
+  assert.ok(!/@import|url\(|font-family/.test(css), 'nada de fora e a letra continua a do programa');
+  /* o que mexe em peça que já existia sai com a chave */
+  for (const r of css.slice(a + 37, f).matchAll(/([^{}]+)\{/g)) { const s = r[1].trim(); if (/^(@|from|to|\d+%)/.test(s)) continue; if (/header#top|#jbBarra|barra-mob|c2-mega|c2-filtro|jb-rola/.test(s)) assert.ok(s.split(/,(?![^(]*\))/).every((x) => x.trim().startsWith('html.casca2:not(.sem-barra)')), 'regra que não sai com a chave: ' + s); }
+  /* cada lançamento confere a permissão; tela só pelo endereço de sempre */
+  const lanca = js.slice(js.indexOf('const LANCA={'), js.indexOf('let OPC=[]')); const linhas = [...lanca.matchAll(/\[([^\[\]]*?),('#\/[^']+'|\(\)=>)/g)]; assert.ok(linhas.length >= 30, 'lançamentos lidos (' + linhas.length + ')');
+  for (const x of linhas) assert.ok(/^(P\('|e$|e&&|t\('#)/.test(x[1].trim()), 'lançamento sem conferir a permissão: ' + x[0].slice(0, 80));
+  assert.ok(js.includes('OPC=f(itens).filter(x=>x[0])'), 'só aparece o que a pessoa pode');
+  assert.ok(js.includes('async function definir(on){if(!vidroSouDono())return;') && js.includes('const novo={...(APARENCIA||{}),barraNova:!!on};') && (js.match(/\.set\(/g) || []).length === 1, 'só o dono grava, e só o campo barraNova');
+  assert.ok(js.includes('if(!vidroSouDono())return base;') && !/salvarPrefs|gravarRegistro|location\.hash\s*=|history\./.test(js), 'só o dono vê a chave; nada de dado, e a navegação é a de sempre');
+  assert.ok(js.includes("lerRota().mod==='venda'"), 'o lançamento de venda fica como está');
+  assert.ok(app.includes("return{t:'funcoes',el:f}") && app.includes("if(c.t==='funcoes'){c.el.classList.remove('ab');return}"), 'Voltar fecha Funções primeiro');
+  if (existsSync(join(RAIZ, '.github/workflows/verificar.yml'))) assert.ok(ler('.github/workflows/verificar.yml').includes('node scripts/testar-barra-celular-v370.mjs') && existsSync(join(RAIZ, 'docs/barra-celular-v370.md')), 'teste de tela e documento');
+});
+
 teste('vidro', 'Almoxarifado no visual "Vidro claro" (V303, parte 1): só com a chave, só nas telas do setor, só aparência e leitura; nada some da página, nada é gravado e a navegação é só pelo JBNAV', () => {
   const app = ler('app/jb-gestao.html');
   const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };

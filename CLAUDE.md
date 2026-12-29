@@ -32,6 +32,9 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
   principal (`.btn.pri` no `.acoes` do cabeçalho) e um número principal (`.c2-kdest`, `.pri` ou o primeiro do painel) por tela; o bloco
   `v360-hierarquia` marca sozinho. Nunca simplificar cartão, ícone, lista ou filtro em nome da hierarquia. Não vale no lançamento de venda.
   Mexeu em tela: `node scripts/testar-hierarquia.mjs`. Detalhes: `docs/hierarquia-v360.md`.
+- **Barra de baixo do celular (pedido do dono, 29/12/2026): o + mostra todos os lançamentos do setor.** Criou lançamento novo num setor:
+  acrescente a linha dele em `LANCA`, no bloco `v370-barra-js`, com a mesma permissão do botão. Mexeu na barra, no cabeçalho do celular ou
+  em Funções: `node scripts/testar-barra-celular-v370.mjs`. Detalhes: `docs/barra-celular-v370.md`.
 - **Espaços padrão (pedido do dono, 29/12/2026): grade de 8 pontos no programa inteiro.** Espaço (`padding`, `margin`, `gap`) só em
   8, 16, 24, 32, 40, 48 (4 no detalhe miúdo); botão do alto com 40 ou 48 no computador e 48 ou 56 no celular. Escreveu medida fora disso:
   `node scripts/grade-8.mjs --aplicar` acerta sozinho; o `verificar.mjs` (grupo `espacos`) barra o que ficar de fora. Impressão, PDF,
