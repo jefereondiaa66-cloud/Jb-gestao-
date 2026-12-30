@@ -214,7 +214,7 @@ try {
     await T.ir('#/fResumo', /Painel do caixa/); const P = [...document.querySelectorAll('.rf-sec')].find((s) => /Painel do caixa/.test(s.textContent)); r.painel = T.kpis(P); r.barras = [...P.querySelectorAll('.rf-ch-b i')].filter((i) => parseFloat(i.style.height) > 0).length;
     P.querySelector('[data-rfg2="mes"]').click(); await T.dorme(400); const P2 = [...document.querySelectorAll('.rf-sec')].find((s) => /Painel do caixa/.test(s.textContent)); r.meses = P2.querySelectorAll('details tbody tr').length; r.on = T.tx(P2.querySelector('.rf-seg .on'));
     const MV = window.movimentosV48(); r.grade = MV.filter((m) => m.grade).map((m) => m.categoria + ' ' + m.valor + ' ' + m.conta).join(); r.saldoCaixa = window.saldoMovV48('__caixa', hoje(), MV);
-    await T.ir('#/ffluxo', /Fluxo de caixa/); r.fluxo = /Pagamentos da Produção/.test(T.tx(document.querySelector('#svCorpo')));
+    await T.ir('#/ffluxo/previsto', /Fluxo de caixa/); r.fluxo = /Pagamentos da Produção/.test(T.tx(document.querySelector('#svCorpo')));
     return r;
   });
   ok(r6.kOntem['Saldo inicial do dia'] === 'R$ 15.000,00' && r6.kOntem['Entradas'] === 'R$ 0,00' && r6.kOntem['Saídas'] === 'R$ 0,00' && r6.kOntem['Saldo final do dia'] === 'R$ 15.000,00' && /não fechado/.test(r6.bOntem),

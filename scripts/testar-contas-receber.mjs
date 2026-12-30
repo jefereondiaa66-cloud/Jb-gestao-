@@ -227,7 +227,7 @@ try {
     const ks = movimentosV48().filter((m) => m.k.startsWith('rc:')).map((m) => m.k); r.mvUnico = ks.length === new Set(ks).size; r.mv = ks.length;
     r.pagar = DATA.fTitulos.length === 1 && DATA.fTitulos[0].id === 'tp1' && (DATA.fTitulos[0].pagamentos || []).length === 0 && DATA.fTitulos[0].valor === 200;
     r.obr = FINANCEIRO_SETOR.obrigacoes().filter((o) => o.fonte === 'titulo').length;
-    await T.ir('#/ffluxo', /Fluxo de caixa/); r.fluxo = /Contas a receber|A receber/.test(T.tx(document.querySelector('#svCorpo')));
+    await T.ir('#/ffluxo/previsto', /Fluxo de caixa/); r.fluxo = /Contas a receber|A receber/.test(T.tx(document.querySelector('#svCorpo')));
     await T.ir('#/fcaixa', /Caixa e bancos/); r.caixa = /Construtora Alfa/.test(T.tx(document.querySelector('#svCorpo')));
     await T.ir('#/fBoletos', /Boletos e contas a pagar/); r.telaPagar = /Boletos e contas a pagar/.test(T.tx(document.querySelector('#svCorpo')));
     return r;

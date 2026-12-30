@@ -2236,7 +2236,7 @@ teste('caixa-dia', 'V167: Resumo financeiro do dia, fechamento, relatório ao pr
   assert.ok(b.includes("logV('fFechamento',id,ant?'refez o fechamento do dia':'fechou o dia'"), 'fechamento na auditoria');
   assert.ok(b.includes("if(!$('#fcE',v).checked||!$('#fcS',v).checked)"), 'conferir entradas e saídas é obrigatório');
   /* relatório ao proprietário: documento da empresa e resumo para o WhatsApp */
-  assert.ok(b.includes("exportar(f,'Resumo_financeiro_'+d,R.cols,R.rows,R.titulo,{filtros:diaTxt(d),extras:R.extras})") && b.includes("'https://wa.me/?text='+encodeURIComponent(textoRel(d))"), 'relatório no padrão da empresa e envio pelo WhatsApp');
+  assert.ok(b.includes("exportar(f,'Resumo_financeiro_'+d,R.cols,R.rows,R.titulo,{filtros:diaTxt(d),extras:R.extras,cores:1})") && b.includes("'https://wa.me/?text='+encodeURIComponent(textoRel(d))"), 'relatório no padrão da empresa e envio pelo WhatsApp');
   /* avulso: já pago, extra, quem autorizou; repetido pede confirmação (inclusive contra o Controle por grade) */
   assert.ok(b.includes('pagamentos:[p],enc:{setor,modo:') && b.includes('extra:true') && b.includes('autorizadoPor:au'), 'avulso já pago, com quem autorizou');
   assert.ok(b.includes("if(rep.length&&!q('avDupOk').checked)") && b.includes('O Controle por grade já tem um pagamento de '), 'repetido pede confirmação');
@@ -4213,6 +4213,17 @@ teste('cartoes-v368', 'V368: o lançamento padrão em cartões, em todos os seto
   assert.ok(app.includes("const cart=k!=='painel'&&window.JB_LP&&JB_LP.ligada()"), 'o Setor Pessoal fica fora');
   const telas = b.slice(b.indexOf('const MOVS='), b.indexOf('const tela=m=>')); for (const x of ['funcionarios', 'jornada', 'folha', 'vales', 'clientes', 'produtos', 'almItens', 'faud']) assert.ok(!new RegExp('\\b' + x + ':').test(telas), 'cadastro, relatório e Pessoal não entram: ' + x);
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-lancamento-cartoes-v368.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-lancamento-cartoes-v368.mjs') && ler('docs/lancamento-cartoes-v368.md').includes('Onde vale'), 'teste na conferência automática e documento');
+});
+
+teste('registro-caixa', 'V377: Fluxo de caixa no modelo da planilha (entrada, saída, restante e banco, dia a dia), relatórios coloridos, sem criar conta nem despesa', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const i = app.indexOf('<script id="registro-caixa-v377">'), b = app.slice(i, app.indexOf('</script>', i)); assert.ok(i > 0 && b.includes('window.JB_REGCX=Object.freeze('), 'bloco registro-caixa-v377');
+  assert.ok(!/\bapagar\(|gravar\('(?!fin')|DATA\.\w+\s*=[^=]|location\.(hash|replace)\s*[=(][^=]|history\.back/.test(b), 'só grava no próprio registro, nada é apagado de vez e a navegação é a do programa');
+  assert.ok(b.includes("cancelado:{em:agora(),por:eu()") && b.includes("logV('fRegistroCaixa'"), 'excluir só marca, com quem e quando, e fica no histórico');
+  assert.ok(b.includes("lerRota().id===PREV") && b.includes('t0.apply(this,arguments)'), 'a tela de antes (previsto e realizado) continua inteira');
+  assert.ok(app.includes("const CORES_REL={ent:['2F5597','E6EDF8'],sai:['C8141F','FCEBEC'],res:['387640','E5F2E6']"), 'entrada azul, saída vermelha, restante verde');
+  assert.ok(b.includes('lançar aqui não cria conta a pagar nem despesa'), 'aviso na tela'); assert.ok(!/regcx/.test(app.slice(0, i).replace(/<style id="registro-caixa[\s\S]*?<\/style>/, '')), 'nenhum outro cálculo do programa usa o registro');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-registro-caixa-v377.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-registro-caixa-v377.mjs') && ler('docs/registro-caixa-v377.md').includes('Onde fica'), 'teste na conferência automática e documento');
 });
 
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);

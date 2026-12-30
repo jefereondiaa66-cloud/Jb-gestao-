@@ -4895,6 +4895,7 @@ function exportar(formato,nome,cols,rows,titulo,opc){
    D.blocos.push({tipo:'tabela',...colPagRel(x.cols),...(x.cls?{cls:x.cls}:{}),...(subs.length?{subs}:{}),head:x.cols.map(c=>c.l),body:x.rows.length?x.rows.map(linha):[[x.vazio||'Nenhum registro.',...x.cols.slice(1).map(()=>'')]],foot:T&&x.rows.length?linha({...Object.fromEntries(x.cols.map((c,j)=>[c.k,j===0?x.totalRot||'Total':''])),...T}):null,dir:x.cols.map((c,j)=>['moeda','num','hm'].includes(c.t)?j:-1).filter(j=>j>=0),fonte:x.cls==='fvd-ctl'?8.2:typeof fonteTab==='function'?fonteTab(x.cols.length):undefined});
    if(x.nota)D.blocos.push({tipo:'p',texto:x.nota})});
   if((opc.extras||[]).some(x=>x.cols&&x.cols.length>6))D.paisagem=true;
+  if(opc.cores)D.blocos.forEach(b=>[b,b&&b.tabela].forEach(x=>{if(x&&x.head&&x.body&&!x.cores){const k=coresDeCab(x.head,x.body);if(k)x.cores=k}}));   /* V377 */
   if(typeof opc.montar==='function')opc.montar(D);   /* V317: a tela pode trocar o miolo do documento por um desenho próprio */
   if(opc.devolver)return D;
   if(formato==='ver'){verDoc(D);return true}
@@ -10589,6 +10590,25 @@ function montarDoc(m,v,meta){
  return D;
 }
 
+/* ---------- V377: relatório com a separação colorida (entrada azul, saída vermelha, restante verde, como na planilha do dono) ----------
+   Só a cor: a tabela leva cores={col:{coluna:'ent'|'sai'|'res'},lin:[tom de cada linha: 'ent','sai','sal'],val:coluna do valor,pe:['tot','res']}
+   e os indicadores levam cores=['ent','sai','res']. Sem isso, o documento sai como sempre. */
+const CORES_REL={ent:['2F5597','E6EDF8'],sai:['C8141F','FCEBEC'],res:['387640','E5F2E6'],sal:['2F5597','D3E0F3'],neu:['464E58','F5F7F9']};
+function corRel(b,sec,ri,ci){const c=b&&b.cores;if(!c)return null;const ct=(c.col||{})[ci],C=CORES_REL;
+ if(sec==='head')return{f:C[ct||'neu'][0],l:'FFFFFF',n:1};
+ if(sec==='foot'){const t=(c.pe||[])[ri]||'tot';return{f:C[t==='tot'?ct||'neu':t][0],l:'FFFFFF',n:1}}
+ const lt=(c.lin||[])[ri],vt=ct||(ci===c.val?lt:'');
+ if(lt==='ent'||lt==='sal')return{f:C[lt][1],l:C[lt][0],n:1};
+ if(lt)return{f:'',l:vt==='sai'?C.sai[0]:'',n:vt==='sai'?1:0};
+ return ct?{f:C[ct][1],l:C[ct][0],n:1}:null}
+const estCorRel=k=>k?`${k.f?`background:#${k.f}!important;`:''}${k.l?`color:#${k.l}!important;`:''}${k.n?'font-weight:700;':''}-webkit-print-color-adjust:exact;print-color-adjust:exact`:'';
+/* cores pelo título das colunas (Entradas, Saídas, Saldo, Resultado, Restante): para os relatórios de fluxo de caixa que já existiam */
+function coresDeCab(head,body){const col={};(head||[]).forEach((h,i)=>{const t=semAcento(String(h||'')).toLowerCase();if(/^(entrada|recebi|receita)/.test(t))col[i]='ent';else if(/^(saida|despesa)/.test(t))col[i]='sai';else if(/^(saldo previsto|saldo final|resultado|restante)/.test(t))col[i]='res'});
+ const v=Object.values(col);if(v.includes('ent')&&v.includes('sai'))return{col,pe:['tot']};
+ const it=(head||[]).findIndex(h=>/^tipo$/i.test(String(h||''))),iv=(head||[]).findIndex(h=>/^valor$/i.test(String(h||'')));
+ if(it>=0&&iv>=0&&(body||[]).length&&body.every(r=>/^(entrada|sa[ií]da)$/i.test(String(r[it]||''))))return{val:iv,lin:body.map(r=>/^entrada$/i.test(r[it])?'ent':'sai'),pe:['tot']};
+ return null}
+
 /* ---------- desenho na tela ---------- */
 function htmlTxtDoc(s,editor){
  return String(s||'').split('\n').filter(l=>l.trim()).map(l=>{
@@ -10599,8 +10619,9 @@ function htmlTxtDoc(s,editor){
 const htmlVal=(s,editor)=>esc(String(s||'')).replace(/\u0001(\w+)\u0002/g,()=>`<span class="fvd-vz">${editor?'preencher':'__________'}</span>`);
 function htmlTabelaDoc(b,editor){
  const d=i=>(b.dir||[]).includes(i)?'d':'';const foots=b.foots||(b.foot?[b.foot]:[]);
- const linhas=`${b.body.map((r,j)=>`<tr${(b.subs||[]).includes(j)?' class="tot"':''}>${r.map((x,i)=>`<td class="${d(i)}${vmDoc(b,i,x)?' fvd-pg':''}">${htmlVal(x,editor)}</td>`).join('')}</tr>`).join('')}
-  ${foots.map(f=>`<tr class="tot">${f.map((x,i)=>`<td class="${d(i)}${vmDoc(b,i,x)?' fvd-pg':''}">${htmlVal(x,editor)}</td>`).join('')}</tr>`).join('')}`;
+ const cr=(sec,j,i)=>{const k=b.cores?corRel(b,sec,j,i):null;return k?` style="${estCorRel(k)}"`:''};   /* V377 */
+ const linhas=`${b.body.map((r,j)=>`<tr${(b.subs||[]).includes(j)?' class="tot"':''}>${r.map((x,i)=>`<td class="${d(i)}${vmDoc(b,i,x)?' fvd-pg':''}"${cr('body',j,i)}>${htmlVal(x,editor)}</td>`).join('')}</tr>`).join('')}
+  ${foots.map((f,j)=>`<tr class="tot">${f.map((x,i)=>`<td class="${d(i)}${vmDoc(b,i,x)?' fvd-pg':''}"${cr('foot',j,i)}>${htmlVal(x,editor)}</td>`).join('')}</tr>`).join('')}`;
  /* resumo de duas colunas (rótulo · valor): título discreto no lugar da barra de cabeçalho */
  if(ehKvDoc(b))return `<div class="fvd-kv">${String(b.head[0]||'').trim()?`<div class="fvd-kv-t">${esc(cabFormalDoc(b.head[0]))}</div>`:''}<table class="fvd-tb kv"><tbody>${linhas}</tbody></table></div>`;
  /* V276: controle da lenha (data, m³, entrega, descrição, pagamento, saldo): no celular cada linha vira duas, para o saldo caber na tela */
@@ -10612,7 +10633,7 @@ function htmlTabelaDoc(b,editor){
 .fvd-ctl .c2{grid-area:3/1/4/3;text-align:left!important}.fvd-ctl .c1{grid-area:3/3/4/5}.fvd-ctl .c4{grid-area:3/1/4/3;text-align:left!important}.fvd-ctl tr.tot .c4{grid-area:4/1/5/5}}</style>
   <div class="fvd-tw"><table class="fvd-tb fvd-ctl"><thead><tr>${b.head.map((h,i)=>`<th class="${d(i)}">${esc(cabFormalDoc(h))}</th>`).join('')}</tr></thead><tbody>
   ${b.body.map(r=>`<tr>${r.map(cel).join('')}</tr>`).join('')}${foots.map(f=>`<tr class="tot">${f.map(cel).join('')}</tr>`).join('')}</tbody></table></div>`}
- return `<div class="fvd-tw"><table class="fvd-tb"><thead><tr>${b.head.map((h,i)=>`<th class="${d(i)}">${esc(cabFormalDoc(h))}</th>`).join('')}</tr></thead><tbody>
+ return `<div class="fvd-tw"><table class="fvd-tb"><thead><tr>${b.head.map((h,i)=>`<th class="${d(i)}"${cr('head',0,i)}>${esc(cabFormalDoc(h))}</th>`).join('')}</tr></thead><tbody>
   ${linhas}</tbody></table></div>`;
 }
 function htmlDoc(D,opc){
@@ -10690,7 +10711,9 @@ function pdfDoc(D){
     if(kv&&cs[ci]&&cs[ci].cellPadding)c.cell.styles.cellPadding=cs[ci].cellPadding;
     if(kv&&c.section==='body'&&ci===0)c.cell.styles.textColor=CZ;
     if(c.section==='foot'&&c.row.index===nF-1){c.cell.styles.textColor=PT;if(kv)c.cell.styles.fontSize=fs+1.2}
-    if(c.section!=='head'&&b.vmC&&vmDoc(b,ci,[].concat(c.cell.raw)[0])){c.cell.styles.textColor=[200,20,31];c.cell.styles.fontStyle='bold'}},
+    if(c.section!=='head'&&b.vmC&&vmDoc(b,ci,[].concat(c.cell.raw)[0])){c.cell.styles.textColor=[200,20,31];c.cell.styles.fontStyle='bold'}
+    if(b.cores){const k=corRel(b,c.section,c.row.index,ci),rgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16));   /* V377 */
+     if(k){if(k.f)c.cell.styles.fillColor=rgb(k.f);if(k.l)c.cell.styles.textColor=rgb(k.l);if(k.n)c.cell.styles.fontStyle='bold';if(c.section!=='body')c.cell.styles.valign='middle'}}},
    didDrawCell:c=>{const {x:cx,y:cy,width:cw,height:ch}=c.cell;if(!doc.line)return;
     if(c.section==='head'){cor(PT,'setDrawColor');doc.setLineWidth(1);doc.line(cx,cy+ch,cx+cw,cy+ch)}
     else if(c.section==='body'){cor(L2,'setDrawColor');doc.setLineWidth(.5);doc.line(cx,cy+ch,cx+cw,cy+ch)}
@@ -10732,6 +10755,8 @@ function pdfDoc(D){
  const indicadores=b=>{const it=(b.itens||[]).slice(0,4);if(!it.length)return;const g=8,w=(L-g*(it.length-1))/it.length;
   fonte('bold',13);const vs=it.map(([,v])=>doc.splitTextToSize(tx(v),w-20));const nl=Math.max(...vs.map(a=>a.length));const hC=34+nl*15;cabe(hC+14);
   it.forEach(([l,v,tm],i)=>{const x=M+i*(w+g),pri=!i,tom=TOM_PDF[tm];
+   const kc=CORES_REL[(b.cores||[])[i]];if(kc){const rgb=h=>[0,2,4].map(j=>parseInt(h.slice(j,j+2),16));   /* V377: cartão colorido (entrada, saída, restante) */
+    caixa(x,y,w,hC,{fill:rgb(kc[0]),stroke:rgb(kc[0]),r:6});fonte('bold',6.6,[255,255,255]);doc.text(String(doc.splitTextToSize(tx(String(l).toUpperCase()),w-20)[0]||''),x+11,y+14,{charSpace:.5});fonte('bold',14,[255,255,255]);doc.text(vs[i],x+11,y+32,{lineHeightFactor:15/14});return}
    caixa(x,y,w,hC,{fill:pri?PT:[255,255,255],stroke:pri?PT:FI,r:6});if(doc.rect){cor(pri?TC:(tom?tom.c:FI),'setFillColor');doc.rect(x,y+6,2.4,hC-12,'F')}
    fonte('bold',6.2,pri?[183,198,214]:CZ);doc.text(String(doc.splitTextToSize(tx(String(l).toUpperCase()),w-20)[0]||''),x+11,y+14,{charSpace:.5});
    fonte('bold',13,pri?[255,255,255]:(tom&&tm!=='in'?tom.c:TX));doc.text(vs[i],x+11,y+31,{lineHeightFactor:15/13})});
@@ -10803,15 +10828,16 @@ function wordDoc(D){
  const t=s=>esc(String(s==null?'':s)).replace(/\u0001\w+\u0002/g,'__________');
  const ps=s=>String(s||'').split('\n').filter(l=>l.trim()).map(l=>`<p style="margin:0 0 6pt;text-align:justify;line-height:1.45;${/^[a-z]\) /.test(l)?'margin-left:14pt;':''}">${t(l)}</p>`).join('');
  const al=(b,k)=>(b.dir||[]).includes(k)?'text-align:right;':'';
+ const wc=(b,sec,j,k)=>{const x=b.cores?corRel(b,sec,j,k):null;return x?`${x.f?`background:#${x.f};`:''}${x.l?`color:#${x.l};`:''}${x.n?'font-weight:bold;':''}`:''};   /* V377 */
  const rot=s=>`<p style="margin:0 0 4pt;color:${C.pri};font-size:7.5pt;font-weight:bold;letter-spacing:1.2pt;text-transform:uppercase"><span style="color:${C.acc}">■</span> ${t(s)}</p>`;
  const tb=b=>{const kv=ehKvDoc(b);const fs=b.fonte&&b.fonte<8.5?8.5:9.5;const foots=b.foots||(b.foot?[b.foot]:[]);
   return `${kv&&String(b.head[0]||'').trim()?`<p style="margin:8pt 0 0;padding-bottom:3pt;border-bottom:1.5pt solid ${C.pri};color:${C.pri};font-size:7.5pt;font-weight:bold;letter-spacing:1.2pt;text-transform:uppercase">${t(cabFormalDoc(b.head[0]))}</p>`:''}
-  <table style="width:100%;border-collapse:collapse;margin:${kv?'0':'6pt'} 0 10pt;font-size:${fs}pt">${kv?'':`<tr>${b.head.map((h,k)=>`<th style="background:${C.hr};color:${C.pri};border-bottom:1.5pt solid ${C.pri};text-align:left;padding:4pt 6pt;font-size:7.5pt;text-transform:uppercase;letter-spacing:.5pt;${al(b,k)}">${t(cabFormalDoc(h))}</th>`).join('')}</tr>`}
-  ${b.body.map((r,j)=>`<tr>${r.map((x,k)=>`<td style="${(b.subs||[]).includes(j)?`font-weight:bold;background:${C.soft};color:${C.pri};`:''}padding:4pt ${kv?'0':'6pt'};border-bottom:1px solid ${C.l2};${kv&&!k?'color:'+C.mut+';':''}${vmDoc(b,k,x)?'color:#C8141F;font-weight:bold;':''}${al(b,k)}">${t(x)}</td>`).join('')}</tr>`).join('')}
-  ${foots.map((f,j)=>`<tr>${f.map((x,k)=>`<td style="padding:5pt ${kv?'0':'6pt'};${j?'':'border-top:1.2pt solid '+C.ink+';'}${kv?'':'background:'+C.soft+';'}font-weight:bold;${vmDoc(b,k,x)?'color:#C8141F;':j===foots.length-1?'color:'+C.pri+';':''}${al(b,k)}">${t(x)}</td>`).join('')}</tr>`).join('')}</table>`};
+  <table style="width:100%;border-collapse:collapse;margin:${kv?'0':'6pt'} 0 10pt;font-size:${fs}pt">${kv?'':`<tr>${b.head.map((h,k)=>`<th style="background:${C.hr};color:${C.pri};border-bottom:1.5pt solid ${C.pri};text-align:left;padding:4pt 6pt;font-size:7.5pt;text-transform:uppercase;letter-spacing:.5pt;${al(b,k)}${wc(b,'head',0,k)}">${t(cabFormalDoc(h))}</th>`).join('')}</tr>`}
+  ${b.body.map((r,j)=>`<tr>${r.map((x,k)=>`<td style="${(b.subs||[]).includes(j)?`font-weight:bold;background:${C.soft};color:${C.pri};`:''}padding:4pt ${kv?'0':'6pt'};border-bottom:1px solid ${C.l2};${kv&&!k?'color:'+C.mut+';':''}${vmDoc(b,k,x)?'color:#C8141F;font-weight:bold;':''}${al(b,k)}${wc(b,'body',j,k)}">${t(x)}</td>`).join('')}</tr>`).join('')}
+  ${foots.map((f,j)=>`<tr>${f.map((x,k)=>`<td style="padding:5pt ${kv?'0':'6pt'};${j?'':'border-top:1.2pt solid '+C.ink+';'}${kv?'':'background:'+C.soft+';'}font-weight:bold;${vmDoc(b,k,x)?'color:#C8141F;':j===foots.length-1?'color:'+C.pri+';':''}${al(b,k)}${wc(b,'foot',j,k)}">${t(x)}</td>`).join('')}</tr>`).join('')}</table>`};
  const quadro=q=>`<table style="width:100%;border-collapse:collapse;border:1px solid ${C.li};margin:0 0 10pt"><tr><td colspan="2" style="padding:7pt 10pt 2pt">${rot(rotFormalDoc(q.rot))}</td></tr>
   ${q.campos.map(([l,x])=>`<tr><td style="padding:2pt 10pt;width:32%;color:${C.fr};font-size:8.5pt">${t(l)}</td><td style="padding:2pt 10pt;font-weight:bold">${t(x)}</td></tr>`).join('')}<tr><td colspan="2" style="height:5pt"></td></tr></table>`;
- const ind=b=>(b.itens||[]).length?`<table style="width:100%;border-collapse:separate;border-spacing:5pt 0;margin:4pt -5pt 12pt"><tr>${b.itens.slice(0,4).map(([l,v],i)=>`<td style="border:1px solid ${i?C.li:C.pri};border-left:3pt solid ${i?C.li:C.acc};background:${i?'#fff':C.pri};padding:6pt 8pt;vertical-align:top"><p style="margin:0;font-size:7pt;font-weight:bold;letter-spacing:.8pt;text-transform:uppercase;color:${i?C.mut:'#B7C6D6'}">${t(l)}</p><p style="margin:2pt 0 0;font-size:12pt;font-weight:bold;color:${i?C.ink:'#fff'}">${t(v)}</p></td>`).join('')}</tr></table>`:'';
+ const ind=b=>(b.itens||[]).length?`<table style="width:100%;border-collapse:separate;border-spacing:5pt 0;margin:4pt -5pt 12pt"><tr>${b.itens.slice(0,4).map(([l,v],i)=>{const kc=CORES_REL[(b.cores||[])[i]],cf=kc?'#'+kc[0]:'';return `<td style="border:1px solid ${cf||(i?C.li:C.pri)};border-left:3pt solid ${cf||(i?C.li:C.acc)};background:${cf||(i?'#fff':C.pri)};padding:6pt 8pt;vertical-align:top"><p style="margin:0;font-size:7pt;font-weight:bold;letter-spacing:.8pt;text-transform:uppercase;color:${cf?'#fff':i?C.mut:'#B7C6D6'}">${t(l)}</p><p style="margin:2pt 0 0;font-size:12pt;font-weight:bold;color:${cf||!i?'#fff':C.ink}">${t(v)}</p></td>`}).join('')}</tr></table>`:'';
  const corpo=D.blocos.map(b=>b.tipo==='p'?ps(b.texto):b.tipo==='aviso'?`<div style="background:${C.soft};border-left:3pt solid ${C.acc};padding:5pt 9pt;margin:0 0 10pt;color:${C.mut};font-size:9pt">${ps(b.texto)}</div>`:b.tipo==='tabela'?tb(b)
   :b.tipo==='imagem'?`${rot(String(b.titulo||'Gráfico'))}<p style="margin:0 0 8pt;font-size:9pt;color:${C.mut}">O gráfico sai no PDF e na impressão.</p>`
   :b.tipo==='indicadores'?ind(b)
@@ -10879,7 +10905,7 @@ function abrirMenuMais(btn,itens){
 /* menu "Exportar" de uma tela: Visualizar, PDF e Excel (o mesmo das outras telas). Com mais de uma tabela na
    tela, primeiro a pessoa escolhe qual tabela; cada tabela: {l, sub, nome, titulo (com o período), cols, dados} */
 function menuExportarTabelas(btn,tabs){tabs=(tabs||[]).filter(Boolean);if(!tabs.length)return;
- const formatos=t=>{const fx=f=>exportar(f,t.nome+'_'+hoje(),t.cols,t.dados,t.titulo);
+ const formatos=t=>{const fx=f=>exportar(f,t.nome+'_'+hoje(),t.cols,t.dados,t.titulo,t.opc);
   abrirMenuMais(btn,[{l:'Visualizar',sub:t.dados.length+' linha(s), com os filtros da tela',fn:()=>fx('ver')},{l:'Exportar PDF',sub:'no modelo dos documentos',fn:()=>fx('pdf')},{l:'Exportar Excel',sub:'planilha',fn:()=>fx('xlsx')}])};
  if(tabs.length===1){formatos(tabs[0]);return}
  abrirMenuMais(btn,tabs.map(t=>({l:t.l,sub:t.sub,fn:()=>formatos(t)})));
@@ -21626,16 +21652,16 @@ function telaFluxo(c){
  /* exportar: a pessoa escolhe a tabela (previsto, estimativas, realizado ou 6 meses); o período vai no título */
  $('#ffExp',c).onclick=()=>{const periodo=fData(h)+' a '+fData(fim);
   menuExportarTabelas($('#ffExp',c),[
-   {l:'Previsto por dia',sub:linhas.length+' dia(s) · '+periodo,nome:'Fluxo_de_caixa_previsto',titulo:'Fluxo de caixa previsto · '+periodo,
+   {l:'Previsto por dia',sub:linhas.length+' dia(s) · '+periodo,opc:{cores:1},nome:'Fluxo_de_caixa_previsto',titulo:'Fluxo de caixa previsto · '+periodo,
     cols:[{k:'d',l:'Dia',t:'data'},{k:'ent',l:'Entradas previstas',t:'moeda'},{k:'sai',l:'Saídas previstas',t:'moeda'},{k:'saldo',l:'Saldo previsto',t:'moeda'},{k:'n',l:'Lançamentos',t:'num'}],
     dados:linhas.map(l=>({...l,ent:l.ent||'',sai:l.sai||''}))},
    E?{l:'Estimativas (folha e DAS)',sub:E.itens.length+' estimativa(s) · '+periodo,nome:'Fluxo_de_caixa_estimativas',titulo:'Fluxo de caixa · estimativas ainda não lançadas · '+periodo,
     cols:[{k:'data',l:'Dia',t:'data'},{k:'desc',l:'Estimativa'},{k:'base',l:'Base do cálculo'},{k:'valor',l:'Valor estimado',t:'moeda'}],
     dados:E.itens}:null,
-   {l:'Realizado por categoria',sub:cats.length+' categoria(s) · '+fMes(m),nome:'Fluxo_de_caixa_realizado_'+m,titulo:'Fluxo de caixa realizado · '+mesLongo(m),
+   {l:'Realizado por categoria',sub:cats.length+' categoria(s) · '+fMes(m),opc:{cores:1},nome:'Fluxo_de_caixa_realizado_'+m,titulo:'Fluxo de caixa realizado · '+mesLongo(m),
     cols:[{k:'cat',l:'Categoria'},{k:'grupo',l:'Grupo'},{k:'ent',l:'Entradas',t:'moeda'},{k:'sai',l:'Saídas',t:'moeda'}],
     dados:[...cats.map(([k,g])=>({cat:k,grupo:infoDe(k).grupo||'—',ent:g.ent||'',sai:g.sai||''})),...(cats.length?[{cat:'Total',grupo:'',ent:totE,sai:totS}]:[])]},
-   {l:'Últimos 6 meses',sub:fMes(meses[0].mm)+' a '+fMes(m),nome:'Fluxo_de_caixa_6_meses',titulo:'Fluxo de caixa realizado · '+fMes(meses[0].mm)+' a '+fMes(m),
+   {l:'Últimos 6 meses',sub:fMes(meses[0].mm)+' a '+fMes(m),opc:{cores:1},nome:'Fluxo_de_caixa_6_meses',titulo:'Fluxo de caixa realizado · '+fMes(meses[0].mm)+' a '+fMes(m),
     cols:[{k:'mes',l:'Mês'},{k:'e',l:'Entradas',t:'moeda'},{k:'s',l:'Saídas',t:'moeda'},{k:'l',l:'Resultado',t:'moeda'}],dados:meses.map(x=>({...x,mes:fMes(x.mm)}))}])};
 }
 
@@ -39049,7 +39075,8 @@ function logoDocSrc(){const l=imgMarca('doc')||imgMarca('menu');return l&&l.src?
 const rodapeDoc=D=>{const t=String((D&&(D.rodape||D.tipo))||'');return idDocs().rodEmissao?t.replace(/\s*·\s*gerad[oa] em .*$/i,'').replace(new RegExp('\\s*·\\s*'+fData(hoje()).replace(/\//g,'\\/')+'$'),''):t};
 const linhaCabDoc=D=>D&&D.linhaPropria?String(D.empresaLinha||''):(linhaInstDoc()||String((D&&D.empresaLinha)||''));
 /* indicadores principais (relatórios e demonstrativos): cartões com rótulo e valor */
-const htmlIndDoc=b=>`<div class="fvd-ind n${Math.min(4,(b.itens||[]).length)}">${(b.itens||[]).map(([l,v,t])=>`<div${t?` class="${esc(t)}"`:''}><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+const htmlIndDoc=b=>`<div class="fvd-ind n${Math.min(4,(b.itens||[]).length)}">${(b.itens||[]).map(([l,v,t],i)=>{const k=CORES_REL[(b.cores||[])[i]],w=k?' style="color:#fff!important"':'';   /* V377: cartão colorido */
+ return `<div${t?` class="${esc(t)}"`:''}${k?` style="background:#${k[0]}!important;border-color:#${k[0]}!important;-webkit-print-color-adjust:exact;print-color-adjust:exact"`:''}><span${w}>${esc(l)}</span><b${w}>${esc(v)}</b></div>`}).join('')}</div>`;
 function linhaEmpDoc(marca,linha){const m=semAcento(marca||'');return String(linha||'').split(' · ').filter(p=>p&&semAcento(p)!==m).join(' · ')}
 /* ===== Identidade documental (V111) =====
    Um só lugar decide logo, nome, dados institucionais, cabeçalho e rodapé de todos os documentos
@@ -65950,7 +65977,7 @@ function textoRel(d){const R=dadosRel(d),D=R.D;const L=['*RESUMO FINANCEIRO DIÁ
  if(D.contas.length>1)D.contas.forEach(c=>L.push('• '+c.nome+': '+fM(c.fim)));
  const F=fechDe(d);L.push('',F?'Dia fechado por '+(nomeUsuario(F.fechadoPor)||'—')+' em '+fDataHora(F.fechadoEm)+'.':'Dia ainda não fechado.');
  L.push('Gerado no '+(typeof SPOT_NOME!=='undefined'?SPOT_NOME:'JB ERP')+' por '+(APP.nome||'—'));return L.join('\n')}
-function menuRel(btn,d){const fx=f=>{const R=dadosRel(d);return exportar(f,'Resumo_financeiro_'+d,R.cols,R.rows,R.titulo,{filtros:diaTxt(d),extras:R.extras})};
+function menuRel(btn,d){const fx=f=>{const R=dadosRel(d);return exportar(f,'Resumo_financeiro_'+d,R.cols,R.rows,R.titulo,{filtros:diaTxt(d),extras:R.extras,cores:1})};
  abrirMenuMais(btn,[{l:'Visualizar o relatório',sub:diaTxt(d),fn:()=>fx('ver')},{l:'Gerar PDF',fn:()=>fx('pdf')},{l:'Imprimir',fn:()=>fx('imprimir')},
   {l:'Compartilhar o PDF',sub:'WhatsApp, e-mail ou outro aplicativo',fn:()=>fx('compartilhar')},
   {l:'Enviar ao proprietário pelo WhatsApp',sub:'resumo pronto: abre o WhatsApp para escolher o contato',fn:()=>{try{window.open('https://wa.me/?text='+encodeURIComponent(textoRel(d)),'_blank','noopener')}catch(e){toast('Não foi possível abrir o WhatsApp.','erro')}}},
@@ -83317,6 +83344,297 @@ window.addEventListener('hashchange',()=>{if(!VOLTA)return;const h=location.hash
   const p=[...ac.children].filter(x=>x.matches('.btn.pri')).pop(),h=`<button type="button" class="btn ad365-b">${ic('calendario')}${TIT}</button>`;
   if(p)p.insertAdjacentHTML('afterend',h);else ac.insertAdjacentHTML('beforeend',h);ac.querySelector('.ad365-b').onclick=()=>abrir(hoje())}catch(e){console.warn('V365 início',e)}}}
 window.JB_ABDIA365=Object.freeze({abrir,dia:()=>DIA});
+})();
+</script>
+<style id="registro-caixa-v377-css">
+/* V377 · Registro de caixa no Fluxo de caixa, no modelo da planilha do dono: entrada azul, saída vermelha, restante verde */
+:root{--rx-e:#2F5597;--rx-ef:#E6EDF8;--rx-eg:#D3E0F3;--rx-s:#C8141F;--rx-sf:#FCEBEC;--rx-r:#387640;--rx-rf:#E5F2E6}
+html[data-jbtema-modo=escuro]{--rx-e:#8FB2EA;--rx-ef:rgba(72,118,196,.2);--rx-eg:rgba(72,118,196,.34);--rx-s:#FF8A90;--rx-sf:rgba(200,20,31,.2);--rx-r:#8ED19A;--rx-rf:rgba(56,118,64,.28)}
+.rcx-seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:rgba(20,22,28,.06);margin:0 0 16px;max-width:100%}
+.rcx-seg button{all:unset;box-sizing:border-box;cursor:pointer;min-height:40px;padding:0 16px;border-radius:9px;font-size:14px;font-weight:600;color:var(--suave,#5B6168);display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.rcx-seg button.on{background:var(--pn-b,#fff);color:var(--tinta,#17181B);box-shadow:0 1px 3px rgba(20,20,40,.14)}
+.rcx-seg button:focus-visible{outline:2px solid #D3121C;outline-offset:-2px}
+.rcx-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
+.rcx-nav input[type=date]{padding:8px 12px;border:1px solid var(--linha,#DDE0E3);border-radius:10px;font:inherit;min-height:40px;box-sizing:border-box;background:var(--pn-b,#fff);color:inherit}
+.rcx-nav .rcx-dia{font-weight:700;font-size:16px;margin-left:4px}
+.rcx-nav .rcx-esp{flex:1}
+.rcx-nav .rcx-seg{margin:0}
+.rcx-tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 16px}
+.rcx-k{border-radius:14px;overflow:hidden;border:1px solid var(--rc);background:var(--rf);min-width:0}
+.rcx-k>span{display:block;padding:8px 16px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#fff;background:var(--rb)}
+.rcx-k>b{display:block;padding:12px 16px 0;font-size:26px;line-height:1.2;font-weight:700;color:var(--rc);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rcx-k>small{display:block;padding:4px 16px 12px;font-size:12.5px;color:var(--suave,#5B6168);min-height:20px}
+.rcx-k.ent{--rc:var(--rx-e);--rf:var(--rx-ef);--rb:#2F5597}.rcx-k.sai{--rc:var(--rx-s);--rf:var(--rx-sf);--rb:#C8141F}.rcx-k.res{--rc:var(--rx-r);--rf:var(--rx-rf);--rb:#387640}
+.rcx-bcs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;font-size:13.5px}
+.rcx-bcs span{padding:6px 12px;border-radius:999px;background:var(--rx-rf);color:var(--tinta,#17181B)}
+.rcx-bcs span b{color:var(--rx-r);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rcx-bcs span.neg{background:var(--rx-sf)}.rcx-bcs span.neg b{color:var(--rx-s)}
+.rcx-cx{overflow:hidden;padding:0!important;margin:0 0 16px}
+.rcx-t{width:100%;border-collapse:collapse;font-size:14px}
+.rcx-t th{padding:12px 16px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;text-align:left;color:#fff;background:#464E58}
+.rcx-t th.e{background:#2F5597}.rcx-t th.s{background:#C8141F}.rcx-t th.r{background:#387640}
+.rcx-t td{padding:10px 16px;border-top:1px solid var(--pn-l,#E8EAED);vertical-align:middle;overflow-wrap:anywhere}
+.rcx-t .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rcx-t td.e{color:var(--rx-e);font-weight:700}.rcx-t td.s{color:var(--rx-s);font-weight:700}.rcx-t td.r{color:var(--rx-r);font-weight:700}
+.rcx-t tr.ent td{background:var(--rx-ef)}.rcx-t tr.ent td.d{color:var(--rx-e);font-weight:600}
+.rcx-t tr.sal td{background:var(--rx-eg)}.rcx-t tr.sal td.d{color:var(--rx-e);font-weight:700}
+.rcx-t tr.clic{cursor:pointer}.rcx-t tr.clic:hover td{box-shadow:inset 0 0 0 999px rgba(20,22,28,.035)}
+.rcx-t tr.clic:focus-visible{outline:2px solid #D3121C;outline-offset:-2px}
+.rcx-t tfoot td{border:0;font-weight:700;color:#fff;background:#464E58;padding:12px 16px}
+.rcx-t tfoot td.e{background:#2F5597;color:#fff}.rcx-t tfoot td.s{background:#C8141F;color:#fff}.rcx-t tfoot tr.r td{background:#387640;color:#fff}
+.rcx-t .so-cel{display:none}
+.rcx-vz{padding:24px 16px;text-align:center;color:var(--suave,#5B6168)}
+.rcx-obs{font-size:12.5px;color:var(--suave,#5B6168);margin:0 0 16px}
+.rcx-f .duas{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.rcx-tp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.rcx-tp button{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;border:1px solid var(--linha,#DDE0E3);border-radius:10px;display:grid;place-items:center;font-weight:600;font-size:14px;text-align:center;padding:4px 8px}
+.rcx-tp button.on.e{background:#2F5597;border-color:#2F5597;color:#fff}.rcx-tp button.on.s{background:#C8141F;border-color:#C8141F;color:#fff}.rcx-tp button.on.r{background:#387640;border-color:#387640;color:#fff}
+.rcx-tp button:focus-visible{outline:2px solid #D3121C;outline-offset:2px}
+.rcx-mais{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0 0}
+@media(max-width:760px){
+ .rcx-seg{display:flex}.rcx-seg button{flex:1;padding:0 8px}
+ .rcx-nav .rcx-esp{display:none}.rcx-nav .rcx-dia{order:9;width:100%;margin:0}.rcx-nav .rcx-seg{flex:1 1 100%}
+ .rcx-nav input[type=date]{flex:1;min-width:0}
+ .rcx-tot{gap:8px;grid-template-columns:1fr 1fr}.rcx-k.res{grid-column:1/-1}
+ .rcx-k>span{padding:8px 12px;font-size:11px}.rcx-k>b{padding:8px 12px 0;font-size:19px}.rcx-k.res>b{font-size:26px}.rcx-k>small{padding:4px 12px 8px;font-size:12px}
+ .rcx-t.rcx-d thead{display:none}
+ .rcx-t.rcx-d,.rcx-t.rcx-d tbody,.rcx-t.rcx-d tfoot{display:block;width:100%}
+ .rcx-t.rcx-d tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-top:1px solid var(--pn-l,#E8EAED);padding:8px 16px;gap:0 12px;min-height:52px;box-sizing:border-box}
+ .rcx-t.rcx-d tr.ent{background:var(--rx-ef)}.rcx-t.rcx-d tr.sal{background:var(--rx-eg)}
+ .rcx-t.rcx-d tbody td{border:0;padding:0;background:none!important}
+ .rcx-t.rcx-d td.d{grid-area:1/1/2/2;font-weight:600}.rcx-t.rcx-d td.b{grid-area:2/1/3/2;font-size:12.5px;color:var(--suave,#5B6168)}.rcx-t.rcx-d td.v{grid-area:1/2/3/3;font-size:15px}
+ .rcx-t.rcx-d td.v:empty{display:none}
+ .rcx-t.rcx-d tfoot tr{display:grid;grid-template-columns:1fr 1fr}.rcx-t.rcx-d tfoot tr.r{grid-template-columns:1fr auto}
+ .rcx-t.rcx-d tfoot td.so-pc,.rcx-t.rcx-d tfoot td:empty{display:none}.rcx-t.rcx-d tfoot .so-cel{display:block;font-size:11px;font-weight:600;opacity:.9;text-align:left}
+ .rcx-t.rcx-d tfoot td.n{text-align:left;font-size:15px}.rcx-t.rcx-d tfoot tr.r td.n{text-align:right;font-size:17px}
+ .rcx-t.rcx-p th,.rcx-t.rcx-p td{padding:10px 8px;font-size:12.5px}.rcx-t.rcx-p th{font-size:10.5px;letter-spacing:0}.rcx-t.rcx-p .so-pc{display:none}
+ .rcx-f .duas{grid-template-columns:1fr}
+}
+</style>
+<script id="registro-caixa-v377">
+/* ================= V377 (30/12/2026) · Registro de caixa no Fluxo de caixa =================
+   Pedido do dono: o fluxo de caixa segue o modelo da planilha dele (DESCRIÇÃO, ENTRADA, SAÍDA, BANCO; no alto TOTAL ENTRADA, TOTAL SAÍDA e
+   RESTANTE, um dia por folha), os lançamentos da planilha ficam no Financeiro e o relatório sai com a separação colorida.
+   · #/ffluxo abre o Registro de caixa; "Previsto e realizado" (o Fluxo de caixa de antes) continua inteiro na outra aba (#/ffluxo/previsto);
+   · cada linha é um registro próprio do Financeiro (coleção fin, tipo regcx): {data, ordem, mov:'E'|'S', saldo, valor, descricao, banco};
+   · o restante de um dia abre o dia seguinte sozinho, banco por banco; dia com saldo informado usa o informado (soEstes = só os bancos informados);
+   · é o CONTROLE DO DINHEIRO: não cria conta a pagar, despesa, venda nem entra na DRE (as despesas continuam nos lugares de sempre) e não lança
+     nada sozinho; nada é apagado: excluir marca o registro (cancelado), com quem e quando, e o histórico guarda a alteração. */
+(function(){'use strict';
+const FS=window.FINANCEIRO_SETOR;if(!FS||!FS.h||typeof TELAS_V==='undefined'){console.warn('Registro de caixa: Financeiro não carregado');return}
+const {cabF,shellF,modalF,campoM,valM,optH,r2}=FS.h;
+const TIPO='regcx',ROTA='#/ffluxo',PREV='previsto';
+const seguro=(f,d)=>{try{return f()}catch(e){console.warn('registro de caixa',e);return d}};
+const lim=x=>String(x==null?'':x).replace(/\s+/g,' ').trim();
+const ed=()=>pode('fpagar','e');const eu=()=>APP.uid||'local';const agora=()=>new Date().toISOString();
+const nome=x=>seguro(()=>window.JB_LISTAS_V343?JB_LISTAS_V343.nome(lim(x)):lim(x),lim(x));
+const SEM='Sem banco';const bancoTx=b=>b==='PICPAY'?'PicPay':b?nome(b):SEM;
+const ehDia=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''));
+const diaTx=d=>fData(d)+' · '+DIAS_SEM[dt(d).getDay()];
+
+/* ---------- 1. contas: um dia depois do outro, banco por banco ---------- */
+let MEMO={b:null,v:null};
+function livro(){
+ const base=DATA.fin||[];if(MEMO.b===base)return MEMO.v;
+ const L=base.filter(x=>x&&x.tipo===TIPO&&!x.cancelado&&ehDia(x.data));
+ const por=new Map();L.forEach(x=>{if(!por.has(x.data))por.set(x.data,[]);por.get(x.data).push(x)});
+ const dias=[...por.keys()].sort();const D=new Map();let ant=null;
+ dias.forEach(d=>{const xs=por.get(d).sort((a,b)=>(+a.ordem||0)-(+b.ordem||0)||String(a.criadoEm||'').localeCompare(String(b.criadoEm||'')));const x=fecha(d,xs,ant);D.set(d,x);ant=x});
+ MEMO={b:base,v:{dias,D}};return MEMO.v}
+function fecha(d,xs,ant){
+ const inf=xs.filter(x=>x.saldo),mov=xs.filter(x=>!x.saldo);const tem=new Set(inf.map(x=>x.banco||''));const so=inf.some(x=>x.soEstes);
+ const herda=ant&&!so?Object.entries(ant.fim).filter(([b,v])=>Math.abs(v)>0.004&&!tem.has(b)).map(([banco,valor])=>({auto:true,saldo:true,mov:'E',banco,valor,data:d,descricao:'Restante do dia '+fData(ant.d).slice(0,5)})):[];
+ const sal=[...inf,...herda];const fim={};const som=(b,v)=>{fim[b]=r2((fim[b]||0)+v)};
+ sal.forEach(x=>som(x.banco||'',+x.valor||0));mov.forEach(x=>som(x.banco||'',(x.mov==='E'?1:-1)*(+x.valor||0)));
+ const ini=r2(soma(sal,x=>+x.valor||0)),ent=r2(soma(mov.filter(x=>x.mov==='E'),x=>+x.valor||0)),sai=r2(soma(mov.filter(x=>x.mov!=='E'),x=>+x.valor||0));
+ return{d,sal,mov,ini,ent,sai,totE:r2(ini+ent),rest:r2(ini+ent-sai),fim,ant:ant?ant.rest:null}}
+/* o dia pedido, mesmo sem nada lançado: abre com o restante do último dia registrado antes dele */
+function dia(d){const {dias,D}=livro();if(D.has(d))return D.get(d);const a=dias.filter(x=>x<d).pop();return fecha(d,[],a?D.get(a):null)}
+function periodo(de,ate){const {dias,D}=livro();const xs=dias.filter(d=>(!de||d>=de)&&(!ate||d<=ate)).map(d=>D.get(d));
+ const ini=xs.length?xs[0].ini:0,ent=r2(soma(xs,x=>x.ent)),sai=r2(soma(xs,x=>x.sai)),rest=xs.length?xs[xs.length-1].rest:0;
+ return{xs,ini,ent,sai,rest,acerto:r2(rest-(ini+ent-sai))}}
+const bancos=()=>{const s=new Map();['CORA','PICPAY','SANTANDER'].forEach(b=>s.set(b,b));(DATA.fin||[]).forEach(x=>{if(x&&x.tipo===TIPO&&x.banco&&!s.has(x.banco))s.set(x.banco,x.banco)});return [...s.keys()]};
+/* o restante por banco só vale quando todo lançamento do dia tem o banco certo: sem banco ou banco no vermelho = banco faltando ou trocado */
+const bancosOk=x=>Object.entries(x.fim).every(([b,v])=>v>-0.005&&(b||Math.abs(v)<0.005));
+/* na ordem da planilha: primeiro os saldos, depois o que foi lançado */
+const linhasDe=x=>[...x.sal,...x.mov];
+
+/* ---------- 2. gravação ---------- */
+const CAMPOS=[['data','Data',fData],['mov','Tipo',v=>v==='E'?'Entrada':'Saída'],['descricao','Descrição',v=>v],['valor','Valor',v=>fMoeda(v)],['banco','Banco',bancoTx],['obs','Observação',v=>v||'']];
+async function salvar(d,ant){
+ const {D}=livro();const h=agora(),u=eu();const doDia=D.get(d.data);
+ const ordem=ant&&ant.data===d.data?ant.ordem:Math.max(0,...(doDia?linhasDe(doDia):[]).map(x=>+x.ordem||0))+1;
+ const n={...(ant?clone(ant):{id:'rx'+novoId(),criadoEm:h,criadoPor:u}),tipo:TIPO,data:d.data,ordem,mov:d.saldo?'E':d.mov,saldo:!!d.saldo,valor:r2(d.valor),descricao:d.descricao,banco:d.banco||'',obs:d.obs||'',alteradoEm:h,alteradoPor:u};
+ if(ant&&ant.data!==n.data){/* mudou de mês: o registro muda de grupo no banco; o antigo sai do grupo dele depois que o novo está gravado */
+  if(ant.data.slice(0,7)!==n.data.slice(0,7)){n.id='rx'+novoId();await gravar('fin',n,null);await gravar('fin',{...clone(ant),cancelado:{em:h,por:u,motivo:'Mudou para '+fData(n.data)}},ant)}else await gravar('fin',n,ant)}
+ else await gravar('fin',n,ant||null);
+ const mud=ant?CAMPOS.filter(([k])=>String(ant[k]==null?'':ant[k])!==String(n[k]==null?'':n[k])).map(([k,l,f])=>({c:l,de:f(ant[k]),para:f(n[k])})):CAMPOS.filter(([k])=>n[k]!==''&&n[k]!=null).map(([k,l,f])=>({c:l,de:'',para:f(n[k])}));
+ await seguro(()=>logV('fRegistroCaixa',n.id,ant?'alterou':'lançou',mud),null);return n}
+async function excluir(x){
+ if(!await confirmar('Excluir este lançamento?',nome(x.descricao)+' · '+fMoeda(x.valor)+' · '+fData(x.data)+'. Ele sai do registro de caixa e fica guardado no histórico.',{ok:'Excluir',perigo:true}))return;
+ await gravar('fin',{...clone(x),cancelado:{em:agora(),por:eu(),motivo:'Excluído no registro de caixa'}},x);await seguro(()=>logV('fRegistroCaixa',x.id,'excluiu',[{c:'Lançamento',de:nome(x.descricao)+' · '+fMoeda(x.valor),para:''}]),null);
+ toast('Lançamento excluído.','ok')}
+
+/* ---------- 3. janela do lançamento ---------- */
+let ULT={banco:'CORA',mais:false};
+function janela(ant,pre){
+ if(!ed()){toast('Seu perfil não lança no Financeiro.','erro');return}
+ const B=bancos();const d0=ant||{mov:'S',data:(pre&&pre.data)||hoje(),banco:B.includes(ULT.banco)?ULT.banco:B[0],...(pre||{})};let tp=d0.saldo?'R':d0.mov==='E'?'E':'S';
+ const sug=[...new Set((DATA.fin||[]).filter(x=>x&&x.tipo===TIPO&&!x.saldo&&!x.ajuste&&!x.cancelado).slice(-600).map(x=>nome(x.descricao)))].sort((a,b)=>a.localeCompare(b,'pt-BR')).slice(0,300);
+ return modalF(ant?'Editar lançamento':'Novo lançamento',`<div class="rcx-f">
+  <div class="rcx-tp" role="group" aria-label="Tipo">${[['E','Entrada','e'],['S','Saída','s'],['R','Saldo do banco','r']].map(([k,l,c])=>`<button type="button" data-rt="${k}" class="${c}${tp===k?' on':''}" aria-pressed="${tp===k}">${l}</button>`).join('')}</div>
+  <p class="ajuda" id="rxAj" style="margin:0 0 8px"></p>
+  ${campoM('rxDs','Descrição<i> *</i>',`<input id="rxDs" maxlength="160" autocomplete="off" list="rxDl" value="${esc(d0.descricao||'')}"><datalist id="rxDl">${sug.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`)}
+  <div class="duas">${campoM('rxV','Valor<i> *</i>',`<input id="rxV" data-masc="moeda" inputmode="decimal" placeholder="0,00" value="${d0.valor?esc(fMoedaCampo(d0.valor)):''}">`)}
+   ${campoM('rxB','Banco<i> *</i>',`<select id="rxB">${optH([...B.map(b=>[b,bancoTx(b)]),...(d0.banco===''?[['',SEM]]:[]),['+','Outro banco…']],d0.banco)}</select>`)}</div>
+  <div id="rxOw" hidden>${campoM('rxO','Nome do banco<i> *</i>','<input id="rxO" maxlength="40" autocomplete="off">')}</div>
+  ${campoM('rxD','Data<i> *</i>',`<input id="rxD" type="date" max="${hoje()}" value="${esc(d0.data)}">`)}
+  ${campoM('rxOb','Observação',`<input id="rxOb" maxlength="200" value="${esc(d0.obs||'')}">`)}
+  ${ant?'':`<label class="rcx-mais"><input type="checkbox" id="rxM"${ULT.mais?' checked':''}> Continuar lançando depois de salvar</label>`}</div>`,ant?'Salvar alteração':'Salvar',async v=>{
+  const q=i=>$('#'+i,v);let banco=valM(v,'rxB');if(banco==='+')banco=lim(valM(v,'rxO')).toUpperCase();
+  const desc=lim(valM(v,'rxDs')),valor=r2(lerMoeda(valM(v,'rxV'))||0),data=valM(v,'rxD');
+  if(desc.length<2){toast('Escreva a descrição.','erro');q('rxDs').focus();return false}
+  if(!(valor>0)){toast('Informe o valor.','erro');q('rxV').focus();return false}
+  if(!banco&&!(ant&&ant.banco==='')){toast('Escolha o banco.','erro');return false}
+  if(!ehDia(data)||data>hoje()){toast('Informe a data (até hoje).','erro');q('rxD').focus();return false}
+  const at=ant?(DATA.fin||[]).find(x=>x.id===ant.id)||ant:null;
+  await salvar({data,mov:tp,saldo:tp==='R',descricao:desc,valor,banco,obs:lim(valM(v,'rxOb'))},at);ULT.banco=banco||ULT.banco;ULT.mais=!ant&&!!(q('rxM')&&q('rxM').checked);
+  toast((tp==='E'?'Entrada':tp==='S'?'Saída':'Saldo')+' de '+fMoeda(valor)+(ant?' alterada.':tp==='R'?' informado.':' lançada.'),'ok');
+  if(ehDia(data)&&data!==U.d){U.d=data;setTimeout(()=>JBNAV.subst(ROTA+(data===hoje()?'':'/'+data)),30)}
+  if(ULT.mais){q('rxDs').value='';q('rxV').value='';q('rxOb').value='';q('rxDs').focus();return false}},{depois:v=>{
+  const q=i=>$('#'+i,v);const pinta=()=>{$$('[data-rt]',v).forEach(b=>{const on=b.dataset.rt===tp;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});
+   q('rxAj').textContent=tp==='R'?'Quanto havia no banco no começo do dia. Só é preciso quando o restante do dia anterior não bate com o banco.':'';q('rxAj').hidden=tp!=='R';if(tp==='R'&&!q('rxDs').value)q('rxDs').value='Saldo no começo do dia'};
+  $$('[data-rt]',v).forEach(b=>b.onclick=()=>{tp=b.dataset.rt;pinta()});pinta();q('rxB').onchange=()=>{q('rxOw').hidden=q('rxB').value!=='+';if(q('rxB').value==='+')q('rxO').focus()}}})}
+
+/* ---------- 4. documentos: comprovante da linha e relatório colorido ---------- */
+const tomDe=x=>x.saldo?'sal':x.mov==='E'?'ent':'sai';
+const rotulo=x=>x.saldo?'Saldo do banco':x.mov==='E'?'Entrada':'Saída';
+function docLinha(x){const D=baseRel('COMPROVANTE DO REGISTRO DE CAIXA',rotulo(x)+' · '+fData(x.data),[['Tipo',rotulo(x)],['Data',fData(x.data)],['Banco',bancoTx(x.banco)],['Descrição',nome(x.descricao),1],...(x.obs?[['Observação',x.obs,1]]:[])]);
+ D.quadros[0].rot='LANÇAMENTO';D.setor='Setor Financeiro';D.classe='comprovante';D.meta=[['Data',fData(x.data)],['Lançado por',nomeUsuario(x.criadoPor)||'—'],['Lançado em',x.criadoEm?fDataHora(x.criadoEm):'—']];
+ D.blocos.push({tipo:'indicadores',itens:[[rotulo(x),fMoeda(x.valor)]],cores:[x.saldo?'res':x.mov==='E'?'ent':'sai']});
+ if(x.alteradoEm&&x.alteradoEm!==x.criadoEm)D.meta.push(['Alterado em',fDataHora(x.alteradoEm)]);D.arquivo='Registro_de_caixa_'+x.data;
+ /* no comprovante o valor vem em destaque, com o nome do movimento */
+ D.cupom={tipo:'COMPROVANTE',titulo:'Registro de caixa',total:[rotulo(x),fMoeda(x.valor)],id:D.meta.slice(),blocos:[{rot:'Lançamento',linhas:[['Descrição',nome(x.descricao)],['Banco',bancoTx(x.banco)],...(x.obs?[['Observação',x.obs]]:[])]}]};return D}
+const tabDia=x=>{const L=linhasDe(x);return{tipo:'tabela',head:['Descrição','Entrada','Saída','Banco'],dir:[1,2],fonte:8.8,
+ body:L.length?L.map(l=>[nome(l.descricao),l.mov==='E'?fMoeda(l.valor):'',l.mov==='E'?'':fMoeda(l.valor),bancoTx(l.banco)]):[['Nenhum lançamento.','','','']],
+ foots:[['Total',fMoeda(x.totE),fMoeda(x.sai),''],['Restante',fMoeda(x.rest),'','']],cores:{col:{1:'ent',2:'sai'},lin:L.map(tomDe),pe:['tot','res']}}};
+const indic=(rot,a,b,c)=>({tipo:'indicadores',itens:[[rot,fMoeda(a)],['Total saída',fMoeda(b)],['Restante',fMoeda(c)]],cores:['ent','sai','res']});
+function docCaixa(P,so){
+ const um=P.xs.length===1&&P.de===P.ate;const tit=um?fData(P.de):(P.de?fData(P.de):'início')+' a '+(P.ate?fData(P.ate):'hoje');
+ const D=baseRel('REGISTRO DE CAIXA','Fluxo de caixa · '+tit,[['Período',tit],['Dias com lançamento',String(P.xs.length)]]);D.setor='Setor Financeiro';D.classe='relatorio';D.semCupom=true;D.quadros=[];
+ D.meta=[['Período',tit],...D.meta.slice(0,2)];D.arquivo='Registro_de_caixa_'+(um?P.de:(P.de||'inicio')+'_a_'+(P.ate||hoje()));D.rodape='Registro de caixa · '+tit;
+ if(um){const x=P.xs[0];D.blocos.push(indic('Total entrada',x.totE,x.sai,x.rest),tabDia(x));if(Object.keys(x.fim).length>1&&bancosOk(x))D.blocos.push(tabBancos(x))}
+ else{
+  D.blocos.push(indic('Entradas do período',P.ent,P.sai,P.rest));
+  D.blocos.push({tipo:'tabela',head:['Dia','Restante anterior','Entradas','Saídas','Restante'],dir:[1,2,3,4],fonte:8.8,body:P.xs.map(x=>[diaTx(x.d),fMoeda(x.ini),fMoeda(x.ent),fMoeda(x.sai),fMoeda(x.rest)]),
+   foots:[['Total',fMoeda(P.ini),fMoeda(P.ent),fMoeda(P.sai),fMoeda(P.rest)]],cores:{col:{2:'ent',3:'sai',4:'res'},pe:['tot']}});
+  if(Math.abs(P.acerto)>0.004)D.blocos.push({tipo:'p',texto:'Restante anterior + entradas − saídas = '+fMoeda(r2(P.ini+P.ent-P.sai))+'. A diferença de '+fMoeda(P.acerto)+' vem de dias em que o saldo informado na abertura não é igual ao restante do dia anterior.'});
+  if(P.xs.length&&bancosOk(P.xs[P.xs.length-1]))D.blocos.push(tabBancos(P.xs[P.xs.length-1]));
+  if(!so)P.xs.forEach((x,i)=>{D.blocos.push({tipo:'secao',n:String(i+1),titulo:diaTx(x.d)},indic('Total entrada',x.totE,x.sai,x.rest),tabDia(x))})}
+ D.notaFinal='Documento emitido por '+(APP.nome||'usuário do sistema')+' em '+fDataHora(agora())+'. O total de entrada de cada dia inclui o restante do dia anterior.';return D}
+const tabBancos=x=>({tipo:'tabela',head:['Banco','Entradas','Saídas','Restante em '+fData(x.d).slice(0,5)],dir:[1,2,3],fonte:8.8,
+ body:Object.keys(x.fim).map(b=>[bancoTx(b),fMoeda(r2(soma(linhasDe(x).filter(l=>(l.banco||'')===b&&l.mov==='E'),l=>+l.valor||0))),fMoeda(r2(soma(x.mov.filter(l=>(l.banco||'')===b&&l.mov!=='E'),l=>+l.valor||0))),fMoeda(x.fim[b])]),
+ foots:[['Total',fMoeda(x.totE),fMoeda(x.sai),fMoeda(x.rest)]],cores:{col:{1:'ent',2:'sai',3:'res'},pe:['tot']}});
+async function sair(f,P,so){
+ if(!P.xs.length){toast('Nenhum lançamento para o relatório.','erro');return}
+ if(f==='xlsx')return excel(P);const D=docCaixa(P,so);
+ if(f==='ver')return verDoc(D);if(f==='imprimir')return verDoc(D,{imprimir:true});if(f==='compartilhar')return compartilharDoc(D);return emitirPdfDoc(D,'PDF gerado.')}
+
+/* ---------- 5. Excel no desenho da planilha: uma aba por dia, com as cores e as somas em fórmula ---------- */
+const X=s=>String(s==null?'':s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const ESTX=[/* [fundo, letra, negrito, tamanho, alinhamento, moeda] */['','111111',0,11,'left',0],['0D0D0D','FFFFFF',1,18,'center',0],['0D0D0D','FFFFFF',1,11,'center',0],['2F5597','FFFFFF',1,12,'center',0],['C8141F','FFFFFF',1,12,'center',0],['387640','FFFFFF',1,12,'center',0],
+ ['464E58','FFFFFF',1,12,'center',0],['E6EDF8','2F5597',1,11,'left',0],['E6EDF8','2F5597',1,11,'right',1],['D3E0F3','2F5597',1,11,'left',0],['D3E0F3','2F5597',1,11,'right',1],['','111111',0,11,'left',0],['','C8141F',1,11,'right',1],
+ ['2F5597','FFFFFF',1,12,'right',1],['C8141F','FFFFFF',1,12,'right',1],['387640','FFFFFF',1,12,'right',1],['464E58','FFFFFF',1,12,'left',0],['387640','FFFFFF',1,12,'left',0],['','2F5597',1,11,'right',1],['','387640',1,11,'right',1],['','111111',0,11,'right',1],['464E58','FFFFFF',1,12,'right',1]];
+const E={txt:0,tit:1,sub:2,ce:3,cs:4,cr:5,cd:6,entT:7,entV:8,salT:9,salV:10,saiT:11,saiV:12,tE:13,tS:14,tR:15,tD:16,rD:17,vE:18,vR:19,v:20,tN:21};
+function estilosX(){const fo=ESTX.map(s=>`<font>${s[2]?'<b/>':''}<sz val="${s[3]}"/><color rgb="FF${s[1]}"/><name val="Calibri"/></font>`),fi=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'];
+ const xs=ESTX.map((s,i)=>{let f=0;if(s[0]){fi.push(`<fill><patternFill patternType="solid"><fgColor rgb="FF${s[0]}"/><bgColor indexed="64"/></patternFill></fill>`);f=fi.length-1}
+  return `<xf numFmtId="${s[5]?164:0}" fontId="${i}" fillId="${f}" borderId="${i===1||i===2?0:1}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${s[4]}" vertical="center"${s[4]==='left'?' wrapText="1"':''}/></xf>`});
+ const ln='<color rgb="FFBFC5CC"/>';
+ return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;R$&quot;\\ #,##0.00;\\-&quot;R$&quot;\\ #,##0.00"/></numFmts><fonts count="${fo.length}">${fo.join('')}</fonts><fills count="${fi.length}">${fi.join('')}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin">${ln}</left><right style="thin">${ln}</right><top style="thin">${ln}</top><bottom style="thin">${ln}</bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xs.length}">${xs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`}
+const T=(v,s)=>({v,s}),N=(v,s,f)=>({n:r2(v),s,f}),V=s=>({s});
+function folhaX(L,larg,mescla,trava){const col=i=>String.fromCharCode(65+i);
+ const cel=(c,a)=>c==null?'':c.n!=null?`<c r="${a}" s="${c.s}">${c.f?`<f>${X(c.f)}</f>`:''}<v>${c.n}</v></c>`:c.v!=null&&c.v!==''?`<c r="${a}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${X(c.v)}</t></is></c>`:`<c r="${a}" s="${c.s||0}"/>`;
+ return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">${trava?`<pane ySplit="${trava}" topLeftCell="A${trava+1}" activePane="bottomLeft" state="frozen"/>`:''}</sheetView></sheetViews><cols>${larg.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${L.map((r,i)=>r.length?`<row r="${i+1}"${i===0?' ht="32" customHeight="1"':' ht="20" customHeight="1"'}>${r.map((c,j)=>cel(c,col(j)+(i+1))).join('')}</row>`:'').join('')}</sheetData>${mescla.length?`<mergeCells count="${mescla.length}">${mescla.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:''}<pageMargins left="0.4" right="0.4" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`}
+const emp=()=>seguro(()=>typeof razaoMostra==='function'?razaoMostra():'','');
+function abaDia(x){const L=linhasDe(x);const p=7,u=p+Math.max(1,L.length)-1,t=u+1;
+ const R=[[T('REGISTRO DE CAIXA',E.tit),V(E.tit),V(E.tit),V(E.tit)],[T([emp(),diaTx(x.d)].filter(Boolean).join(' · '),E.sub),V(E.sub),V(E.sub),V(E.sub)],[V(E.sub),T('TOTAL ENTRADA',E.ce),T('TOTAL SAÍDA',E.cs),T('RESTANTE',E.cr)],
+  [V(E.sub),N(x.totE,E.tE,`B${t}`),N(x.sai,E.tS,`C${t}`),N(x.rest,E.tR,'B4-C4')],[],[T('DESCRIÇÃO',E.cd),T('ENTRADA',E.ce),T('SAÍDA',E.cs),T('BANCO',E.cd)]];
+ (L.length?L:[{descricao:'Nenhum lançamento',mov:'S',valor:null,banco:''}]).forEach(l=>{const k=l.saldo?['salT','salV']:l.mov==='E'?['entT','entV']:['saiT','saiV'];const en=l.mov==='E';
+  R.push([T(nome(l.descricao),E[k[0]]),en?N(l.valor,E[k[1]]):V(E[k[0]]),!en&&l.valor!=null?N(l.valor,E[k[1]]):V(E[k[0]]),T(l.banco?bancoTx(l.banco):'',E[k[0]])])});
+ R.push([T('TOTAL',E.tD),N(x.totE,E.tE,`SUM(B${p}:B${u})`),N(x.sai,E.tS,`SUM(C${p}:C${u})`),V(E.tD)],[T('RESTANTE',E.rD),N(x.rest,E.tR,`B${t}-C${t}`),V(E.rD),V(E.rD)]);
+ return{nome:fData(x.d).slice(0,5).replace('/','-')+(x.d.slice(0,4)!==hoje().slice(0,4)?'-'+x.d.slice(2,4):''),xml:folhaX(R,[52,20,20,20],['A1:D1','A2:D2'],6)}}
+function abaResumo(P,tit){const p=5,u=p+P.xs.length-1;const R=[[T('REGISTRO DE CAIXA · RESUMO',E.tit),...[1,2,3,4].map(()=>V(E.tit))],[T([emp(),tit].filter(Boolean).join(' · '),E.sub),...[1,2,3,4].map(()=>V(E.sub))],[],
+  [T('DIA',E.cd),T('RESTANTE ANTERIOR',E.cd),T('ENTRADAS',E.ce),T('SAÍDAS',E.cs),T('RESTANTE',E.cr)]];
+ P.xs.forEach((x,i)=>R.push([T(diaTx(x.d),E.txt),N(x.ini,E.v),N(x.ent,E.vE),N(x.sai,E.saiV),N(x.rest,E.vR,`B${p+i}+C${p+i}-D${p+i}`)]));
+ R.push([T('TOTAL',E.tD),N(P.ini,E.tN,`B${p}`),N(P.ent,E.tE,`SUM(C${p}:C${u})`),N(P.sai,E.tS,`SUM(D${p}:D${u})`),N(P.rest,E.tR,`E${u}`)]);
+ return{nome:'RESUMO',xml:folhaX(R,[30,22,20,20,20],['A1:E1','A2:E2'],4)}}
+function livroX(P){const um=P.xs.length===1;const tit=um?fData(P.xs[0].d):fData(P.xs[0].d)+' a '+fData(P.xs[P.xs.length-1].d);const A=[...(um?[]:[abaResumo(P,tit)]),...P.xs.map(abaDia)];
+ const F={'[Content_Types].xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${A.map((a,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`,
+  '_rels/.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+  'xl/workbook.xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${A.map((a,i)=>`<sheet name="${X(a.nome)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`,
+  'xl/_rels/workbook.xml.rels':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${A.map((a,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${A.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+  'xl/styles.xml':estilosX()};A.forEach((a,i)=>{F[`xl/worksheets/sheet${i+1}.xml`]=a.xml});return F}
+/* pacote .xlsx (zip sem compressão), montado aqui: não depende da biblioteca do Excel */
+function zip(F){const enc=new TextEncoder();const tb=zip.t||(zip.t=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0}));
+ const crc=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=tb[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};const P=[],C=[];let off=0,n=0;
+ const u16=v=>[v&255,(v>>>8)&255],u32=v=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
+ Object.keys(F).forEach(k=>{const nm=enc.encode(k),d=enc.encode(F[k]),r=crc(d);const c=[...u16(20),...u16(0x800),...u16(0),...u16(0),...u16(0x5C21),...u32(r),...u32(d.length),...u32(d.length),...u16(nm.length),...u16(0)];
+  P.push(new Uint8Array([0x50,0x4B,3,4,...c]),nm,d);C.push(new Uint8Array([0x50,0x4B,1,2,...u16(20),...c,...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nm);off+=30+nm.length+d.length;n++});
+ const tam=C.reduce((a,b)=>a+b.length,0);return new Blob([...P,...C,new Uint8Array([0x50,0x4B,5,6,0,0,0,0,...u16(n),...u16(n),...u32(tam),...u32(off),0,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+async function excel(P){const um=P.xs.length===1;const ok=await salvarArquivo('Registro_de_caixa_'+(um?P.xs[0].d:P.xs[0].d+'_a_'+P.xs[P.xs.length-1].d)+'.xlsx',zip(livroX(P)));if(ok!==false)toast('Planilha Excel gerada.','ok');return ok}
+
+/* ---------- 6. tela ---------- */
+const U={d:'',modo:'dia',de:'',ate:'',q:''};
+const seg=on=>`<div class="rcx-seg" role="group" aria-label="Fluxo de caixa">${[['reg','Registro de caixa'],['prev','Previsto e realizado']].map(([k,l])=>`<button type="button" data-rxa="${k}" class="${on===k?'on':''}" aria-pressed="${on===k}">${l}</button>`).join('')}</div>`;
+const ligaSeg=c=>$$('[data-rxa]',c).forEach(b=>b.onclick=()=>{if(b.classList.contains('on'))return;JBNAV.subst(b.dataset.rxa==='prev'?ROTA+'/'+PREV:ROTA+(U.d&&U.d!==hoje()?'/'+U.d:''))});
+const tile=(cls,rot,v,sub)=>`<div class="rcx-k ${cls}"><span>${esc(rot)}</span><b>${esc(fMoeda(v))}</b><small>${esc(sub||'')}</small></div>`;
+const linha=(l,comDia)=>{const e=l.mov==='E';return `<tr class="${l.saldo?'sal':e?'ent':'sai'}${l.id?' clic':''}"${l.id?` data-rx="${esc(l.id)}" tabindex="0" role="button"`:''}><td class="d">${esc(nome(l.descricao))}${comDia?`<span class="ajuda" style="display:block;font-weight:400">${esc(fData(l.data))}</span>`:''}</td><td class="n e v">${e?esc(fMoeda(l.valor)):''}</td><td class="n s v">${e?'':esc(fMoeda(l.valor))}</td><td class="b">${esc(l.banco?bancoTx(l.banco):l.id?SEM:'')}</td></tr>`};
+const tabTela=(L,totE,sai,rest,comDia,vazio)=>`<div class="painel rcx-cx">${L.length?`<table class="rcx-t rcx-d"><thead><tr><th>Descrição</th><th class="n e">Entrada</th><th class="n s">Saída</th><th>Banco</th></tr></thead><tbody>${L.map(l=>linha(l,comDia)).join('')}</tbody>
+  <tfoot><tr><td class="so-pc">Total</td><td class="n e"><span class="so-cel">Total entrada</span>${esc(fMoeda(totE))}</td><td class="n s"><span class="so-cel">Total saída</span>${esc(fMoeda(sai))}</td><td class="so-pc"></td></tr>${rest==null?'':`<tr class="r"><td>Restante</td><td class="n">${esc(fMoeda(rest))}</td><td class="so-pc"></td><td class="so-pc"></td></tr>`}</tfoot></table>`:`<p class="rcx-vz">${vazio}</p>`}</div>`;
+function telaRegistro(c){
+ const r=lerRota(),h=hoje();if(ehDia(r.id)&&r.id<=h){if(r.id!==U.d)U.modo='dia';U.d=r.id}else U.d=h;
+ const {dias}=livro();const e=ed();const per=U.modo==='per';if(!U.de){U.de=h.slice(0,7)+'-01';U.ate=h}
+ const x=dia(U.d),P=per?periodo(U.de,U.ate):null;
+ const antes=dias.filter(d=>d<U.d).pop(),depois=dias.find(d=>d>U.d)||(U.d<h?h:'');
+ let corpo='';
+ if(!per){const L=linhasDe(x);const nada=!x.mov.length;const bs=Object.entries(x.fim).filter(([b,v])=>Math.abs(v)>0.004);
+  corpo=`<div class="rcx-tot">${tile('ent','Total entrada',x.totE,x.ini?fMoeda(x.ini)+' de restante + '+fMoeda(x.ent)+' no dia':x.mov.filter(l=>l.mov==='E').length+' entrada(s)')}${tile('sai','Total saída',x.sai,x.mov.filter(l=>l.mov!=='E').length+' saída(s)')}${tile('res','Restante',x.rest,'entrada menos saída')}</div>
+  ${bs.length&&!bancosOk(x)?`<p class="rcx-obs">O restante por banco não aparece neste dia porque há lançamento sem banco ou com o banco trocado. Toque no lançamento para corrigir.</p>`:bs.length?`<div class="rcx-bcs" aria-label="Restante por banco">${bs.map(([b,v])=>`<span class="${v<0?'neg':''}">${esc(bancoTx(b))} <b>${esc(fMoeda(v))}</b></span>`).join('')}</div>`:''}
+  ${tabTela(L,x.totE,x.sai,x.rest,false,'Nenhum lançamento neste dia.')}
+  ${nada&&antes?`<p class="rcx-obs">Nada lançado em ${esc(fData(U.d))}. <a href="javascript:void 0" data-rxd="${esc(antes)}">Ver o último dia lançado, ${esc(fData(antes))}</a></p>`:''}`}
+ else{const q=semAcento(lim(U.q)).toLowerCase();const achou=q?P.xs.flatMap(y=>y.mov).filter(l=>semAcento([l.descricao,nome(l.descricao),l.banco,l.obs].join(' ')).toLowerCase().includes(q)):null;
+  const aE=achou?r2(soma(achou.filter(l=>l.mov==='E'),l=>+l.valor||0)):0,aS=achou?r2(soma(achou.filter(l=>l.mov!=='E'),l=>+l.valor||0)):0;
+  corpo=`<div class="painel filtros" style="margin-bottom:16px"><input type="search" id="rxQ" placeholder="Pesquisar descrição ou banco" value="${esc(U.q)}" aria-label="Pesquisar"><label class="inline">De <input type="date" id="rxDe" value="${esc(U.de)}"></label><label class="inline">Até <input type="date" id="rxAte" value="${esc(U.ate)}"></label></div>
+  ${achou?`<div class="rcx-tot">${tile('ent','Entradas encontradas',aE,achou.filter(l=>l.mov==='E').length+' entrada(s)')}${tile('sai','Saídas encontradas',aS,achou.filter(l=>l.mov!=='E').length+' saída(s)')}${tile('res','Diferença',r2(aE-aS),'entradas menos saídas')}</div>${tabTela(achou,aE,aS,null,true,'Nada encontrado com esta pesquisa.')}`
+  :`<div class="rcx-tot">${tile('ent','Entradas do período',P.ent,P.ini?'mais '+fMoeda(P.ini)+' que já havia':'')}${tile('sai','Saídas do período',P.sai,'')}${tile('res','Restante',P.rest,P.xs.length?'no fim de '+fData(P.xs[P.xs.length-1].d):'')}</div>
+  <div class="painel rcx-cx">${P.xs.length?`<table class="rcx-t rcx-p"><thead><tr><th>Dia</th><th class="n so-pc">Restante anterior</th><th class="n e">Entradas</th><th class="n s">Saídas</th><th class="n r">Restante</th></tr></thead><tbody>${P.xs.slice().reverse().map(y=>`<tr class="clic" data-rxd="${esc(y.d)}" tabindex="0" role="button"><td>${esc(fData(y.d).slice(0,5))}<span class="ajuda so-pc"> · ${esc(DIAS_SEM[dt(y.d).getDay()])}</span></td><td class="n so-pc">${esc(fMoeda(y.ini))}</td><td class="n e">${esc(fMoeda(y.ent))}</td><td class="n s">${esc(fMoeda(y.sai))}</td><td class="n r">${esc(fMoeda(y.rest))}</td></tr>`).join('')}</tbody>
+   <tfoot><tr><td>Total</td><td class="n so-pc">${esc(fMoeda(P.ini))}</td><td class="n e">${esc(fMoeda(P.ent))}</td><td class="n s">${esc(fMoeda(P.sai))}</td><td class="n" style="background:#387640">${esc(fMoeda(P.rest))}</td></tr></tfoot></table>`:'<p class="rcx-vz">Nenhum lançamento no período.</p>'}</div>
+  ${P.xs.length&&Math.abs(P.acerto)>0.004?`<p class="rcx-obs">Em alguns dias, o saldo informado na abertura não é igual ao restante do dia anterior. No período, essa diferença soma ${esc(fMoeda(P.acerto))}.</p>`:''}`}`}
+ c.innerHTML=cabF('grafico','Fluxo de caixa','O que entrou, o que saiu e quanto restou em cada banco, dia a dia.',`<button type="button" class="btn" id="rxRel">${ic('baixar')}Relatório ▾</button>${e?`<button type="button" class="btn pri" id="rxNovo">${ic('mais')}Novo lançamento</button>`:''}`)+seg('reg')+
+ `<div class="rcx-nav">${per?'':`<button type="button" class="btn" data-rxd="${esc(antes||'')}" aria-label="Dia anterior"${antes?'':' disabled'}>${ic('esquerda')}</button><input type="date" id="rxDia" value="${esc(U.d)}" max="${esc(h)}" aria-label="Dia"><button type="button" class="btn" data-rxd="${esc(depois)}" aria-label="Próximo dia"${depois?'':' disabled'}>${ic('direita')}</button>${U.d!==h?`<button type="button" class="btn" data-rxd="${esc(h)}">Hoje</button>`:''}<span class="rcx-dia">${esc(diaTx(U.d))}</span>`}<span class="rcx-esp"></span>
+  <div class="rcx-seg" role="group" aria-label="Ver por">${[['dia','Por dia'],['per','Por período']].map(([k,l])=>`<button type="button" data-rxm="${k}" class="${U.modo===k?'on':''}" aria-pressed="${U.modo===k}">${l}</button>`).join('')}</div></div>${corpo}
+ <p class="rcx-obs">Este registro é o controle do dinheiro: lançar aqui não cria conta a pagar nem despesa.</p>`;
+ ligaSeg(c);
+ const ir=d=>{if(!ehDia(d))return;U.modo='dia';U.d=d;const alvo=ROTA+(d===h?'':'/'+d);if(location.hash===alvo)renderTela();else JBNAV.subst(alvo)};
+ $$('[data-rxd]',c).forEach(b=>{b.onclick=()=>ir(b.dataset.rxd);if(b.tagName==='TR')b.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();ir(b.dataset.rxd)}}});
+ $$('[data-rxm]',c).forEach(b=>b.onclick=()=>{U.modo=b.dataset.rxm;renderTela()});
+ {const i=$('#rxDia',c);if(i)i.onchange=()=>ir(i.value>h?h:i.value)}
+ {const a=$('#rxDe',c),b=$('#rxAte',c),q=$('#rxQ',c);if(a)a.onchange=()=>{U.de=a.value;renderTela()};if(b)b.onchange=()=>{U.ate=b.value;renderTela()};
+  if(q)q.oninput=()=>{U.q=q.value;clearTimeout(telaRegistro.t);telaRegistro.t=setTimeout(()=>{renderTela();const n=$('#rxQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},280)}}
+ {const n=$('#rxNovo',c);if(n)n.onclick=()=>janela(null,{data:per?h:U.d})}
+ {const b=$('#rxRel',c);if(b)b.onclick=()=>{const Q=per?{...P,de:U.de,ate:U.ate}:{...periodo(U.d,U.d),de:U.d,ate:U.d};if(!per&&!Q.xs.length)Q.xs=x.sal.length?[x]:[];const s=per?fData(U.de)+' a '+fData(U.ate):fData(U.d);
+  abrirMenuMais(b,[{l:'Visualizar',sub:s,fn:()=>sair('ver',Q)},{l:'Gerar PDF',sub:'colorido: entrada, saída e restante',fn:()=>sair('pdf',Q)},...(per?[{l:'PDF só com o resumo dos dias',sub:'uma linha por dia, sem os lançamentos',fn:()=>sair('pdf',Q,true)}]:[]),{l:'Imprimir',fn:()=>sair('imprimir',Q)},{l:'Compartilhar o PDF',sub:'WhatsApp, e-mail ou outro aplicativo',fn:()=>sair('compartilhar',Q)},{l:'Baixar Excel',sub:'colorido, uma aba por dia',fn:()=>sair('xlsx',Q)}])}}
+ $$('[data-rx]',c).forEach(t=>{const f=()=>abrir(t.dataset.rx);t.onclick=f;t.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();f()}}});
+}
+/* tocar num lançamento abre o comprovante primeiro, com Editar e Excluir (padrão de todos os setores) */
+function abrir(id){const x=(DATA.fin||[]).find(y=>y.id===id&&y.tipo===TIPO);if(!x)return;const e=ed();const fc=()=>{try{JB_COMP1.fechar(false)}catch(er){}};
+ const ok=window.JB_COMP1&&JB_COMP1.abrir({fazer:()=>docLinha((DATA.fin||[]).find(y=>y.id===id)||x),topo:'Comprovante do lançamento',...(e?{editar:()=>{fc();janela(x)},excluir:{pode:true,fn:()=>{fc();excluir(x)}}}:{})});if(!ok&&e)janela(x)}
+{const t0=TELAS_V.ffluxo;TELAS_V.ffluxo=function(el){
+  if(lerRota().id===PREV){t0.apply(this,arguments);const c=$('#svCorpo',el);const cab=c&&$('.sec-cab',c);if(cab){cab.insertAdjacentHTML('afterend',seg('prev'));ligaSeg(c)}return}
+  return shellF(el,'ffluxo',telaRegistro)}}
+if(typeof pqEntradas==='function'){const pq0=pqEntradas;pqEntradas=function(){const E0=pq0.apply(this,arguments);seguro(()=>{const NN=s=>typeof pqN==='function'?pqN(s):semAcento(String(s||''));
+ if(pode('ffluxo'))E0.push({g:'Telas',t:'Registro de caixa',s:'Financeiro · entradas, saídas e restante de cada banco, dia a dia',ic:'grafico',k:NN('registro de caixa fluxo de caixa entrada saida restante banco cora picpay santander planilha dia'),ir:()=>JBNAV.ir(ROTA),h:ROTA,ix:E0.length})},null);return E0}}
+window.JB_REGCX=Object.freeze({TIPO,livro,dia,periodo,docCaixa,docLinha,livroX,zip,salvar,janela,U});
 })();
 </script>
 <style id="v368-cartoes">
