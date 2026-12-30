@@ -47,9 +47,9 @@ async function abrir(vp, extra) {
   const txt = () => p.evaluate(() => (document.querySelector('#svCorpo') || document.body).innerText.replace(/\u00a0/g, ' '));
   const cartoes = () => p.evaluate(() => [...document.querySelectorAll('.rcx-k b')].map((b) => b.textContent.replace(/\u00a0/g, ' ')));
   const lancar = async (tipo, desc, valor, banco) => {
-    await p.click('#rxNovo'); await p.waitForSelector('#rxDs'); await p.click(`[data-rt="${tipo}"]`); await p.fill('#rxDs', desc);
-    await p.evaluate((v) => { const e = document.querySelector('#rxV'); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, valor); await p.selectOption('#rxB', banco);
-    await p.waitForTimeout(750); await p.evaluate(() => document.querySelector('.veu .modal [data-ok]').click()); await p.waitForFunction(() => !document.querySelector('.veu .modal'), null, { timeout: 12000 }); await p.waitForTimeout(1300);
+    await p.click('#rxNovo'); await p.waitForSelector('.rcl'); const L = 'tr[data-ln="0"] ';
+    await p.fill(L + '[data-lk="ds"]', desc); await p.fill(L + `[data-lk="${tipo === 'E' ? 'e' : 's'}"]`, valor); await p.selectOption(L + '[data-lk="b"]', banco);
+    await p.click('[data-lsalva]'); await p.waitForFunction(() => !document.querySelector('.rcl'), null, { timeout: 12000 }); await p.waitForTimeout(1300);
   };
   return { ctx, p, ir, txt, cartoes, lancar };
 }

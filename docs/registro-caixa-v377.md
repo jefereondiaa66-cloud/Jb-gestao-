@@ -16,6 +16,20 @@ Financeiro › Fluxo de caixa. Abre no **Registro de caixa**; a tela de antes (s
 - Tocar no lançamento abre o comprovante, com Editar e Excluir. Excluir só marca o registro (quem e quando); nada é apagado de vez.
 - É controle do dinheiro: **não cria conta a pagar, conta a receber nem despesa** e não entra na DRE.
 
+## Lançar várias linhas de uma vez (V380, pedido do dono: "igual o Excel")
+
+O botão **Novo lançamento** abre uma folha: descrição, entrada, saída, banco, data e observação, uma linha por lançamento. O dono aprovou a prévia antes de publicar.
+
+- O valor vai em Entrada ou em Saída (nunca nos dois); a linha fica azul ou vermelha.
+- Enter passa para o próximo campo e, depois do valor, desce para a linha de baixo. Banco e data descem sozinhos para as linhas ainda em branco.
+- Dá para colar do Excel (DESCRIÇÃO, ENTRADA, SAÍDA, BANCO e, se tiver, data e observação); título e total da planilha são ignorados.
+- Embaixo: entradas, saídas e restante do dia enquanto digita. Um botão salva tudo.
+- Linha incompleta: mostra qual e não salva nada. Lançamento igual no mesmo dia: pergunta antes.
+- Fechar sem salvar guarda as linhas neste aparelho (`jb_rcx_lote`, por usuário) e elas voltam na próxima vez.
+- No celular cada linha vira um quadrinho. Editar um lançamento e informar o saldo do banco continuam na janela de sempre.
+
+Teste: `node scripts/testar-caixa-linhas-v380.mjs`.
+
 ## Relatórios
 
 Por dia ou por período: Visualizar, PDF (completo ou só o resumo dos dias), Imprimir, Compartilhar e Excel com fórmulas e uma aba por dia. Tudo com entrada azul, saída vermelha e restante verde.

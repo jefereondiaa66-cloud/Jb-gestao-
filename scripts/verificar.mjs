@@ -4228,6 +4228,8 @@ teste('registro-caixa', 'V377: Fluxo de caixa no modelo da planilha (entrada, sa
   assert.ok(app.includes("const CORES_REL={ent:['2F5597','E6EDF8'],sai:['C8141F','FCEBEC'],res:['387640','E5F2E6']"), 'entrada azul, saída vermelha, restante verde');
   assert.ok(app.includes('.rcx-t tr.sai td{background:var(--rx-sf)}') && app.includes('if(C[lt])return{f:C[lt][1],l:C[lt][0],n:1}'), 'V379: linha de saída toda vermelha, como a de entrada é toda azul');
   assert.ok(b.includes('lançar aqui não cria conta a pagar nem despesa'), 'aviso na tela'); assert.ok(!/regcx/.test(app.slice(0, i).replace(/<style id="registro-caixa[\s\S]*?<\/style>/, '')), 'nenhum outro cálculo do programa usa o registro');
+  assert.ok(b.includes('function lote(d0)') && b.includes('n.onclick=()=>lote(per?h:U.d)') && b.includes("addEventListener('paste'") && b.includes('Promise.allSettled(R.map(x=>gravar('), 'V380: Novo lançamento abre a folha de várias linhas, aceita colar da planilha e salva tudo de uma vez');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-caixa-linhas-v380.mjs')) && (!ci || ci.includes('node scripts/testar-caixa-linhas-v380.mjs')), 'V380: teste no navegador e na conferência automática');
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-registro-caixa-v377.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-registro-caixa-v377.mjs') && ler('docs/registro-caixa-v377.md').includes('Onde fica'), 'teste na conferência automática e documento');
 });
 
