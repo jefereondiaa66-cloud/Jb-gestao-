@@ -12,9 +12,14 @@ para quem lança no Financeiro. Quem é do almoxarifado ficava sem saída.
 
 Almoxarifado › Lançar por foto, depois que a nota é lida:
 
-- **Onde lançar › Consumo direto + conta no Financeiro**: marca a nota toda.
-- **Consumo direto** em cada produto: para nota misturada (parte fica no estoque, parte já foi para o uso).
-- Na **Conferência**, embaixo do aviso da foto: "Marcar como consumo direto".
+- **No alto da tela, a pergunta "Já foi para o uso ou vai ficar no estoque?"** (V385), só quando há produto sem foto. Nada vem marcado e, antes de
+  responder, a tela não pede foto. A mesma pergunta aparece na Conferência, com os dois botões.
+  - **Já foi para o uso:** consumo direto, sem foto. Numa nota misturada, vale para os produtos sem foto; os que já têm foto seguem no estoque.
+  - **Vai ficar no estoque:** aí a foto é obrigatória, como sempre.
+- **Consumo direto** em cada produto: para acertar um por um.
+
+A V384 abria com o aviso vermelho da foto e só oferecia o consumo direto embaixo dele. O dono leu uma nota na versão nova e disse "está do mesmo
+jeito": por isso a V385 pergunta primeiro.
 
 ## O que acontece
 

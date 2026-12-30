@@ -139,6 +139,7 @@ try {
     LANC_IA_V65.adicionar([new File([b], 'nota777.png', { type: 'image/png' })]);
   });
   await page.waitForFunction(() => LANC_IA_V65.estado() && LANC_IA_V65.estado().fase === 'conferir', null, { timeout: 20000 });
+  await page.click('#liaOnde [data-liadest="almox"]'); await page.waitForTimeout(200);   /* V385: a pergunta vem antes; respondeu estoque, pede a foto */
   const c3 = await page.evaluate(() => { const C = LANC_IA_V65.estado().C; const nomes = C.linhas.map((l) => (ALM_IA_BASE.ITEM(l.alvo) || {}).nome || l.alvo);
     return { nomes, fotoErros: LANC_IA_V65.alertas().erros.filter((e) => /tire a foto do produto/i.test(e)) }; });
   ok(c3.nomes[0] === 'Limpa contato elétrico spray' && c3.nomes[1] === 'Broca de aço para concreto', 'a nota foi ligada aos dois produtos já cadastrados');
