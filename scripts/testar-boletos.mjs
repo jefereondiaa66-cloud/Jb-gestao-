@@ -83,7 +83,7 @@ try {
     };
   });
   await page.goto(base + '/saida/claude.html');
-  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 });
+  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await page.evaluate(() => { CFG.financeiroCompleto = true; }); /* V386: aqui se confere o painel completo; a tela simples tem teste próprio */
   await utilidades();
   const foto = async (nome) => { if (FOTOS) { await page.waitForTimeout(400); await page.screenshot({ path: join(FOTOS, nome + '.png'), fullPage: true }); } };
 
@@ -326,7 +326,7 @@ try {
   /* 13. depois de atualizar a página: tudo igual */
   await page.evaluate(async () => { await T.sincronizado(); const dump = []; window.__srv.estado.docs.forEach((d) => dump.push([d.colecao, d.id, d.dados])); sessionStorage.setItem('__srv_bol', JSON.stringify(dump)); });
   const antes = await page.evaluate(() => DATA.fTitulos.map((t) => t.id + ':' + ((t.fila || {}).st || '') + ':' + (t.naAgenda ? t.dataPrevista : '') + ':' + (t.prioridade || '') + ':' + (t.codigoBarras || '')).sort().join('|'));
-  await page.reload(); await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await utilidades();
+  await page.reload(); await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await page.evaluate(() => { CFG.financeiroCompleto = true; }); /* V386: aqui se confere o painel completo; a tela simples tem teste próprio */ await utilidades();
   const depois = await page.evaluate(async () => { await T.dorme(800); return DATA.fTitulos.map((t) => t.id + ':' + ((t.fila || {}).st || '') + ':' + (t.naAgenda ? t.dataPrevista : '') + ':' + (t.prioridade || '') + ':' + (t.codigoBarras || '')).sort().join('|'); });
   ok(antes === depois && antes.length > 0, 'depois de atualizar a página: fila, agendamentos, prioridades e códigos de barras iguais');
   const dup = await page.evaluate(() => { const ids = DATA.fTitulos.map((t) => t.id); const nums = DATA.fTitulos.map((t) => t.numero); const cods = DATA.fTitulos.filter((t) => t.codigoBarras && !t.cancelado).map((t) => t.codigoBarras); return { ids: ids.length === new Set(ids).size, nums: nums.length === new Set(nums).size, cods: cods.length === new Set(cods).size, n: ids.length }; });

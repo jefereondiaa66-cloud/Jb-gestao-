@@ -4289,6 +4289,16 @@ teste('consumo-direto', 'V384: compra por foto em consumo direto (sem foto do pr
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-almox-consumo-direto-v384.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-almox-consumo-direto-v384.mjs') && ler('docs/almox-consumo-direto-v384.md').includes('Onde fica'), 'teste na conferência automática e documento');
 });
 
+teste('fin-simples', 'V386: Financeiro mais simples no início: só arruma o que aparece primeiro, não grava lançamento, todo módulo continua com caminho e volta à tela completa por uma chave', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const i = app.indexOf('<script id="v386-fin-simples">'), b = app.slice(i, app.indexOf('</script>', i)); assert.ok(i > app.indexOf('<script id="ctrl-boletos-v383">') && b.includes('window.FIN_SIMPLES_V386=Object.freeze('), 'bloco v386-fin-simples, depois das planilhas');
+  assert.ok(!/\bgravar\(|\bapagar\(|gravarRegistro|DATA\.\w+\s*=[^=]|location\.(hash|replace)\s*[=(][^=]|history\.back/.test(b), 'não grava lançamento e a navegação é a do programa');
+  assert.ok(b.includes('CFG.financeiroCompleto===true') && b.includes('Voltar à tela completa do Financeiro') && b.includes("if(APP.papel!=='admin')return;"), 'chave para voltar, só do administrador');
+  assert.ok(b.includes("if(o.length)L.push(['Outros',o])") && b.includes('return t0') === false && b.includes('const r=t0.apply(this,arguments);'), 'módulo novo não some e o painel de antes continua inteiro');
+  for (const r of ['#/ffluxo', '#/fCheques', '#/fCtrlBol', '#/fpagar', '#/fagenda']) assert.ok(b.includes("'" + r + "'"), 'na frente: ' + r);
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-fin-simples-v386.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-fin-simples-v386.mjs') && ler('docs/fin-simples-v386.md').includes('Onde fica'), 'teste na conferência automática e documento');
+});
+
 teste('escuro', 'V385: no modo escuro a janela do lançamento e o comprovante usam as cores do tema (nada de quadro branco nem letra apagada); só cor, só na tela e só no escuro', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const m = /<style id="v385-escuro">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'bloco v385-escuro');

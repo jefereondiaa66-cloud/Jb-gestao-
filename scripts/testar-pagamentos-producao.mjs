@@ -69,7 +69,7 @@ try {
     window.FS_O = () => window.FINANCEIRO_SETOR.obrigacoes();
   });
   await page.goto(base + '/saida/claude.html');
-  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 });
+  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await page.evaluate(() => { CFG.financeiroCompleto = true; }); /* V386: aqui se confere o painel completo; a tela simples tem teste próprio */
   await utilidades();
   const foto = async (nome) => { if (FOTOS) { await page.waitForTimeout(400); await page.screenshot({ path: join(FOTOS, nome + '.png'), fullPage: true }); } };
   const limpa = (o) => (typeof o === 'string' ? o.replace(/ /g, ' ') : Array.isArray(o) ? o.map(limpa) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, limpa(v)])) : o);
@@ -273,7 +273,7 @@ try {
   const antes = await av(() => ({ conf: DATA.pgLanc.filter((l) => l.conf && l.conf.st === 'enviado').length, prod: T.prod().map((o) => [o.ref, o.s.saldo, o.prog]).sort() }));
   await page.evaluate(async () => { await T.sincronizado(); const dump = []; window.__srv.estado.docs.forEach((d) => dump.push([d.colecao, d.id, d.dados])); sessionStorage.setItem('__srv_pp', JSON.stringify(dump)); });
   await page.reload();
-  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 });
+  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await page.evaluate(() => { CFG.financeiroCompleto = true; }); /* V386: aqui se confere o painel completo; a tela simples tem teste próprio */
   await utilidades();
   const depois = await av(async () => { await T.dorme(600); return { conf: DATA.pgLanc.filter((l) => l.conf && l.conf.st === 'enviado').length, prod: T.prod().map((o) => [o.ref, o.s.saldo, o.prog]).sort() }; });
   ok(depois.conf === antes.conf && depois.conf === 5 && JSON.stringify(depois.prod) === JSON.stringify(antes.prod), 'depois de recarregar, as conferências, a fila e o agendamento continuam iguais', { antes, depois });

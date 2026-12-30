@@ -67,7 +67,7 @@ try {
     };
   });
   await page.goto(base + '/saida/claude.html');
-  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 });
+  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await page.evaluate(() => { CFG.financeiroCompleto = true; }); /* V386: aqui se confere o painel completo; a tela simples tem teste próprio */
   await utilidades();
   const foto = async (nome) => { if (FOTOS) { await page.waitForTimeout(400); await page.screenshot({ path: join(FOTOS, nome + '.png'), fullPage: true }); } };
 
@@ -238,7 +238,7 @@ try {
   /* 8. depois de atualizar a página: tudo igual */
   await page.evaluate(async () => { await T.sincronizado(); const dump = []; window.__srv.estado.docs.forEach((d) => dump.push([d.colecao, d.id, d.dados])); sessionStorage.setItem('__srv_cx', JSON.stringify(dump)); });
   const antes = await page.evaluate(() => JSON.stringify(CAIXA_DIA_V167.diaDados(hoje()).tS) + '|' + DATA.fTitulos.filter((t) => t.avulso).length + '|' + (DATA.fin.find((x) => x.tipo === 'fechamento') || {}).versao);
-  await page.reload(); await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await utilidades();
+  await page.reload(); await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await page.evaluate(() => { CFG.financeiroCompleto = true; }); /* V386: aqui se confere o painel completo; a tela simples tem teste próprio */ await utilidades();
   const depois = await page.evaluate(async () => { await T.dorme(800); return JSON.stringify(CAIXA_DIA_V167.diaDados(hoje()).tS) + '|' + DATA.fTitulos.filter((t) => t.avulso).length + '|' + (DATA.fin.find((x) => x.tipo === 'fechamento') || {}).versao; });
   ok(antes === depois, `depois de atualizar a página: saídas do dia, avulsos e fechamento iguais (${depois})`);
   ok(!erros.length, 'nenhum erro de JavaScript durante o teste' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));

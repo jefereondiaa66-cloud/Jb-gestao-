@@ -117,7 +117,7 @@ try {
     };
   });
   await page.goto(base + '/saida/claude.html');
-  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 });
+  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await page.evaluate(() => { CFG.financeiroCompleto = true; }); /* V386: aqui se confere o painel completo; a tela simples tem teste próprio */
   await utilidades();
   const foto = async (nome) => { if (FOTOS) { await page.waitForTimeout(400); await page.screenshot({ path: join(FOTOS, nome + '.png'), fullPage: true }); } };
 
@@ -556,7 +556,7 @@ try {
   const antes16 = await page.evaluate(() => ({ n: DATA.fTitulos.length, pg: T.pagosDe(), encs: DATA.fTitulos.map((t) => t.descricao + ':' + ((t.enc || {}).setor || '-') + '/' + ((t.enc || {}).st || '-')).sort().join(';'), vasco: window.CPL_LENHA.conta('f_vasco').saldo }));
   await page.evaluate(async () => { await T.sincronizado(); const dump = []; window.__srv.estado.docs.forEach((d) => dump.push([d.colecao, d.id, d.dados])); sessionStorage.setItem('__srv_teste', JSON.stringify(dump)); });
   {
-    await page.reload(); await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await utilidades();
+    await page.reload(); await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await page.evaluate(() => { CFG.financeiroCompleto = true; }); /* V386: aqui se confere o painel completo; a tela simples tem teste próprio */ await utilidades();
     const dep16 = await page.evaluate(async () => { await T.ir('#/setor-financeiro', /Central de Pagamentos/); await T.dorme(500); return { n: DATA.fTitulos.length, pg: T.pagosDe(), encs: DATA.fTitulos.map((t) => t.descricao + ':' + ((t.enc || {}).setor || '-') + '/' + ((t.enc || {}).st || '-')).sort().join(';'), vasco: window.CPL_LENHA.conta('f_vasco').saldo, k: Object.keys(T.kpis()).length }; });
     ok(dep16.n === antes16.n && dep16.pg.mes === antes16.pg.mes && dep16.pg.n === antes16.pg.n && dep16.encs === antes16.encs && dep16.vasco === antes16.vasco && dep16.k === 7, `16. depois de atualizar a página: ${dep16.n} contas, ${dep16.pg.n} pagamentos (R$ ${dep16.pg.mes}), setores, encaminhamentos e saldo da Lenha iguais`);
   }

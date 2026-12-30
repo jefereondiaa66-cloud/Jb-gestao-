@@ -74,7 +74,7 @@ async function abrir(docs, mobile) {
     window.claude = { use: async (n) => (n === 'db' ? vazio : n === 'user' ? user : n === 'mcp' ? srv.mcp : null) };
   }, { codigo: servidorFalso, docs });
   await page.goto(base + '/saida/claude.html');
-  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 });
+  await page.waitForFunction(() => typeof APP !== 'undefined' && APP.pronto === true && APP.carregado, null, { timeout: 30000 }); await page.evaluate(() => { CFG.financeiroCompleto = true; }); /* V386: aqui se confere o painel completo; a tela simples tem teste próprio */
   await page.evaluate(() => {
     window.T = {
       esperar: async (f, ms = 8000) => { const fim = Date.now() + ms; while (Date.now() < fim) { try { if (f()) return true; } catch (e) {} await new Promise((r) => setTimeout(r, 40)); } throw new Error('esperou demais: ' + f + ' | rota ' + location.hash); },
