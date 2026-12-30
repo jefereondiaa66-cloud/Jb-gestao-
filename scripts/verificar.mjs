@@ -4226,6 +4226,16 @@ teste('registro-caixa', 'V377: Fluxo de caixa no modelo da planilha (entrada, sa
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-registro-caixa-v377.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-registro-caixa-v377.mjs') && ler('docs/registro-caixa-v377.md').includes('Onde fica'), 'teste na conferência automática e documento');
 });
 
+teste('foto-relatorio', 'V378: relatórios do Fluxo de caixa por foto no WhatsApp, com as cores do relatório, só leitura', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const i = app.indexOf('<script id="foto-relatorio-v378">'), b = app.slice(i, app.indexOf('</script>', i)); assert.ok(i > 0 && b.includes('window.JB_FOTO_REL=Object.freeze('), 'bloco foto-relatorio-v378');
+  assert.ok(!/\b(gravar|apagar|gravarLote|salvarCfg)\(|DATA\.\w+\s*=[^=]|location\.hash\s*=[^=]/.test(b), 'só leitura'); assert.ok(b.includes('corRel(b,sec,ri,i)') && b.includes("+JB_FONTE"), 'as cores e a letra são as do programa');
+  assert.ok(b.includes('navigator.share({files') && b.includes("new ClipboardItem({'image/png':b})") && b.includes('salvarArquivo('), 'celular compartilha, computador copia e, sem os dois, baixa');
+  const r = app.slice(app.indexOf('<script id="registro-caixa-v377">')); assert.ok(r.includes('id="rxFoto"') && r.includes("sair('foto',doRel())"), 'botão à vista no Registro de caixa');
+  assert.equal((app.match(/foto:1,nome:'Fluxo_de_caixa_/g) || []).length, 4, 'as quatro tabelas do Previsto e realizado'); assert.ok(app.includes("titulo:'Resumo financeiro do dia',sub:diaTxt(d)"), 'Resumo financeiro do dia');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-foto-relatorio-v378.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-foto-relatorio-v378.mjs') && ler('docs/foto-relatorio-v378.md').includes('Como usar em outro relatório'), 'teste na conferência automática e documento');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
