@@ -34,6 +34,9 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
   texto pode sumir. **Não voltar ao desenho antigo** (a V366 fez isso por engano e ele reclamou). **É fixa
   (V374): toda atualização leva a hierarquia junto, não há chave para desligar, e o `verificar.mjs` barra a publicação que tirar.** Não vale no lançamento de venda.
   Mexeu em tela: `node scripts/testar-hierarquia.mjs`. Detalhes: `docs/hierarquia-v360.md`.
+- **Modo escuro (V385, 30/12/2026):** cor fixa guardada em variável própria (`--minha-cor:#fff`) não escurece sozinha e deixa a tela metade branca.
+  Use as variáveis do tema (`--branco`, `--tinta`, `--linha`...) ou ponha o par escuro no bloco `v385-escuro`. Mexeu em cor de janela:
+  `node scripts/testar-escuro-v385.mjs`. Detalhes: `docs/escuro-v385.md`.
 - Repositório PÚBLICO: nunca colocar dados de pessoas, cópias do banco ou chaves secretas.
 - Textos para o usuário em português do Brasil, linguagem simples.
 

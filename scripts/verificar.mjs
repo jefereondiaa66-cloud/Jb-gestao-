@@ -4289,6 +4289,21 @@ teste('consumo-direto', 'V384: compra por foto em consumo direto (sem foto do pr
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-almox-consumo-direto-v384.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-almox-consumo-direto-v384.mjs') && ler('docs/almox-consumo-direto-v384.md').includes('Onde fica'), 'teste na conferência automática e documento');
 });
 
+teste('escuro', 'V385: no modo escuro a janela do lançamento e o comprovante usam as cores do tema (nada de quadro branco nem letra apagada); só cor, só na tela e só no escuro', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const m = /<style id="v385-escuro">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'bloco v385-escuro');
+  const css = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim(); assert.ok(css.startsWith('@media screen{') && css.endsWith('}'), 'só na tela');
+  const partes = (sel) => { const out = []; let n = 0, a = ''; for (const ch of sel) { if (ch === '(') n++; if (ch === ')') n--; if (ch === ',' && n === 0) { out.push(a); a = ''; } else a += ch; } out.push(a); return out.map((x) => x.trim()).filter(Boolean); };
+  const regras = [...css.slice('@media screen{'.length, -1).replace(/@media \(min-width:1000px\)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1').matchAll(/([^{}]+)\{([^{}]*)\}/g)]; assert.ok(regras.length >= 50, 'regras lidas (' + regras.length + ')');
+  for (const r of regras) { for (const sel of partes(r[1])) assert.ok(/^html(\.vis-vc|\.casca2)?\[data-jbtema-modo=escuro\]/.test(sel), 'vale só no escuro: ' + sel);
+    for (const d of r[2].split(';').filter(Boolean)) assert.ok(/^\s*(--[\w-]+|color|background(-color|-image)?|border-color|box-shadow|stroke|opacity)\s*:/.test(d), 'só cor: ' + d); }
+  /* cor nova na janela ou no comprovante precisa do par escuro */
+  for (const [id, pre] of [['v218-lancamento-janela', '--v18-'], ['v218-comprovante-css', '--cpv-']]) { const b = new RegExp('<style id="' + id + '">([\\s\\S]*?)</style>').exec(app)[1];
+    for (const v of new Set([...b.matchAll(new RegExp('(' + pre + '[\\w-]+)\\s*:[^;}]*(?:#[0-9a-fA-F]{3,6}\\b|rgba?\\()', 'g'))].map((x) => x[1]))) if (v !== '--cpv-anel') assert.ok(m[1].includes(v + ':'), 'falta a versão escura de ' + v + ' no bloco v385-escuro'); }
+  assert.ok(app.includes("if(prop==='stroke'&&L>.97)return null;"), 'ícone branco em botão colorido continua branco no escuro');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-escuro-v385.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-escuro-v385.mjs') && existsSync(join(RAIZ, 'docs/escuro-v385.md')), 'teste na conferência automática e documento');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
