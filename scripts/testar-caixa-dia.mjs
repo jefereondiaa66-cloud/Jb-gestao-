@@ -192,7 +192,7 @@ try {
   /* 5. relatório ao proprietário: documento da empresa e resumo para o WhatsApp */
   const r5 = await page.evaluate(async () => {
     const r = {}; const R = CAIXA_DIA_V167.dadosRel(hoje()); r.extras = R.extras.map((x) => x.titulo); r.linhas = R.rows.length; r.txt = CAIXA_DIA_V167.textoRel(hoje());
-    document.querySelector('#rfRel').click(); await T.dorme(250); r.menu = [...document.querySelectorAll('.dc-pop [data-i]')].map((b) => T.tx(b.querySelector('b') || b).replace(/\s*(dias fechados|resumo pronto.*|WhatsApp, e-mail.*)$/, ''));
+    document.querySelector('#rfRel').click(); await T.dorme(250); r.menu = [...document.querySelectorAll('.dc-pop [data-i]')].map((b) => T.tx(b.querySelector('b') || b).replace(/\s*(dias fechados|resumo pronto.*|depois é só colar.*|WhatsApp, e-mail.*)$/, ''));
     [...document.querySelectorAll('.dc-pop [data-i]')].find((b) => /Enviar ao proprietário pelo WhatsApp/.test(b.textContent)).click(); await T.dorme(200); r.wa = (window.__abertos || []).pop() || '';
     document.querySelector('#rfRel').click(); await T.dorme(250); [...document.querySelectorAll('.dc-pop [data-i]')].find((b) => /Visualizar o relatório/.test(b.textContent)).click();
     await T.esperar(() => location.hash === '#/documento' || /responsável por este relatório/.test(T.tx(document.querySelector('.veu .modal'))));
@@ -204,8 +204,8 @@ try {
     'relatório com resultado, entradas, despesas por categoria e setor, pessoal e produção, boletos, avulsos, caixa e bancos e transferências', r5.extras);
   ok(/RESUMO FINANCEIRO DIÁRIO/.test(r5.txt) && /\*ENTRADAS\*\n- Recebimentos de vendas: R\$\s8\.000,00\nTotal de entradas: R\$\s8\.000,00/.test(r5.txt) && /Total de saídas: R\$\s3\.100,00/.test(r5.txt) && /- Resultado líquido: R\$\s4\.900,00/.test(r5.txt) && /Saldo inicial: R\$\s15\.000,00\nSaldo final: R\$\s19\.900,00/.test(r5.txt) && /Dia fechado por/.test(r5.txt),
     'resumo pronto para o WhatsApp no formato do pedido (entradas, saídas, resultado, saldo inicial e final, fechamento)', r5.txt);
-  ok(['Visualizar o relatório', 'Gerar PDF', 'Imprimir', 'Compartilhar o PDF', 'Enviar ao proprietário pelo WhatsApp', 'Copiar o resumo', 'Baixar planilha (Excel)', 'Relatórios anteriores'].every((x, i) => (r5.menu[i] || '').startsWith(x)) && /^https:\/\/wa\.me\/\?text=/.test(r5.wa) && /RESUMO%20FINANCEIRO/.test(r5.wa),
-    '“Enviar relatório ao proprietário”: visualizar, PDF, imprimir, compartilhar, WhatsApp, copiar e planilha', r5.menu);
+  ok(['Copiar foto para o WhatsApp', 'Visualizar o relatório', 'Gerar PDF', 'Imprimir', 'Compartilhar o PDF', 'Enviar ao proprietário pelo WhatsApp', 'Copiar o resumo', 'Baixar planilha (Excel)', 'Relatórios anteriores'].every((x, i) => (r5.menu[i] || '').startsWith(x)) && /^https:\/\/wa\.me\/\?text=/.test(r5.wa) && /RESUMO%20FINANCEIRO/.test(r5.wa),
+    '“Enviar relatório ao proprietário”: foto, visualizar, PDF, imprimir, compartilhar, WhatsApp, copiar e planilha', r5.menu);
   ok(/Resumo financeiro diário/i.test(r5.doc) && /Resultado do dia/i.test(r5.doc) && /Pessoal e produção/i.test(r5.doc) && /Construtora Exemplo/.test(r5.doc) && /^#\/fResumo/.test(r5.voltou), 'o relatório abre no padrão de documentos da empresa e o Voltar retorna ao resumo');
 
   /* 6. outro dia, painel do caixa e as telas antigas (Fluxo de caixa e Caixa e bancos) com o Controle por grade */
