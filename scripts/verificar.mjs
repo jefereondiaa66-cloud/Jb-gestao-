@@ -4226,6 +4226,7 @@ teste('registro-caixa', 'V377: Fluxo de caixa no modelo da planilha (entrada, sa
   assert.ok(b.includes("cancelado:{em:agora(),por:eu()") && b.includes("logV('fRegistroCaixa'"), 'excluir só marca, com quem e quando, e fica no histórico');
   assert.ok(b.includes("lerRota().id===PREV") && b.includes('t0.apply(this,arguments)'), 'a tela de antes (previsto e realizado) continua inteira');
   assert.ok(app.includes("const CORES_REL={ent:['2F5597','E6EDF8'],sai:['C8141F','FCEBEC'],res:['387640','E5F2E6']"), 'entrada azul, saída vermelha, restante verde');
+  assert.ok(app.includes('.rcx-t tr.sai td{background:var(--rx-sf)}') && app.includes('if(C[lt])return{f:C[lt][1],l:C[lt][0],n:1}'), 'V379: linha de saída toda vermelha, como a de entrada é toda azul');
   assert.ok(b.includes('lançar aqui não cria conta a pagar nem despesa'), 'aviso na tela'); assert.ok(!/regcx/.test(app.slice(0, i).replace(/<style id="registro-caixa[\s\S]*?<\/style>/, '')), 'nenhum outro cálculo do programa usa o registro');
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-registro-caixa-v377.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-registro-caixa-v377.mjs') && ler('docs/registro-caixa-v377.md').includes('Onde fica'), 'teste na conferência automática e documento');
 });

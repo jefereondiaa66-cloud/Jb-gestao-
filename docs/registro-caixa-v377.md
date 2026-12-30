@@ -12,6 +12,7 @@ Financeiro › Fluxo de caixa. Abre no **Registro de caixa**; a tela de antes (s
 - O total de entrada do dia inclui o restante do dia anterior, como na planilha. O restante passa sozinho para o dia seguinte, banco por banco.
 - **Saldo do banco**: informa quanto havia no começo do dia; vale no lugar do restante de antes naquele banco.
 - O restante por banco só aparece quando todos os lançamentos têm o banco certo; senão a tela avisa.
+- Linha de entrada toda azul e linha de saída toda vermelha (nome, valor e fundo), na tela e em todos os relatórios (V379, pedido do dono).
 - Tocar no lançamento abre o comprovante, com Editar e Excluir. Excluir só marca o registro (quem e quando); nada é apagado de vez.
 - É controle do dinheiro: **não cria conta a pagar, conta a receber nem despesa** e não entra na DRE.
 

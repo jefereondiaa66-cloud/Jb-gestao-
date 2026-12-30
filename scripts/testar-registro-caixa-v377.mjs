@@ -62,7 +62,8 @@ try {
     ok(cores.join() === 'rgb(47, 85, 151),rgb(200, 20, 31),rgb(56, 118, 64)', 'entrada azul, saída vermelha e restante verde', cores);
     const pos = await p.evaluate(() => { const t = document.querySelector('.rcx-t'), r = t.getBoundingClientRect(), c = document.querySelector('.rcx-tot').getBoundingClientRect(); return { pos: getComputedStyle(t).position, abaixo: r.top >= c.bottom, larg: document.documentElement.scrollWidth <= innerWidth + 1, n: t.querySelectorAll('tbody tr').length, cor: getComputedStyle(t.querySelector('tbody tr.sai td')).color }; });
     ok(pos.pos === 'static' && pos.abaixo && pos.larg && pos.n === 5, 'a tabela fica abaixo dos totais, sem sair da tela', pos);
-    ok(!/255, 255, 255/.test(pos.cor), 'texto da linha legível', pos.cor);
+    const lin = await p.evaluate(() => { const c = (t) => { const r = document.querySelector('.rcx-t tbody tr.' + t), d = r.querySelector('td.d'); const f = (e) => getComputedStyle(e).backgroundColor; return [f(d) === 'rgba(0, 0, 0, 0)' ? f(r) : f(d), getComputedStyle(d).color]; }; return { e: c('ent'), s: c('sai') }; });
+    ok(lin.e.join() === 'rgb(230, 237, 248),rgb(47, 85, 151)' && lin.s.join() === 'rgb(252, 235, 236),rgb(200, 20, 31)', 'linha de entrada toda azul e linha de saída toda vermelha (nome e fundo)', lin);
     if (FOTOS) await p.screenshot({ path: join(FOTOS, nome + '-dia.png') });
     await ir('#/ffluxo/2026-12-09'); ok((await txt()).includes('Restante do Dia 08/12') || (await txt()).includes('Restante do dia 08/12'), 'dia 09 abre sozinho com o restante do dia 08', (await txt()).slice(0, 600));
     ok((await cartoes()).join() === 'R$ 1.250,00,R$ 100,00,R$ 1.150,00', 'dia 09: contas certas', await cartoes());
@@ -97,6 +98,8 @@ try {
     });
     for (const [c, m] of [['2F5597', 'entrada azul'], ['C8141F', 'saída vermelha'], ['387640', 'restante verde']]) { ok(R.ht.toUpperCase().includes('#' + c), 'relatório com ' + m); ok(R.est.includes(c), 'Excel com ' + m); }
     ok(R.z[0] === 0x50 && R.z[1] === 0x4B && R.z[2] && R.xm && R.folhas === 4 && /<f>SUM\(/.test(R.form), 'Excel válido: resumo, uma aba por dia e fórmulas', [R.z, R.xm, R.folhas]);
+    ok(await p.evaluate(() => { const b = JB_REGCX.docCaixa({ ...JB_REGCX.periodo('2026-12-08', '2026-12-08'), de: '2026-12-08', ate: '2026-12-08' }).blocos.find((x) => x.cores && x.cores.lin); const i = b.cores.lin.indexOf('sai'); return [0, 1, 2, 3].every((c) => { const k = corRel(b, 'body', i, c); return k.f === 'FCEBEC' && k.l === 'C8141F'; }); }), 'no relatório, na foto e no Word a linha de saída também é toda vermelha');
+    ok(/<c r="A10" s="11"/.test(R.form) && R.est.split('<cellXfs')[1].split('<xf ')[12].includes('fillId'), 'no Excel, a linha de saída no estilo vermelho');
     ok(R.so < R.tudo, 'dá para tirar só o resumo dos dias');
     ok(await p.evaluate(() => { const c = coresDeCab(['Mês', 'Entradas', 'Saídas', 'Resultado'], [['x', '1', '2', '3']]); return c && c.col[1] === 'ent' && c.col[2] === 'sai' && c.col[3] === 'res'; }), 'os outros relatórios do Fluxo de caixa saem coloridos pelo título da coluna');
     ok(erros.length === 0, 'sem erro no programa', erros); await ctx.close();
