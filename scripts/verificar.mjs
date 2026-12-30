@@ -4255,6 +4255,16 @@ teste('notas-combustivel', 'V381: notas fiscais do Setor de Combustível em foto
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-notas-combustivel-v381.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-notas-combustivel-v381.mjs') && ler('docs/notas-combustivel-v381.md').includes('Onde fica'), 'teste na conferência automática e documento');
 });
 
+teste('cheques', 'V382: Controle de cheques igual à planilha (alerta de vencimento e de 7 dias), sem criar conta nem saída, sem apagar nada', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const i = app.indexOf('<script id="cheques-v382">'), b = app.slice(i, app.indexOf('</script>', i)); assert.ok(i > 0 && b.includes('window.JB_CHEQUES=Object.freeze('), 'bloco cheques-v382');
+  assert.ok(!/\bapagar\(|gravar\('(?!fin')|DATA\.\w+\s*=[^=]|location\.(hash|replace)\s*[=(][^=]|history\.back/.test(b), 'só grava no próprio controle, nada é apagado de vez e a navegação é a do programa');
+  for (const t of ['INFORMAR DATA', 'ATRASADO', 'AMANHÃ - PREPARAR DESCONTO', 'DESCONTA HOJE', 'A SER DESCONTADO EM ATÉ 7 DIAS', 'AGENDADO']) assert.ok(b.includes("'" + t + "'"), 'alerta da planilha: ' + t);
+  assert.ok(b.includes('window.LEMBRETES_V61=function') && b.includes("setor:'Financeiro'") && !b.includes('gerarAlertas='), 'o aviso entra nas pendências do Financeiro, não nas do Setor Pessoal');
+  assert.ok(b.includes('lançar aqui não cria conta a pagar nem saída no Fluxo de caixa'), 'aviso na tela');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-cheques-v382.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-cheques-v382.mjs') && ler('docs/cheques-v382.md').includes('Onde fica'), 'teste na conferência automática e documento');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
