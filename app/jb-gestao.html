@@ -29207,7 +29207,7 @@ function montarConf(job){
  const C={destino,forn:{nome:L.forn.nome,doc:F.docOk?F.docLido:'',docLido:L.forn.doc,docOk:F.docOk,almId:F.almId,finId:F.finId,escolha:F.almId||'novo'},
   linhas,data:hoje(),nota:L.doc.numero,serie:L.doc.serie,chave:L.doc.chave,emissao:L.doc.emissao,frete:L.val.frete||0,
   categoria:catFin,catSugerida:destino!=='almox'&&!!L.catFin&&cats.includes(L.catFin),centro,pag,
-  vencs:L.vencs.filter(v=>v.data),vencManual:'',linhaDig:L.linhaDig,obs:'',forcarDup:false,cons:{setor:'',outro:false,quem:'',fin:''}};
+  vencs:L.vencs.filter(v=>v.data),vencManual:'',linhaDig:L.linhaDig,obs:'',forcarDup:false,cons:{setor:'',outro:false,quem:'',fin:''},usoResp:false};
  try{if(window.JB_BOLETO&&JB_BOLETO.completarConf)JB_BOLETO.completarConf(C,L)}catch(e){console.warn('boleto lido',e)} /* V166: linha digitável conferida pelos dígitos */
  return C}
 const catAlmDe=linhas=>{const cats=H.fcfg().categorias||[];const cs=linhas.map(l=>l.alvo&&l.alvo!=='novo'?((B.ITEM(l.alvo)||{}).categoria):l.catNovo);
@@ -29275,6 +29275,20 @@ function consumoSecH(C){
     ${c.outro?`<input id="liaConsOutro" autocomplete="off" value="${esc(c.setor)}" placeholder="Nome do setor" aria-label="Nome do setor" style="margin-top:var(--jbg6,6px)">`:''}</div>
    <div class="cmp"><label for="liaConsQuem">Quem recebeu (se souber)</label><input id="liaConsQuem" list="liaConsPes" autocomplete="off" value="${esc(c.quem)}" placeholder="Nome da pessoa"><datalist id="liaConsPes">${P.map(p=>`<option value="${esc(p.nome)}">`).join('')}</datalist></div>
    <div class="cmp"><label for="liaConsFin">Para que (opcional)</label><input id="liaConsFin" autocomplete="off" value="${esc(c.fin)}" placeholder="Ex.: reforma do galpão"></div></div></section>`}
+/* V387 (30/12/2026, o dono: "está do mesmo jeito"): a tela abria com o aviso vermelho da foto e o consumo direto só aparecia embaixo dele. Agora ela
+   PERGUNTA primeiro: o produto sem foto já foi para o uso ou vai ficar no estoque? A foto só é pedida depois de responder que fica no estoque. */
+const semFotoL=l=>!l.ignorar&&!ehConsumoL(l)&&exigeFotoL(l)&&!temFotoL(l)&&podeConsumoL(l);
+const perguntaUso=C=>C.destino==='almox'&&!C.usoResp?C.linhas.filter(semFotoL):[];
+const PERG_USO='Já foi para o uso ou vai ficar no estoque?';
+function ondeH(C,almox,soCons){
+ const pg=perguntaUso(C),p=pg.length>0,cons=podeAlm()&&C.linhas.some(podeConsumoL);const on=(k,x)=>`class="btn${x&&!p?' on':''}" data-liadest="${k}"`,ck=x=>x&&!p?'✓ ':'';
+ const parte=p&&pg.length<C.linhas.filter(l=>!l.ignorar).length;
+ return `<div class="lia-sec${p?' lia-perg':''}" id="liaOnde"><h3>${p?esc(PERG_USO):cons?'Para onde vão os produtos':'Onde lançar'}</h3>
+  ${parte?`<p style="margin:0 0 var(--jbg10,10px)">Sobre: <b>${esc(pg.map(l=>l.desc||'item '+(l.k+1)).join(', '))}</b></p>`:''}<div class="lia-formas">
+   ${cons?`<button type="button" ${on('consumo',soCons)}>${ck(soCons)}Já foi para o uso (consumo direto)</button>`:''}
+   ${podeAlm()?`<button type="button" ${on('almox',almox&&!soCons)}>${ck(almox&&!soCons)}${cons?'Vai ficar no estoque':'Entrada no estoque + conta no Financeiro'}</button>`:''}
+   ${podeFin()?`<button type="button" ${on('fin',!almox)}>${ck(!almox)}Só no Financeiro (despesa sem estoque)</button>`:''}</div>
+  ${cons?'<p class="ajuda" style="margin:8px 0 0">Já foi para o uso: não pede a foto do produto e não fica no estoque. Vai ficar no estoque: pede a foto. A conta a pagar é lançada nos dois.</p>':''}</div>`}
 const marcarConsumo=(C,ks,v)=>C.linhas.forEach(l=>{if((!ks||ks.includes(l.k))&&(!v||podeConsumoL(l)))l.consumo=v});
 function alertas(job){
  const C=job.C,L=job.L;const K=calc(job);const erros=[],avisos=[],info=[];let semFoto=[];
@@ -29286,6 +29300,7 @@ function alertas(job){
  if(!C.data)erros.push('Informe a data do lançamento.');else if(C.data>hoje())erros.push('A data do lançamento não pode ser futura.');
  if(almox){
   const ls=C.linhas.filter(l=>!l.ignorar);
+  const pgU=new Set(perguntaUso(C).map(l=>l.k));if(pgU.size)erros.push('Responda sobre '+(pgU.size===1?'o produto':'os '+pgU.size+' produtos')+' sem foto: já foi para o uso ou vai ficar no estoque?');   /* V387 */
   if(!ls.length)erros.push('Nenhum item para dar entrada. Mude para "Só Financeiro" ou inclua os itens.');
   if(!String(C.nota||'').trim())info.push('O número da nota ou do cupom não foi lido: a entrada fica sem número. Depois você completa em Editar, na entrada.');   /* alm03 */
   ls.forEach(l=>{const n='Item '+(l.k+1)+' ('+(l.desc||'sem descrição')+')';
@@ -29294,7 +29309,7 @@ function alertas(job){
    if(l.alvo==='novo'&&!l.catNovo)erros.push(n+': escolha a categoria do item novo.');
    if(l.alvo==='novo'&&!String(l.nomeNovo||'').trim())erros.push(n+': informe a descrição do item novo.');
    if(l.alvo!=='novo'&&!B.ITEM(l.alvo))erros.push(n+': o item escolhido não existe mais.');
-   if(!ehConsumoL(l)&&exigeFotoL(l)&&!temFotoL(l)){erros.push(n+': tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.');if(podeConsumoL(l))semFoto.push(l.k)}
+   if(!pgU.has(l.k)&&!ehConsumoL(l)&&exigeFotoL(l)&&!temFotoL(l)){erros.push(n+': tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.');if(podeConsumoL(l))semFoto.push(l.k)}
    if(l.conf==='baixa')avisos.push(n+': leitura com baixa confiança. Confira descrição, quantidade e valor.');
    if(l.qtd>0&&l.unit!=null&&l.total!=null&&[l.qtd*l.unit,l.qtd*l.unit-(l.descL||0)].every(x=>Math.abs(x-l.total)>Math.max(0.05,l.total*0.01)))avisos.push(n+': quantidade × valor unitário ('+fMoeda(l.qtd*l.unit)+') não fecha com o total da linha ('+fMoeda(l.total)+').');
    if(l.alvo!=='novo'){const it=B.ITEM(l.alvo);if(it&&l.unLida&&it.unidade!==l.unLida)avisos.push(n+': no documento a unidade é "'+l.un+'" e no cadastro é "'+it.unidade+'". Confira se a quantidade está na unidade do estoque.')}
@@ -29331,7 +29346,7 @@ function alertas(job){
  if(L.cortou&&L.cortou.length)avisos.push('Documento longo: '+L.cortou.join('; ')+'.');
  if(!APP.assets)avisos.push('Este acesso não guarda arquivos: o lançamento fica sem o documento original anexado.');
  if(L.tipo==='outro'&&!L.itens.length)erros.push('Não parece uma nota, cupom, boleto ou fatura.'+(L.obs?' '+L.obs:'')+' Confira o arquivo.');
- return{erros,avisos,info,K,P,semFoto}}
+ return{erros,avisos,info,K,P,semFoto,perg:almox?perguntaUso(C).map(l=>l.k):[]}}
 const valorFin=job=>{const K=calc(job);const C=job.C;if(C.valorManual>0)return r2(C.valorManual);return K.totalDoc!=null&&K.totalDoc>0?K.totalDoc:K.total};
 
 /* ================= telas ================= */
@@ -29386,7 +29401,7 @@ function fotoLinhaH(l){const ex=fotoDoItemL(l);const src=l.fotoUrl||(ex?((window
 function opItens(sel){return `<option value="novo"${sel==='novo'?' selected':''}>＋ Cadastrar como item novo</option>`+DATA.almItens.filter(i=>B.ativo(i)||i.id===sel).slice().sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR')).map(i=>`<option value="${esc(i.id)}"${i.id===sel?' selected':''}>${esc((B.rotItemM||B.rotItem)(i)+' ('+B.un(i.unidade)+')')}</option>`).join('')}
 function telaConf(){
  const C=J.C,L=J.L;const al=alertas(J);const K=al.K;const almox=C.destino==='almox';
- const vivas=C.linhas.filter(l=>!l.ignorar),nCons=almox?vivas.filter(ehConsumoL).length:0,soCons=nCons>0&&nCons===vivas.length;
+ const vivas=C.linhas.filter(l=>!l.ignorar),nCons=almox?vivas.filter(ehConsumoL).length:0,soCons=nCons>0&&nCons===vivas.length,pgL=new Set(al.perg);
  const forn=C.forn;const optF=DATA.almFornecedores.filter(B.ativo).slice().sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
  const fSel=forn.escolha!=='novo'?B.FORNA(forn.escolha):null;
  const comoTag=l=>l.alvo==='novo'?tagPres('item novo'):l.como==='parecido'?tagPres('parecido · confira'):tagLido(l.como==='aprendido'?'já usado antes':'mesmo nome');
@@ -29396,7 +29411,7 @@ function telaConf(){
    <td data-l="Quantidade" class="num"><input type="number" step="any" min="0" inputmode="decimal" data-lial-k="qtd" value="${esc(l.qtd==null?'':l.qtd)}" style="width:86px" aria-label="Quantidade do item ${l.k+1}"> <small>${esc(l.un||'')}</small></td>
    <td data-l="Total do item" class="num"><input data-lial-k="total" data-masc="moeda" inputmode="decimal" value="${esc(l.total==null?'':fMoedaCampo(l.total))}" style="width:100px" aria-label="Total do item ${l.k+1}"></td>
    ${almox?`<td data-l="${ehConsumoL(l)?'Produto':'No estoque'}"><button type="button" class="btn ei-pick" data-liaesc="${l.k}" aria-label="Escolher o item do estoque para a linha ${l.k+1}">${ic('lupa')}<span>${esc(l.alvo==='novo'?'＋ Cadastrar como item novo':(it=>it?B.rotItem(it)+' ('+(it.unidade||'')+')':'Procurar o produto…')(B.ITEM(l.alvo)))}</span></button><select data-lial-k="alvo" hidden aria-label="Item do estoque para a linha ${l.k+1}">${opItens(l.alvo)}</select> ${comoTag(l)}
-    ${ehConsumoL(l)?'':fotoLinhaH(l)}${consumoLinhaH(l)}
+    ${ehConsumoL(l)||pgL.has(l.k)?'':fotoLinhaH(l)}${consumoLinhaH(l)}
     ${l.alvo==='novo'?`<div class="lia-novo"><input data-lial-k="nomeNovo" value="${esc(l.nomeNovo)}" aria-label="Descrição do item novo" style="flex:2;min-width:150px">
      <select data-lial-k="catNovo" aria-label="Categoria do item novo"><option value="">Categoria…</option>${B.CAT_NOMES.map(c=>`<option${c===l.catNovo?' selected':''}>${esc(c)}</option>`).join('')}</select>
      <select data-lial-k="unNovo" aria-label="Unidade do item novo">${B.UNIDS.map(u=>`<option${u===l.unNovo?' selected':''}>${esc(u)}</option>`).join('')}</select>
@@ -29421,6 +29436,7 @@ function telaConf(){
  const valorTxt=v=>v==null?'<span class="tag at">não lido</span>':esc(fMoeda(v));
  return `<section class="painel" style="padding:16px">
   ${miniaturas()}
+  ${ondeH(C,almox,soCons)}
   <div class="lia-sec"><h3>Documento ${tagLido(TIPO_TXT[L.tipo]||'Documento')}</h3><div class="lia-kv">
    ${kv('Número',C.nota?esc(C.nota)+(C.serie?' · série '+esc(C.serie):''):'<span class="tag at">não lido</span>')}${kv('Emissão',C.emissao?esc(fData(C.emissao)):'<span class="tag at">não lida</span>')}
    ${C.chave?kv('Chave de acesso','<small>'+esc(C.chave.replace(/(\d{4})/g,'$1 ').trim())+'</small>'):''}${kv('Total do documento',valorTxt(K.totalDoc))}
@@ -29431,10 +29447,6 @@ function telaConf(){
     ${forn.escolha==='novo'?`<div class="cmp"><label for="liaFNome">Nome ou razão social</label><input id="liaFNome" value="${esc(forn.nome)}"></div>`:''}</div>
    <div class="lia-kv" style="margin-top:8px">${kv('CPF/CNPJ',forn.docLido?esc(B.fmtDoc(forn.docLido))+(forn.docOk?'':' <span class="tag pe">não confere</span>'):'<span class="tag at">não lido</span>')}
     ${L.forn.end||L.forn.cidade?kv('Endereço',esc([L.forn.end,L.forn.cidade,L.forn.uf].filter(Boolean).join(' · '))):''}${L.forn.tel?kv('Telefone',esc(L.forn.tel)):''}</div></div>
-  <div class="lia-sec"><h3>Onde lançar</h3><div class="lia-formas">
-   ${podeAlm()?`<button type="button" class="btn${almox&&!soCons?' on':''}" data-liadest="almox">${almox&&!soCons?'✓ ':''}Entrada no estoque + conta no Financeiro</button>`:''}
-   ${podeAlm()&&C.linhas.some(podeConsumoL)?`<button type="button" class="btn${soCons?' on':''}" data-liadest="consumo">${soCons?'✓ ':''}Consumo direto + conta no Financeiro</button>`:''}
-   ${podeFin()?`<button type="button" class="btn${!almox?' on':''}" data-liadest="fin">${!almox?'✓ ':''}Só no Financeiro (despesa sem estoque)</button>`:''}</div>${podeAlm()&&C.linhas.some(podeConsumoL)?'<p class="ajuda" style="margin:var(--jbg6,6px) 0 0">Consumo direto: já foi para o uso, não fica no estoque e não pede a foto do produto.</p>':''}</div>
   ${L.itens.length?`<div class="lia-sec"><h3>Itens lidos (${C.linhas.filter(l=>!l.ignorar).length} de ${C.linhas.length})</h3>
    <div class="tabwrap"><table class="tbl cartao lia-tb"><thead><tr><th>Lido no documento</th><th class="num">Quantidade</th><th class="num">Total do item</th>${almox?'<th>No estoque</th>':''}<th></th></tr></thead><tbody>${linhasH}</tbody></table>${almox?`<datalist id="liaGrpL">${[...new Set(DATA.almGrupos.filter(B.ativo).map(g=>g.nome))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:''}</div></div>`:''}
   ${almox?consumoSecH(C):''}
@@ -29457,7 +29469,7 @@ function telaConf(){
  </section>`}
 function htmlAlertas(al){
  if(!al.erros.length&&!al.avisos.length&&!al.info.length)return `<div class="aviso ok"><span>Conferência sem pendências: valores, cadastros e duplicidade conferidos.</span></div>`;
- return `<h3>Conferência</h3><ul class="lia-alertas">${al.erros.map(x=>`<li class="pe">${esc(x)}</li>`).join('')}${al.avisos.map(x=>`<li class="at">${esc(x)}</li>`).join('')}${al.info.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${(al.semFoto||[]).length?`<div class="lia-saida"><p>Só chegou a nota e ${al.semFoto.length===1?'o produto já foi':'os produtos já foram'} para o uso?</p><button type="button" class="btn" id="liaConsFoto">Marcar como consumo direto</button></div>`:''}`}
+ return `<h3>Conferência</h3><ul class="lia-alertas">${al.erros.map(x=>`<li class="pe">${esc(x)}</li>`).join('')}${al.avisos.map(x=>`<li class="at">${esc(x)}</li>`).join('')}${al.info.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${(al.perg||[]).length?`<div class="lia-saida"><p>${esc(PERG_USO)}</p><div class="lia-formas"><button type="button" class="btn" data-liadest="consumo">Já foi para o uso</button><button type="button" class="btn" data-liadest="almox">Vai ficar no estoque</button></div></div>`:''}${(al.semFoto||[]).length?`<div class="lia-saida"><p>Só chegou a nota e ${al.semFoto.length===1?'o produto já foi':'os produtos já foram'} para o uso?</p><button type="button" class="btn" id="liaConsFoto">Marcar como consumo direto</button></div>`:''}`}
 function telaPronto(){const R=J.res||{passos:[],falhas:[]};
  return `<section class="painel" style="padding:16px"><div class="aviso ${R.falhas.length?'at':'ok'}"><span>${R.falhas.length?'Lançado, com pendências abaixo.':'Lançamento concluído.'}</span></div>
   <div class="lia-sec"><h3>Resumo do que foi lançado</h3><ul class="lia-res">${R.passos.map(p=>`<li>${p}</li>`).join('')}</ul>
@@ -29493,9 +29505,11 @@ function ligar(c){
   if(t.id==='liaLer'||t.id==='liaDeNovo'||t.id==='liaReler'){iniciarLeitura();return}
   if(t.dataset.liaobr){if(A.abrirObrig)A.abrirObrig(t.dataset.liaobr);else JBNAV.ir('#/fpagar');return}
   if(!J||!J.C)return;const C=J.C;
-  if(t.id==='liaConsFoto'){marcarConsumo(C,alertas(J).semFoto,true);renderTela();const s=$('#liaCons');if(s)s.scrollIntoView({behavior:'smooth',block:'center'});return}
-  if(t.dataset.liadest==='consumo'){marcarConsumo(C,null,true);C.destino='almox';C.categoria=catAlmDe(C.linhas);renderTela();return}
-  if(t.dataset.liadest){if(t.dataset.liadest==='almox')marcarConsumo(C,null,false);C.destino=t.dataset.liadest;C.categoria=C.destino==='almox'?catAlmDe(C.linhas):(C.categoria||'');renderTela();return}
+  const verCons=()=>{const s=$('#liaCons');if(s)s.scrollIntoView({behavior:'smooth',block:'center'})};
+  if(t.id==='liaConsFoto'){marcarConsumo(C,alertas(J).semFoto,true);renderTela();verCons();return}
+  /* V387: respondendo a pergunta, vale para os produtos dela (os que já têm foto seguem no estoque); depois, o botão vale para a nota toda */
+  if(t.dataset.liadest==='consumo'){const pg=perguntaUso(C).map(l=>l.k);C.usoResp=true;C.destino='almox';marcarConsumo(C,pg.length?pg:null,true);C.categoria=catAlmDe(C.linhas);renderTela();verCons();return}
+  if(t.dataset.liadest){if(t.dataset.liadest==='almox'){if(!perguntaUso(C).length)marcarConsumo(C,null,false);C.usoResp=true}C.destino=t.dataset.liadest;C.categoria=C.destino==='almox'?catAlmDe(C.linhas):(C.categoria||'');renderTela();return}
   if(t.dataset.liaign!=null){const l=C.linhas[+t.dataset.liaign];if(l)l.ignorar=!l.ignorar;renderTela();return}
   if(t.id==='liaPagMudar'){C.pag={fonte:'pergunta',sit:'',forma:'',data:'',evid:'',conta:C.pag.conta,mudar:true};renderTela();return}
   if(t.dataset.liaforma){const f=t.dataset.liaforma;if(f==='__aberto')Object.assign(C.pag,{fonte:'pergunta',sit:'pendente',forma:''});else Object.assign(C.pag,{fonte:'pergunta',sit:'pago',forma:f,conta:contaPadrao(f)});renderTela();return}
@@ -29520,7 +29534,7 @@ function ligar(c){
   const tr=t.closest('[data-lial]');if(tr&&t.dataset.lialK){const l=C.linhas[+tr.dataset.lial];const k=t.dataset.lialK;if(!l)return;
    if(k==='alvo'){l.alvo=t.value;l.como=t.value==='novo'?'novo':'escolhido';if(C.destino==='almox')C.categoria=catAlmDe(C.linhas);renderTela();return}
    if(k==='catNovo'){l.catNovo=t.value;if(C.destino==='almox')C.categoria=catAlmDe(C.linhas);if(!l.grupoMexeu&&B.grupoSugerido){l.grupoNovo=l.catNovo?B.grupoSugerido(l.nomeNovo||l.desc,l.catNovo):'';renderTela();return}conf();return}if(k==='unNovo'){l.unNovo=t.value;return}return}
-  if(t.dataset.liacons!=null){marcarConsumo(C,[+t.dataset.liacons],t.checked);renderTela();return}
+  if(t.dataset.liacons!=null){C.usoResp=true;marcarConsumo(C,[+t.dataset.liacons],t.checked);renderTela();return}
   if(t.id==='liaConsSetor'){const o=t.value==='__outro';if(o||C.cons.outro){C.cons.outro=o;C.cons.setor=o?'':t.value;renderTela();const i=o&&$('#liaConsOutro');if(i)i.focus()}else{C.cons.setor=t.value;conf()}return}
   if(t.id==='liaForn'){C.forn.escolha=t.value;renderTela();return}
   if(t.id==='liaData'){C.data=t.value;conf();return}

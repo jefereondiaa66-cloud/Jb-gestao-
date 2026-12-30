@@ -132,6 +132,9 @@ try {
   await page.click('[data-liaforma="PIX"]');
   /* V216: sem a foto do produto, a entrada pela nota não confirma; com a foto de cada produto, libera */
   const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  /* V387: antes da foto, a pergunta: já foi para o uso ou vai ficar no estoque? */
+  ok(await page.evaluate(() => LANC_IA_V65.alertas().erros.some((e) => /já foi para o uso ou vai ficar no estoque/i.test(e))), 'produto sem foto: a tela pergunta se já foi para o uso ou vai ficar no estoque');
+  await page.click('#liaOnde [data-liadest="almox"]'); await page.waitForTimeout(200);
   ok(await page.evaluate(() => LANC_IA_V65.alertas().erros.filter((e) => /tire a foto do produto/i.test(e)).length === 2), 'sem a foto do produto, a entrada pela nota não confirma (uma pendência por produto)');
   ok(await page.locator('[data-lial-foto]').count() === 2, 'cada produto da nota tem o botão "Tirar foto do produto"');
   for (const k of await page.locator('[data-lial-foto]').evaluateAll((els) => els.map((e) => e.dataset.lialFoto))) await page.setInputFiles(`[data-lial-foto="${k}"]`, { name: 'produto.png', mimeType: 'image/png', buffer: PNG1 });

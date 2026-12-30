@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Teste de ponta a ponta da V384 (30/12/2026, pedido do Jefferson) no navegador, com o banco central e a leitura simulados
 // e só dados de exemplo. Compra por foto do que NÃO fica no estoque ("consumo direto"), com o acesso de almoxarifado:
-//   1. só chegou a nota: sem a foto do produto não confirma, e a própria conferência oferece "Consumo direto"
+//   1. só chegou a nota: a tela pergunta primeiro se o produto já foi para o uso ou vai ficar no estoque (V387), sem o aviso vermelho da foto;
+//      respondeu estoque, a foto é obrigatória, e a conferência ainda oferece o consumo direto
 //   2. marcado, não pede foto; pede o setor que vai usar (ou quem recebeu)
 //   3. lança a compra, a conta a pagar e a saída para o setor; o saldo fica zero e o custo da saída é o da compra
 //   4. os produtos criados assim não viram pendência de foto
@@ -87,9 +88,16 @@ try {
 
   /* ---------- 1. só chegou a nota ---------- */
   await ler('nota-obra', NOTA('700', [TELHA, CIMENTO, OCULOS], 825));
-  ok((await errosTela()).filter((e) => /tire a foto do produto/i.test(e)).length === 3, 'sem a foto, os três produtos ficam pendentes (a regra do estoque continua)');
+  const visto = await page.evaluate(() => { const o = document.querySelector('#liaOnde'), secs = [...document.querySelectorAll('#svCorpo .lia-sec')]; return { tit: o.querySelector('h3').textContent, prim: secs[0] === o, marcado: o.querySelectorAll('.btn.on').length, corpo: document.querySelector('#svCorpo').innerText }; });
+  ok(visto.prim && /Já foi para o uso ou vai ficar no estoque/.test(visto.tit) && visto.marcado === 0, 'a primeira coisa da tela é a pergunta: já foi para o uso ou vai ficar no estoque? (nada vem marcado)');
+  ok(!/tire a foto|tirar foto do produto|obrigatória/i.test(visto.corpo) && await page.locator('[data-lial-foto]').count() === 0, 'antes de responder, a tela não pede foto nenhuma');
+  ok((await errosTela()).length === 1 && /os 3 produtos sem foto/.test((await errosTela())[0]) && await page.locator('#liaAlertas [data-liadest]').count() === 2, 'na conferência aparece a mesma pergunta, com os dois botões');
+  await page.evaluate(() => { document.querySelector('#liaOnde').scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(500); await page.screenshot({ path: join(OUT, 'consumo-v387-0-pergunta.png') });
+  { const a = await conta(); await page.waitForTimeout(750); await page.click('#liaOk'); await page.waitForTimeout(500); ok(JSON.stringify(a) === JSON.stringify(await conta()) && await page.locator('.veu [data-r="1"]').count() === 0, 'sem responder, nada é gravado'); }
+  await page.click('#liaOnde [data-liadest="almox"]'); await page.waitForTimeout(200);
+  ok((await errosTela()).filter((e) => /tire a foto do produto/i.test(e)).length === 3 && await page.locator('[data-lial-foto]').count() === 3, 'respondeu estoque: aí sim pede a foto dos três (a regra do estoque continua)');
   ok(await page.locator('[data-liadest="fin"]').count() === 0, 'o acesso de almoxarifado não tem o “Só no Financeiro”: era o beco sem saída');
-  ok(await page.locator('[data-liadest="consumo"]').count() === 1, 'em “Onde lançar” aparece “Consumo direto”');
+  ok(await page.locator('#liaOnde [data-liadest="consumo"]').count() === 1, 'a opção do consumo direto está no alto');
   ok(await page.locator('[data-liacons]').count() === 3, 'cada produto da nota tem a opção “Consumo direto”');
   ok(await page.locator('#liaAlertas #liaConsFoto').count() === 1, 'a conferência oferece o consumo direto no lugar onde a pessoa ficou presa');
   const cx = await caixas(); ok(cx.length === 3 && cx.every((c) => c.w >= 18 && c.w <= 28 && c.alvo >= 40 && c.dentro), 'no celular a caixinha tem tamanho de caixinha e o toque é fácil (' + JSON.stringify(cx[0]) + ')');
@@ -143,9 +151,9 @@ try {
   /* ---------- 5. nota misturada ---------- */
   await ler('nota-mista', NOTA('701', [{ codigo: 'P', descricao: 'PARAFUSO SEXTAVADO 10MM', quantidade: 100, unidade: 'UN', valorUnitario: 1, valorTotal: 100, confianca: 'alta', categoriaItem: 'Peças e manutenção', unidadeSistema: 'unidade' },
     { codigo: 'A', descricao: 'AREIA LAVADA', quantidade: 6, unidade: 'UN', valorUnitario: 10, valorTotal: 60, confianca: 'alta', categoriaItem: 'Peças e manutenção', unidadeSistema: 'unidade' }], 160));
-  ok((await errosTela()).filter((e) => /tire a foto/i.test(e)).length === 1, 'nota misturada: só o produto sem foto fica pendente');
-  await page.locator('[data-liacons="1"]').click(); await page.waitForSelector('#liaCons'); await page.selectOption('#liaConsSetor', 'Produção');
-  ok(JSON.stringify(await cons()) === '[false,true]' && !(await errosTela()).length, 'marcou só a areia; o parafuso vai para o estoque');
+  ok(/Sobre: AREIA LAVADA/.test(await page.innerText('#liaOnde')) && !(await errosTela()).some((e) => /tire a foto/i.test(e)), 'nota misturada: a pergunta é só sobre o produto sem foto (a areia)');
+  await page.click('#liaOnde [data-liadest="consumo"]'); await page.waitForSelector('#liaCons'); await page.selectOption('#liaConsSetor', 'Produção');
+  ok(JSON.stringify(await cons()) === '[false,true]' && !(await errosTela()).length, 'a resposta marcou só a areia; o parafuso, que já tem foto, vai para o estoque');
   const a0 = await it('^areia'); const perg5 = await lancar();
   ok(/1 item no estoque/.test(perg5) && /1 em consumo direto/.test(perg5), 'a pergunta separa o que fica no estoque e o que é consumo direto');
   const a1 = await it('^areia'), p1 = await it('^parafuso');
@@ -153,8 +161,8 @@ try {
 
   /* ---------- 6. EPI com a pessoa ---------- */
   await ler('nota-epi', NOTA('702', [TELHA, OCULOS], 625));
-  await page.click('[data-liadest="consumo"]'); await page.waitForSelector('#liaCons');
-  ok((await cons()).every(Boolean), 'o botão “Consumo direto” de “Onde lançar” marca a nota toda');
+  await page.click('#liaAlertas [data-liadest="consumo"]'); await page.waitForSelector('#liaCons');
+  ok((await cons()).every(Boolean), 'responder pelo botão da conferência também marca a nota toda');
   await page.fill('#liaConsQuem', 'Marcos'); ok((await errosTela()).some((e) => /mais de uma pessoa/i.test(e)), 'nome que serve a mais de uma pessoa não passa');
   await page.fill('#liaConsQuem', 'Carlos Exemplo Silva'); ok(!(await errosTela()).length, 'só o nome da pessoa já basta (o setor vem do cadastro dela)');
   const m0 = await conta(); await lancar(); const m1 = await conta();
@@ -165,8 +173,8 @@ try {
   /* ---------- 7. voltar para o estoque e produto do Combustível ---------- */
   await ler('nota-oleo', NOTA('703', [TELHA, { codigo: 'G', descricao: 'GRAXA LUBRIFICANTE EXEMPLO', quantidade: 2, unidade: 'KG', valorUnitario: 30, valorTotal: 60, confianca: 'alta', categoriaItem: 'Combustíveis e lubrificantes', unidadeSistema: 'kg' }], 660));
   ok(await page.locator('[data-liacons="0"]').count() === 1 && await page.locator('[data-liacons="1"]').count() === 0, 'produto do Combustível não tem a opção: o saldo dele é do outro setor');
-  await page.click('[data-liadest="consumo"]'); ok(JSON.stringify(await cons()) === '[true,false]', 'e o botão da nota toda não mexe nele');
-  await page.click('[data-liadest="almox"]'); ok((await cons()).every((x) => !x) && await page.locator('#liaCons').count() === 0, '“Entrada no estoque” desfaz o consumo direto');
+  await page.click('#liaOnde [data-liadest="consumo"]'); await page.waitForTimeout(200); ok(JSON.stringify(await cons()) === '[true,false]', 'e o botão da nota toda não mexe nele');
+  await page.click('#liaOnde [data-liadest="almox"]'); await page.waitForTimeout(200); ok((await cons()).every((x) => !x) && await page.locator('#liaCons').count() === 0, '“Vai ficar no estoque” desfaz o consumo direto');
 
   /* ---------- 8. a conta a pagar acompanha a compra ---------- */
   const r8 = await page.evaluate(async () => { const e = DATA.almEntradas.find((x) => x.nota === '700'), t = DATA.fTitulos.find((x) => x.almEntradaId === e.id); const o = { anexo: !!(t.anexo && t.anexo.id), ia: !!t.ia, doc: t.docOrigemNum };
