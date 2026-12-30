@@ -4243,6 +4243,18 @@ teste('foto-relatorio', 'V378: relatórios do Fluxo de caixa por foto no WhatsAp
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-foto-relatorio-v378.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-foto-relatorio-v378.mjs') && ler('docs/foto-relatorio-v378.md').includes('Como usar em outro relatório'), 'teste na conferência automática e documento');
 });
 
+teste('notas-combustivel', 'V381: notas fiscais do Setor de Combustível em foto ou arquivo: bloco próprio que só acrescenta, na coleção clCtrl (sem migração), sem lançar conta, estoque nem DRE; nada é apagado', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const i = app.indexOf('<script id="notas-comb-v381">'), b = app.slice(i, app.indexOf('</script>', i)); assert.ok(i > 0 && b.includes('window.JB_NOTAS381=Object.freeze('), 'bloco notas-comb-v381');
+  assert.ok(b.includes("const COL='clCtrl',RT='cbNota'") && (b.match(/\bgravar\(/g) || []).length === 1 && b.includes('gravar(COL,{...rec,tipo:RT}'), 'grava só o próprio registro, na coleção que o setor já tem');
+  assert.ok(!/\bapagar\(|gravarRegistro\(|DATA\.\w+\s*=[^=]|location\.(hash|replace)\s*[=(][^=]|history\.back/.test(b), 'nada é apagado de vez e a navegação é a do programa');
+  assert.ok(b.includes('cancelado:{em:ag(),por:eu()') && b.includes("logV(RT,id,'excluiu a nota fiscal'"), 'excluir só marca, com quem e quando, e fica no histórico');
+  assert.ok(b.includes('capture="environment"') && b.includes('accept="application/pdf,image/*,.xml') && b.includes('APP.assets.upload('), 'foto pela câmera ou arquivo');
+  assert.ok(app.includes("['#/cbNota','recibo','Notas fiscais',['cbNota'],'cbNota']") && app.includes("()=>JB_NOTAS381.nova(),'recibo','Guardar nota fiscal']") && app.includes("'javascript:window.JB_NOTAS381.nova()','recibo','Guardar nota fiscal','Foto ou arquivo"), 'no menu, no + do celular e na Central');
+  assert.equal(app.split("'cbNota'").length - b.split("'cbNota'").length, 4, 'nenhuma outra conta do programa usa as notas (só menu, + e Central)');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-notas-combustivel-v381.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-notas-combustivel-v381.mjs') && ler('docs/notas-combustivel-v381.md').includes('Onde fica'), 'teste na conferência automática e documento');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();

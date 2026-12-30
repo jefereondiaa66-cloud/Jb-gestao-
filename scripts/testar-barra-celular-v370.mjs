@@ -34,7 +34,7 @@ const iniciar = ({ codigo, docs, uid, dono, modo, barra, papel }) => {
   window.__srv = srv;
   const vazio = { doc: () => ({ get: async () => ({ exists: false, data: () => undefined }), set: async () => {}, onSnapshot: () => () => {} }), collection: () => { const q = { where: () => q, get: async () => ({ docs: [] }), onSnapshot: () => () => {} }; return q; } };
   const user = { me: async () => ({ id: uid, name: 'Pessoa Teste', avatarUrl: '', isOwner: dono, canEdit: true }), id: async () => uid, isOwner: () => dono, canEdit: () => true, profiles: async (ids) => Object.fromEntries(ids.map((i) => [i, { name: '' }])) };
-  window.claude = { use: async (n) => (n === 'db' ? vazio : n === 'user' ? user : n === 'mcp' ? srv.mcp : null) };
+  window.claude = { use: async (n) => (n === 'db' ? vazio : n === 'user' ? user : n === 'mcp' ? srv.mcp : n === 'assets' ? { upload: async () => ({ id: 'x', contentType: '', sizeBytes: 1 }) } : null) };
 };
 
 const browser = await chromium.launch(existsSync('/usr/bin/google-chrome') ? { executablePath: '/usr/bin/google-chrome' } : {});
@@ -57,7 +57,7 @@ const itens = (p) => p.evaluate(() => [...document.querySelectorAll('#jbqLanc .j
 const mais = async (p) => { await p.locator('#c2mob [data-jbq]').tap(); await p.waitForTimeout(260); };
 const funcoes = (p) => p.evaluate(() => !!document.querySelector('#top>[data-c2=funcoes].ab'));
 const SEM = /n[ãa]o (tem|permite|pode|d[áa]) .{0,30}(acess|permiss|criar|lan[çc]a)|sem (acesso|permiss)|perfil n[ãa]o/i;
-const SETS = { 'setor-vendas': 4, 'setor-combustivel': 7, 'setor-lenha': 5, 'setor-producao': 5, 'setor-financeiro': 4, 'setor-almox': 5, 'setor-paletes': 3, 'setor-fiscal': 2 };
+const SETS = { 'setor-vendas': 4, 'setor-combustivel': 8, 'setor-lenha': 5, 'setor-producao': 5, 'setor-financeiro': 4, 'setor-almox': 5, 'setor-paletes': 3, 'setor-fiscal': 2 };
 
 try {
   console.log('\n1. o + abre os lançamentos de cada setor');

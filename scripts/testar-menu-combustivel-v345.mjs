@@ -75,7 +75,7 @@ async function abrir(cel) {
 const retratoAntigos = (page) => page.evaluate(() => { const o = {}; window.__srv.estado.docs.forEach((d, k) => { const it = d.dados && d.dados.items; if (it) Object.entries(it).forEach(([i, r]) => { o[k.split('/')[0] + '/' + i] = JSON.stringify(r); }); }); return o; });
 
 const FORA = ['Consumo de combustível do barro', 'Compra de combustível do barro', 'Chegada de diesel do barro', 'Programações'];
-const FICAM = ['Início', 'Novo abastecimento', 'Central de lançamentos', 'Despesa com combustível', 'Despesas de entrega', 'Abastecimento de lenha', 'Combustível para lenha', 'Movimentações', 'Abastecimentos', 'Compras', 'Estoque', 'Estoque central de diesel', 'Revisões e manutenção', 'Pneus'];
+const FICAM = ['Início', 'Novo abastecimento', 'Central de lançamentos', 'Despesa com combustível', 'Despesas de entrega', 'Abastecimento de lenha', 'Combustível para lenha', 'Movimentações', 'Abastecimentos', 'Compras', 'Notas fiscais', 'Estoque', 'Estoque central de diesel', 'Revisões e manutenção', 'Pneus'];
 
 try {
   for (const cel of [false, true]) {
