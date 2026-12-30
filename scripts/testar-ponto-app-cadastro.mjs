@@ -172,7 +172,7 @@ const FA = dirname(dirname(req.resolve('@vladmandic/face-api')));
 const GL = ['--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const B = await banco();
 for (const [id, nome, sit, x] of [['f1', 'Ana Teste Souza'], ['f2', 'Bruna Teste Lima', 'Ativo', { setor: 'Forno', cargo: 'Forneira' }], ['f3', 'Carla Teste Dias'], ['f4', 'Diego Teste Prado', 'Ativo', { tipoContratacao: 'Prestador de serviços autônomo (pessoa física)', setor: 'Manutenção' }], ['f5', 'Elton Desligado', 'Desligado']]) await B.grava('funcionarios', id, pessoa(id, nome, sit, x));
-await B.grava('config', 'empresa', { empresa: { cnpj: 'SEGREDO' } });
+await B.grava('config', 'empresa', { empresa: { cnpj: 'SEGREDO' }, pontoFacial: { sempreTravada: false } });
 await B.grava('rostos', '_senha', { id: '_senha', sal: 'abc', hash: createHash('sha256').update('abc:1234').digest('hex') });
 /* o que o Setor Pessoal já tinha feito: Carla cadastrada (com termo) e Diego desativado */
 await B.grava('rostos', 'f3', { id: 'f3', funcionarioId: 'f3', cods: cods(5), fotos: 5, ativo: true, termo: { em: '2026-12-01T10:00:00.000Z', por: 'u_dono' }, cadastradoPor: 'u_dono', cadastradoEm: '2026-12-01T10:00:00.000Z' });

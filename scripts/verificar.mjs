@@ -203,6 +203,10 @@ teste('programa', 'ponto facial (V126/V127): reconhecimento com versão fixa, ca
   assert.match(pz, /foto:true\}/, 'a foto da marcação vem ligada e pode ser desligada em Configurações');
   assert.match(pz, /CONFIRMAR MARCAÇÃO/, 'a marcação só é gravada com o toque em CONFIRMAR MARCAÇÃO');
   assert.match(pz, /CFG_PF=\{fase:'teste'/, 'o ponto facial começa na fase de testes');
+  // V376 (pedido do dono, 30/12/2026): a tela do ponto trava sozinha e só sai com a senha
+  assert.match(pz, /sempreTravada:true/, 'a trava automática da tela do ponto vem ligada');
+  assert.match(pz, /function relogio\(\)\{[\s\S]{0,900}travarSozinha\(\);\n\}/, 'a tela do ponto trava sozinha quando a câmera abre');
+  assert.match(pz, /addEventListener\('popstate',\(\)=>\{if\(!window\.JB_PONTO_APP\|\|!K\.vivo\|\|!K\.travada\)return;segurarVoltar\(\)/, 'no aplicativo, o Voltar do celular não tira da tela travada');
   assert.match(pz, /lado:'environment'/, 'a câmera traseira é o padrão');
   // o pacote que vai para o Netlify não leva a pasta supabase/: as migrações são conferidas só no repositório
   if (existsSync(join(RAIZ, 'supabase/migrations'))) {

@@ -46,7 +46,7 @@ await db.query(`insert into seg.perfis values ($1,'viviane','Viviane Teste','u_v
 const grava = (c, i, d) => db.query('insert into public.docs(colecao,id,dados) values ($1,$2,$3) on conflict (colecao,id) do update set dados=$3, versao=public.docs.versao+1', [c, i, d]);
 const FUNCS = [['f1', 'Ana Teste Souza', 'Empregado CLT', 'Ativo'], ['f2', 'Bruna Teste Lima', 'Prestador de serviços autônomo (pessoa física)', 'Ativo'], ['f5', 'Elton Desligado', 'Empregado CLT', 'Desligado']];
 for (const [id, nome, tipo, sit] of FUNCS) await grava('funcionarios', id, { id, nome, matricula: '10' + id[1], situacao: sit, tipoContratacao: tipo, setor: 'Produção', telefone: '99999-SEGREDO', obs: 'SEGREDO' });
-await grava('config', 'empresa', { empresa: { cnpj: 'SEGREDO' } }); await grava('salarios', 'f1', { valor: 'SEGREDO' });
+await grava('config', 'empresa', { empresa: { cnpj: 'SEGREDO' }, pontoFacial: { minIntervalo: 10 } }); await grava('salarios', 'f1', { valor: 'SEGREDO' });
 const { createHash } = await import('node:crypto'); await grava('rostos', '_senha', { id: '_senha', sal: 'abc', hash: createHash('sha256').update('abc:1234').digest('hex') });
 
 /* ---------- servidor: site + funções do banco, do login e da foto ---------- */
@@ -108,7 +108,7 @@ try {
   const d = JSON.stringify(await chamar('jb_pt_dados', { p_codigo: cod }, 'anon')); ok(!/SEGREDO|Elton|"hash"/.test(d), 'o celular não recebe salário, telefone, CNPJ, desligado nem a senha do ponto');
   ok(await recusa('jb_pt_dados', { p_codigo: 'a'.repeat(64) }, 'anon') === '28000' && await recusa('jb_pt_painel', {}, 'anon') === '42501' && await recusa('jb_pt_painel', {}, 'authenticated', VIV) === '42501', 'código inventado não entra; o painel é só do DP e do administrador');
 
-  await page.click('#abrir'); await rosto(0);
+  await page.click('#abrir'); await page.waitForFunction(() => JB_PONTO.travada(), null, { timeout: 15000 }); ok(await page.evaluate(() => !document.querySelector('.pz-dlg')), 'V376 · abriu a câmera, o ponto trava sozinho'); await rosto(0);
   await page.waitForFunction(() => /Ana Teste/.test((document.querySelector('#pzCard') || {}).textContent || ''), null, { timeout: 180000 }); await page.waitForTimeout(500); await foto('3-identificou');
   ok((await itens('pontoMarcacoes')).length === 0, 'identificar não grava nada');
   await page.click('#pzConf'); await page.waitForFunction(() => /registrado com sucesso/.test(document.querySelector('#pzRes').textContent), null, { timeout: 15000 }); await foto('4-registrado'); await rosto(-1); await page.waitForTimeout(1500);
@@ -128,6 +128,24 @@ try {
   ok(await page.evaluate(() => document.querySelector('#pzManual').hidden), 'só o facial: não há registro escolhendo a pessoa pelo nome');
   ok(!(await chamar('jb_pt_senha', { p_codigo: cod, p_senha: '9999' }, 'anon')).ok && (await chamar('jb_pt_senha', { p_codigo: cod, p_senha: '1234' }, 'anon')).ok, 'senha do ponto (travar a tela) conferida no servidor');
   await page.click('#pzMenu'); await page.waitForSelector('.pz-folha'); await foto('6-menu'); const mn = await page.evaluate(() => document.querySelector('.pz-folha').innerText); ok(/Sair deste celular/.test(mn) && !/Gestão/.test(mn), 'menu sem caminho para outros setores'); await page.click('.pz-fim');
+
+  /* V376 · a tela fica presa no ponto: só sai com a senha */
+  const preso = () => page.evaluate(() => !!document.querySelector('.pz') && JB_PONTO.travada() && location.pathname.endsWith('/ponto.html'));
+  for (let i = 0; i < 3; i++) { await page.goBack({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(500); }
+  ok(await preso(), 'V376 · o botão Voltar do celular não tira do ponto (3 vezes seguidas)');
+  const senha = async (item, s) => { await page.click('#pzMenu'); await page.waitForSelector('.pz-folha'); await page.click('.pz-folha [data-m="' + item + '"]'); await page.waitForSelector('.pz-dlg input'); await page.fill('.pz-dlg input', s); await page.click('.pz-dlg .pz-okb'); };
+  await senha('sairApp', '9999'); await page.waitForFunction(() => /Senha errada/.test(document.querySelector('.pz-dlg .pz-er').textContent)); await foto('6-senha'); await page.click('.pz-dlg [data-r="0"]');
+  ok(await preso() && await page.evaluate(() => !!localStorage.getItem('jb-ponto-aparelho')), 'V376 · sair deste celular pede a senha; senha errada não sai');
+  await page.reload(); await page.waitForSelector('#abrir'); ok(await page.evaluate(() => JB_PONTO.travada()), 'V376 · recarregar não destrava'); await page.click('#abrir'); await page.waitForSelector('.pz video');
+  await page.waitForFunction(() => JB_PONTO.pronta(), null, { timeout: 60000 });
+  await senha('destravar', '1234'); await page.waitForFunction(() => !JB_PONTO.travada(), null, { timeout: 8000 }); await page.waitForTimeout(2500);
+  ok(await page.evaluate(() => !JB_PONTO.travada() && !localStorage.getItem('jb-ponto-travada-v126')), 'V376 · a senha certa destrava');
+  await page.evaluate(() => { const n = performance.now.bind(performance); performance.now = () => n() + 301000; }); await page.waitForFunction(() => JB_PONTO.travada(), null, { timeout: 5000 }); ok(true, 'V376 · esquecida destravada, trava de novo sozinha depois de 5 minutos');
+  /* V376 · a fila anda: o aviso de uma pessoa não segura a leitura da próxima */
+  await rosto(0); await page.waitForFunction(() => /Ana Teste/.test(document.querySelector('#pzRes').textContent) && !document.querySelector('#pzRes').hidden, null, { timeout: 60000 });
+  const tf = Date.now(); await rosto(1); await page.waitForFunction(() => /Bruna Teste/.test(document.querySelector('#pzRes').textContent) && !document.querySelector('#pzRes').hidden, null, { timeout: 60000 }); const df = Date.now() - tf;
+  ok(df < 6000, 'V376 · com o aviso da Ana (7 s) ainda na tela, já leu a Bruna em ' + (df / 1000).toFixed(1) + ' s'); await rosto(-1);
+  ok((await itens('pontoMarcacoes')).length === 2, 'V376 · ler a próxima pessoa não grava nada'); await page.waitForFunction(() => document.querySelector('#pzRes').hidden, null, { timeout: 15000 });
 
   /* regras do banco */
   const m0 = M.find((m) => m.funcionarioId === 'f1'), marc = (x) => ({ p_codigo: cod, p_m: { id: m0.id, funcionarioId: 'f1', data: m0.data, k: 'entrada', hora: m0.hora, em: m0.em, origem: 'facial', fase: 'teste', ...x }, p_parte: 1 });

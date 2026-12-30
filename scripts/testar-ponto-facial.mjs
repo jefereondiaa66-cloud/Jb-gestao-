@@ -471,10 +471,15 @@ try {
   await page.waitForFunction(() => JB_PONTO.senha() && window.__srv.estado.docs.has('rostos/_senha'), null, { timeout: 8000 });
   const r14 = await page.evaluate(() => window.__srv.estado.docs.get('rostos/_senha').dados);
   ok(r14.hash.length === 64 && !JSON.stringify(r14).includes('4321'), 'a senha do ponto vai para o banco embaralhada, nunca em texto');
+  /* V376: com a senha criada, abrir a câmera já trava, sem ninguém tocar em nada; o teste de reconhecimento não trava */
+  ok(/Sempre travada/.test(await page.textContent('[data-cfg="sempreTravada"]')) && await page.evaluate(() => document.querySelector('[data-cfg="sempreTravada"]').value === 'true' && !JB_PONTO.travada()), 'configurações: "Trava da tela do ponto" vem em "Sempre travada"');
+  await page.evaluate(() => { location.hash = '#/pontoFacial/teste'; }); await page.waitForSelector('#pzReabrir'); await page.click('#pzReabrir');
+  await page.waitForFunction(() => { const v = document.querySelector('.pz video'); return !!v && v.videoWidth > 0; }, null, { timeout: 15000 }); await page.waitForTimeout(2300);
+  ok(await page.evaluate(() => !JB_PONTO.travada()), 'o teste de reconhecimento não trava a tela');
+  await page.evaluate(() => { location.hash = '#/pontoGestao/config'; }); await page.waitForSelector('[data-cfg="rigor"]', { timeout: 8000 });
   await abrirPonto();
-  await page.click('#pzMenu'); await page.click('.pz-folha [data-m="travar"]');
-  await page.waitForSelector('.pz-dlg input'); await page.fill('.pz-dlg input', '4321'); await page.click('.pz-dlg .pz-okb');
   await page.waitForFunction(() => JB_PONTO.travada(), null, { timeout: 8000 });
+  ok(await page.evaluate(() => !!localStorage.getItem('jb-ponto-travada-v126') && !document.querySelector('.pz-dlg')), 'V376 · abriu a câmera, a tela trava sozinha, sem perguntar nada');
   await page.evaluate(() => { location.hash = '#/funcionarios'; });
   await page.waitForTimeout(600);
   ok(await page.evaluate(() => lerRota().mod === 'pontoFacial' && !!document.querySelector('.pz') && JB_PONTO.travada()), 'tela travada: nenhum endereço tira da câmera do ponto');
@@ -500,6 +505,19 @@ try {
   await page.waitForSelector('.pz-dlg input'); await page.fill('.pz-dlg input', '4321'); await page.click('.pz-dlg .pz-okb');
   await page.waitForFunction(() => !JB_PONTO.travada(), null, { timeout: 8000 });
   ok(await page.evaluate(() => localStorage.getItem('jb-ponto-travada-v126') === null), 'a senha certa destrava');
+  await page.waitForTimeout(2300);
+  ok(await page.evaluate(() => !JB_PONTO.travada() && /5 minutos/.test(document.querySelector('#pzSub').textContent)), 'V376 · destravada com a senha, dá tempo de sair (não trava de novo na hora) e avisa que volta a travar em 5 minutos');
+
+  /* V376 · desligar a trava automática nas Configurações: volta a travar só pelo Menu (é assim que o resto deste teste segue) */
+  await page.evaluate(() => { location.hash = '#/pontoGestao/config'; }); await page.waitForSelector('[data-cfg="sempreTravada"]', { timeout: 8000 });
+  await page.selectOption('[data-cfg="sempreTravada"]', 'false'); await page.waitForFunction(() => JB_PONTO.cfg().sempreTravada === false, null, { timeout: 8000 });
+  await abrirPonto(); await page.waitForTimeout(2300);
+  ok(await page.evaluate(() => !JB_PONTO.travada()), 'V376 · "Só pelo Menu": abrir a câmera não trava');
+  /* V376 · a olhada rápida dá o mesmo código de rosto da olhada de sempre, e não calcula rosto longe demais */
+  const r376 = await page.evaluate(async (qs) => { const P = JB_PONTO, o = []; for (const q of qs) { const i = new Image(); i.src = q; await i.decode(); const a = await P.ver(i), b = await P.rapido(i); o.push(a && b && a.desc && b.desc ? { d: P.dist(a.desc, b.desc), pts: b.pts.length, olho: b.olho != null } : null); }
+    const i = new Image(); i.src = qs[0]; await i.decode(); const c = document.createElement('canvas'); c.width = 1200; c.height = 1200; const x = c.getContext('2d'); x.fillStyle = '#777'; x.fillRect(0, 0, 1200, 1200); x.drawImage(i, 450, 450, 300, 300 * i.height / i.width); const l = await P.rapido(c); return { o, longe: l && { tam: l.tam, desc: !!l.desc } }; }, quadros.slice(0, 3));
+  ok(r376.o.length === 3 && r376.o.every((x) => x && x.d < 0.02 && x.pts === 136 && x.olho), `V376 · a leitura rápida dá o mesmo código da leitura de sempre (diferença máxima ${Math.max(...r376.o.map((x) => (x ? x.d : 9))).toFixed(4)})`);
+  ok(!r376.longe || !r376.longe.desc, 'V376 · rosto longe demais: a leitura rápida acha, mas não identifica' + (r376.longe ? ` (tamanho ${r376.longe.tam.toFixed(2)})` : ''));
 
   /* ---------- 16. registro definitivo: a marcação entra no Diário do DP, sem duplicar ---------- */
   await page.evaluate(() => { location.hash = '#/pontoGestao/implantacao'; });

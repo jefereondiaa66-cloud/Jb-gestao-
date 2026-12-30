@@ -48471,7 +48471,7 @@ const motivoBloqueio=()=>!pode(ROTA,'e')?'Seu perfil não registra ponto.':polit
  :'O acesso ao Setor Pessoal foi bloqueado para este usuário no Controle Central. Fale com o dono.';
 
 /* ---------- configurações do ponto facial (config/empresa → pontoFacial) ---------- */
-const CFG_PF={fase:'teste',lancarDiario:false,provaVida:false,rigor:'padrao',minIntervalo:2,exigirTermo:true,camera:'environment',visual:'novo',volume:70,foto:true};
+const CFG_PF={fase:'teste',lancarDiario:false,provaVida:false,rigor:'padrao',minIntervalo:2,exigirTermo:true,camera:'environment',visual:'novo',volume:70,sempreTravada:true,foto:true};
 /* V273 · visual novo da tela do ponto (azul-petróleo, aro com estados). "anterior" devolve a tela como era, sem perder nada. */
 const visualNovo=()=>cfgP().visual!=='anterior';
 const cfgP=()=>({...CFG_PF,...((CFG&&CFG.pontoFacial)||{})});
@@ -49001,7 +49001,7 @@ self.onmessage=async e=>{const m=e.data;let x=null,Y=null;
   if(m.t==='ini'){await ini(m.base,m.motor);postMessage({id:m.id,ok:true});return}
   x=fa.tf.browser.fromPixels(m.pix?{data:new Uint8Array(m.pix),width:m.w,height:m.h}:m.img);const w=x.shape[1],h=x.shape[0];if(m.img)try{m.img.close()}catch(z){}
   let out;
-  const a=await achados(x,m.t==='ver'?320:224);Y=a.y||null;
+  const a=await achados(x,m.t==='ver'||m.t==='rapido'?320:224);Y=a.y||null;
   if(!a.ds.length)out=[];
   else if(m.t==='achar'){const ds=a.ds;out=ds.map(d=>({b:{x:d.box.x,y:d.box.y,width:d.box.width,height:d.box.height},nota:d.score}))}
   else if(m.t==='pose'){
@@ -49011,6 +49011,16 @@ self.onmessage=async e=>{const m=e.data;let x=null,Y=null;
    try{if(ts[0]){const lm=await fa.nets.faceLandmark68Net.detectLandmarks(ts[0]),bx=ds[0].box;pts=plano(lm.positions,Math.max(0,Math.floor(bx.x)),Math.max(0,Math.floor(bx.y)))}}
    finally{ts.forEach(t=>{try{t.dispose()}catch(z){}})}
    out=ds.map((d,i)=>({b:{x:d.box.x,y:d.box.y,width:d.box.width,height:d.box.height},nota:d.score,pts:i?null:pts}))}
+  else if(m.t==='rapido'){
+   /* V376 · uma olhada só, em vez de duas: acha o rosto e, se for de uma pessoa perto e no meio, já calcula o código dela, na mesma
+      imagem. A conta do código é a mesma do 'ver' (mesma procura, mesmos 68 pontos, mesmo alinhamento), mas só do rosto da frente:
+      quem espera na fila atrás não é calculado à toa. */
+   const ds=a.ds.slice().sort((p,q)=>q.box.width*q.box.height-p.box.width*p.box.height),b=ds[0].box,L=Math.min(w,h)||1,
+    bom=Math.max(b.width,b.height)/L>=m.min&&Math.abs(b.x+b.width/2-w/2)<=L*.42&&Math.abs(b.y+b.height/2-h/2)<=L*.42&&!(ds[1]&&Math.max(ds[1].box.width,ds[1].box.height)/L>m.min*.8);
+   out=ds.map(d=>({b:{x:d.box.x,y:d.box.y,width:d.box.width,height:d.box.height},nota:d.score}));
+   if(bom){const d=(await new fa.DetectAllFaceLandmarksTask(Promise.resolve([{detection:ds[0]}]),a.x,false).withFaceDescriptors())[0];
+    if(d){let o=null;try{o=(olho(d.landmarks.getLeftEye())+olho(d.landmarks.getRightEye()))/2}catch(z){}
+     out[0].desc=d.descriptor;out[0].olho=o;out[0].pts=plano(d.landmarks.positions,0,0)}}}
   else{const ds=await fa.detectAllFaces(a.x,a.o).withFaceLandmarks().withFaceDescriptors();
    out=ds.map(d=>{let o=null;try{o=(olho(d.landmarks.getLeftEye())+olho(d.landmarks.getRightEye()))/2}catch(z){}
     return{b:{x:d.detection.box.x,y:d.detection.box.y,width:d.detection.box.width,height:d.detection.box.height},nota:d.detection.score,desc:d.descriptor,olho:o,pts:plano(d.landmarks.positions,0,0)}})}
@@ -49124,7 +49134,7 @@ async function quadro(fonte){
 /* uma olhada na imagem. completo=false: só as caixas dos rostos (leve); completo=true: com o código de cada rosto */
 async function olhar(fonte,completo){
  await carregarIA();
- const vazio={cs:[],w:1,h:1},t=completo==='pose'?'pose':completo?'ver':'achar';
+ const vazio={cs:[],w:1,h:1},t=completo==='pose'?'pose':completo?'ver':'achar',tm=completo==='rapido'?'rapido':t;
  if(!temImagem(fonte))return vazio;
  if(MODO==='tela')talvezVoltar();
  if(MODO==='operario'){
@@ -49132,7 +49142,7 @@ async function olhar(fonte,completo){
   try{img=await quadro(fonte);OP_FALHAS.quadro=0}
   catch(e){erro=e;console.warn('ponto facial: quadro da câmera indisponível',e&&e.name);if(++OP_FALHAS.quadro<3)return vazio}
   if(img){
-   try{const r=await chamarOper(img.pix?{t,...img}:{t,img},[img.pix||img]);OP_FALHAS[t]=0;return{cs:r.out||[],w:r.w||1,h:r.h||1}}
+   try{const r=await chamarOper(img.pix?{t:tm,min:TAM_MIN,...img}:{t:tm,min:TAM_MIN,img},[img.pix||img]);OP_FALHAS[t]=0;return{cs:r.out||[],w:r.w||1,h:r.h||1}}
    catch(e){erro=e;try{img.close()}catch(x){}
     if(!e.fatal&&++OP_FALHAS[t]<2){console.warn('ponto facial: olhada falhou; tentando de novo',e&&e.message);return vazio}}}
   if(MODO==='operario'){console.warn('ponto facial: operário falhou, roda na tela',erro);pararOper();SEM_OPERARIO=true;MODO='';IA_PRONTA=false;CARGA=null}
@@ -49155,6 +49165,16 @@ function medida(o){
 }
 async function achar(fonte){const t0=performance.now(),o=await olhar(fonte,false);medir('achar',t0);return o.cs.length?medida(o):null}
 async function ver(fonte){const t0=performance.now(),o=await olhar(fonte,true);medir('ver',t0);return o.cs.length?medida(o):null}
+/* V376 · a olhada do dia a dia: rosto e código numa vez só. Sem o operário (conta na própria tela) segue o caminho de sempre. */
+async function rapido(fonte){const t0=performance.now(),o=await olhar(fonte,'rapido');medir('ver',t0);return o.cs.length?medida(o):null}
+/* mexeu alguma coisa diante da câmera desde a última conferida? (miniatura de 32 × 24, conta de menos de um milésimo) */
+const MOV={c:null,a:null};
+function mexeu(vid){
+ try{if(!vid||vid.readyState<2)return false;if(!MOV.c){MOV.c=document.createElement('canvas');MOV.c.width=32;MOV.c.height=24}
+  const x=MOV.c.getContext('2d',{willReadFrequently:true});x.drawImage(vid,0,0,32,24);const d=x.getImageData(0,0,32,24).data,n=new Uint8Array(768);let s=0;
+  for(let i=0,j=0;j<768;i+=4,j++){n[j]=(d[i]+2*d[i+1]+d[i+2])>>2;if(MOV.a)s+=Math.abs(n[j]-MOV.a[j])}
+  const m=!!MOV.a&&s/768>5;MOV.a=n;return m}catch(e){return false}
+}
 /* V299 · a olhada do cadastro guiado: o maior rosto com os 68 pontos (sem o código do rosto) */
 async function pose(fonte){const t0=performance.now(),o=await olhar(fonte,'pose');medir('pose',t0);return o.cs.length?medida(o):null}
 /* Para que lado a cabeça está virada. O nariz fica à frente dos olhos: quando a cabeça gira, a ponta do nariz anda para
@@ -49250,7 +49270,7 @@ const ESPERA=8000,ESPERA_MANUAL=45000;
 function rotuloEsc(p,i){const e=p.op[i],H=isoDe(agora()),misto=p.op.some(x=>x.data!==p.op[0].data);
  return NOME_K(e.k)+(e.data!==H?' · jornada de '+fData(e.data).slice(0,5):misto?' · hoje':'')}
 const K={v:null,vivo:false,modo:'ponto',travada:false,tm:null,tp:null,rel:null,cand:null,n:0,sem:0,semDesde:0,falhas:0,ate:0,msgAte:0,t0:0,ultimo:new Map(),avisado:new Map(),
- erroCam:0,acesa:0,ocupado:false,ger:0,rodando:0,denovo:false,direto:false,pronto:null,ign:null,olhos:null,painel:0,pedindo:false,ultFalha:0,fixo:false};
+ erroCam:0,acesa:0,ocupado:false,ger:0,rodando:0,denovo:false,direto:false,pronto:null,ign:null,olhos:null,painel:0,pedindo:false,ultFalha:0,fixo:false,solta:0,de:null,espia:null,vm:null};
 /* as esperas usam o relógio interno, que só anda para a frente: acertar a hora do aparelho não para o reconhecimento */
 const seg=()=>performance.now();
 const desde=(m,k)=>{const t=m.get(k);return t==null?Infinity:seg()-t};
@@ -49279,15 +49299,15 @@ function caixaNaTela(cx){
  b.style.left=x+'px';b.style.top=y+'px';b.style.width=w+'px';b.style.height=h+'px';b.hidden=false;
 }
 /* resultado por cima da câmera. ms = some sozinho; sem ms, fica até tocar num botão */
-function painel(tipo,{titulo,nome,hora,msg,botoes,selo},ms){
- const p=el('#pzRes');if(!p)return;p.className='pz-res'+(tipo==='ok'?'':' pz-'+tipo);
+function painel(tipo,{titulo,nome,hora,msg,botoes,selo,de},ms){
+ const p=el('#pzRes');if(!p)return;K.de=ms&&de||null;K.deEm=seg();K.espia=null;p.className='pz-res'+(tipo==='ok'?'':' pz-'+tipo);
  p.innerHTML=`<div class="pz-sinal">${tipo==='ok'?CHECK:tipo==='erro'?XIS:EXCL}</div><span class="pk pk-selo">${selo?esc(selo):tipo==='ok'?'Confirmado':tipo==='erro'?'Não confirmado':'Atenção'}</span><div class="pz-rt" role="alert">${esc(titulo)}</div>${nome?`<div class="pz-rn">${esc(nome)}</div>`:''}${hora?`<div class="pz-rh">${esc(hora)}</div>`:''}
   ${(Array.isArray(msg)?msg:[msg]).filter(Boolean).map(m=>`<div class="pz-rm">${esc(m)}</div>`).join('')}
   ${botoes&&botoes.length?`<div class="pz-rb">${botoes.map((b,i)=>`<button type="button" data-b="${i}"${i?' class="pz-b2"':''}>${esc(b[0])}</button>`).join('')}</div>`:''}`;
  p.hidden=false;K.fixo=!ms;K.ate=ms?seg()+ms:Infinity;K.botoes=botoes||null;caixaNaTela(null);K.v.dataset.fase=tipo==='erro'&&/câmera/i.test(titulo)?'cam':tipo;pintarTerminal();
  clearTimeout(K.tp);if(ms)K.tp=setTimeout(fecharPainel,ms);
 }
-function fecharPainel(){clearTimeout(K.tp);const p=el('#pzRes'),foiOk=!!(p&&!p.hidden&&p.className==='pz-res');if(p)p.hidden=true;K.ate=0;K.fixo=false;K.botoes=null;K.cand=null;K.n=0;K.sem=0;
+function fecharPainel(){clearTimeout(K.tp);const p=el('#pzRes'),foiOk=!!(p&&!p.hidden&&p.className==='pz-res');if(p)p.hidden=true;K.ate=0;K.fixo=false;K.de=null;K.espia=null;K.botoes=null;K.cand=null;K.n=0;K.sem=0;
  /* V273 · depois da confirmação a tela diz, por um instante, que já pode vir a próxima pessoa */
  if(K.v){if(foiOk&&K.modo!=='teste'&&!K.pronto){status('Pronto para o próximo.','Posicione seu rosto diante da câmera.');K.msgAte=seg()+2200}else{K.v.dataset.fase='espera';pintarTerminal()}}
  acordar(100)}
@@ -49298,6 +49318,7 @@ function relogio(){
  const c=el('#pzCam');if(c)c.hidden=CAM.n===1;
  if(K.v)K.v.classList.toggle('pz-frente',espelhada());pintarTerminal();
  if(Date.now()-REL.quando>15*60000)medirRelogio();
+ travarSozinha();
 }
 /* V290: no aplicativo JB Ponto só vale o rosto; registro sem reconhecimento é do Setor Pessoal */
 const SO_FACIAL=!!window.JB_PONTO_APP;
@@ -49321,7 +49342,7 @@ function abrirQuiosque(modo,deNovo){
    <button type="button" class="pz-manual" id="pzManual">Registrar sem reconhecimento</button></div>
   <footer class="pk pk-rodape"><span id="pkCamS" data-s="lendo"><i></i><b>Câmera abrindo</b></span><span id="pkNet" data-s="ok"><i></i><b>Conectado</b></span><span class="pk-tid">Terminal ${esc(TERMINAL)}</span></footer>
   <div class="pz-res" id="pzRes" hidden></div>`;
- Object.assign(K,{v,vivo:true,modo:modo||'ponto',cand:null,n:0,sem:0,falhas:0,ate:0,msgAte:0,t0:0,erroCam:0,direto:false,pronto:null,ign:null,olhos:null,painel:0,pedindo:false,ocupado:false,fixo:false});K.ger++;
+ Object.assign(K,{v,vivo:true,modo:modo||'ponto',cand:null,n:0,sem:0,falhas:0,ate:0,msgAte:0,t0:0,erroCam:0,direto:false,pronto:null,ign:null,olhos:null,painel:0,pedindo:false,ocupado:false,fixo:false,solta:0,de:null,espia:null,vm:null});K.ger++;
  CAM.lado=ladoInicial();
  document.body.appendChild(v);document.body.classList.add('pz-aberto');
  v.querySelector('#pzMenu').onclick=()=>abrirMenu();
@@ -49331,7 +49352,7 @@ function abrirQuiosque(modo,deNovo){
  v.querySelector('#pzRes').addEventListener('click',e=>{const b=e.target.closest('[data-b]');
   if(b){const f=K.botoes&&K.botoes[+b.dataset.b];fecharPainel();if(f&&f[1])f[1]();return}
   if(!K.fixo&&!el('#pzRes').classList.contains('pz-erro'))fecharPainel()});
- if(lerTrava()){K.travada=true;v.addEventListener('pointerdown',telaCheia)}
+ if(lerTrava())prender();   // V376: sem trava guardada, trava sozinha assim que a câmera abrir (travarSozinha, no relógio)
  pintarModo();relogio();clearInterval(K.rel);K.rel=setInterval(relogio,1000);
  /* câmera e reconhecimento começam a abrir ao mesmo tempo */
  manterAcesa();medirRelogio();carregarIA().catch(()=>{});ligarCamera().catch(()=>{});
@@ -49395,7 +49416,7 @@ function clicarCard(e){
   painel(a==='acerto'?'ok':'aviso',{titulo:a==='acerto'?'Teste registrado: acertou':'Teste registrado: errou',msg:a==='acerto'?'':'Refaça o cadastro facial desta pessoa e da pessoa que apareceu no lugar dela.'},a==='acerto'?1400:4000)}
 }
 const comPrazo=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>{t=setTimeout(()=>{const e=new Error('demorou');e.code='timeout';no(e)},ms)})]).finally(()=>clearTimeout(t))};
-function avisoMarc(f,c){painel('aviso',{titulo:c.msg,nome:f?f.nome:'',msg:c.det},c.cod==='duplicada'?7000:5000)}
+function avisoMarc(f,c){painel('aviso',{titulo:c.msg,nome:f?f.nome:'',msg:c.det,de:f?f.id:null},c.cod==='duplicada'?7000:5000)}
 /* o toque em CONFIRMAR MARCAÇÃO: uma gravação por vez; o botão trava no primeiro toque */
 async function confirmarMarcacao(){
  const p=K.pronto;if(!p||K.ocupado||!K.vivo||!p.op.length)return;
@@ -49416,10 +49437,10 @@ async function confirmarMarcacao(){
     console.warn('ponto: sem resposta do servidor; a marcação ficou guardada',e&&e.code);guardada=true;NET_RUIM=true}}
   if(guardada&&FILA.has(m.id)){
    K.ultimo.set(p.fid,seg());K.avisado.set(p.fid,seg());esconderCard();som(true);
-   painel('aviso',{selo:'Guardado neste aparelho',titulo:'Ponto guardado. Falta enviar.',nome:f.nome+' · '+NOME_K(m.k),hora:m.hora,
+   painel('aviso',{de:p.fid,selo:'Guardado neste aparelho',titulo:'Ponto guardado. Falta enviar.',nome:f.nome+' · '+NOME_K(m.k),hora:m.hora,
     msg:['Está sem internet. O envio é automático quando a conexão voltar. Não precisa marcar de novo.',textoFalta(esc0.falta,true),p.manual?'Registro sem reconhecimento: a responsável vai conferir.':'',oficial()?'':'Fase de testes: registro de acompanhamento.']},esc0.falta&&esc0.falta.length?6000:4000);return}
   K.ultimo.set(p.fid,seg());K.avisado.set(p.fid,seg());esconderCard();som(true);
-  painel('ok',{titulo:'Ponto registrado com sucesso',nome:f.nome+' · '+NOME_K(m.k),hora:m.hora,
+  painel('ok',{de:p.fid,titulo:'Ponto registrado com sucesso',nome:f.nome+' · '+NOME_K(m.k),hora:m.hora,
    msg:[DIAS[ag.getDay()]+', '+fData(isoDe(ag)),m.data!==isoDe(agora())?'Da jornada que começou em '+fData(m.data)+'.':'',textoFalta(esc0.falta,true),p.manual?'Registro sem reconhecimento: a responsável vai conferir.':'',oficial()?'':'Fase de testes: registro de acompanhamento.']},esc0.falta&&esc0.falta.length?5000:p.manual||m.data!==isoDe(agora())?3500:2200);   // V273: confirmação comum fica 2,2 s na tela (era 3,5 s) para a fila andar
  }catch(e){
   console.warn('ponto: marcação não gravada',e&&e.code,e&&e.message);esconderCard();
@@ -49483,7 +49504,7 @@ function abrirMenu(){
   else if(a==='reiniciar'){esconderCard();K.direto=false;K.erroCam=0;status('Abrindo a câmera…','');reiniciarCamera();acordar(200)}
   else if(a==='cheia'){try{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen({navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(x){}}
   else if(a==='travar')travar();
-  else if(a==='destravar'){if(await autorizar('Destravar a tela','Só a responsável destrava. Digite a senha do ponto.')){destravar();status('Tela destravada.','');K.msgAte=seg()+2500}}
+  else if(a==='destravar'){if(await autorizar('Destravar a tela','Só a responsável destrava. Digite a senha do ponto.')){destravar();status('Tela destravada.',sempreTrava()?'Ela trava de novo sozinha em 5 minutos.':'');K.msgAte=seg()+3500}}
   else if(a==='gestao'){if(await autorizar('Abrir a gestão do ponto','A tela está travada. Digite a senha do ponto.')){destravar();JBNAV.ir('#/'+ROTA_G)}}
   else if(a==='sairApp'){if(await autorizar('Sair deste celular','A tela está travada. Digite a senha do ponto.')){await JB_PONTO_APP.sair();if(!K.vivo)destravar()}}
   /* V311: fecha a câmera do ponto e abre a lista do cadastro. A trava continua guardada: ao voltar para o ponto a tela trava de novo */
@@ -49503,11 +49524,30 @@ async function travar(){
    if(!podeGerir()){painel('aviso',{titulo:'Senha do ponto ainda não criada',msg:'A responsável cria a senha em Gestão do ponto, na aba Configurações.'},6000);return}
    if(!await criarSenha(false))return}
   else if(!await pedirSenha('Travar a tela','Digite a senha do ponto. Depois de travada, a tela só sai com esta senha.',25000))return;
-  const c=R.senha||{};guardarTrava({em:new Date().toISOString(),sal:c.sal||null,hash:c.hash||null});K.travada=true;telaCheia();
-  if(K.v)K.v.addEventListener('pointerdown',telaCheia);status('Tela travada.','Para sair, use o Menu e a senha do ponto.');K.msgAte=seg()+3000;
+  trancar();telaCheia();status('Tela travada.','Para sair, use o Menu e a senha do ponto.');K.msgAte=seg()+3000;
  }finally{K.pedindo=false;acordar(100)}
 }
-function destravar(){K.travada=false;guardarTrava(null);if(K.v)K.v.removeEventListener('pointerdown',telaCheia)}
+function destravar(){K.travada=false;K.solta=seg();guardarTrava(null);if(K.v)K.v.removeEventListener('pointerdown',aoTocarPreso)}
+/* ---------- V376 (30/12/2026, pedido do dono: "deixe o ponto fixo lá, só pode sair com a senha") · a tela trava sozinha ----------
+   Abriu a câmera para marcar, já fica travada: menu, endereço, recarregar e o botão Voltar do celular não tiram do ponto; sair,
+   destravar, gestão e cadastro de rosto pedem a senha do ponto. Só trava com a câmera ligada: aparelho sem câmera não fica preso.
+   Depois de destravada, se a câmera continuar aberta, trava de novo sozinha em 5 minutos. O "Testar o reconhecimento" não trava. Sem senha criada, nada trava (ninguém ficaria preso sem saída).
+   Uma página não segura o botão Início do aparelho: isso é a "Fixação de app" do Android ou o "Acesso Guiado" do iPhone. */
+const SOLTA_MS=300000;
+const sempreTrava=()=>cfgP().sempreTravada!==false;
+function trancar(){const c=R.senha||{};guardarTrava({em:new Date().toISOString(),sal:c.sal||null,hash:c.hash||null});prender()}
+function prender(){K.travada=true;K.solta=0;if(K.v)K.v.addEventListener('pointerdown',aoTocarPreso);segurarVoltar()}
+function aoTocarPreso(){telaCheia();segurarVoltar()}
+function travarSozinha(){
+ if(!K.vivo||K.travada||K.modo==='teste'||K.painel||K.pedindo||!R.senha||!sempreTrava()||!camViva())return;
+ if(K.solta&&seg()-K.solta<SOLTA_MS)return;
+ trancar();
+}
+/* no aplicativo JB Ponto não há telas para voltar: sem isto, o Voltar do celular fechava o aplicativo mesmo travado */
+function segurarVoltar(){if(!window.JB_PONTO_APP||!K.travada)return;
+ try{if(!(history.state&&history.state.jbPonto))history.pushState({jbPonto:1},'')}catch(e){}}
+window.addEventListener('popstate',()=>{if(!window.JB_PONTO_APP||!K.vivo||!K.travada)return;segurarVoltar();
+ if(!K.pronto&&!K.painel&&!K.pedindo&&!K.ocupado&&seg()>K.ate){status('Tela travada.','Para sair, use o Menu e a senha do ponto.');K.msgAte=seg()+3000}});
 function sair(){fecharQuiosque();JBNAV.ir('#/'+(GEST.includes(APP.papel)?ROTA_G:'setores'))}
 function falha(motivo,d){if(seg()-K.ultFalha<20000&&K.ultFalha)return;K.ultFalha=seg();evento('falha',{motivo,camera:CAM.lado==='user'?'frente':'traseira',modo:K.modo,...(d||{})})}
 
@@ -49524,6 +49564,8 @@ async function passo(){
   /* o cartão não fica esquecido na tela: o do reconhecimento some em 8 s sem a pessoa na frente; o do registro
      sem reconhecimento, em 45 s sem toque (ninguém confirma depois, por engano, a marcação de quem foi escolhido antes) */
   if(K.pronto&&seg()>K.pronto.ate){esconderCard();status('Posicione seu rosto','')}
+  if(document.visibilityState==='visible'&&K.de&&!K.fixo&&!K.painel&&!K.pedindo&&!K.ocupado&&!TROCANDO&&MODO==='operario'&&seg()<K.ate){
+   prox=await espiar(vivo);return}   // V376
   if(document.visibilityState!=='visible'||K.painel||K.pedindo||K.ocupado||seg()<K.ate){prox=350;return}
   if(TROCANDO){prox=100;return}
   if(!liberado()){status('Ponto indisponível.',motivoBloqueio());prox=5000;return}
@@ -49543,7 +49585,8 @@ async function passo(){
   try{if(!IA_PRONTA){status('Preparando o reconhecimento…',textoPreparo());await carregarIA();if(!vivo())return}
    /* primeiro a olhada leve; o código do rosto só é calculado com alguém perto e no meio. Se a última olhada já viu
       um rosto assim, vai direto ao código (a olhada leve seria repetida à toa). */
-   if(K.direto&&indice().length)v=await ver(vid);
+   if(MODO==='operario'&&indice().length)v=await rapido(vid);   // V376
+   else if(K.direto&&indice().length)v=await ver(vid);
    else{v=await achar(vid);if(v&&v.meio&&v.tam>=TAM_MIN&&v.outro<=TAM_MIN*.8&&indice().length){if(!vivo())return;v=await ver(vid)}}
    K.direto=!!(v&&v.desc&&v.meio&&v.tam>=TAM_MIN)}
   catch(e){if(!vivo())return;K.direto=false;console.warn('ponto facial',e);falha('reconhecimento',{erro:String(e&&e.message||e).slice(0,80)});
@@ -49553,7 +49596,7 @@ async function passo(){
   if(!v){K.cand=null;K.n=0;K.sem=0;K.t0=0;K.olhos=null;caixaNaTela(null);
    if(K.pronto){K.pronto.ate=Math.min(K.pronto.ate,seg()+3000);prox=folga(t0,300);return}   // saiu da frente: o cartão some em 3 s
    if(livre){const e=escuro(vid);status(e?'Melhore a iluminação':'Posicione seu rosto',e?'Vá para um lugar mais claro ou acenda a luz.':'Olhe para a câmera, com o rosto dentro da marca.','',e?'vendo':'espera')}
-   prox=folga(t0,400);return}
+   prox=folga(t0,400);if(MODO==='operario'&&!K.pronto)K.vm=vid;return}   // V376: ninguém na frente; se mexer, olha na hora
   caixaNaTela(v.cx);if(!K.t0)K.t0=performance.now();
   if(!indice().length){if(livre)status('Nenhum rosto cadastrado.',SO_FACIAL?(cadApp()?'Abra o Menu e toque em Cadastrar rosto.':'O cadastro facial é feito no Setor Pessoal.'):'Procure a responsável pelo ponto para fazer o seu cadastro facial.','vendo');destacar(true);prox=1500;return}
   if(!v.meio){K.cand=null;K.n=0;if(livre)status('Centralize seu rosto','Mantenha o rosto dentro da área indicada.','vendo');prox=folga(t0,300);return}
@@ -49568,7 +49611,7 @@ async function passo(){
    if(K.cand===r.fid)K.n++;else{K.cand=r.fid;K.n=1;K.olhos=null}
    K.sem=0;
    /* precisa ver a mesma pessoa em olhadas seguidas: 2 quando a semelhança é firme, 3 quando está perto do limite */
-   if(K.n<(r.d>FIRME?3:2)){if(!K.pronto)status('Analisando…',v.tam>.9?'Afaste-se um pouco da câmera.':'Fique parado por um instante.','achou','analisando');prox=MODO==='operario'?70:folga(t0,120);return}
+   if(K.n<(r.d>FIRME?3:2)){if(!K.pronto)status('Analisando…',v.tam>.9?'Afaste-se um pouco da câmera.':'Fique parado por um instante.','achou','analisando');prox=MODO==='operario'?20:folga(t0,120);return}
    let vv=null;
    if(cfgP().provaVida){
     if(v.olho==null)vv={ok:false,tipo:'indisponível neste aparelho'};
@@ -49592,7 +49635,23 @@ async function passo(){
   prox=folga(t0,200);
  }catch(e){console.warn('ponto facial: passo',e);prox=1500}
  finally{if(K.rodando===ger)K.rodando=0;
-  if(K.vivo&&K.ger===ger){clearTimeout(K.tm);K.tm=setTimeout(passo,K.denovo?Math.min(prox,50):prox);K.denovo=false}}
+  if(K.vivo&&K.ger===ger){clearTimeout(K.tm);const vm=K.vm;K.vm=null;
+   if(vm&&!K.denovo){mexeu(vm);esperarMexer(vm,prox)}else K.tm=setTimeout(passo,K.denovo?Math.min(prox,50):prox);K.denovo=false}}
+}
+/* V376 · sem ninguém diante da câmera a olhada continua espaçada (não esquenta o aparelho), mas se alguém chegar olha na hora */
+function esperarMexer(vid,falta){K.tm=setTimeout(()=>{if(falta<=80||mexeu(vid))passo();else esperarMexer(vid,falta-80)},Math.min(80,falta))}
+/* V376 · a fila anda: enquanto o aviso da pessoa anterior ainda está na tela, já olha quem chegou. Só tira o aviso antes da hora quando
+   reconhece OUTRA pessoa em duas olhadas seguidas (os mesmos limites de sempre); aí falta só a última olhada, pelo caminho normal, para o
+   cartão dela aparecer. Nada é gravado aqui: quem grava continua sendo o toque em CONFIRMAR MARCAÇÃO. */
+async function espiar(vivo){
+ const vid=el('video'),de=K.de;if(!vid||!camViva()||!IA_PRONTA||!APP.carregado||!R.pronto||!indice().length)return 300;
+ const v=await rapido(vid);if(!vivo()||K.de!==de||K.fixo||K.painel||K.ocupado||seg()>=K.ate)return 50;
+ const r=v&&v.desc&&v.meio&&v.tam>=TAM_MIN&&v.outro<=TAM_MIN*.8?comparar(v.desc):null;
+ if(!r||!r.fid||r.fid===de||desde(K.ultimo,r.fid)<12000||(K.ign&&K.ign.fid===r.fid&&seg()<K.ign.ate)){K.espia=null;return 150}
+ K.espia={fid:r.fid,n:K.espia&&K.espia.fid===r.fid?K.espia.n+1:1,t0:K.espia&&K.espia.fid===r.fid?K.espia.t0:performance.now()};
+ if(K.espia.n<2)return 20;
+ const f=K.deEm+1100-seg();if(f>0)return Math.min(200,f);   // o aviso fica pelo menos 1,1 s na tela
+ const e=K.espia;K.espia=null;fecharPainel();K.msgAte=0;K.cand=e.fid;K.n=e.n;K.t0=e.t0;return 0;
 }
 /* travada: nenhum endereço tira da tela. Destravada: sair da rota fecha a câmera e solta os recursos */
 window.addEventListener('hashchange',()=>{const m=lerRota().mod;
@@ -50373,7 +50432,7 @@ async function salvarCfgPonto(patch,txt){
  const ant=cfgP(),novo={...ant,...patch};
  await salvarCfg({...clone(CFG),pontoFacial:novo});CFG.pontoFacial=novo;
  evento('admin',{acao:'config',txt});
- Promise.resolve().then(()=>registrarLog('config','pontoFacial','alterou',ant,novo,{fase:'Fase do ponto facial',lancarDiario:'Lançar no Diário nos testes',provaVida:'Prova de vida',rigor:'Rigor do reconhecimento',minIntervalo:'Intervalo mínimo (min)',exigirTermo:'Exigir termo de ciência',camera:'Câmera padrão',foto:'Foto no momento da marcação',volume:'Volume dos sons',visual:'Visual da tela do ponto'})).catch(()=>{});
+ Promise.resolve().then(()=>registrarLog('config','pontoFacial','alterou',ant,novo,{fase:'Fase do ponto facial',lancarDiario:'Lançar no Diário nos testes',provaVida:'Prova de vida',rigor:'Rigor do reconhecimento',minIntervalo:'Intervalo mínimo (min)',exigirTermo:'Exigir termo de ciência',camera:'Câmera padrão',foto:'Foto no momento da marcação',volume:'Volume dos sons',visual:'Visual da tela do ponto',sempreTravada:'Trava da tela do ponto'})).catch(()=>{});
 }
 /* V290 · JB Ponto: o aplicativo só do ponto, num celular separado. Aqui se vê quem está ligado, desliga e autoriza. */
 const LINK_APP='https://jb-gestao-ceramica.netlify.app/ponto.html';
@@ -50423,6 +50482,7 @@ function abaConfig(){
   ${op('Prova de vida (piscar os olhos)','Antes de mostrar o nome, pede para a pessoa piscar. Dificulta o uso de uma fotografia, mas não é infalível e deixa a marcação um pouco mais lenta. Em aparelho sem suporte, a marcação segue e fica anotado.',sel('provaVida',[['false','Desligada'],['true','Ligada']]))}
   ${op('Exigir o termo de ciência antes do cadastro facial','Rosto é dado pessoal sensível (LGPD). Com isso ligado, o cadastro só começa depois de registrar que o funcionário assinou o termo.',sel('exigirTermo',[['true','Exigir'],['false','Não exigir']]))}
   ${op('Foto no momento da marcação','Guarda uma foto pequena de quem marcou, ligada à marcação. Aparece em Pontos do funcionário e no comprovante, só para quem tem acesso ao Departamento Pessoal. O termo de ciência precisa falar dessa foto: quem assinou o termo antigo deve assinar o novo.',sel('foto',[['true','Guardar a foto'],['false','Não guardar']]))}
+  ${op('Trava da tela do ponto','Sempre: abriu a câmera, a tela já fica travada no ponto e só sai com a senha. Só pelo Menu: fica solta até alguém travar. O teste de reconhecimento nunca trava.',sel('sempreTravada',[['true','Sempre travada'],['false','Só pelo Menu']]))}
   ${op('Senha do ponto','Trava a tela do ponto e autoriza o registro sem reconhecimento. Fica guardada embaralhada, nunca em texto.',`<button type="button" class="btn min" data-a="senha">${R.senha?'Trocar a senha':'Criar a senha'}</button>`)}</div>
  ${secApp()}
  <div class="pg-sec"><h2>Jornadas</h2><p>${(()=>{let lig=false;try{lig=!!(window.JB_JORNADA&&JB_JORNADA.ativo())}catch(e){}
@@ -50492,7 +50552,7 @@ function telaGestao(el0){
  if(aba==='funcionarios'||aba==='implantacao')preparar();
 }
 async function mudarCfg(t){
- const k=t.dataset.cfg,v=t.value==='true'?true:t.value==='false'?false:/^\d+$/.test(t.value)?+t.value:t.value,rot={lancarDiario:'Lançar no Diário nos testes',camera:'Câmera padrão',minIntervalo:'Intervalo mínimo',rigor:'Rigor do reconhecimento',provaVida:'Prova de vida',exigirTermo:'Exigir termo de ciência',foto:'Foto no momento da marcação',volume:'Volume dos sons',visual:'Visual da tela do ponto'};
+ const k=t.dataset.cfg,v=t.value==='true'?true:t.value==='false'?false:/^\d+$/.test(t.value)?+t.value:t.value,rot={lancarDiario:'Lançar no Diário nos testes',camera:'Câmera padrão',minIntervalo:'Intervalo mínimo',rigor:'Rigor do reconhecimento',provaVida:'Prova de vida',exigirTermo:'Exigir termo de ciência',foto:'Foto no momento da marcação',volume:'Volume dos sons',visual:'Visual da tela do ponto',sempreTravada:'Trava da tela do ponto'};
  try{await salvarCfgPonto({[k]:v},'Configuração alterada: '+(rot[k]||k)+' = '+t.options[t.selectedIndex].text);toast('Configuração salva.','ok');if(k==='camera'){try{localStorage.removeItem(CH_CAM)}catch(e){}}}
  catch(e){toast(typeof msgErro==='function'?msgErro(e):'Não foi possível salvar.','erro')}
  renderTela();
@@ -50575,7 +50635,7 @@ porNoMenu(ROTA_G,'Gestão do ponto',ROTA,'relogio','controle de ponto pontos do 
 const MARCA_R=new WeakMap();let N_MARCA_R=0;   // V320: um número por versão da lista de cadastros de rosto
 window.JB_PONTO={aberto:()=>K.vivo||!!CAD,travada:()=>K.vivo?K.travada:!!lerTrava(),modo:()=>K.modo,estado:()=>({vivo:K.vivo,cand:K.cand,n:K.n,sem:K.sem,falhas:K.falhas,pronto:K.pronto?{fid:K.pronto.fid,resta:Math.round(K.pronto.ate-seg()),op:K.pronto.op.map(x=>x.k),ki:K.pronto.ki,manual:!!K.pronto.manual}:null,ocupado:K.ocupado,travada:K.travada,rostos:R.pronto}),
  cfg:cfgP,oficial,estadoDia,conferir,alvo,opcoes,registrarMarcacao,lancarNoDiario,foraDoDiario,agora,relogio:REL,diaCalc,prestador:fid=>prest(F(fid)),termo:fid=>textoTermo(F(fid)),
- comparar,codificar,decodificar,dist,ver,achar,pose,giro,giroReal,carregarIA,pronta:()=>IA_PRONTA,modoIA:()=>MODO,motorIA:()=>MOTOR,limites:()=>({LIMITE:limite(),FIRME,MARGEM,PARECIDO,TAM_MIN}),
+ comparar,codificar,decodificar,dist,ver,rapido,achar,pose,giro,giroReal,carregarIA,pronta:()=>IA_PRONTA,modoIA:()=>MODO,motorIA:()=>MOTOR,limites:()=>({LIMITE:limite(),FIRME,MARGEM,PARECIDO,TAM_MIN}),
  camera:()=>({ligada:camViva(),abrindo:!!CAM.p,lado:CAM.lado,cameras:CAM.n,medidas:CAM.med.slice()}),medidas:()=>({modo:MODO,achar:MED.achar.slice(),ver:MED.ver.slice(),pose:MED.pose.slice(),identificar:MED.identificar.slice(),quedasOperario:MED.quedas}),
  abrir:abrirQuiosque,fechar:fecharQuiosque,abrirCadastro,fecharCadastro:fecharCad,
  /* V311: o aplicativo abre o "Cadastrar rosto" também pela tela de entrada; com o aparelho travado, só com a senha do ponto */
