@@ -4276,6 +4276,19 @@ teste('ctrl-boletos', 'V383: Controle de boletos seguindo a planilha (status, ag
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-ctrl-boletos-v383.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-ctrl-boletos-v383.mjs') && ler('docs/ctrl-boletos-v383.md').includes('Onde fica'), 'teste na conferência automática e documento');
 });
 
+teste('consumo-direto', 'V384: compra por foto em consumo direto (sem foto do produto e sem saldo no estoque): a foto segue obrigatória para o que fica no estoque, a saída usa a requisição de sempre e a conta acompanha a compra', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  assert.ok(app.includes("if(!ehConsumoL(l)&&exigeFotoL(l)&&!temFotoL(l)){erros.push(n+': tire a foto do produto."), 'só a linha em consumo direto fica sem a foto; o resto continua com a regra da V216');
+  assert.ok(app.includes("const podeConsumoL=l=>!!window.ALM_V384&&pode('almSaida','e')&&!linhaCmbL(l);") && app.includes('const ehConsumoL=l=>!!l.consumo&&podeConsumoL(l);'), 'só quem lança saída, e nunca para produto do Combustível');
+  assert.ok(app.includes("erros.push('Consumo direto: informe o setor que vai usar (ou quem recebeu).')"), 'toda saída diz para onde foi');
+  const i = app.indexOf('async function saidaConsumoAlm('), b = app.slice(i, app.indexOf('window.ALM_V384=', i));
+  assert.ok(i > 0 && b.includes('await saidaRapidaAlm({') && b.includes("gravarRegistro('almEpis',st,null,true)") && !/gravar\('almSaidas'|apagar\(/.test(b), 'usa a requisição e a entrega de EPI de sempre, sem caminho paralelo');
+  assert.ok(app.includes('data-liadest="consumo"') && app.includes('id="liaConsFoto"') && app.includes('data-liacons='), 'a opção está na nota toda, em cada produto e na conferência');
+  assert.ok(app.includes("const soConsumoI=i=>!!i&&i.origemCad==='consumo-direto'&&!temFotoI(i)&&!(estI(i.id).saldo>0);") && app.includes('ALM_V384.soConsumo(i)'), 'não vira cobrança de foto; entrou no estoque, volta à regra');
+  assert.ok(app.includes("window.contaDoSetorV384=(st,ant)=>!!st&&!!ant&&['almEntradaId','paleteCompraId','barroFechId'].some(k=>!!ant[k]&&ant[k]===st[k])&&st.setorOrigem===ant.setorOrigem;") && app.includes('&&!(ehTitComb(st)&&ehTitComb(ant))&&!(window.contaDoSetorV384&&contaDoSetorV384(st,ant)))throw'), 'a conta da compra recebe o documento e acompanha a compra; o resto do Financeiro continua fechado');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-almox-consumo-direto-v384.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-almox-consumo-direto-v384.mjs') && ler('docs/almox-consumo-direto-v384.md').includes('Onde fica'), 'teste na conferência automática e documento');
+});
+
 const escolhidos = testes.filter((t) => !filtro || t.grupo === filtro);
 let ok = 0, falhou = 0;
 const inicio = Date.now();
