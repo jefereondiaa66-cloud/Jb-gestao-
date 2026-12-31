@@ -4300,6 +4300,16 @@ teste('fin-simples', 'V386: Financeiro mais simples no início: só arruma o que
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-fin-simples-v386.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-fin-simples-v386.mjs') && ler('docs/fin-simples-v386.md').includes('Onde fica'), 'teste na conferência automática e documento');
 });
 
+teste('particular', 'V389: controle particular dentro do Financeiro: só o dono e quem tem a permissão veem, nada entra em DATA nem no histórico geral, e o código não traz nome nem assunto (repositório público)', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const i = app.indexOf('<script id="particular-v389">'), b = app.slice(i, app.indexOf('</script>', i)); assert.ok(i > 0 && b.includes("JB_MODULO_SRV('particular',op)") && b.includes('!APP.isOwner&&'), 'permissão conferida no servidor; administrador só entra se for o dono');
+  assert.ok(!/\bgravar\(|\bapagar\(|gravarRegistro|logV\(|registrarLog|DATA\.|location\.(hash|replace)\s*[=(][^=]|history\.back/.test(b), 'grava só na coleção própria e a navegação é a do programa');
+  assert.ok(b.includes('get(){return posso()?tela:undefined}') && b.includes('enumerable:false') && b.includes('if(k===ROTA)return;') && b.includes('ABAS.lista=ABAS.lista.filter(a=>a.k!==H)'), 'para os outros a tela não existe; não vira aba nem entra na contagem');
+  assert.ok(!/pens[ãa]o|pens[õo]es|filho/i.test(b + ler('docs/particular-v389.md') + ler('scripts/testar-particular-v389.mjs') + ler('supabase/migrations/20261230230000_seg_particular.sql')), 'nem nome nem assunto no repositório');
+  const m = ler('supabase/migrations/20261230230000_seg_particular.sql'); assert.ok(m.includes("('part', 'particular', false, 'dados', true)") && m.includes("if tg_op = 'DELETE' then raise exception") && existsSync(join(RAIZ, 'supabase/migrations/20261230230000_seg_particular.down.sql')), 'módulo próprio, nada se apaga de vez e reversão descrita');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-particular-v389.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-particular-v389.mjs') && ler('docs/particular-v389.md').includes('Onde fica'), 'teste na conferência automática e documento');
+});
+
 teste('escuro', 'V385: no modo escuro a janela do lançamento e o comprovante usam as cores do tema (nada de quadro branco nem letra apagada); só cor, só na tela e só no escuro', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const m = /<style id="v385-escuro">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'bloco v385-escuro');
