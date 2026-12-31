@@ -5,7 +5,7 @@
 //   1. produto sem foto no cadastro do item, mas com foto na entrada do Combustível: a Entrada de compra não pede a foto,
 //      mostra a miniatura e confirma; nada é gravado no setor (a foto do Combustível fica como está)
 //   2. produto sem foto em lugar nenhum: continua pedindo e não confirma
-//   3. a entrada pela foto da nota (conferência): "tire a foto do produto" não aparece para o produto que já tem foto no Combustível e continua aparecendo para o que não tem
+//   3. V388: a entrada pela foto da nota não pede foto de produto nenhum (antes: não aparece para quem já tem foto no Combustível e aparecendo para o que não tem
 //   4. só leitura: as fotos e os lançamentos do Combustível ficam exatamente como estavam
 // Uso: node scripts/construir.mjs && node scripts/testar-almox-foto-ja-existe-v246.mjs [pasta-das-capturas]
 import { readFileSync, existsSync, statSync } from 'node:fs';
@@ -118,7 +118,7 @@ try {
   ok(await nEnt() === 1 && /foto do produto/i.test(await page.innerText('#eResumo')), 'sem a foto a entrada da broca não é confirmada');
   await page.waitForTimeout(500); await foto('02-sem-foto');
 
-  // 3. entrada pela foto da nota (conferência): "tire a foto do produto" só para quem não tem foto em lugar nenhum
+  // 3. entrada pela foto da nota (conferência): V388, não pede foto de produto
   const NOTA = {
     tipoDocumento: 'nota_fiscal',
     fornecedor: { nome: 'Casa de Peças Exemplo', cnpjCpf: null, endereco: null, cidade: null, uf: null, telefone: null },
@@ -139,12 +139,10 @@ try {
     LANC_IA_V65.adicionar([new File([b], 'nota777.png', { type: 'image/png' })]);
   });
   await page.waitForFunction(() => LANC_IA_V65.estado() && LANC_IA_V65.estado().fase === 'conferir', null, { timeout: 20000 });
-  await page.click('#liaOnde [data-liadest="almox"]'); await page.waitForTimeout(200);   /* V387: a pergunta vem antes; respondeu estoque, pede a foto */
   const c3 = await page.evaluate(() => { const C = LANC_IA_V65.estado().C; const nomes = C.linhas.map((l) => (ALM_IA_BASE.ITEM(l.alvo) || {}).nome || l.alvo);
     return { nomes, fotoErros: LANC_IA_V65.alertas().erros.filter((e) => /tire a foto do produto/i.test(e)) }; });
   ok(c3.nomes[0] === 'Limpa contato elétrico spray' && c3.nomes[1] === 'Broca de aço para concreto', 'a nota foi ligada aos dois produtos já cadastrados');
-  ok(c3.fotoErros.length === 1 && /Item 2 \(/.test(c3.fotoErros[0]) && /Broca/i.test(c3.fotoErros[0]), 'só a broca (sem foto em lugar nenhum) continua pedindo a foto na conferência; o limpa contato não pede');
-  ok(await page.evaluate(() => { const l = document.querySelector('[data-lial="0"] .lia-foto'); return !!l && /Trocar a foto do produto/.test(l.textContent) && !!l.querySelector('img[src*="blob-do-combustivel"]'); }), 'o limpa contato mostra a foto que já existe no Combustível (miniatura)');
+  ok(c3.fotoErros.length === 0 && await page.locator('.lia-foto').count() === 0, 'V388: a compra pela notinha não pede foto de nenhum dos dois (nem da broca, que não tem)');
   await page.waitForTimeout(400); await foto('03-conferencia');
 
   // 4. só leitura: a foto e os lançamentos do Combustível ficaram exatamente como estavam

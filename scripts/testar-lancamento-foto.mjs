@@ -130,18 +130,11 @@ try {
   ok(c1.imgs >= 2, `página em pé enviada em faixas para a leitura (${c1.imgs} imagens)`);
   ok(await page.evaluate(() => !!document.querySelector('#liaPerg') && /Como foi realizado o pagamento\?/.test(document.querySelector('#liaPerg').textContent)), 'pergunta "Como foi realizado o pagamento?" na tela');
   await page.click('[data-liaforma="PIX"]');
-  /* V216: sem a foto do produto, a entrada pela nota não confirma; com a foto de cada produto, libera */
-  const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-  /* V387: antes da foto, a pergunta: já foi para o uso ou vai ficar no estoque? */
-  ok(await page.evaluate(() => LANC_IA_V65.alertas().erros.some((e) => /já foi para o uso ou vai ficar no estoque/i.test(e))), 'produto sem foto: a tela pergunta se já foi para o uso ou vai ficar no estoque');
-  await page.click('#liaOnde [data-liadest="almox"]'); await page.waitForTimeout(200);
-  ok(await page.evaluate(() => LANC_IA_V65.alertas().erros.filter((e) => /tire a foto do produto/i.test(e)).length === 2), 'sem a foto do produto, a entrada pela nota não confirma (uma pendência por produto)');
-  ok(await page.locator('[data-lial-foto]').count() === 2, 'cada produto da nota tem o botão "Tirar foto do produto"');
-  for (const k of await page.locator('[data-lial-foto]').evaluateAll((els) => els.map((e) => e.dataset.lialFoto))) await page.setInputFiles(`[data-lial-foto="${k}"]`, { name: 'produto.png', mimeType: 'image/png', buffer: PNG1 });
-  ok(await page.evaluate(() => !LANC_IA_V65.alertas().erros.some((e) => /tire a foto do produto/i.test(e))), 'com a foto de cada produto, a confirmação libera');
+  /* V388: basta a notinha: nenhum pedido de foto de produto */
+  ok(await page.evaluate(() => !LANC_IA_V65.alertas().erros.length) && await page.locator('[data-lial-foto]').count() === 0, 'só com a nota a confirmação já está liberada, sem foto de produto');
   await page.click('#liaOk'); await confirmarDialogo();
   await fase('pronto');
-  ok(await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 500)); const novo = DATA.almItens.filter((i) => /luva de raspa/i.test(i.nome)); const ex = DATA.almItens.find((i) => i.id === 'it1'); return novo.length === 1 && !!(novo[0].foto && novo[0].foto.id) && !!(ex.foto && ex.foto.id); }), 'o item novo nasce com a foto e o item que já existia guarda a foto tirada na nota');
+  ok(await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 500)); return DATA.almItens.filter((i) => /luva de raspa/i.test(i.nome)).length === 1; }), 'o item novo foi cadastrado uma vez só, sem foto');
   /* V226: o item novo da nota nasce dentro de um grupo (luva → Luvas) e o grupo existe no cadastro de grupos */
   ok(await page.evaluate(() => { const n = DATA.almItens.find((i) => /luva de raspa/i.test(i.nome)); const g = n && DATA.almGrupos.find((x) => x.id === n.grupoId); return !!g && /^luva/i.test(g.nome); }), 'o item novo da nota já nasce dentro de um grupo (Luvas)');
   const r1 = await page.evaluate(async () => {

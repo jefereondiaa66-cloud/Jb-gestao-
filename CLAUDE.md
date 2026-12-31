@@ -37,6 +37,8 @@ recuperação, siga `.claude/agents/jb-core.md` (JB CORE AGENT). Resumo:
 - **Modo escuro (V385, 30/12/2026):** cor fixa guardada em variável própria (`--minha-cor:#fff`) não escurece sozinha e deixa a tela metade branca.
   Use as variáveis do tema (`--branco`, `--tinta`, `--linha`...) ou ponha o par escuro no bloco `v385-escuro`. Mexeu em cor de janela:
   `node scripts/testar-escuro-v385.mjs`. Detalhes: `docs/escuro-v385.md`.
+- **Compra por foto: basta a notinha (regra do dono, 31/12/2026).** O lançamento pela foto da nota não pede foto de produto, não pergunta sobre isso e
+  não trava. Não trazer de volta. Detalhes: `docs/almox-consumo-direto-v384.md`.
 - Repositório PÚBLICO: nunca colocar dados de pessoas, cópias do banco ou chaves secretas.
 - Textos para o usuário em português do Brasil, linguagem simples.
 

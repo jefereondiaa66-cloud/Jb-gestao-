@@ -2356,7 +2356,7 @@ teste('almox-foto-produto', 'V216: foto do produto no cadastro do item novo da E
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
   assert.ok(app.includes('const modalNovoItemFoto=(n,f)=>modalNovoItem(n,f,{foto:true});') && app.includes('const comFoto=!!(opc&&opc.foto)'), 'o item novo da Entrada de compra abre com o campo de foto do produto');
   assert.ok(app.includes("if(comFoto&&escCat(st.categoria)==='alm'&&!blobN){toast('Tire a foto do produto"), 'no almoxarifado o item novo não grava sem a foto (Cozinha e Limpeza seguem opcionais)');
-  assert.ok(app.includes('const exigeFotoL=l=>') && app.includes('function fotoLinhaH(') && app.includes('data-lial-foto'), 'a entrada pela foto da nota pede a foto de cada produto');
+  /* V388 (pedido do dono): na compra pela foto da nota basta a notinha; a foto do produto não é pedida ali (ver o grupo consumo-direto) */
   assert.ok(app.includes('prepFoto:prepFotoPr'), 'o preparo da foto é reaproveitado (nada de segundo caminho de upload)');
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-indicadores.mjs'), 'o teste dos indicadores roda na conferência automática');
 });
@@ -2415,9 +2415,9 @@ teste('almox-foto-ja-existe', 'V246: a entrada do almoxarifado não pede de novo
   assert.equal(mk({ estoqueMov: [null, {}, { tipo: 'Entrada' }], alm: [null, {}], produtos: [null] })({ id: 'i7' }), null);
   /* as telas usam a mesma busca: regra do almoxarifado, miniatura e a entrada pela foto da nota */
   assert.ok(app.includes("const fotoItemUrl=i=>{const fm=fotoJaExiste(i);"), 'a miniatura mostra a foto que existe');
-  assert.ok(app.includes('window.ALMOX_V52={fotoJaExiste,') && app.includes('AXF.fotoJaExiste?AXF.fotoJaExiste(it)'), 'a entrada pela foto da nota usa a mesma busca');
+  assert.ok(app.includes('window.ALMOX_V52={fotoJaExiste,'), 'as outras telas usam a mesma busca');
   /* Cozinha e Limpeza seguem opcionais e a mensagem de quem realmente não tem foto não mudou */
-  assert.ok(app.includes("const exigeFotoL=l=>{const c=catDeLinha(l);return c!=='Cozinha'&&c!=='Limpeza'};") && app.includes('tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.'), 'Cozinha e Limpeza opcionais; mensagem igual para quem não tem foto');
+  assert.ok(app.includes("const itemSemFoto=i=>!!i&&escCat(i.categoria)==='alm'&&!fotoJaExiste(i);") && app.includes('tire a foto do produto. No almoxarifado o produto só entra no estoque com a foto.'), 'Cozinha e Limpeza opcionais; mensagem igual para quem não tem foto');
   const ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : '';
   if (ci) assert.ok(ci.includes('node scripts/testar-almox-foto-ja-existe-v246.mjs'), 'o teste no navegador da V246 roda na conferência automática');
 });
@@ -4276,15 +4276,15 @@ teste('ctrl-boletos', 'V383: Controle de boletos seguindo a planilha (status, ag
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-ctrl-boletos-v383.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-ctrl-boletos-v383.mjs') && ler('docs/ctrl-boletos-v383.md').includes('Onde fica'), 'teste na conferência automática e documento');
 });
 
-teste('consumo-direto', 'V384: compra por foto em consumo direto (sem foto do produto e sem saldo no estoque): a foto segue obrigatória para o que fica no estoque, a saída usa a requisição de sempre e a conta acompanha a compra', () => {
+teste('consumo-direto', 'V384: compra por foto em consumo direto (opcional, sem saldo no estoque), V388: na compra por foto basta a notinha, sem foto de produto; a saída usa a requisição de sempre e a conta acompanha a compra', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
-  assert.ok(app.includes("if(!pgU.has(l.k)&&!ehConsumoL(l)&&exigeFotoL(l)&&!temFotoL(l)){erros.push(n+': tire a foto do produto."), 'só a linha em consumo direto fica sem a foto; o resto continua com a regra da V216');
+  const ia = app.slice(app.indexOf('function ondeH(C,almox,soCons){') - 9000, app.indexOf('function telaPronto()'));
+  assert.ok(ia.length > 20000 && !/tire a foto do produto|Tirar foto do produto|data-lial-foto|sem foto: já foi/.test(ia), 'V388 (31/12/2026, o dono mandou tirar): a compra pela foto da nota não pede foto de produto, não pergunta e não trava por isso');
   assert.ok(app.includes("const podeConsumoL=l=>!!window.ALM_V384&&pode('almSaida','e')&&!linhaCmbL(l);") && app.includes('const ehConsumoL=l=>!!l.consumo&&podeConsumoL(l);'), 'só quem lança saída, e nunca para produto do Combustível');
   assert.ok(app.includes("erros.push('Consumo direto: informe o setor que vai usar (ou quem recebeu).')"), 'toda saída diz para onde foi');
   const i = app.indexOf('async function saidaConsumoAlm('), b = app.slice(i, app.indexOf('window.ALM_V384=', i));
   assert.ok(i > 0 && b.includes('await saidaRapidaAlm({') && b.includes("gravarRegistro('almEpis',st,null,true)") && !/gravar\('almSaidas'|apagar\(/.test(b), 'usa a requisição e a entrega de EPI de sempre, sem caminho paralelo');
-  assert.ok(app.includes("const perguntaUso=C=>C.destino==='almox'&&!C.usoResp?C.linhas.filter(semFotoL):[];") && app.includes("if(pgU.size)erros.push('Responda sobre '") && /\$\{miniaturas\(\)\}\n  \$\{ondeH\(C,almox,soCons\)\}/.test(app), 'V387: a tela pergunta primeiro (no alto) e só pede a foto de quem vai ficar no estoque; sem responder não lança');
-  assert.ok(app.includes('data-liadest="consumo"') && app.includes('id="liaConsFoto"') && app.includes('data-liacons='), 'a opção está na nota toda, em cada produto e na conferência');
+  assert.ok(app.includes("${on('consumo',soCons)}") && app.includes('data-liacons='), 'o consumo direto continua como opção em Onde lançar');
   assert.ok(app.includes("const soConsumoI=i=>!!i&&i.origemCad==='consumo-direto'&&!temFotoI(i)&&!(estI(i.id).saldo>0);") && app.includes('ALM_V384.soConsumo(i)'), 'não vira cobrança de foto; entrou no estoque, volta à regra');
   assert.ok(app.includes("window.contaDoSetorV384=(st,ant)=>!!st&&!!ant&&['almEntradaId','paleteCompraId','barroFechId'].some(k=>!!ant[k]&&ant[k]===st[k])&&st.setorOrigem===ant.setorOrigem;") && app.includes('&&!(ehTitComb(st)&&ehTitComb(ant))&&!(window.contaDoSetorV384&&contaDoSetorV384(st,ant)))throw'), 'a conta da compra recebe o documento e acompanha a compra; o resto do Financeiro continua fechado');
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-almox-consumo-direto-v384.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-almox-consumo-direto-v384.mjs') && ler('docs/almox-consumo-direto-v384.md').includes('Onde fica'), 'teste na conferência automática e documento');

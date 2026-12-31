@@ -1,29 +1,21 @@
-# V384 · Compra por foto em consumo direto (30/12/2026)
+# V384 e V388 · Compra por foto: basta a notinha (30 e 31/12/2026)
 
-Pedido do Jefferson: no almoxarifado, a compra por foto pede a foto do produto, "e não tem como tirar a foto do produto, porque só chegou a
-nota. São basicamente aqueles produtos que não entram no estoque, já são direto para consumo".
+**Regra do dono (31/12/2026):** "quando ele lançar por foto a notinha, já vá direto. Não precisa pedir foto nem nada." Na compra por foto o
+programa não pede foto de produto, não pergunta nada sobre isso e não trava. **Não trazer de volta.** A foto do produto continua na Entrada de
+compra digitada, no cadastro por foto e no Estoque / Produtos (lista "Sem foto", para quando quiser completar).
 
-## Causa
+História: a V384 ofereceu o consumo direto sem foto; a V387 passou a perguntar antes; as duas ainda travavam (o óleo, que é do Combustível, seguia
+pedindo foto). A V388 tirou tudo.
 
-A conferência da compra por foto só tinha o caminho "entra no estoque, com foto" (V216 e V226). O outro botão, "Só no Financeiro", só aparece
-para quem lança no Financeiro. Quem é do almoxarifado ficava sem saída.
+O consumo direto ficou como opção. Pedido original: "são basicamente aqueles produtos que não entram no estoque, já são direto para consumo".
 
 ## Onde fica
 
-Almoxarifado › Lançar por foto, depois que a nota é lida:
+Almoxarifado › Lançar por foto. Em **Onde lançar**, já vem marcado "Entrada no estoque + conta no Financeiro". Quem quiser troca para
+**Já foi para o uso (não fica no estoque)**; aí cada produto mostra uma caixinha, para desmarcar o que fica no estoque.
 
-- **No alto da tela, a pergunta "Já foi para o uso ou vai ficar no estoque?"** (V387), só quando há produto sem foto. Nada vem marcado e, antes de
-  responder, a tela não pede foto. A mesma pergunta aparece na Conferência, com os dois botões.
-  - **Já foi para o uso:** consumo direto, sem foto. Numa nota misturada, vale para os produtos sem foto; os que já têm foto seguem no estoque.
-  - **Vai ficar no estoque:** aí a foto é obrigatória, como sempre.
-- **Consumo direto** em cada produto: para acertar um por um.
+## O que acontece no consumo direto
 
-A V384 abria com o aviso vermelho da foto e só oferecia o consumo direto embaixo dele. O dono leu uma nota na versão nova e disse "está do mesmo
-jeito": por isso a V387 pergunta primeiro.
-
-## O que acontece
-
-- O produto em consumo direto não pede foto. O que fica no estoque continua com a foto obrigatória.
 - Pede o **setor que vai usar** ou **quem recebeu** (um dos dois basta). "Para que" é opcional.
 - A compra é lançada como sempre: fornecedor, nota, documento, Compras de hoje e conta a pagar.
 - Junto sai a mesma quantidade, numa requisição com número, setor, pessoa e finalidade, ligada à compra (`consumoEntradaId`).
