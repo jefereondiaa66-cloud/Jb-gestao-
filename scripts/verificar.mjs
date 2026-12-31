@@ -4312,6 +4312,17 @@ teste('particular', 'V389: controle particular dentro do Financeiro: só o dono 
   assert.ok(existsSync(join(RAIZ, 'scripts/testar-particular-v389.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-particular-v389.mjs') && se(DOC).includes('Onde fica'), 'teste na conferência automática e documento');
 });
 
+teste('pagamentos', 'V390: pagamentos por área dentro do Financeiro: só acrescenta, nada dá baixa sozinho, sem exemplo inventado, salário só para quem já vê a folha e nenhum nome no código', () => {
+  const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
+  const i = app.indexOf('<script id="pagamentos-v390">'), b = app.slice(i, app.indexOf('</script>', i)); assert.ok(i > app.indexOf('<script id="particular-v389">') && i < app.indexOf('<style id="v360-hierarquia">') && b.includes('window.PG390='), 'bloco pagamentos-v390 depois das planilhas e antes dos blocos de visual');
+  assert.equal((b.match(/\bgravar\(/g) || []).length, 1, 'só as decisões de A conferir'); assert.equal((b.match(/gravarRegistro\(/g) || []).length, 1, 'só o lançamento novo'); assert.ok(b.includes("gravar('fin',n,at)") && b.includes("gravarRegistro('fTitulos',st,null,true)"), 'grava numa conta comum e num registro próprio');
+  assert.ok(!/\bapagar\(|DATA\.\w+\s*=[^=]|location\.(hash|replace)\s*[=(][^=]|history\.back/.test(b), 'não apaga, não troca dados e a navegação é a do programa');
+  assert.ok(b.includes('PERM[ROTA]={v:PERM.fpagar.v,e:PERM.fpagar.e}') && b.includes("const veFolha=()=>pode('folha')&&veSensivel()&&") && b.includes("x[0]!=='mes'||veFolha()"), 'acesso igual ao de Contas a pagar; Folha do mês só para quem já vê os salários');
+  assert.ok(!/demo|exemplo [AB]\b/i.test(b) && b.includes("x.tipo==='pgCfg'&&x.dono&&x.dono.nome"), 'sem exemplo inventado; o nome do dono da fábrica vem do banco');
+  const v = app.slice(app.indexOf('<style id="v358-camadas">')); assert.equal(v.split('.pgt-k,.pgt-ar,').length - 1, 2, 'cartões nas listas do vidro em camadas');
+  assert.ok(existsSync(join(RAIZ, 'scripts/testar-pagamentos-v390.mjs')), 'teste no navegador'); if (ci) assert.ok(ci.includes('node scripts/testar-pagamentos-v390.mjs') && ler('docs/pagamentos-v390.md').includes('Onde fica'), 'teste na conferência automática e documento');
+});
+
 teste('escuro', 'V385: no modo escuro a janela do lançamento e o comprovante usam as cores do tema (nada de quadro branco nem letra apagada); só cor, só na tela e só no escuro', () => {
   const app = ler('app/jb-gestao.html'), ci = existsSync(join(RAIZ, '.github/workflows/verificar.yml')) ? ler('.github/workflows/verificar.yml') : null;
   const m = /<style id="v385-escuro">([\s\S]*?)<\/style>/.exec(app); assert.ok(m, 'bloco v385-escuro');
